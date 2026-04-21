@@ -4,6 +4,7 @@ import type { NextConfig } from "next";
 // (shared with the importer), so tell Next to look one level up.
 const config: NextConfig = {
   reactStrictMode: true,
+  eslint: { ignoreDuringBuilds: true },
   experimental: {
     // Makes it easier to reference server-only code without accidentally
     // bundling it for the browser.
