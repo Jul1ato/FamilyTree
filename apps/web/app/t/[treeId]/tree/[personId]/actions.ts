@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { PersonEditsSchema, CreatePersonSchema } from "@/lib/validation/schemas";
+import logger from "@/lib/logger";
 
 // Server action to update a single person. RLS enforces that only
 // members with role=owner|editor can write. The compare-and-set on
@@ -32,12 +34,12 @@ export async function updatePerson(
   expectedUpdatedAt: string,
   edits: PersonEdits
 ): Promise<UpdatePersonResult> {
-  // Validation
+  const parsed = PersonEditsSchema.safeParse(edits);
+  if (!parsed.success) {
+    return { ok: false, error: "validation", message: parsed.error.issues[0].message };
+  }
   if (!edits.isPlaceholder && !edits.name.trim()) {
     return { ok: false, error: "validation", message: "Name is required for non-placeholder persons." };
-  }
-  if (!["M", "V", "X"].includes(edits.gender)) {
-    return { ok: false, error: "validation", message: "Invalid gender." };
   }
 
   const db = await createSupabaseServerClient();
@@ -67,6 +69,7 @@ export async function updatePerson(
     .maybeSingle();
 
   if (error) {
+    logger.error({ err: error, treeId, personId }, "updatePerson failed");
     return { ok: false, error: "unknown", message: error.message };
   }
 
@@ -509,12 +512,13 @@ export async function createPersonAndLink(
     gender: "M" | "V" | "X";
   }
 ): Promise<CreateAndLinkResult> {
+  const parsedNew = CreatePersonSchema.safeParse(newPerson);
+  if (!parsedNew.success) {
+    return { ok: false, error: "validation", message: parsedNew.error.issues[0].message };
+  }
   const name = newPerson.name.trim();
   if (!name) {
     return { ok: false, error: "validation", message: "Name is required." };
-  }
-  if (!["M", "V", "X"].includes(newPerson.gender)) {
-    return { ok: false, error: "validation", message: "Invalid gender." };
   }
 
   const db = await createSupabaseServerClient();

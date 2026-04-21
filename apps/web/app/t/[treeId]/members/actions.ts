@@ -4,6 +4,9 @@ import { randomBytes } from "node:crypto";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { CreateInviteSchema, ChangeMemberRoleSchema } from "@/lib/validation/schemas";
+import { inviteRateLimit } from "@/lib/ratelimit";
+import logger from "@/lib/logger";
 
 export type InviteRole = "viewer" | "editor";
 
@@ -15,6 +18,11 @@ export async function createInvite(
   treeId: string,
   role: InviteRole
 ): Promise<CreateInviteResult> {
+  const validated = CreateInviteSchema.safeParse({ treeId, role });
+  if (!validated.success) {
+    return { ok: false, error: "forbidden", message: validated.error.issues[0].message };
+  }
+
   const db = await createSupabaseServerClient();
   const {
     data: { user },
@@ -27,15 +35,20 @@ export async function createInvite(
     };
   }
 
+  const { success: rlOk } = await inviteRateLimit.limit(user.id);
+  if (!rlOk) {
+    return { ok: false, error: "unknown", message: "Invite rate limit reached. Try again later." };
+  }
+
   // 32 random bytes → 64-char hex. Plenty of entropy for an invite code.
   const code = randomBytes(32).toString("hex");
 
-  const { error } = await db.from("tree_invites").insert({
+  const { data: insertedInvite, error } = await db.from("tree_invites").insert({
     tree_id: treeId,
     code,
     role,
     created_by: user.id,
-  });
+  }).select("id").single();
   if (error) {
     if (error.code === "42501") {
       return {
@@ -44,8 +57,19 @@ export async function createInvite(
         message: "Only the tree owner can create invites.",
       };
     }
+    logger.error({ err: error, treeId }, "createInvite failed");
     return { ok: false, error: "unknown", message: error.message };
   }
+
+  await db.from("membership_audit").insert({
+    tree_id: treeId,
+    actor_id: user.id,
+    invite_id: insertedInvite?.id ?? null,
+    event: "invite_created",
+    new_role: role,
+  }).then(({ error: auditErr }) => {
+    if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+  });
 
   // Derive the URL from the actual request host so it works in any
   // environment (local, preview, production) without env var config.
@@ -70,6 +94,7 @@ export async function revokeInvite(
   inviteId: string
 ): Promise<RevokeInviteResult> {
   const db = await createSupabaseServerClient();
+  const { data: { user } } = await db.auth.getUser();
   const { error } = await db
     .from("tree_invites")
     .delete()
@@ -85,6 +110,18 @@ export async function revokeInvite(
     }
     return { ok: false, error: "unknown", message: error.message };
   }
+
+  if (user) {
+    await db.from("membership_audit").insert({
+      tree_id: treeId,
+      actor_id: user.id,
+      invite_id: inviteId,
+      event: "invite_revoked",
+    }).then(({ error: auditErr }) => {
+      if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+    });
+  }
+
   revalidatePath(`/t/${treeId}/members`);
   return { ok: true };
 }
@@ -181,6 +218,7 @@ export async function removeMember(
   userId: string
 ): Promise<MemberActionResult> {
   const db = await createSupabaseServerClient();
+  const { data: { user: actor } } = await db.auth.getUser();
   const { error } = await db
     .from("memberships")
     .delete()
@@ -191,6 +229,18 @@ export async function removeMember(
       return { ok: false, message: "Only the tree owner can remove members." };
     return { ok: false, message: error.message };
   }
+
+  if (actor) {
+    await db.from("membership_audit").insert({
+      tree_id: treeId,
+      actor_id: actor.id,
+      target_id: userId,
+      event: "member_removed",
+    }).then(({ error: auditErr }) => {
+      if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+    });
+  }
+
   revalidatePath(`/t/${treeId}/members`);
   return { ok: true };
 }
@@ -200,7 +250,13 @@ export async function changeMemberRole(
   userId: string,
   newRole: "viewer" | "editor"
 ): Promise<MemberActionResult> {
+  const validated = ChangeMemberRoleSchema.safeParse({ treeId, userId, newRole });
+  if (!validated.success) {
+    return { ok: false, message: validated.error.issues[0].message };
+  }
+
   const db = await createSupabaseServerClient();
+  const { data: { user: actor } } = await db.auth.getUser();
   const { error } = await db
     .from("memberships")
     .update({ role: newRole })
@@ -212,6 +268,19 @@ export async function changeMemberRole(
       return { ok: false, message: "Only the tree owner can change roles." };
     return { ok: false, message: error.message };
   }
+
+  if (actor) {
+    await db.from("membership_audit").insert({
+      tree_id: treeId,
+      actor_id: actor.id,
+      target_id: userId,
+      event: "role_changed",
+      new_role: newRole,
+    }).then(({ error: auditErr }) => {
+      if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+    });
+  }
+
   revalidatePath(`/t/${treeId}/members`);
   return { ok: true };
 }

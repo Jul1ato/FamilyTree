@@ -26,7 +26,7 @@ enable_signup = true
 [auth.email]
 enable_signup = true
 double_confirm_changes = true
-enable_confirmations = false  # dev convenience; enable in prod
+enable_confirmations = true
 
 [storage]
 enabled = true

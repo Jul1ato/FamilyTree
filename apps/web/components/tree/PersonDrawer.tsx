@@ -52,7 +52,7 @@ export function PersonDrawer({
 
   // Reset edit mode whenever the focused person changes.
   useEffect(() => {
-    setEditing(false);
+    setEditing(false); // eslint-disable-line react-hooks/set-state-in-effect
   }, [person?.id]);
 
   // Close on Escape.

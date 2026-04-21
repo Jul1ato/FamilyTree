@@ -771,6 +771,7 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
         onPointerCancel={onPointerUp}
         onDoubleClick={onDoubleClick}
         className="relative flex-1 touch-none select-none overflow-hidden bg-neutral-50"
+        // eslint-disable-next-line react-hooks/refs
         style={{ cursor: panRef.current ? "grabbing" : "grab" }}
       >
         <div

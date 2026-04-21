@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { loginRateLimit } from "@/lib/ratelimit";
 
 export default async function LoginPage({
   searchParams,
@@ -17,6 +18,13 @@ export default async function LoginPage({
     const email = String(formData.get("email") ?? "");
     const password = String(formData.get("password") ?? "");
     const nextParam = String(formData.get("next") ?? "/trees");
+    const { headers: importHeaders } = await import("next/headers");
+    const h = await importHeaders();
+    const ip = h.get("x-forwarded-for") ?? "unknown";
+    const { success } = await loginRateLimit.limit(ip);
+    if (!success) {
+      redirect(`/login?error=${encodeURIComponent("Too many attempts. Wait a minute.")}&next=${encodeURIComponent(nextParam)}`);
+    }
     const db = await createSupabaseServerClient();
     const { error } = await db.auth.signInWithPassword({ email, password });
     if (error) {

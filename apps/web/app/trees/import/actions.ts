@@ -5,6 +5,9 @@ import { parseHzbBuffer } from "@familytree/hzb-parser";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { seedTreeFromParse, type SeedReport } from "@/lib/import/seed";
+import { TreeImportSchema } from "@/lib/validation/schemas";
+import { importRateLimit } from "@/lib/ratelimit";
+import logger from "@/lib/logger";
 
 // Server action that accepts a .hzb upload + new tree name. Parses the
 // file in-process, creates a new tree owned by the current user, then
@@ -34,8 +37,9 @@ export async function createTreeFromHzb(
   const name = String(formData.get("name") ?? "").trim();
   const file = formData.get("file");
 
-  if (!name) {
-    return { ok: false, error: "validation", message: "Tree name is required." };
+  const nameValidation = TreeImportSchema.safeParse({ name });
+  if (!nameValidation.success) {
+    return { ok: false, error: "validation", message: nameValidation.error.issues[0].message };
   }
   if (!(file instanceof File) || file.size === 0) {
     return { ok: false, error: "validation", message: "Pick a .hzb file to upload." };
@@ -60,16 +64,22 @@ export async function createTreeFromHzb(
     return { ok: false, error: "auth", message: "You must be signed in." };
   }
 
+  const { success: rlOk } = await importRateLimit.limit(user.id);
+  if (!rlOk) {
+    return { ok: false, error: "unknown", message: "Import rate limit reached. Try again in an hour." };
+  }
+
   // Parse.
   let parsed;
   try {
     const buf = Buffer.from(await file.arrayBuffer());
     parsed = parseHzbBuffer(buf);
   } catch (err) {
+    logger.warn({ err }, "hzb parse error");
     return {
       ok: false,
       error: "parse",
-      message: `Could not parse the .hzb file: ${(err as Error).message}`,
+      message: "The file could not be parsed. Check that it is a valid .hzb export.",
     };
   }
 
@@ -92,6 +102,7 @@ export async function createTreeFromHzb(
     revalidatePath("/trees");
     return { ok: true, treeId, report, elapsedMs: Date.now() - t0 };
   } catch (err) {
+    logger.error({ err, treeId }, "import seed failed");
     // Best-effort rollback — remove the empty/partially-filled tree so
     // the user isn't left with a broken entry in their list.
     const svc = serviceSupabase();
@@ -99,7 +110,7 @@ export async function createTreeFromHzb(
     return {
       ok: false,
       error: "unknown",
-      message: `Import failed: ${(err as Error).message}`,
+      message: "Import failed. The file may be corrupted or unsupported.",
     };
   }
 }

@@ -10,7 +10,6 @@ import type { TreePayload, TreePerson, TreeRelation } from "./types";
 // Suspense boundaries or parallel segments don't double-fetch.
 export const fetchTreePayload = cache(async (treeId: string): Promise<TreePayload> => {
   const db = await createSupabaseServerClient();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (db as any).rpc("get_tree_payload", { p_tree_id: treeId });
   if (error) throw error;
   if (!data) return { persons: [], relations: [] };
@@ -91,7 +90,6 @@ function displayableDate(
 // sequential while-loop that could fire 17+ round-trips.
 export async function defaultFocusPersonId(treeId: string): Promise<string | null> {
   const db = await createSupabaseServerClient();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (db as any).rpc("get_default_focus_person", { p_tree_id: treeId });
   if (error) throw error;
   return (data as string | null) ?? null;
