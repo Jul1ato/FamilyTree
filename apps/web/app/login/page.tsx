@@ -28,8 +28,12 @@ export default async function LoginPage({
     const password = String(formData.get("password") ?? "");
     const nextParam = String(formData.get("next") ?? "/trees");
     const db = await createSupabaseServerClient();
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-    const emailRedirectTo = `${siteUrl}/auth/callback?next=${encodeURIComponent(nextParam)}`;
+    const { headers } = await import("next/headers");
+    const h = await headers();
+    const host = h.get("host") ?? "";
+    const proto = h.get("x-forwarded-proto") ?? "https";
+    const origin = host ? `${proto}://${host}` : (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000");
+    const emailRedirectTo = `${origin}/auth/callback?next=${encodeURIComponent(nextParam)}`;
     const { error } = await db.auth.signUp({ email, password, options: { emailRedirectTo } });
     if (error) {
       redirect(`/login?mode=signup&error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`);

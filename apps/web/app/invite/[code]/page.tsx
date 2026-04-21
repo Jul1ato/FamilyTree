@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { peekInvite } from "@/app/t/[treeId]/members/actions";
 import { AcceptInviteButton } from "./AcceptInviteButton";
@@ -13,17 +12,15 @@ export default async function InviteLandingPage({
 }) {
   const { code } = await params;
 
-  // If not signed in, kick through the login flow, preserving this
-  // invite URL as `next` so we come back here after signup/signin.
   const db = await createSupabaseServerClient();
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) {
-    redirect(`/login?next=${encodeURIComponent(`/invite/${code}`)}`);
-  }
 
+  // Show the invite preview to everyone — auth is only needed to accept.
+  // peek_tree_invite is SECURITY DEFINER so it runs without a session.
   const preview = await peekInvite(code);
+  const loginHref = `/login?next=${encodeURIComponent(`/invite/${code}`)}`;
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
@@ -31,21 +28,25 @@ export default async function InviteLandingPage({
 
       {!preview ? (
         <div className="rounded border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          This invite link isn&apos;t valid.
-          <div className="mt-3">
-            <Link href="/trees" className="text-xs underline">
-              Go to your trees
-            </Link>
-          </div>
+          This invite link isn&apos;t valid or has already expired.
+          {user ? (
+            <div className="mt-3">
+              <Link href="/trees" className="text-xs underline">
+                Go to your trees
+              </Link>
+            </div>
+          ) : null}
         </div>
       ) : preview.accepted ? (
         <div className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           This invite has already been used.
-          <div className="mt-3">
-            <Link href={`/t/${preview.treeId}/tree`} className="text-xs underline">
-              Open &ldquo;{preview.treeName}&rdquo;
-            </Link>
-          </div>
+          {user ? (
+            <div className="mt-3">
+              <Link href={`/t/${preview.treeId}/tree`} className="text-xs underline">
+                Open &ldquo;{preview.treeName}&rdquo;
+              </Link>
+            </div>
+          ) : null}
         </div>
       ) : new Date(preview.expiresAt) < new Date() ? (
         <div className="rounded border border-red-200 bg-red-50 p-4 text-sm text-red-800">
@@ -62,13 +63,33 @@ export default async function InviteLandingPage({
             </span>
             .
           </p>
-          <AcceptInviteButton code={code} />
-          <p className="mt-3 text-xs text-neutral-500">
-            Signed in as {user.email}.{" "}
-            <Link href="/login" className="underline">
-              Switch account
-            </Link>
-          </p>
+
+          {user ? (
+            <>
+              <AcceptInviteButton code={code} />
+              <p className="mt-3 text-xs text-neutral-500">
+                Signed in as {user.email}.{" "}
+                <Link href={loginHref} className="underline">
+                  Switch account
+                </Link>
+              </p>
+            </>
+          ) : (
+            <div className="space-y-2">
+              <Link
+                href={loginHref}
+                className="block w-full rounded bg-neutral-900 px-4 py-2 text-center text-sm font-medium text-white hover:bg-neutral-800"
+              >
+                Sign in to accept
+              </Link>
+              <Link
+                href={`/login?mode=signup&next=${encodeURIComponent(`/invite/${code}`)}`}
+                className="block w-full rounded border border-neutral-300 px-4 py-2 text-center text-sm text-neutral-700 hover:bg-neutral-50"
+              >
+                Create account &amp; accept
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </main>
