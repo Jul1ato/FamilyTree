@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { MembersManager } from "./MembersManager";
 import { listMembers } from "./actions";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,8 @@ export default async function MembersPage({
 }) {
   const { treeId } = await params;
   const db = await createSupabaseServerClient();
+  const t = await getT();
 
-  // Only owners can manage members. Everyone else just sees their own role.
   const {
     data: { user },
   } = await db.auth.getUser();
@@ -26,7 +27,6 @@ export default async function MembersPage({
 
   const isOwner = myMembership?.role === "owner";
 
-  // Invites are RLS-filtered to owners. Non-owners get an empty list here.
   const { data: invites } = await db
     .from("tree_invites")
     .select("id, code, role, created_at, expires_at, accepted_at, accepted_by")
@@ -38,16 +38,15 @@ export default async function MembersPage({
   return (
     <main className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
-        <h2 className="text-xl font-semibold">Members</h2>
+        <h2 className="text-xl font-semibold">{t("members")}</h2>
         <Link href={`/t/${treeId}/tree`} className="text-sm text-neutral-500 underline">
-          Back to tree
+          {t("backToTree")}
         </Link>
       </div>
 
       {!isOwner ? (
         <div className="rounded border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
-          Only the tree owner can manage members and invites. Your current
-          role:{" "}
+          {t("notOwnerMsg")}{" "}
           <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs">
             {myMembership?.role ?? "—"}
           </span>

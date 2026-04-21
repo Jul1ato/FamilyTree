@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getT } from "@/lib/i18n/server";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
 export default async function LoginPage({
   searchParams,
@@ -8,6 +10,7 @@ export default async function LoginPage({
 }) {
   const { next = "/trees", error, mode } = await searchParams;
   const isSignup = mode === "signup";
+  const t = await getT();
 
   async function signIn(formData: FormData) {
     "use server";
@@ -43,10 +46,15 @@ export default async function LoginPage({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
-      <h1 className="mb-1 text-2xl font-semibold">Family Tree</h1>
-      <p className="mb-6 text-sm text-neutral-600">
-        {isSignup ? "Create an account" : "Sign in to continue"}
-      </p>
+      <div className="mb-6 flex items-start justify-between">
+        <div>
+          <h1 className="mb-1 text-2xl font-semibold">{t("appName")}</h1>
+          <p className="text-sm text-neutral-600">
+            {isSignup ? t("createAnAccount") : t("signInToContinue")}
+          </p>
+        </div>
+        <LanguageSwitcher />
+      </div>
 
       {error ? (
         <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
@@ -57,7 +65,7 @@ export default async function LoginPage({
       <form action={isSignup ? signUp : signIn} className="flex flex-col gap-3">
         <input type="hidden" name="next" value={next} />
         <label className="flex flex-col gap-1 text-sm">
-          Email
+          {t("emailLabel")}
           <input
             type="email"
             name="email"
@@ -67,7 +75,7 @@ export default async function LoginPage({
           />
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          Password
+          {t("passwordLabel")}
           <input
             type="password"
             name="password"
@@ -81,18 +89,18 @@ export default async function LoginPage({
           type="submit"
           className="mt-2 rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
         >
-          {isSignup ? "Create account" : "Sign in"}
+          {isSignup ? t("createAccount") : t("signIn")}
         </button>
       </form>
 
       <p className="mt-6 text-center text-xs text-neutral-500">
         {isSignup ? (
           <a href={`/login?next=${encodeURIComponent(next)}`} className="underline">
-            Already have an account? Sign in
+            {t("alreadyHaveAccount")}
           </a>
         ) : (
           <a href={`/login?mode=signup&next=${encodeURIComponent(next)}`} className="underline">
-            Need an account? Sign up
+            {t("needAnAccount")}
           </a>
         )}
       </p>

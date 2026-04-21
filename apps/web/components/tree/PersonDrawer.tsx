@@ -16,6 +16,7 @@ import {
   type UpdatePersonResult,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { PersonPicker } from "./PersonPicker";
+import { useT } from "@/lib/i18n/context";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 
@@ -46,6 +47,7 @@ export function PersonDrawer({
   onPatchPerson,
   onPatchRelations,
 }: Props) {
+  const t = useT();
   const [editing, setEditing] = useState(false);
 
   // Reset edit mode whenever the focused person changes.
@@ -65,16 +67,23 @@ export function PersonDrawer({
 
   if (!person) return null;
 
+  const genderLabel =
+    person.gender === "M"
+      ? t("genderMale")
+      : person.gender === "V"
+      ? t("genderFemale")
+      : t("genderUnknown");
+
   return (
     <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-neutral-200 bg-white">
       <header className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
         <div>
           <div className="text-base font-semibold">
-            {person.name || "(unnamed)"}
+            {person.name || t("unnamed")}
           </div>
           <div className="text-xs text-neutral-500">
-            {person.gender === "M" ? "Male" : person.gender === "V" ? "Female" : "Unknown"}
-            {person.nickname ? ` · “${person.nickname}”` : null}
+            {genderLabel}
+            {person.nickname ? ` · "${person.nickname}"` : null}
           </div>
         </div>
         <button
@@ -113,9 +122,17 @@ export function PersonDrawer({
 }
 
 function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }) {
+  const t = useT();
   const avatarUrl = person.avatarPath
     ? `${SUPABASE_URL}/storage/v1/object/public/person-avatars/${person.avatarPath}`
     : null;
+
+  function statusLabel(): string {
+    if (person.alive === true) return t("statusLiving");
+    const hasDeathEvidence = !!(person.death || person.deathRaw);
+    if (person.alive === false && hasDeathEvidence) return t("statusDeceased");
+    return t("statusUnknown");
+  }
 
   return (
     <div className="space-y-4 p-4 text-sm">
@@ -129,25 +146,22 @@ function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }
           />
         </div>
       ) : null}
-      <Row label="Full name" value={person.name} />
+      <Row label={t("fullName")} value={person.name} />
       <div className="grid grid-cols-3 gap-2">
-        <Row label="First" value={person.firstName} small />
-        <Row label="Middle" value={person.middleName} small />
-        <Row label="Surname" value={person.surname} small />
+        <Row label={t("firstName")} value={person.firstName} small />
+        <Row label={t("middleName")} value={person.middleName} small />
+        <Row label={t("surname")} value={person.surname} small />
       </div>
-      <Row label="Nickname" value={person.nickname} />
+      <Row label={t("nickname")} value={person.nickname} />
       <div className="grid grid-cols-2 gap-2">
-        <Row label="Birth" value={person.birth ?? ""} small />
-        <Row label="Death" value={person.death ?? ""} small />
+        <Row label={t("birth")} value={person.birth ?? ""} small />
+        <Row label={t("death")} value={person.death ?? ""} small />
       </div>
-      <Row
-        label="Status"
-        value={statusLabel(person)}
-      />
-      <Row label="Notes" value={person.notes} multiline />
+      <Row label={t("status")} value={statusLabel()} />
+      <Row label={t("notes")} value={person.notes} multiline />
       {person.isPlaceholder ? (
         <div className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-          Flagged as N.N. placeholder — hidden from the visual tree.
+          {t("placeholderNotice")}
         </div>
       ) : null}
       <button
@@ -155,7 +169,7 @@ function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }
         onClick={onEdit}
         className="w-full rounded bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-800"
       >
-        Edit
+        {t("edit")}
       </button>
     </div>
   );
@@ -203,6 +217,7 @@ function EditForm({
   onSaved: () => void;
   onPatchPerson: (updated: TreePerson) => void;
 }) {
+  const t = useT();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -267,7 +282,7 @@ function EditForm({
     >
       <AvatarUpload treeId={treeId} person={person} onPatchPerson={onPatchPerson} />
 
-      <Field label="Full name">
+      <Field label={t("fullName")}>
         <input
           required={!form.isPlaceholder}
           value={form.name}
@@ -276,7 +291,7 @@ function EditForm({
         />
       </Field>
       <div className="grid grid-cols-3 gap-2">
-        <Field label="First">
+        <Field label={t("firstName")}>
           <input
             value={form.firstName}
             onChange={(e) => {
@@ -290,7 +305,7 @@ function EditForm({
             className={inputCls}
           />
         </Field>
-        <Field label="Middle">
+        <Field label={t("middleName")}>
           <input
             value={form.middleName}
             onChange={(e) => {
@@ -304,7 +319,7 @@ function EditForm({
             className={inputCls}
           />
         </Field>
-        <Field label="Surname">
+        <Field label={t("surname")}>
           <input
             value={form.surname}
             onChange={(e) => {
@@ -319,43 +334,43 @@ function EditForm({
           />
         </Field>
       </div>
-      <Field label="Nickname">
+      <Field label={t("nickname")}>
         <input
           value={form.nickname}
           onChange={(e) => setForm({ ...form, nickname: e.target.value })}
           className={inputCls}
         />
       </Field>
-      <Field label="Gender">
+      <Field label={t("genderLabel")}>
         <select
           value={form.gender}
           onChange={(e) => setForm({ ...form, gender: e.target.value as "M" | "V" | "X" })}
           className={inputCls}
         >
-          <option value="M">Male</option>
-          <option value="V">Female</option>
-          <option value="X">Unknown / non-binary</option>
+          <option value="M">{t("genderMaleOption")}</option>
+          <option value="V">{t("genderFemaleOption")}</option>
+          <option value="X">{t("genderUnknownOption")}</option>
         </select>
       </Field>
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Birth">
+        <Field label={t("birth")}>
           <input
             value={form.birthDateRaw}
             onChange={(e) => setForm({ ...form, birthDateRaw: e.target.value })}
-            placeholder="e.g. 1823 or 12-03-1823"
+            placeholder={t("datePlaceholder")}
             className={inputCls}
           />
         </Field>
-        <Field label="Death">
+        <Field label={t("death")}>
           <input
             value={form.deathDateRaw}
             onChange={(e) => setForm({ ...form, deathDateRaw: e.target.value })}
-            placeholder="e.g. 1889 or 04-07-1889"
+            placeholder={t("datePlaceholder")}
             className={inputCls}
           />
         </Field>
       </div>
-      <Field label="Status">
+      <Field label={t("status")}>
         <select
           value={form.alive === null ? "" : form.alive ? "alive" : "deceased"}
           onChange={(e) => {
@@ -367,12 +382,12 @@ function EditForm({
           }}
           className={inputCls}
         >
-          <option value="">Unknown</option>
-          <option value="alive">Living</option>
-          <option value="deceased">Deceased</option>
+          <option value="">{t("statusUnknownOption")}</option>
+          <option value="alive">{t("statusLivingOption")}</option>
+          <option value="deceased">{t("statusDeceasedOption")}</option>
         </select>
       </Field>
-      <Field label="Notes">
+      <Field label={t("notes")}>
         <textarea
           value={form.notes}
           onChange={(e) => setForm({ ...form, notes: e.target.value })}
@@ -386,7 +401,7 @@ function EditForm({
           checked={form.isPlaceholder}
           onChange={(e) => setForm({ ...form, isPlaceholder: e.target.checked })}
         />
-        Placeholder (N.N.) — hidden from the visual tree
+        {t("placeholderCheckbox")}
       </label>
 
       {error ? (
@@ -401,7 +416,7 @@ function EditForm({
           disabled={!dirty || pending}
           className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
         >
-          {pending ? "Updating…" : "Update"}
+          {pending ? t("updating") : t("update")}
         </button>
         <button
           type="button"
@@ -409,7 +424,7 @@ function EditForm({
           disabled={pending}
           className="rounded border border-neutral-300 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
         >
-          Cancel
+          {t("cancel")}
         </button>
       </div>
 
@@ -420,7 +435,7 @@ function EditForm({
       />
 
       <div className="pt-3 text-[10px] text-neutral-400">
-        updated {person.updatedAt.slice(0, 19).replace("T", " ")} UTC
+        {t("updatedAt", { datetime: person.updatedAt.slice(0, 19).replace("T", " ") })}
       </div>
     </form>
   );
@@ -543,6 +558,7 @@ function DeletePersonButton({
   personName: string;
 }) {
   const router = useRouter();
+  const t = useT();
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -570,19 +586,15 @@ function DeletePersonButton({
           onClick={() => setConfirming(true)}
           className="text-xs font-medium text-red-600 underline hover:text-red-700"
         >
-          Delete this person
+          {t("deleteThisPerson")}
         </button>
       ) : (
         <div className="space-y-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-900">
           <div>
-            Permanently delete <strong>{personName || "(unnamed)"}</strong>?
+            {t("permanentlyDelete", { name: personName || t("unnamed") })}
             <br />
             <br />
-            Their edges in the tree are removed (links to their parents,
-            partner, and children). The connected <em>people themselves are
-            kept</em>. Relatives whose only link was this person may become
-            unreachable from the current view — find them via the search
-            box and reconnect them if needed. This cannot be undone.
+            {t("deleteWarning")}
           </div>
           {error ? <div className="text-red-700">{error}</div> : null}
           <div className="flex items-center gap-2">
@@ -592,7 +604,7 @@ function DeletePersonButton({
               disabled={pending}
               className="rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300"
             >
-              {pending ? "Deleting…" : "Yes, delete"}
+              {pending ? t("deleting") : t("yesDelete")}
             </button>
             <button
               type="button"
@@ -603,7 +615,7 @@ function DeletePersonButton({
               disabled={pending}
               className="rounded border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 hover:bg-neutral-50"
             >
-              Cancel
+              {t("cancel")}
             </button>
           </div>
         </div>
@@ -628,6 +640,7 @@ function RelationsSection({
   onPatchRelations: (add: TreeRelation[], remove: TreeRelation[]) => void;
 }) {
   const router = useRouter();
+  const t = useT();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -703,7 +716,7 @@ function RelationsSection({
   return (
     <section className="border-t border-neutral-200 p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Relations</h3>
+        <h3 className="text-sm font-semibold">{t("relationsSection")}</h3>
         <button
           type="button"
           onClick={() => {
@@ -712,7 +725,7 @@ function RelationsSection({
           }}
           className="text-xs text-neutral-600 underline hover:text-neutral-900"
         >
-          {editing ? "Done" : "Edit"}
+          {editing ? t("done") : t("edit")}
         </button>
       </div>
 
@@ -723,7 +736,7 @@ function RelationsSection({
       ) : null}
 
       <RelationList
-        title="Parents"
+        title={t("parentsLabel")}
         people={relations.parents}
         onFocus={onFocus}
         onRemove={editing ? (id) => handleRemove(id, "parent_child", "parent") : null}
@@ -736,7 +749,7 @@ function RelationsSection({
             excludeIds={alreadyRelatedIds}
             onPick={handleAddParent}
             onCreate={(name, gender) => handleCreate("parent", name, gender)}
-            placeholder="Add parent…"
+            placeholder={t("addParent")}
             disabled={pending}
           />
         </div>
@@ -744,7 +757,7 @@ function RelationsSection({
 
       <div className="mt-4" />
       <RelationList
-        title="Partners"
+        title={t("partnersLabel")}
         people={relations.partners}
         onFocus={onFocus}
         onRemove={editing ? (id) => handleRemove(id, "partner", "partner") : null}
@@ -757,7 +770,7 @@ function RelationsSection({
             excludeIds={alreadyRelatedIds}
             onPick={(id) => handleAdd(id, "partner")}
             onCreate={(name, gender) => handleCreate("partner", name, gender)}
-            placeholder="Add partner…"
+            placeholder={t("addPartner")}
             disabled={pending}
           />
         </div>
@@ -765,7 +778,7 @@ function RelationsSection({
 
       <div className="mt-4" />
       <RelationList
-        title={`Children (${relations.children.length})`}
+        title={t("childrenLabel", { count: relations.children.length })}
         people={relations.children}
         onFocus={onFocus}
         onRemove={editing ? (id) => handleRemove(id, "parent_child", "child") : null}
@@ -778,7 +791,7 @@ function RelationsSection({
             excludeIds={alreadyRelatedIds}
             onPick={handleAddChild}
             onCreate={(name, gender) => handleCreate("child", name, gender)}
-            placeholder="Add child…"
+            placeholder={t("addChild")}
             disabled={pending}
           />
         </div>
@@ -800,13 +813,14 @@ function RelationList({
   onRemove: ((id: string) => void) | null;
   disabled?: boolean;
 }) {
+  const t = useT();
   return (
     <div>
       <div className="mb-1 text-xs font-medium uppercase tracking-wide text-neutral-500">
         {title}
       </div>
       {people.length === 0 ? (
-        <div className="text-xs text-neutral-400">None</div>
+        <div className="text-xs text-neutral-400">{t("noRelations")}</div>
       ) : (
         <ul className="space-y-1">
           {people.map((p) => (
@@ -819,7 +833,7 @@ function RelationList({
                 onClick={() => onFocus(p.id)}
                 className="flex-1 truncate text-left"
               >
-                {p.name || "(unnamed)"}
+                {p.name || t("unnamed")}
                 {p.birth ? (
                   <span className="ml-2 text-xs text-neutral-500">{p.birth}</span>
                 ) : null}
@@ -848,12 +862,6 @@ function RelationList({
 // never updated from the default. Only trust a "Deceased" reading when
 // we have a second signal: a known death date in the raw Haza column.
 // The user can always set it explicitly via the edit form.
-function statusLabel(person: TreePerson): string {
-  if (person.alive === true) return "Living";
-  const hasDeathEvidence = !!(person.death || person.deathRaw);
-  if (person.alive === false && hasDeathEvidence) return "Deceased";
-  return "Unknown";
-}
 
 const inputCls =
   "w-full rounded border border-neutral-300 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-600";

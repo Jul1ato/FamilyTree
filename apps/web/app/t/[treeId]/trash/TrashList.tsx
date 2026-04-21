@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { restorePerson } from "@/app/t/[treeId]/tree/[personId]/actions";
+import { useT } from "@/lib/i18n/context";
+import { useLocale } from "@/lib/i18n/context";
 
 interface Entry {
   id: string;
@@ -21,6 +23,8 @@ export function TrashList({
   entries: Entry[];
 }) {
   const router = useRouter();
+  const t = useT();
+  const { locale } = useLocale();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -38,13 +42,13 @@ export function TrashList({
         return;
       }
       if (result.skippedRelations > 0) {
-        setMessage(
-          `Restored “${entry.person_name}” but ${result.skippedRelations} relation${
-            result.skippedRelations === 1 ? " was" : "s were"
-          } skipped (the other endpoint no longer exists).`
-        );
+        const n = result.skippedRelations;
+        const rels = locale === "nl"
+          ? `${n} relatie${n === 1 ? "" : "s"}`
+          : `${n} relation${n === 1 ? "" : "s"}`;
+        setMessage(t("restoredWithSkipped", { name: entry.person_name, n, relations: rels }));
       } else {
-        setMessage(`Restored “${entry.person_name}”.`);
+        setMessage(t("restoredOk", { name: entry.person_name }));
       }
       router.refresh();
     });
@@ -53,7 +57,7 @@ export function TrashList({
   if (entries.length === 0) {
     return (
       <div className="rounded border border-neutral-200 bg-white p-6 text-sm text-neutral-600">
-        Nothing here. Deleted persons appear here so you can restore them.
+        {t("nothingInTrash")}
       </div>
     );
   }
@@ -76,15 +80,16 @@ export function TrashList({
           const rels = Array.isArray(e.relations_snapshot)
             ? e.relations_snapshot.length
             : 0;
+          const relWord = rels === 1 ? t("relationSingular") : t("relationPlural");
           return (
             <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">
-                  {e.person_name || "(unnamed)"}
+                  {e.person_name || t("unnamed")}
                 </div>
                 <div className="text-xs text-neutral-500">
-                  Deleted {new Date(e.deleted_at).toLocaleString()} ·{" "}
-                  {rels} relation{rels === 1 ? "" : "s"} saved
+                  {t("deleted")} {new Date(e.deleted_at).toLocaleString()} ·{" "}
+                  {rels} {relWord} {t("saved")}
                 </div>
               </div>
               <button
@@ -93,7 +98,7 @@ export function TrashList({
                 disabled={pendingId === e.id}
                 className="rounded bg-neutral-900 px-3 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
               >
-                {pendingId === e.id ? "Restoring…" : "Restore"}
+                {pendingId === e.id ? t("restoring") : t("restore")}
               </button>
             </li>
           );

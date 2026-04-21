@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getT } from "@/lib/i18n/server";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +13,9 @@ export default async function TreesPage() {
   } = await db.auth.getUser();
   if (!user) redirect("/login?next=/trees");
 
-  // RLS restricts this query to trees the user is a member of. The
-  // memberships row inserted by the owner-membership trigger (set up in
-  // the migration) is what makes the newly-imported tree visible.
+  const t = await getT();
+
+  // RLS restricts this query to trees the user is a member of.
   const { data: trees, error } = await db
     .from("trees")
     .select("id, name, created_at")
@@ -22,15 +24,16 @@ export default async function TreesPage() {
   return (
     <main className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
-        <h1 className="text-2xl font-semibold">Your trees</h1>
+        <h1 className="text-2xl font-semibold">{t("yourTrees")}</h1>
         <div className="flex items-center gap-4">
           <Link
             href="/trees/import"
             className="rounded bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
           >
-            Import .hzb
+            {t("importHzb")}
           </Link>
-          <SignOutButton />
+          <SignOutButton label={t("signOut")} />
+          <LanguageSwitcher />
         </div>
       </div>
 
@@ -42,15 +45,15 @@ export default async function TreesPage() {
 
       {trees && trees.length > 0 ? (
         <ul className="divide-y divide-neutral-200 rounded border border-neutral-200 bg-white">
-          {trees.map((t) => (
-            <li key={t.id}>
+          {trees.map((t_) => (
+            <li key={t_.id}>
               <Link
-                href={`/t/${t.id}`}
+                href={`/t/${t_.id}`}
                 className="flex items-center justify-between px-4 py-3 hover:bg-neutral-50"
               >
-                <span className="font-medium">{t.name}</span>
+                <span className="font-medium">{t_.name}</span>
                 <span className="text-xs text-neutral-500">
-                  {new Date(t.created_at).toLocaleDateString()}
+                  {new Date(t_.created_at).toLocaleDateString()}
                 </span>
               </Link>
             </li>
@@ -58,7 +61,7 @@ export default async function TreesPage() {
         </ul>
       ) : (
         <p className="rounded border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
-          You don&apos;t have any trees yet. Import one via the CLI in
+          {t("noTreesYetBefore")}{" "}
           <code className="mx-1 rounded bg-neutral-100 px-1">apps/importer</code>.
         </p>
       )}
@@ -66,7 +69,7 @@ export default async function TreesPage() {
   );
 }
 
-function SignOutButton() {
+function SignOutButton({ label }: { label: string }) {
   async function signOut() {
     "use server";
     const { redirect } = await import("next/navigation");
@@ -80,7 +83,7 @@ function SignOutButton() {
         type="submit"
         className="text-sm text-neutral-600 underline underline-offset-4 hover:text-neutral-900"
       >
-        Sign out
+        {label}
       </button>
     </form>
   );

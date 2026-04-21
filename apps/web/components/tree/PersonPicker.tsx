@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { TreePerson } from "@/lib/tree/types";
+import { useT } from "@/lib/i18n/context";
 
 // Type-ahead picker over an in-memory list of persons. We already load
 // the full payload for the viewer, so search stays client-side and
@@ -9,8 +10,7 @@ import type { TreePerson } from "@/lib/tree/types";
 //
 // Optional "+ Create" row: if `onCreate` is supplied, we surface a
 // "+ Create '<typed>'" action when the user has typed something and no
-// existing result is selected. Picks an existing person OR creates a
-// new one on the fly.
+// existing result is selected.
 
 interface Props {
   persons: TreePerson[];
@@ -26,12 +26,15 @@ export function PersonPicker({
   excludeIds,
   onPick,
   onCreate,
-  placeholder = "Type a name…",
+  placeholder,
   disabled,
 }: Props) {
+  const t = useT();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [gender, setGender] = useState<"M" | "V" | "X">("X");
+
+  const resolvedPlaceholder = placeholder ?? t("typeAName");
 
   const matches = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -64,10 +67,9 @@ export function PersonPicker({
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => {
-          // Delay so clicks on menu items still fire.
           setTimeout(() => setOpen(false), 180);
         }}
-        placeholder={placeholder}
+        placeholder={resolvedPlaceholder}
         disabled={disabled}
         className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-600 disabled:cursor-not-allowed disabled:bg-neutral-100"
       />
@@ -87,7 +89,7 @@ export function PersonPicker({
                     }}
                     className="block w-full truncate px-2 py-1 text-left text-sm hover:bg-neutral-100"
                   >
-                    {p.name || "(unnamed)"}
+                    {p.name || t("unnamed")}
                     {p.birth ? (
                       <span className="ml-2 text-xs text-neutral-500">{p.birth}</span>
                     ) : null}
@@ -100,7 +102,7 @@ export function PersonPicker({
           {showCreate ? (
             <div className="border-t border-neutral-100 bg-neutral-50 p-2">
               <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-neutral-500">
-                No match — create new
+                {t("noMatchCreate")}
               </div>
               <div className="flex items-center gap-1">
                 <select
@@ -108,7 +110,7 @@ export function PersonPicker({
                   onChange={(e) => setGender(e.target.value as "M" | "V" | "X")}
                   onMouseDown={(e) => e.stopPropagation()}
                   className="rounded border border-neutral-300 bg-white px-1 py-1 text-xs"
-                  aria-label="Gender for new person"
+                  aria-label={t("genderForNew")}
                 >
                   <option value="X">?</option>
                   <option value="M">M</option>
@@ -126,7 +128,7 @@ export function PersonPicker({
                   }}
                   className="flex-1 truncate rounded bg-neutral-900 px-2 py-1 text-left text-xs text-white hover:bg-neutral-800"
                 >
-                  + Create &ldquo;{trimmed}&rdquo;
+                  {t("createNew", { name: trimmed })}
                 </button>
               </div>
             </div>

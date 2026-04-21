@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getT } from "@/lib/i18n/server";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,7 @@ export default async function TreeLayout({
   params: Promise<{ treeId: string }>;
 }) {
   const { treeId } = await params;
+  const t = await getT();
 
   const db = await createSupabaseServerClient();
   const {
@@ -38,25 +41,32 @@ export default async function TreeLayout({
     .maybeSingle();
 
   // Show a live count of restorable deletions in the header so users
-  // can find the trash bin without hunting for it. Cheap thanks to the
-  // partial index `deletion_audit_tree_idx WHERE restored_at IS NULL`.
+  // can find the trash bin without hunting for it.
   const { count: trashCount } = await db
     .from("deletion_audit")
     .select("*", { count: "exact", head: true })
     .eq("tree_id", treeId)
     .is("restored_at", null);
 
+  const roleLabel = membership?.role
+    ? (membership.role === "owner"
+        ? t("roleOwner")
+        : membership.role === "editor"
+        ? t("roleEditor")
+        : t("roleViewer"))
+    : null;
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex items-center justify-between border-b border-neutral-200 bg-white px-4 py-3">
         <div className="flex items-center gap-3">
           <Link href="/trees" className="text-sm text-neutral-500 hover:text-neutral-900">
-            ← trees
+            {t("navBackToTrees")}
           </Link>
           <h1 className="text-base font-semibold">{tree.name}</h1>
-          {membership?.role ? (
+          {roleLabel ? (
             <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">
-              {membership.role}
+              {roleLabel}
             </span>
           ) : null}
         </div>
@@ -66,16 +76,17 @@ export default async function TreeLayout({
               href={`/t/${treeId}/members`}
               className="hover:text-neutral-900"
             >
-              Members
+              {t("navMembers")}
             </Link>
           ) : null}
           <Link
             href={`/t/${treeId}/trash`}
             className="hover:text-neutral-900"
           >
-            Trash{trashCount ? ` (${trashCount})` : ""}
+            {t("navTrash")}{trashCount ? ` (${trashCount})` : ""}
           </Link>
           <span>{user.email}</span>
+          <LanguageSwitcher />
         </div>
       </header>
       <div className="flex-1">{children}</div>

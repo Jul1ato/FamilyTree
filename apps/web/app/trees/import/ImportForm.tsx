@@ -3,9 +3,11 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createTreeFromHzb, type CreateFromHzbResult } from "./actions";
+import { useT } from "@/lib/i18n/context";
 
 export function ImportForm() {
   const router = useRouter();
+  const t = useT();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<CreateFromHzbResult | null>(null);
@@ -16,11 +18,11 @@ export function ImportForm() {
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!file) {
-      setError("Pick a .hzb file first.");
+      setError(t("pickFileFirst"));
       return;
     }
     if (!name.trim()) {
-      setError("Give the tree a name.");
+      setError(t("giveTreeName"));
       return;
     }
     setError(null);
@@ -32,8 +34,6 @@ export function ImportForm() {
       const result = await createTreeFromHzb(fd);
       setReport(result);
       if (result.ok) {
-        // Give the user a moment to see the stats before we jump into
-        // the tree — feels more confident than a silent redirect.
         setTimeout(() => router.push(`/t/${result.treeId}/tree`), 800);
       } else {
         setError(result.message);
@@ -52,13 +52,13 @@ export function ImportForm() {
     <form onSubmit={submit} className="space-y-4">
       <label className="block">
         <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-neutral-500">
-          Tree name
+          {t("treeName")}
         </span>
         <input
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Papa's side"
+          placeholder={t("treeNamePlaceholder")}
           className="w-full rounded border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-neutral-600"
         />
       </label>
@@ -87,13 +87,13 @@ export function ImportForm() {
               onClick={() => setFile(null)}
               className="text-xs text-neutral-500 underline"
             >
-              Pick a different file
+              {t("pickDifferentFile")}
             </button>
           </>
         ) : (
           <>
-            <span className="text-neutral-700">Drag & drop a .hzb file here</span>
-            <span className="text-xs text-neutral-500">or click to browse</span>
+            <span className="text-neutral-700">{t("dragDropFile")}</span>
+            <span className="text-xs text-neutral-500">{t("orClickToBrowse")}</span>
           </>
         )}
         <input
@@ -112,13 +112,15 @@ export function ImportForm() {
 
       {report && report.ok ? (
         <div className="rounded border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-          Imported {report.report.personsInserted.toLocaleString()} persons and{" "}
-          {report.report.relationsInserted.toLocaleString()} relations in{" "}
-          {(report.elapsedMs / 1000).toFixed(1)} s.{" "}
+          {t("importedLine", {
+            persons: report.report.personsInserted.toLocaleString(),
+            relations: report.report.relationsInserted.toLocaleString(),
+            seconds: (report.elapsedMs / 1000).toFixed(1),
+          })}{" "}
           {report.report.relationsOrphaned > 0
-            ? `(${report.report.relationsOrphaned} orphan relations skipped.)`
+            ? t("orphanSkipped", { n: report.report.relationsOrphaned })
             : null}{" "}
-          Redirecting…
+          {t("redirecting")}
         </div>
       ) : null}
 
@@ -127,7 +129,7 @@ export function ImportForm() {
         disabled={pending}
         className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
       >
-        {pending ? "Importing…" : "Import"}
+        {pending ? t("importing") : t("import")}
       </button>
     </form>
   );

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,7 @@ export default async function TreeDashboard({
 }) {
   const { treeId } = await params;
   const db = await createSupabaseServerClient();
+  const t = await getT();
 
   const [
     { count: personCount },
@@ -35,17 +37,17 @@ export default async function TreeDashboard({
 
   return (
     <main className="mx-auto max-w-3xl p-6">
-      <h2 className="mb-4 text-xl font-semibold">Dashboard</h2>
+      <h2 className="mb-4 text-xl font-semibold">{t("dashboard")}</h2>
 
       <div className="mb-6 grid grid-cols-3 gap-3">
-        <Stat label="Persons" value={personCount ?? 0} />
-        <Stat label="Relations" value={relationCount ?? 0} />
-        <Stat label="N.N. placeholders" value={placeholderCount ?? 0} />
+        <Stat label={t("persons")} value={personCount ?? 0} />
+        <Stat label={t("relations")} value={relationCount ?? 0} />
+        <Stat label={t("placeholders")} value={placeholderCount ?? 0} />
       </div>
 
       <section className="rounded border border-neutral-200 bg-white p-4">
         <h3 className="mb-3 text-sm font-medium text-neutral-600">
-          First 10 persons
+          {t("first10Persons")}
         </h3>
         <ul className="divide-y divide-neutral-100">
           {samplePersons?.map((p) => (
@@ -67,10 +69,10 @@ export default async function TreeDashboard({
           href={`/t/${treeId}/tree`}
           className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
         >
-          Open visual tree →
+          {t("openVisualTree")}
         </Link>
         <Link href="/trees" className="text-sm text-neutral-500 underline">
-          Back to trees
+          {t("backToTrees")}
         </Link>
       </div>
     </main>

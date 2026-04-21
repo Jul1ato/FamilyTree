@@ -10,6 +10,7 @@ import {
   type InviteRole,
   type Member,
 } from "./actions";
+import { useT } from "@/lib/i18n/context";
 
 interface Invite {
   id: string;
@@ -33,6 +34,7 @@ export function MembersManager({
   invites: Invite[];
 }) {
   const router = useRouter();
+  const t = useT();
   const [pending, startTransition] = useTransition();
   const [role, setRole] = useState<InviteRole>("viewer");
   const [justCreated, setJustCreated] = useState<{ code: string } | null>(null);
@@ -94,10 +96,10 @@ export function MembersManager({
       {/* Member roster */}
       <section className="rounded border border-neutral-200 bg-white">
         <div className="border-b border-neutral-200 px-4 py-2 text-sm font-semibold">
-          Members ({members.length})
+          {t("membersCount", { count: members.length })}
         </div>
         {members.length === 0 ? (
-          <div className="px-4 py-3 text-sm text-neutral-500">No members yet.</div>
+          <div className="px-4 py-3 text-sm text-neutral-500">{t("noMembersYet")}</div>
         ) : (
           <ul className="divide-y divide-neutral-200">
             {members.map((m) => {
@@ -107,12 +109,12 @@ export function MembersManager({
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{m.email}</div>
                     <div className="mt-0.5 text-xs text-neutral-400">
-                      joined {new Date(m.addedAt).toLocaleDateString()}
+                      {t("joined", { date: new Date(m.addedAt).toLocaleDateString() })}
                     </div>
                   </div>
                   {m.role === "owner" ? (
                     <span className="rounded bg-neutral-900 px-2 py-0.5 text-xs text-white">
-                      owner
+                      {t("roleOwner")}
                     </span>
                   ) : (
                     <div className="flex items-center gap-1.5">
@@ -124,8 +126,8 @@ export function MembersManager({
                         }
                         className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs disabled:cursor-not-allowed"
                       >
-                        <option value="viewer">viewer</option>
-                        <option value="editor">editor</option>
+                        <option value="viewer">{t("roleViewer")}</option>
+                        <option value="editor">{t("roleEditor")}</option>
                       </select>
                       {!isSelf && (
                         <button
@@ -134,7 +136,7 @@ export function MembersManager({
                           disabled={pending}
                           className="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:cursor-not-allowed"
                         >
-                          Remove
+                          {t("remove")}
                         </button>
                       )}
                     </div>
@@ -148,17 +150,17 @@ export function MembersManager({
 
       {/* Create invite */}
       <section className="rounded border border-neutral-200 bg-white p-4">
-        <h3 className="mb-3 text-sm font-semibold">Create an invite link</h3>
+        <h3 className="mb-3 text-sm font-semibold">{t("createInviteLink")}</h3>
         <div className="flex items-end gap-2">
           <label className="flex-1 text-xs text-neutral-600">
-            Role
+            {t("roleLabel")}
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as InviteRole)}
               className="mt-1 block w-full rounded border border-neutral-300 bg-white px-2 py-1.5 text-sm"
             >
-              <option value="viewer">Viewer — can see the tree</option>
-              <option value="editor">Editor — can see and edit</option>
+              <option value="viewer">{t("viewerDescription")}</option>
+              <option value="editor">{t("editorDescription")}</option>
             </select>
           </label>
           <button
@@ -167,14 +169,14 @@ export function MembersManager({
             disabled={pending}
             className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
           >
-            {pending ? "Creating…" : "Create link"}
+            {pending ? t("creating") : t("createLink")}
           </button>
         </div>
 
         {justCreated ? (
           <div className="mt-3 rounded border border-green-200 bg-green-50 p-3">
             <div className="mb-1 text-xs font-medium text-green-900">
-              Share this link — it expires in 14 days.
+              {t("shareLinkExpires")}
             </div>
             <div className="flex items-center gap-2">
               <code className="flex-1 truncate rounded bg-white px-2 py-1 font-mono text-xs text-neutral-700">
@@ -187,7 +189,7 @@ export function MembersManager({
                 onClick={() => copy(justCreated.code)}
                 className="rounded bg-neutral-900 px-3 py-1 text-xs text-white hover:bg-neutral-800"
               >
-                {copiedId === justCreated.code ? "Copied" : "Copy"}
+                {copiedId === justCreated.code ? t("copied") : t("copy")}
               </button>
             </div>
           </div>
@@ -203,24 +205,30 @@ export function MembersManager({
       {/* Pending invites */}
       <section className="rounded border border-neutral-200 bg-white">
         <div className="border-b border-neutral-200 px-4 py-2 text-sm font-semibold">
-          Pending invites ({pending_.length})
+          {t("pendingInvites", { count: pending_.length })}
         </div>
         {pending_.length === 0 ? (
-          <div className="px-4 py-3 text-sm text-neutral-500">None.</div>
+          <div className="px-4 py-3 text-sm text-neutral-500">{t("none")}</div>
         ) : (
           <ul className="divide-y divide-neutral-200">
             {pending_.map((i) => {
-              const expired = new Date(i.expires_at) < new Date();
+              const isExpired = new Date(i.expires_at) < new Date();
+              const inviteRole =
+                i.role === "owner"
+                  ? t("roleOwner")
+                  : i.role === "editor"
+                  ? t("roleEditor")
+                  : t("roleViewer");
               return (
                 <li key={i.id} className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs">
-                        {i.role}
+                        {inviteRole}
                       </span>
-                      {expired ? (
+                      {isExpired ? (
                         <span className="rounded bg-red-100 px-2 py-0.5 text-xs text-red-800">
-                          expired
+                          {t("expired")}
                         </span>
                       ) : null}
                     </div>
@@ -234,7 +242,7 @@ export function MembersManager({
                       onClick={() => copy(i.code)}
                       className="rounded border border-neutral-300 px-2 py-1 text-xs hover:bg-neutral-50"
                     >
-                      {copiedId === i.code ? "Copied" : "Copy link"}
+                      {copiedId === i.code ? t("copied") : t("copyLink")}
                     </button>
                     <button
                       type="button"
@@ -242,7 +250,7 @@ export function MembersManager({
                       disabled={pending}
                       className="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:cursor-not-allowed"
                     >
-                      Revoke
+                      {t("revoke")}
                     </button>
                   </div>
                 </li>
@@ -256,19 +264,27 @@ export function MembersManager({
       {used.length > 0 ? (
         <section className="rounded border border-neutral-200 bg-white">
           <div className="border-b border-neutral-200 px-4 py-2 text-sm font-semibold">
-            Accepted ({used.length})
+            {t("acceptedInvites", { count: used.length })}
           </div>
           <ul className="divide-y divide-neutral-200">
-            {used.map((i) => (
-              <li key={i.id} className="px-4 py-3 text-sm">
-                <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs">
-                  {i.role}
-                </span>
-                <span className="ml-2 text-xs text-neutral-500">
-                  accepted {new Date(i.accepted_at!).toLocaleDateString()}
-                </span>
-              </li>
-            ))}
+            {used.map((i) => {
+              const inviteRole =
+                i.role === "owner"
+                  ? t("roleOwner")
+                  : i.role === "editor"
+                  ? t("roleEditor")
+                  : t("roleViewer");
+              return (
+                <li key={i.id} className="px-4 py-3 text-sm">
+                  <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs">
+                    {inviteRole}
+                  </span>
+                  <span className="ml-2 text-xs text-neutral-500">
+                    {t("acceptedAt", { date: new Date(i.accepted_at!).toLocaleDateString() })}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}

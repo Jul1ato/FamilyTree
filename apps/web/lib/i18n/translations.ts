@@ -1,0 +1,428 @@
+export type Locale = "nl" | "en";
+
+// English is the canonical shape — Dutch must have exactly the same keys.
+const en = {
+  // Meta
+  appName: "Family Tree",
+  appDescription: "Interactive, multi-tenant family tree",
+
+  // Language switcher
+  switchLang: "English",
+
+  // Header / nav
+  navBackToTrees: "← trees",
+  navMembers: "Members",
+  navTrash: "Trash",
+
+  // Trees list page
+  yourTrees: "Your trees",
+  importHzb: "Import .hzb",
+  signOut: "Sign out",
+  noTreesYetBefore: "You don't have any trees yet. Import one via the CLI in",
+
+  // Import page
+  importAFamilyTree: "Import a family tree",
+  back: "Back",
+  importDescBefore: "Upload a",
+  importDescAfter:
+    "backup file from Haza-Data. We'll parse the persons and relations and create a new tree you're the owner of. Expect 10–15 s for a tree of around 13 000 people.",
+  treeName: "Tree name",
+  treeNamePlaceholder: "e.g. Papa's side",
+  dragDropFile: "Drag & drop a .hzb file here",
+  orClickToBrowse: "or click to browse",
+  pickDifferentFile: "Pick a different file",
+  pickFileFirst: "Pick a .hzb file first.",
+  giveTreeName: "Give the tree a name.",
+  importing: "Importing…",
+  import: "Import",
+  importedLine: "Imported {persons} persons and {relations} relations in {seconds} s.",
+  orphanSkipped: "({n} orphan relations skipped.)",
+  redirecting: "Redirecting…",
+
+  // Tree dashboard
+  dashboard: "Dashboard",
+  persons: "Persons",
+  relations: "Relations",
+  placeholders: "N.N. placeholders",
+  first10Persons: "First 10 persons",
+  openVisualTree: "Open visual tree →",
+  backToTrees: "Back to trees",
+
+  // Trash page
+  recentlyDeleted: "Recently deleted",
+  backToTree: "Back to tree",
+  nothingInTrash: "Nothing here. Deleted persons appear here so you can restore them.",
+  restore: "Restore",
+  restoring: "Restoring…",
+  deleted: "Deleted",
+  relationSingular: "relation",
+  relationPlural: "relations",
+  saved: "saved",
+  restoredOk: "Restored \"{name}\".",
+  restoredWithSkipped: "Restored \"{name}\" but {n} {relations} skipped (the other endpoint no longer exists).",
+
+  // Members page
+  members: "Members",
+  notOwnerMsg: "Only the tree owner can manage members and invites. Your current role:",
+  membersCount: "Members ({count})",
+  noMembersYet: "No members yet.",
+  joined: "joined {date}",
+  roleOwner: "owner",
+  roleViewer: "viewer",
+  roleEditor: "editor",
+  remove: "Remove",
+  createInviteLink: "Create an invite link",
+  roleLabel: "Role",
+  viewerDescription: "Viewer — can see the tree",
+  editorDescription: "Editor — can see and edit",
+  creating: "Creating…",
+  createLink: "Create link",
+  shareLinkExpires: "Share this link — it expires in 14 days.",
+  copied: "Copied",
+  copy: "Copy",
+  pendingInvites: "Pending invites ({count})",
+  none: "None.",
+  copyLink: "Copy link",
+  revoke: "Revoke",
+  expired: "expired",
+  acceptedInvites: "Accepted ({count})",
+  acceptedAt: "accepted {date}",
+
+  // Invite landing page
+  familyTreeInvite: "Family tree invite",
+  invalidInvite: "This invite link isn't valid or has already expired.",
+  goToYourTrees: "Go to your trees",
+  inviteAlreadyUsed: "This invite has already been used.",
+  openTree: "Open \"{name}\"",
+  inviteExpired: "This invite has expired. Ask the owner for a new one.",
+  youveBeenInvitedTo: "You've been invited to",
+  youllJoinAs: "You'll join as",
+  signInToAccept: "Sign in to accept",
+  createAccountAndAccept: "Create account & accept",
+  signedInAs: "Signed in as {email}.",
+  switchAccount: "Switch account",
+  joiningInvite: "Joining…",
+  acceptInvite: "Accept invite",
+
+  // Login page
+  createAnAccount: "Create an account",
+  signInToContinue: "Sign in to continue",
+  emailLabel: "Email",
+  passwordLabel: "Password",
+  createAccount: "Create account",
+  signIn: "Sign in",
+  alreadyHaveAccount: "Already have an account? Sign in",
+  needAnAccount: "Need an account? Sign up",
+
+  // PersonDrawer — header
+  unnamed: "(unnamed)",
+  genderLabel: "Gender",
+  genderMale: "Male",
+  genderFemale: "Female",
+  genderUnknown: "Unknown",
+
+  // PersonDrawer — read view labels
+  fullName: "Full name",
+  firstName: "First",
+  middleName: "Middle",
+  surname: "Surname",
+  nickname: "Nickname",
+  birth: "Birth",
+  death: "Death",
+  status: "Status",
+  notes: "Notes",
+  statusLiving: "Living",
+  statusDeceased: "Deceased",
+  statusUnknown: "Unknown",
+  placeholderNotice: "Flagged as N.N. placeholder — hidden from the visual tree.",
+  edit: "Edit",
+
+  // PersonDrawer — edit form
+  updating: "Updating…",
+  update: "Update",
+  cancel: "Cancel",
+  genderMaleOption: "Male",
+  genderFemaleOption: "Female",
+  genderUnknownOption: "Unknown / non-binary",
+  datePlaceholder: "e.g. 1823 or 12-03-1823",
+  statusUnknownOption: "Unknown",
+  statusLivingOption: "Living",
+  statusDeceasedOption: "Deceased",
+  placeholderCheckbox: "Placeholder (N.N.) — hidden from the visual tree",
+  deleteThisPerson: "Delete this person",
+  permanentlyDelete: "Permanently delete {name}?",
+  deleteWarning:
+    "Their edges in the tree are removed (links to their parents, partner, and children). The connected people themselves are kept. Relatives whose only link was this person may become unreachable — find them via search and reconnect if needed. This cannot be undone.",
+  yesDelete: "Yes, delete",
+  deleting: "Deleting…",
+  updatedAt: "updated {datetime} UTC",
+
+  // PersonDrawer — relations section
+  relationsSection: "Relations",
+  done: "Done",
+  parentsLabel: "Parents",
+  partnersLabel: "Partners",
+  childrenLabel: "Children ({count})",
+  noRelations: "None",
+  addParent: "Add parent…",
+  addPartner: "Add partner…",
+  addChild: "Add child…",
+
+  // PersonPicker
+  typeAName: "Type a name…",
+  noMatchCreate: "No match — create new",
+  genderForNew: "Gender for new person",
+  createNew: "+ Create \"{name}\"",
+
+  // FamilyTreeViewer — sidebar
+  focused: "Focused",
+  noFocused: "(none)",
+  bornAbbr: "b.",
+  diedAbbr: "d.",
+  search: "Search",
+  searchPlaceholder: "name…",
+  ancestorsLabel: "Ancestors ({count})",
+  ancestorsTooltip:
+    "How many generations of parents, grandparents, great-grandparents… to draw above the focused person. Higher = bigger view, more cards.",
+  descendantsLabel: "Descendants ({count})",
+  descendantsTooltip:
+    "How many generations of children, grandchildren, great-grandchildren… to draw below the focused person.",
+  highlightLineage: "Highlight lineage",
+  centerOn: "Center on {name}",
+  fitAll: "Fit all",
+  zoomIn: "Zoom in (+)",
+  zoomOut: "Zoom out (−)",
+  nodeCount: "{count} nodes",
+
+  // FamilyTreeViewer — canvas
+  noNodesFound: "No ancestors or descendants found for this person.",
+  showDetails: "Show details",
+  zoomHint: "Fit all (0) · Reset zoom (1) · Zoom (+/−)",
+} as const;
+
+type TranslationDict = { [K in keyof typeof en]: string };
+
+const nl: TranslationDict = {
+  // Meta
+  appName: "Stamboom",
+  appDescription: "Interactieve, multi-gebruiker stamboom",
+
+  // Language switcher
+  switchLang: "Nederlands",
+
+  // Header / nav
+  navBackToTrees: "← bomen",
+  navMembers: "Leden",
+  navTrash: "Prullenbak",
+
+  // Trees list page
+  yourTrees: "Uw bomen",
+  importHzb: "Importeer .hzb",
+  signOut: "Uitloggen",
+  noTreesYetBefore: "U heeft nog geen bomen. Importeer er een via de CLI in",
+
+  // Import page
+  importAFamilyTree: "Importeer een stamboom",
+  back: "Terug",
+  importDescBefore: "Upload een",
+  importDescAfter:
+    "back-upbestand van Haza-Data. We verwerken de personen en relaties en maken een nieuwe boom aan waarvan u de eigenaar bent. Verwacht 10–15 s voor een boom van circa 13.000 personen.",
+  treeName: "Boomnaam",
+  treeNamePlaceholder: "bv. Papa's kant",
+  dragDropFile: "Sleep een .hzb bestand hiernaartoe",
+  orClickToBrowse: "of klik om te bladeren",
+  pickDifferentFile: "Kies een ander bestand",
+  pickFileFirst: "Kies eerst een .hzb bestand.",
+  giveTreeName: "Geef de boom een naam.",
+  importing: "Importeren…",
+  import: "Importeer",
+  importedLine: "Geïmporteerd {persons} personen en {relations} relaties in {seconds} s.",
+  orphanSkipped: "({n} verweesde relaties overgeslagen.)",
+  redirecting: "Doorverwijzen…",
+
+  // Tree dashboard
+  dashboard: "Dashboard",
+  persons: "Personen",
+  relations: "Relaties",
+  placeholders: "N.N. plaatshouders",
+  first10Persons: "Eerste 10 personen",
+  openVisualTree: "Open visuele boom →",
+  backToTrees: "Terug naar bomen",
+
+  // Trash page
+  recentlyDeleted: "Onlangs verwijderd",
+  backToTree: "Terug naar boom",
+  nothingInTrash: "Niets hier. Verwijderde personen verschijnen hier zodat u ze kunt herstellen.",
+  restore: "Herstellen",
+  restoring: "Herstellen…",
+  deleted: "Verwijderd",
+  relationSingular: "relatie",
+  relationPlural: "relaties",
+  saved: "opgeslagen",
+  restoredOk: "Hersteld \"{name}\".",
+  restoredWithSkipped:
+    "Hersteld \"{name}\" maar {n} {relations} overgeslagen (het andere eindpunt bestaat niet meer).",
+
+  // Members page
+  members: "Leden",
+  notOwnerMsg:
+    "Alleen de boomeigenaar kan leden en uitnodigingen beheren. Uw huidige rol:",
+  membersCount: "Leden ({count})",
+  noMembersYet: "Nog geen leden.",
+  joined: "lid geworden {date}",
+  roleOwner: "eigenaar",
+  roleViewer: "bekijker",
+  roleEditor: "redacteur",
+  remove: "Verwijderen",
+  createInviteLink: "Maak een uitnodigingslink",
+  roleLabel: "Rol",
+  viewerDescription: "Bekijker — kan de boom zien",
+  editorDescription: "Redacteur — kan de boom zien en bewerken",
+  creating: "Aanmaken…",
+  createLink: "Maak link",
+  shareLinkExpires: "Deel deze link — verloopt over 14 dagen.",
+  copied: "Gekopieerd",
+  copy: "Kopieer",
+  pendingInvites: "Openstaande uitnodigingen ({count})",
+  none: "Geen.",
+  copyLink: "Kopieer link",
+  revoke: "Intrekken",
+  expired: "verlopen",
+  acceptedInvites: "Geaccepteerd ({count})",
+  acceptedAt: "geaccepteerd {date}",
+
+  // Invite landing page
+  familyTreeInvite: "Stamboom uitnodiging",
+  invalidInvite: "Deze uitnodigingslink is ongeldig of al verlopen.",
+  goToYourTrees: "Ga naar uw bomen",
+  inviteAlreadyUsed: "Deze uitnodiging is al gebruikt.",
+  openTree: "Open \"{name}\"",
+  inviteExpired: "Deze uitnodiging is verlopen. Vraag de eigenaar om een nieuwe.",
+  youveBeenInvitedTo: "U bent uitgenodigd voor",
+  youllJoinAs: "U wordt lid als",
+  signInToAccept: "Inloggen om te accepteren",
+  createAccountAndAccept: "Account aanmaken & accepteren",
+  signedInAs: "Ingelogd als {email}.",
+  switchAccount: "Wissel van account",
+  joiningInvite: "Aanmelden…",
+  acceptInvite: "Uitnodiging accepteren",
+
+  // Login page
+  createAnAccount: "Account aanmaken",
+  signInToContinue: "Inloggen om door te gaan",
+  emailLabel: "E-mail",
+  passwordLabel: "Wachtwoord",
+  createAccount: "Account aanmaken",
+  signIn: "Inloggen",
+  alreadyHaveAccount: "Heb je al een account? Inloggen",
+  needAnAccount: "Geen account? Registreren",
+
+  // PersonDrawer — header
+  unnamed: "(naamloos)",
+  genderLabel: "Geslacht",
+  genderMale: "Man",
+  genderFemale: "Vrouw",
+  genderUnknown: "Onbekend",
+
+  // PersonDrawer — read view labels
+  fullName: "Volledige naam",
+  firstName: "Voornaam",
+  middleName: "Tussenvoegsel",
+  surname: "Achternaam",
+  nickname: "Bijnaam",
+  birth: "Geboorte",
+  death: "Overlijden",
+  status: "Status",
+  notes: "Notities",
+  statusLiving: "Levend",
+  statusDeceased: "Overleden",
+  statusUnknown: "Onbekend",
+  placeholderNotice: "Gemarkeerd als N.N. plaatshouder — verborgen in de visuele boom.",
+  edit: "Bewerken",
+
+  // PersonDrawer — edit form
+  updating: "Opslaan…",
+  update: "Opslaan",
+  cancel: "Annuleren",
+  genderMaleOption: "Man",
+  genderFemaleOption: "Vrouw",
+  genderUnknownOption: "Onbekend / non-binair",
+  datePlaceholder: "bv. 1823 of 12-03-1823",
+  statusUnknownOption: "Onbekend",
+  statusLivingOption: "Levend",
+  statusDeceasedOption: "Overleden",
+  placeholderCheckbox: "Plaatshouder (N.N.) — verborgen in de visuele boom",
+  deleteThisPerson: "Verwijder deze persoon",
+  permanentlyDelete: "Permanent verwijderen {name}?",
+  deleteWarning:
+    "Hun verbindingen in de boom worden verwijderd (links naar ouders, partner en kinderen). De verbonden personen zelf blijven behouden. Verwanten waarvan de enige verbinding via deze persoon liep, zijn mogelijk niet meer bereikbaar — zoek ze op via de zoekfunctie en herstel de verbindingen indien nodig. Dit kan niet ongedaan worden gemaakt.",
+  yesDelete: "Ja, verwijderen",
+  deleting: "Verwijderen…",
+  updatedAt: "bijgewerkt {datetime} UTC",
+
+  // PersonDrawer — relations section
+  relationsSection: "Relaties",
+  done: "Klaar",
+  parentsLabel: "Ouders",
+  partnersLabel: "Partners",
+  childrenLabel: "Kinderen ({count})",
+  noRelations: "Geen",
+  addParent: "Voeg ouder toe…",
+  addPartner: "Voeg partner toe…",
+  addChild: "Voeg kind toe…",
+
+  // PersonPicker
+  typeAName: "Typ een naam…",
+  noMatchCreate: "Geen overeenkomst — nieuwe aanmaken",
+  genderForNew: "Geslacht voor nieuwe persoon",
+  createNew: "+ Aanmaken \"{name}\"",
+
+  // FamilyTreeViewer — sidebar
+  focused: "Gefocust",
+  noFocused: "(geen)",
+  bornAbbr: "geb.",
+  diedAbbr: "gest.",
+  search: "Zoeken",
+  searchPlaceholder: "naam…",
+  ancestorsLabel: "Voorouders ({count})",
+  ancestorsTooltip:
+    "Hoeveel generaties ouders, grootouders, overgrootouders… boven de gefocuste persoon worden getoond. Meer = groter overzicht, meer kaarten.",
+  descendantsLabel: "Nakomelingen ({count})",
+  descendantsTooltip:
+    "Hoeveel generaties kinderen, kleinkinderen, achterkleinkinderen… onder de gefocuste persoon worden getoond.",
+  highlightLineage: "Markeer afkomstlijn",
+  centerOn: "Centreer op {name}",
+  fitAll: "Alles passen",
+  zoomIn: "Inzoomen (+)",
+  zoomOut: "Uitzoomen (−)",
+  nodeCount: "{count} knooppunten",
+
+  // FamilyTreeViewer — canvas
+  noNodesFound: "Geen voorouders of nakomelingen gevonden voor deze persoon.",
+  showDetails: "Details tonen",
+  zoomHint: "Alles passen (0) · Zoom resetten (1) · Zoom (+/−)",
+};
+
+export type TranslationKey = keyof typeof en;
+export type TranslationFn = (
+  key: TranslationKey,
+  vars?: Record<string, string | number>
+) => string;
+
+function interpolate(
+  str: string,
+  vars?: Record<string, string | number>
+): string {
+  if (!vars) return str;
+  return str.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`));
+}
+
+export const translations: Record<Locale, TranslationDict> = { nl, en };
+
+export function translate(
+  locale: Locale,
+  key: TranslationKey,
+  vars?: Record<string, string | number>
+): string {
+  return interpolate(translations[locale][key], vars);
+}

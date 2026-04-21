@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { TrashList } from "./TrashList";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export default async function TrashPage({
 }) {
   const { treeId } = await params;
   const db = await createSupabaseServerClient();
+  const t = await getT();
 
   const { data: entries, error } = await db
     .from("deletion_audit")
@@ -24,9 +26,9 @@ export default async function TrashPage({
   return (
     <main className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
-        <h2 className="text-xl font-semibold">Recently deleted</h2>
+        <h2 className="text-xl font-semibold">{t("recentlyDeleted")}</h2>
         <Link href={`/t/${treeId}/tree`} className="text-sm text-neutral-500 underline">
-          Back to tree
+          {t("backToTree")}
         </Link>
       </div>
 

@@ -15,6 +15,7 @@ import { CARD_DIMENSIONS, computeLayout } from "@/lib/tree/layout";
 import { PersonCard } from "./PersonCard";
 import { Connectors } from "./Connectors";
 import { InfoTip } from "./InfoTip";
+import { useT } from "@/lib/i18n/context";
 
 const PersonDrawer = dynamic(
   () => import("./PersonDrawer").then((m) => ({ default: m.PersonDrawer })),
@@ -60,6 +61,8 @@ interface Props {
 }
 
 function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
+  const t = useT();
+
   // Sync localPayload and currentFocusId when the server sends fresh props
   // (after router.refresh() or a new page navigation). The "update during
   // render" pattern avoids an extra useEffect render.
@@ -635,25 +638,25 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
       {/* Sidebar */}
       <aside className="flex w-72 shrink-0 flex-col gap-4 border-r border-neutral-200 bg-neutral-900 p-4 text-neutral-200">
         <div>
-          <h2 className="text-sm font-semibold text-white">Focused</h2>
-          <p className="mt-1 text-sm">{focusedPerson?.name ?? "(none)"}</p>
+          <h2 className="text-sm font-semibold text-white">{t("focused")}</h2>
+          <p className="mt-1 text-sm">{focusedPerson?.name ?? t("noFocused")}</p>
           {focusedPerson?.birth || focusedPerson?.death ? (
             <p className="text-xs text-neutral-400">
-              {focusedPerson?.birth ? `b. ${focusedPerson.birth}` : null}
+              {focusedPerson?.birth ? `${t("bornAbbr")} ${focusedPerson.birth}` : null}
               {focusedPerson?.birth && focusedPerson?.death ? " · " : null}
-              {focusedPerson?.death ? `d. ${focusedPerson.death}` : null}
+              {focusedPerson?.death ? `${t("diedAbbr")} ${focusedPerson.death}` : null}
             </p>
           ) : null}
         </div>
 
         <div>
           <label className="text-xs font-medium uppercase tracking-wide text-neutral-400">
-            Search
+            {t("search")}
           </label>
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="name…"
+            placeholder={t("searchPlaceholder")}
             className="mt-1 w-full rounded bg-neutral-800 px-2 py-1 text-sm text-white outline-none placeholder:text-neutral-500 focus:bg-neutral-700"
           />
           {matches.length > 0 ? (
@@ -679,9 +682,9 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
         <div>
           <div className="flex items-center gap-1">
             <label className="text-xs font-medium uppercase tracking-wide text-neutral-400">
-              Ancestors ({gensUp})
+              {t("ancestorsLabel", { count: gensUp })}
             </label>
-            <InfoTip text="How many generations of parents, grandparents, great-grandparents… to draw above the focused person. Higher = bigger view, more cards." />
+            <InfoTip text={t("ancestorsTooltip")} />
           </div>
           <input
             type="range"
@@ -695,9 +698,9 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
         <div>
           <div className="flex items-center gap-1">
             <label className="text-xs font-medium uppercase tracking-wide text-neutral-400">
-              Descendants ({gensDown})
+              {t("descendantsLabel", { count: gensDown })}
             </label>
-            <InfoTip text="How many generations of children, grandchildren, great-grandchildren… to draw below the focused person." />
+            <InfoTip text={t("descendantsTooltip")} />
           </div>
           <input
             type="range"
@@ -715,7 +718,7 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
             checked={highlightLineage}
             onChange={(e) => setHighlightLineage(e.target.checked)}
           />
-          Highlight lineage
+          {t("highlightLineage")}
         </label>
 
         <div className="flex flex-col gap-2">
@@ -724,22 +727,22 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
             onClick={centerOnFocused}
             className="rounded bg-amber-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-amber-500"
           >
-            Center on {focusedPerson?.firstName || focusedPerson?.name?.split(" ")[0] || "focused"}
+            {t("centerOn", { name: focusedPerson?.firstName || focusedPerson?.name?.split(" ")[0] || t("focused").toLowerCase() })}
           </button>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => fitToScreen(true)}
               className="flex-1 rounded bg-neutral-800 px-2 py-1 text-xs hover:bg-neutral-700"
-              title="Fit all (0)"
+              title={t("fitAll") + " (0)"}
             >
-              Fit all
+              {t("fitAll")}
             </button>
             <button
               type="button"
               onClick={() => zoomButton(1.2)}
               className="w-10 rounded bg-neutral-800 text-xs hover:bg-neutral-700"
-              title="Zoom in (+)"
+              title={t("zoomIn")}
             >
               +
             </button>
@@ -747,7 +750,7 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
               type="button"
               onClick={() => zoomButton(1 / 1.2)}
               className="w-10 rounded bg-neutral-800 text-xs hover:bg-neutral-700"
-              title="Zoom out (−)"
+              title={t("zoomOut")}
             >
               −
             </button>
@@ -755,7 +758,7 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
         </div>
 
         <div className="mt-auto text-xs text-neutral-500">
-          {layout.nodes.length} nodes
+          {t("nodeCount", { count: layout.nodes.length })}
         </div>
       </aside>
 
@@ -806,7 +809,7 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
         </div>
         {layout.nodes.length === 0 ? (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-500">
-            No ancestors or descendants found for this person.
+            {t("noNodesFound")}
           </div>
         ) : null}
 
@@ -816,7 +819,7 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
             onClick={() => setDrawerOpen(true)}
             className="absolute right-3 top-3 rounded border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 shadow-sm hover:bg-neutral-50"
           >
-            Show details
+            {t("showDetails")}
           </button>
         ) : null}
 
@@ -824,7 +827,7 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
         <button
           type="button"
           onClick={() => fitToScreen(true)}
-          title="Fit all (0) · Reset zoom (1) · Zoom (+/−)"
+          title={t("zoomHint")}
           className="absolute bottom-3 left-3 rounded border border-neutral-300 bg-white/90 px-2 py-1 text-[11px] font-medium text-neutral-700 shadow-sm backdrop-blur hover:bg-white"
         >
           {Math.round(scale * 100)}%
