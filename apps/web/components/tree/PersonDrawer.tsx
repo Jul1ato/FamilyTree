@@ -237,21 +237,42 @@ function EditForm({
         <Field label="First">
           <input
             value={form.firstName}
-            onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+            onChange={(e) => {
+              const firstName = e.target.value;
+              setForm({
+                ...form,
+                firstName,
+                name: [firstName, form.middleName, form.surname].filter(Boolean).join(" "),
+              });
+            }}
             className={inputCls}
           />
         </Field>
         <Field label="Middle">
           <input
             value={form.middleName}
-            onChange={(e) => setForm({ ...form, middleName: e.target.value })}
+            onChange={(e) => {
+              const middleName = e.target.value;
+              setForm({
+                ...form,
+                middleName,
+                name: [form.firstName, middleName, form.surname].filter(Boolean).join(" "),
+              });
+            }}
             className={inputCls}
           />
         </Field>
         <Field label="Surname">
           <input
             value={form.surname}
-            onChange={(e) => setForm({ ...form, surname: e.target.value })}
+            onChange={(e) => {
+              const surname = e.target.value;
+              setForm({
+                ...form,
+                surname,
+                name: [form.firstName, form.middleName, surname].filter(Boolean).join(" "),
+              });
+            }}
             className={inputCls}
           />
         </Field>
