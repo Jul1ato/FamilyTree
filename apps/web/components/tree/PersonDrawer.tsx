@@ -17,8 +17,13 @@ import {
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { PersonPicker } from "./PersonPicker";
 import { useT } from "@/lib/i18n/context";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+function avatarPublicUrl(path: string): string {
+  return createSupabaseBrowserClient()
+    .storage.from("person-avatars")
+    .getPublicUrl(path).data.publicUrl;
+}
 
 export interface PersonRelations {
   parents: TreePerson[];
@@ -123,8 +128,9 @@ export function PersonDrawer({
 
 function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }) {
   const t = useT();
-  const avatarUrl = person.avatarPath
-    ? `${SUPABASE_URL}/storage/v1/object/public/person-avatars/${person.avatarPath}`
+  const [imgBroken, setImgBroken] = useState(false);
+  const avatarUrl = person.avatarPath && !imgBroken
+    ? avatarPublicUrl(person.avatarPath)
     : null;
 
   function statusLabel(): string {
@@ -141,8 +147,9 @@ function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={avatarUrl}
-            alt={person.name || "avatar"}
+            alt=""
             className="h-24 w-24 rounded-full object-cover border border-neutral-200 shadow-sm"
+            onError={() => setImgBroken(true)}
           />
         </div>
       ) : null}
@@ -452,16 +459,18 @@ function AvatarUpload({
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [imgBroken, setImgBroken] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const avatarUrl = person.avatarPath
-    ? `${SUPABASE_URL}/storage/v1/object/public/person-avatars/${person.avatarPath}`
+  const avatarUrl = person.avatarPath && !imgBroken
+    ? avatarPublicUrl(person.avatarPath)
     : null;
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
+    setImgBroken(false);
     const fd = new FormData();
     fd.append("file", file);
     e.target.value = "";
@@ -482,6 +491,7 @@ function AvatarUpload({
       const result = await deletePersonAvatar(treeId, person.id, person.avatarPath!);
       if (result.ok) {
         onPatchPerson({ ...person, avatarPath: null });
+        setImgBroken(false);
       } else {
         setError(result.message);
       }
@@ -493,7 +503,12 @@ function AvatarUpload({
       <div className="h-20 w-20 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center border border-neutral-200">
         {avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+          <img
+            src={avatarUrl}
+            alt=""
+            className="h-full w-full object-cover"
+            onError={() => setImgBroken(true)}
+          />
         ) : (
           <span className="text-2xl font-medium text-neutral-400">
             {person.name?.[0]?.toUpperCase() ?? "?"}
@@ -509,7 +524,7 @@ function AvatarUpload({
         >
           {pending ? "Uploading…" : avatarUrl ? "Change photo" : "Add photo"}
         </button>
-        {avatarUrl && !pending ? (
+        {person.avatarPath && !pending ? (
           <button
             type="button"
             onClick={handleRemove}
@@ -519,12 +534,13 @@ function AvatarUpload({
           </button>
         ) : null}
       </div>
+      {/* style={{ display: 'none' }} is more reliable than className="hidden" across all CSS contexts */}
       <input
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
         onChange={handleFile}
-        className="hidden"
+        style={{ display: "none" }}
       />
       {error ? <div className="text-xs text-red-700">{error}</div> : null}
     </div>

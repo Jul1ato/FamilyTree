@@ -1,12 +1,17 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import type { TreePerson } from "@/lib/tree/types";
 import { CARD_DIMENSIONS } from "@/lib/tree/layout";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const { CARD_W, CARD_H } = CARD_DIMENSIONS;
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+function avatarPublicUrl(path: string): string {
+  return createSupabaseBrowserClient()
+    .storage.from("person-avatars")
+    .getPublicUrl(path).data.publicUrl;
+}
 
 interface Props {
   person: TreePerson;
@@ -19,6 +24,8 @@ interface Props {
 }
 
 function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: Props) {
+  const [imgBroken, setImgBroken] = useState(false);
+
   const borderColor =
     person.gender === "M"
       ? "border-l-blue-400"
@@ -26,8 +33,8 @@ function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: P
         ? "border-l-pink-400"
         : "border-l-neutral-300";
 
-  const avatarUrl = person.avatarPath
-    ? `${SUPABASE_URL}/storage/v1/object/public/person-avatars/${person.avatarPath}`
+  const avatarUrl = person.avatarPath && !imgBroken
+    ? avatarPublicUrl(person.avatarPath)
     : null;
 
   const initial = person.name?.[0]?.toUpperCase() ?? "?";
@@ -56,7 +63,12 @@ function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: P
       <div className="shrink-0 h-9 w-9 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center border border-neutral-200">
         {avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+          <img
+            src={avatarUrl}
+            alt=""
+            className="h-full w-full object-cover"
+            onError={() => setImgBroken(true)}
+          />
         ) : (
           <span className="text-xs font-semibold text-neutral-400">{initial}</span>
         )}
