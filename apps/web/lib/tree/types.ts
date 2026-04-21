@@ -1,0 +1,32 @@
+// Compact shape shipped from server → client for the tree viewer.
+// Mirrors the crmn111/FamilyTreePOC shape so the client code stays close
+// to that reference, but keyed by DB uuids instead of Haza integer IDs.
+
+export interface TreePerson {
+  id: string;               // uuid
+  name: string;
+  gender: "M" | "V" | "X";
+  nickname: string;
+  firstName: string;
+  middleName: string;
+  surname: string;
+  birth: string | null;     // decoded, best-effort
+  birthRaw: string | null;  // original Haza encoding, editable
+  death: string | null;
+  deathRaw: string | null;
+  alive: boolean | null;
+  notes: string;
+  isPlaceholder: boolean;
+  updatedAt: string;        // ISO — used as optimistic-lock token by editor
+}
+
+// Relation encoded as [person1_uuid, person2_uuid, kind]
+// kind: 1=partner, 3=parent_child (p1 is child of p2), 9=lives_with
+// We collapse "partner" into a single code (1) on the wire — the UI
+// doesn't care about married vs unmarried at layout time.
+export type TreeRelation = [string, string, 1 | 3 | 9];
+
+export interface TreePayload {
+  persons: TreePerson[];
+  relations: TreeRelation[];
+}

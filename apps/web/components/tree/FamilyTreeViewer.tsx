@@ -1,0 +1,810 @@
+"use client";
+
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useRouter } from "next/navigation";
+import type { TreePayload } from "@/lib/tree/types";
+import { buildIndexes } from "@/lib/tree/indexes";
+import { CARD_DIMENSIONS, computeLayout } from "@/lib/tree/layout";
+import { PersonCard } from "./PersonCard";
+import { Connectors } from "./Connectors";
+import { PersonDrawer } from "./PersonDrawer";
+import { InfoTip } from "./InfoTip";
+
+// ── pan/zoom tuning ───────────────────────────────────────────────────
+// Pinch range of 0.05×–8×: 0.05 lets people zoom far enough out to see a
+// 13k-person tree in one frame; 8× is enough to read a card without
+// squinting. Matches tldraw; Figma goes wider (0.02×–256×) but that's
+// overkill for a pedigree where nodes aren't zoomable documents.
+const MIN_SCALE = 0.05;
+const MAX_SCALE = 8;
+// Tween duration for programmatic viewport changes (buttons, fit,
+// keyboard). 220ms is short enough to feel responsive, long enough to
+// communicate direction. Figma/Miro use ~200–300ms.
+const TWEEN_MS = 220;
+// Per-frame pan velocity decay during inertia. 0.94^60 ≈ 0.02 so a
+// flick dies in ~1s, which feels natural without overshooting.
+const INERTIA_DECAY = 0.94;
+// Minimum |velocity| (px/frame) to keep inertia alive. Below this we
+// stop rAF-ing — prevents forever-tiny-scroll.
+const INERTIA_STOP = 0.25;
+// Idle timeout after the last wheel event to declare the gesture over.
+// Must be short enough to feel responsive on gesture end but long
+// enough to survive the gap between trackpad event bursts on macOS
+// (~100ms when the user eases off the fingers).
+const WHEEL_IDLE_MS = 140;
+
+function easeOutCubic(t: number): number {
+  return 1 - (1 - t) ** 3;
+}
+
+interface Props {
+  payload: TreePayload;
+  treeId: string;
+  focusedId: string;
+}
+
+function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
+  const router = useRouter();
+
+  // Indexes built once per payload (13k persons + 22k relations ~2MB).
+  const indexes = useMemo(() => buildIndexes(payload), [payload]);
+
+  const [gensUp, setGensUp] = useState(3);
+  const [gensDown, setGensDown] = useState(3);
+  const [highlightLineage, setHighlightLineage] = useState(true);
+  const [query, setQuery] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(true);
+
+  const layout = useMemo(
+    () => computeLayout(indexes, focusedId, gensUp, gensDown),
+    [indexes, focusedId, gensUp, gensDown]
+  );
+
+  const lineage = useMemo(() => {
+    if (!highlightLineage) return null;
+    return computeLineage(indexes, focusedId);
+  }, [indexes, focusedId, highlightLineage]);
+
+  // ── pan & zoom ────────────────────────────────────────────────────
+  // Design notes:
+  //   * Zoom is exponential in wheel delta (`Math.exp(-dy * k)`), so a
+  //     constant finger speed yields a constant feeling-of-zoom —
+  //     this is what Figma / Miro / tldraw / d3-zoom all do.
+  //   * We never hard-clamp deltaY. Past experiments that did (clamp to
+  //     ±80) felt "gummy" because fast pinches stopped tracking the
+  //     fingers. Instead we auto-detect mouse-wheel vs trackpad by
+  //     delta magnitude and pick a different exponent per device.
+  //   * Scale limits are soft: going past MIN/MAX scales the applied
+  //     factor so it asymptotically resists, then springs back when the
+  //     gesture ends. Feels like iOS rubber-banding.
+  //   * Pan has inertia — both pointer-drag and trackpad two-finger
+  //     pan keep gliding after release, decayed per frame.
+  //   * Every programmatic viewport change (buttons / keyboard / fit)
+  //     tweens via rAF with ease-out-cubic so nothing snaps.
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.8);
+  const [tx, setTx] = useState(0);
+  const [ty, setTy] = useState(0);
+  // Mirror state into refs so rAF loops (animation, inertia) see fresh
+  // values without re-subscribing, and so wheel handlers can compose
+  // several events per frame without racing React's batched setState.
+  const scaleRef = useRef(0.8);
+  const txRef = useRef(0);
+  const tyRef = useRef(0);
+
+  const panRef = useRef<{ x: number; y: number; tx: number; ty: number; t: number } | null>(null);
+  const cursorRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Velocity sampling ring for inertia. We store recent (dx, dy, t)
+  // samples and average the last ~100ms on release.
+  const velSamplesRef = useRef<Array<{ dx: number; dy: number; t: number }>>([]);
+  // Active rAF loop for either tween or inertia. Only one runs at a
+  // time; cancelling is the sync point for "user interrupted".
+  const rafRef = useRef<number | null>(null);
+  // Timer that fires ~140ms after the last wheel event — when it
+  // fires we assume the trackpad gesture ended and can spring back /
+  // start pan inertia.
+  const wheelIdleRef = useRef<number | null>(null);
+  // Velocity accumulator for trackpad pan (no pointerup to trigger
+  // inertia, so we track it during wheel events).
+  const wheelPanVelRef = useRef<{ vx: number; vy: number }>({ vx: 0, vy: 0 });
+  // Mark the first fit-to-screen so we skip the tween on mount.
+  const firstFitRef = useRef(true);
+
+  const setViewport = useCallback((s: number, x: number, y: number) => {
+    scaleRef.current = s;
+    txRef.current = x;
+    tyRef.current = y;
+    setScale(s);
+    setTx(x);
+    setTy(y);
+  }, []);
+
+  const cancelAnimations = useCallback(() => {
+    if (rafRef.current != null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (wheelIdleRef.current != null) {
+      clearTimeout(wheelIdleRef.current);
+      wheelIdleRef.current = null;
+    }
+    velSamplesRef.current.length = 0;
+    wheelPanVelRef.current.vx = 0;
+    wheelPanVelRef.current.vy = 0;
+  }, []);
+
+  // Apply a zoom factor around a specific point. Rubber-bands past
+  // MIN_SCALE/MAX_SCALE — lets the user feel the wall instead of
+  // hitting it dead.
+  const zoomAt = useCallback(
+    (factor: number, pointX: number, pointY: number) => {
+      const prev = scaleRef.current;
+      let next = prev * factor;
+      if (next > MAX_SCALE) {
+        const over = next / MAX_SCALE - 1;
+        next = MAX_SCALE * (1 + Math.tanh(over * 4) * 0.2);
+      } else if (next < MIN_SCALE) {
+        const under = MIN_SCALE / next - 1;
+        next = MIN_SCALE / (1 + Math.tanh(under * 4) * 0.2);
+      }
+      if (next === prev) return;
+      const r = next / prev;
+      const newTx = pointX - (pointX - txRef.current) * r;
+      const newTy = pointY - (pointY - tyRef.current) * r;
+      setViewport(next, newTx, newTy);
+    },
+    [setViewport]
+  );
+
+  // Tween viewport to a target state. Cancels any in-flight animation
+  // or inertia so it's safe to call from any user input path.
+  const animateTo = useCallback(
+    (targetScale: number, targetTx: number, targetTy: number, duration = TWEEN_MS) => {
+      cancelAnimations();
+      const start = { s: scaleRef.current, x: txRef.current, y: tyRef.current };
+      const t0 = performance.now();
+      const step = () => {
+        const t = Math.min(1, (performance.now() - t0) / duration);
+        const e = easeOutCubic(t);
+        setViewport(
+          start.s + (targetScale - start.s) * e,
+          start.x + (targetTx - start.x) * e,
+          start.y + (targetTy - start.y) * e
+        );
+        if (t < 1) rafRef.current = requestAnimationFrame(step);
+        else rafRef.current = null;
+      };
+      rafRef.current = requestAnimationFrame(step);
+    },
+    [setViewport, cancelAnimations]
+  );
+
+  // If the scale was pushed outside [MIN, MAX] via rubber-band, spring
+  // it back — preserving the cursor anchor so the tree doesn't jump.
+  const springScaleIntoBounds = useCallback(() => {
+    const s = scaleRef.current;
+    if (s >= MIN_SCALE && s <= MAX_SCALE) return false;
+    const target = Math.max(MIN_SCALE, Math.min(MAX_SCALE, s));
+    const el = viewportRef.current;
+    const c = cursorRef.current;
+    let px = 0;
+    let py = 0;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      px = c && c.x >= 0 && c.x <= rect.width ? c.x : rect.width / 2;
+      py = c && c.y >= 0 && c.y <= rect.height ? c.y : rect.height / 2;
+    }
+    const r = target / s;
+    animateTo(target, px - (px - txRef.current) * r, py - (py - tyRef.current) * r, 180);
+    return true;
+  }, [animateTo]);
+
+  // Drive inertia glide from a starting velocity. Velocity is in
+  // px/frame (assuming ~16.67ms frames). Decays exponentially, stops
+  // when slower than INERTIA_STOP, cancels on any user input.
+  const startInertia = useCallback(
+    (vx: number, vy: number) => {
+      if (Math.hypot(vx, vy) < INERTIA_STOP) return;
+      const step = () => {
+        vx *= INERTIA_DECAY;
+        vy *= INERTIA_DECAY;
+        if (Math.hypot(vx, vy) < INERTIA_STOP) {
+          rafRef.current = null;
+          return;
+        }
+        setViewport(scaleRef.current, txRef.current + vx, tyRef.current + vy);
+        rafRef.current = requestAnimationFrame(step);
+      };
+      rafRef.current = requestAnimationFrame(step);
+    },
+    [setViewport]
+  );
+
+  const zoomButton = useCallback(
+    (factor: number) => {
+      const el = viewportRef.current;
+      if (!el) return;
+      const c = cursorRef.current;
+      const rect = el.getBoundingClientRect();
+      const px = c && c.x >= 0 && c.x <= rect.width ? c.x : rect.width / 2;
+      const py = c && c.y >= 0 && c.y <= rect.height ? c.y : rect.height / 2;
+      const prev = scaleRef.current;
+      const next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev * factor));
+      if (next === prev) return;
+      const r = next / prev;
+      animateTo(next, px - (px - txRef.current) * r, py - (py - tyRef.current) * r);
+    },
+    [animateTo]
+  );
+
+  const onFocus = useCallback(
+    (id: string) => {
+      router.push(`/t/${treeId}/tree/${id}`);
+    },
+    [router, treeId]
+  );
+
+  const fitToScreen = useCallback(
+    (animated = true) => {
+      const el = viewportRef.current;
+      if (!el || layout.canvasWidth === 0 || layout.canvasHeight === 0) return;
+      const pad = 60;
+      const sx = (el.clientWidth - pad * 2) / layout.canvasWidth;
+      const sy = (el.clientHeight - pad * 2) / layout.canvasHeight;
+      const s = Math.min(Math.max(Math.min(sx, sy), MIN_SCALE), 1.5);
+      const nx = (el.clientWidth - layout.canvasWidth * s) / 2;
+      const ny = (el.clientHeight - layout.canvasHeight * s) / 2;
+      if (animated) animateTo(s, nx, ny);
+      else {
+        cancelAnimations();
+        setViewport(s, nx, ny);
+      }
+    },
+    [layout.canvasWidth, layout.canvasHeight, animateTo, cancelAnimations, setViewport]
+  );
+
+  const centerOnFocused = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const node = layout.nodes.find((n) => n.id === focusedId);
+    if (!node) return;
+    const targetScale = 1.0;
+    const cardCenterX = node.x + CARD_DIMENSIONS.CARD_W / 2;
+    const cardCenterY = node.y + CARD_DIMENSIONS.CARD_H / 2;
+    animateTo(
+      targetScale,
+      el.clientWidth / 2 - cardCenterX * targetScale,
+      el.clientHeight / 2 - cardCenterY * targetScale
+    );
+  }, [layout.nodes, focusedId, animateTo]);
+
+  const resetTo100 = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    // Anchor at viewport center, not at origin.
+    const prev = scaleRef.current;
+    const r = 1 / prev;
+    const cx = el.clientWidth / 2;
+    const cy = el.clientHeight / 2;
+    animateTo(1, cx - (cx - txRef.current) * r, cy - (cy - tyRef.current) * r);
+  }, [animateTo]);
+
+  // Auto-fit on first mount and whenever layout size changes.
+  // First mount: instant (no tween — would animate from 0.8 to fit,
+  // looks like the page is loading). Subsequent: tweened.
+  useEffect(() => {
+    if (firstFitRef.current) {
+      firstFitRef.current = false;
+      fitToScreen(false);
+    } else {
+      fitToScreen(true);
+    }
+  }, [fitToScreen]);
+
+  // Attach wheel / gesture listeners as NATIVE non-passive handlers.
+  // React synthesizes wheel events as passive by default, which makes
+  // `e.preventDefault()` a no-op — the browser then zooms the whole
+  // page instead of just the canvas. Native listeners with
+  // `{ passive: false }` fix both the in-canvas zoom and the Safari
+  // pinch-zoom that would otherwise zoom the window.
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    const scheduleWheelIdle = () => {
+      if (wheelIdleRef.current != null) clearTimeout(wheelIdleRef.current);
+      wheelIdleRef.current = window.setTimeout(() => {
+        wheelIdleRef.current = null;
+        // Trackpad pan: glide on release.
+        const v = wheelPanVelRef.current;
+        const sprang = springScaleIntoBounds();
+        if (!sprang && Math.hypot(v.vx, v.vy) >= INERTIA_STOP) {
+          startInertia(v.vx, v.vy);
+        }
+        wheelPanVelRef.current.vx = 0;
+        wheelPanVelRef.current.vy = 0;
+      }, WHEEL_IDLE_MS);
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      // Any wheel event kills in-flight tweens/inertia so the user
+      // never fights the animation.
+      if (rafRef.current != null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      cursorRef.current = { x: cx, y: cy };
+
+      // Normalize delta across deltaMode (pixel / line / page).
+      const modeScale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const dy = e.deltaY * modeScale;
+      const dx = e.deltaX * modeScale;
+
+      // Input classification:
+      //   * ctrlKey/metaKey → trackpad pinch OR Ctrl+wheel → zoom to cursor
+      //   * non-zero deltaX or small dy (trackpad scroll) → pan
+      //   * large |dy|, integer-ish → mouse wheel → zoom to cursor
+      const isPinch = e.ctrlKey || e.metaKey;
+      const looksLikeMouseWheel =
+        !isPinch && Math.abs(dx) < 1 && Math.abs(dy) >= 40 && dy === Math.trunc(dy);
+      const isTwoFingerPan = !isPinch && !looksLikeMouseWheel && (Math.abs(dx) > 0 || Math.abs(dy) > 0);
+
+      if (isPinch) {
+        // Trackpad pinch: ~3–15 px per event. Mouse-ctrl-wheel: ~100px.
+        // A single exponent works for both because exp() is smooth,
+        // but we cap per-event zoom to 1.5× so a single mouse click
+        // is still gentle.
+        const k = 0.01;
+        const raw = Math.exp(-dy * k);
+        const f = Math.max(1 / 1.5, Math.min(1.5, raw));
+        zoomAt(f, cx, cy);
+        scheduleWheelIdle();
+      } else if (isTwoFingerPan) {
+        setViewport(scaleRef.current, txRef.current - dx, tyRef.current - dy);
+        // Record velocity for release inertia. px/frame @ 16.67ms.
+        const v = wheelPanVelRef.current;
+        // Exponential smoothing so one stray tiny event doesn't kill
+        // the flick — alpha biased toward the new sample.
+        v.vx = v.vx * 0.5 + -dx * 0.5;
+        v.vy = v.vy * 0.5 + -dy * 0.5;
+        scheduleWheelIdle();
+      } else {
+        // Mouse wheel no modifier → zoom at cursor. Smaller exponent
+        // for the big 100px ticks.
+        const k = 0.003;
+        const raw = Math.exp(-dy * k);
+        const f = Math.max(1 / 1.5, Math.min(1.5, raw));
+        zoomAt(f, cx, cy);
+        scheduleWheelIdle();
+      }
+    };
+
+    const prevent = (e: Event) => e.preventDefault();
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("gesturestart", prevent as EventListener);
+    el.addEventListener("gesturechange", prevent as EventListener);
+    el.addEventListener("gestureend", prevent as EventListener);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", prevent as EventListener);
+      el.removeEventListener("gesturechange", prevent as EventListener);
+      el.removeEventListener("gestureend", prevent as EventListener);
+    };
+  }, [zoomAt, setViewport, startInertia, springScaleIntoBounds]);
+
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      if ((e.target as HTMLElement).closest("[data-node='true']")) return;
+      e.preventDefault();
+      // User grabbed the canvas → cancel any glide/tween mid-flight.
+      cancelAnimations();
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      panRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        tx: txRef.current,
+        ty: tyRef.current,
+        t: performance.now(),
+      };
+      velSamplesRef.current.length = 0;
+    },
+    [cancelAnimations]
+  );
+  const onPointerMove = useCallback((e: React.PointerEvent) => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    cursorRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    const p = panRef.current;
+    if (!p) return;
+    const nx = p.tx + (e.clientX - p.x);
+    const ny = p.ty + (e.clientY - p.y);
+    // Sample ring stores cumulative offset from pan start with a
+    // timestamp. On release we pick the window from (now - 100ms) to
+    // now and compute velocity from the endpoints — robust to jitter
+    // and to the user pausing mid-drag before flicking.
+    const samples = velSamplesRef.current;
+    samples.push({ dx: nx - p.tx, dy: ny - p.ty, t: performance.now() });
+    if (samples.length > 8) samples.shift();
+    setViewport(scaleRef.current, nx, ny);
+  }, [setViewport]);
+  const onPointerUp = useCallback(
+    (e: React.PointerEvent) => {
+      const wasPanning = panRef.current != null;
+      panRef.current = null;
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      if (!wasPanning) return;
+      // Compute release velocity from the last ~100ms of cumulative
+      // offsets. Since samples store cumulative-from-start, the last
+      // 100ms window is tail-vs-tail-older.
+      const samples = velSamplesRef.current;
+      if (samples.length < 2) return;
+      const now = performance.now();
+      let startIdx = 0;
+      for (let i = samples.length - 1; i >= 0; i--) {
+        if (now - samples[i].t > 100) {
+          startIdx = i;
+          break;
+        }
+      }
+      const a = samples[startIdx];
+      const b = samples[samples.length - 1];
+      const dt = Math.max(1, b.t - a.t);
+      const vx = ((b.dx - a.dx) / dt) * 16.67;
+      const vy = ((b.dy - a.dy) / dt) * 16.67;
+      velSamplesRef.current.length = 0;
+      startInertia(vx, vy);
+    },
+    [startInertia]
+  );
+
+  const onDoubleClick = useCallback(
+    (e: React.MouseEvent) => {
+      if ((e.target as HTMLElement).closest("[data-node='true']")) return;
+      const el = viewportRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const prev = scaleRef.current;
+      const factor = 1.75;
+      const next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev * factor));
+      if (next === prev) return;
+      const r = next / prev;
+      animateTo(next, cx - (cx - txRef.current) * r, cy - (cy - tyRef.current) * r, 260);
+    },
+    [animateTo]
+  );
+
+  // Keyboard shortcuts: +/-/0/1 for zoom, arrows to pan. Ignored when
+  // typing in an input/textarea (the sidebar search uses one).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const tag = t?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || t?.isContentEditable) return;
+      switch (e.key) {
+        case "+":
+        case "=":
+          zoomButton(1.2);
+          e.preventDefault();
+          break;
+        case "-":
+        case "_":
+          zoomButton(1 / 1.2);
+          e.preventDefault();
+          break;
+        case "0":
+          fitToScreen(true);
+          e.preventDefault();
+          break;
+        case "1":
+          resetTo100();
+          e.preventDefault();
+          break;
+        case "ArrowUp":
+        case "ArrowDown":
+        case "ArrowLeft":
+        case "ArrowRight": {
+          const step = e.shiftKey ? 200 : 50;
+          let dx = 0;
+          let dy = 0;
+          if (e.key === "ArrowUp") dy = step;
+          else if (e.key === "ArrowDown") dy = -step;
+          else if (e.key === "ArrowLeft") dx = step;
+          else dx = -step;
+          animateTo(scaleRef.current, txRef.current + dx, tyRef.current + dy, 160);
+          e.preventDefault();
+          break;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoomButton, fitToScreen, resetTo100, animateTo]);
+
+  // Cleanup any live rAF / timers on unmount.
+  useEffect(() => () => cancelAnimations(), [cancelAnimations]);
+
+  // ── search ────────────────────────────────────────────────────────
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const out: typeof payload.persons = [];
+    for (const p of payload.persons) {
+      if (p.isPlaceholder) continue;
+      if (p.name.toLowerCase().includes(q) || p.surname.toLowerCase().includes(q)) {
+        out.push(p);
+        if (out.length >= 20) break;
+      }
+    }
+    return out;
+  }, [query, payload.persons]);
+
+  const focusedPerson = indexes.personById.get(focusedId);
+
+  // Build the relations summary the drawer renders. We hydrate from the
+  // indexes (which include every person, even placeholders — this list
+  // should show them so the user can fix unlinked placeholders).
+  const drawerRelations = useMemo(() => {
+    const map = (ids: string[] | undefined) =>
+      (ids ?? [])
+        .map((id) => indexes.personById.get(id))
+        .filter((p): p is NonNullable<typeof p> => Boolean(p));
+    return {
+      parents: map(indexes.parentsOf.get(focusedId)),
+      partners: map(indexes.partnersOf.get(focusedId)),
+      children: map(indexes.childrenOf.get(focusedId)),
+    };
+  }, [indexes, focusedId]);
+
+  return (
+    <div className="flex h-full w-full">
+      {/* Sidebar */}
+      <aside className="flex w-72 shrink-0 flex-col gap-4 border-r border-neutral-200 bg-neutral-900 p-4 text-neutral-200">
+        <div>
+          <h2 className="text-sm font-semibold text-white">Focused</h2>
+          <p className="mt-1 text-sm">{focusedPerson?.name ?? "(none)"}</p>
+          {focusedPerson?.birth || focusedPerson?.death ? (
+            <p className="text-xs text-neutral-400">
+              {focusedPerson?.birth ? `b. ${focusedPerson.birth}` : null}
+              {focusedPerson?.birth && focusedPerson?.death ? " · " : null}
+              {focusedPerson?.death ? `d. ${focusedPerson.death}` : null}
+            </p>
+          ) : null}
+        </div>
+
+        <div>
+          <label className="text-xs font-medium uppercase tracking-wide text-neutral-400">
+            Search
+          </label>
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="name…"
+            className="mt-1 w-full rounded bg-neutral-800 px-2 py-1 text-sm text-white outline-none placeholder:text-neutral-500 focus:bg-neutral-700"
+          />
+          {matches.length > 0 ? (
+            <ul className="mt-1 max-h-64 overflow-y-auto rounded bg-neutral-800 text-sm">
+              {matches.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      onFocus(p.id);
+                    }}
+                    className="block w-full truncate px-2 py-1 text-left hover:bg-neutral-700"
+                  >
+                    {p.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+
+        <div>
+          <div className="flex items-center gap-1">
+            <label className="text-xs font-medium uppercase tracking-wide text-neutral-400">
+              Ancestors ({gensUp})
+            </label>
+            <InfoTip text="How many generations of parents, grandparents, great-grandparents… to draw above the focused person. Higher = bigger view, more cards." />
+          </div>
+          <input
+            type="range"
+            min={1}
+            max={6}
+            value={gensUp}
+            onChange={(e) => setGensUp(Number(e.target.value))}
+            className="mt-1 w-full"
+          />
+        </div>
+        <div>
+          <div className="flex items-center gap-1">
+            <label className="text-xs font-medium uppercase tracking-wide text-neutral-400">
+              Descendants ({gensDown})
+            </label>
+            <InfoTip text="How many generations of children, grandchildren, great-grandchildren… to draw below the focused person." />
+          </div>
+          <input
+            type="range"
+            min={1}
+            max={6}
+            value={gensDown}
+            onChange={(e) => setGensDown(Number(e.target.value))}
+            className="mt-1 w-full"
+          />
+        </div>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={highlightLineage}
+            onChange={(e) => setHighlightLineage(e.target.checked)}
+          />
+          Highlight lineage
+        </label>
+
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={centerOnFocused}
+            className="rounded bg-amber-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-amber-500"
+          >
+            Center on {focusedPerson?.firstName || focusedPerson?.name?.split(" ")[0] || "focused"}
+          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => fitToScreen(true)}
+              className="flex-1 rounded bg-neutral-800 px-2 py-1 text-xs hover:bg-neutral-700"
+              title="Fit all (0)"
+            >
+              Fit all
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomButton(1.2)}
+              className="w-10 rounded bg-neutral-800 text-xs hover:bg-neutral-700"
+              title="Zoom in (+)"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomButton(1 / 1.2)}
+              className="w-10 rounded bg-neutral-800 text-xs hover:bg-neutral-700"
+              title="Zoom out (−)"
+            >
+              −
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-auto text-xs text-neutral-500">
+          {layout.nodes.length} nodes
+        </div>
+      </aside>
+
+      {/* Canvas */}
+      <div
+        ref={viewportRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onDoubleClick={onDoubleClick}
+        className="relative flex-1 touch-none select-none overflow-hidden bg-neutral-50"
+        style={{ cursor: panRef.current ? "grabbing" : "grab" }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
+            transformOrigin: "0 0",
+            width: layout.canvasWidth,
+            height: layout.canvasHeight,
+          }}
+        >
+          <Connectors
+            connectors={layout.connectors}
+            width={layout.canvasWidth}
+            height={layout.canvasHeight}
+          />
+          {layout.nodes.map((n) => {
+            const person = indexes.personById.get(n.id);
+            if (!person) return null;
+            const inLineage = !!(lineage && lineage.has(n.id));
+            const dimmed = !!(lineage && !lineage.has(n.id));
+            return (
+              <div key={n.id} data-node="true">
+                <PersonCard
+                  person={person}
+                  x={n.x}
+                  y={n.y}
+                  focused={n.id === focusedId}
+                  inLineage={inLineage}
+                  dimmed={dimmed && n.id !== focusedId}
+                  onFocus={onFocus}
+                />
+              </div>
+            );
+          })}
+        </div>
+        {layout.nodes.length === 0 ? (
+          <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-500">
+            No ancestors or descendants found for this person.
+          </div>
+        ) : null}
+
+        {!drawerOpen && focusedPerson ? (
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="absolute right-3 top-3 rounded border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 shadow-sm hover:bg-neutral-50"
+          >
+            Show details
+          </button>
+        ) : null}
+
+        {/* Zoom indicator — click to fit, also a low-key keyboard hint. */}
+        <button
+          type="button"
+          onClick={() => fitToScreen(true)}
+          title="Fit all (0) · Reset zoom (1) · Zoom (+/−)"
+          className="absolute bottom-3 left-3 rounded border border-neutral-300 bg-white/90 px-2 py-1 text-[11px] font-medium text-neutral-700 shadow-sm backdrop-blur hover:bg-white"
+        >
+          {Math.round(scale * 100)}%
+        </button>
+      </div>
+
+      {drawerOpen ? (
+        <PersonDrawer
+          treeId={treeId}
+          person={focusedPerson ?? null}
+          relations={drawerRelations}
+          allPersons={payload.persons}
+          onFocus={onFocus}
+          onClose={() => setDrawerOpen(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function computeLineage(
+  indexes: ReturnType<typeof buildIndexes>,
+  rootId: string
+): Set<string> {
+  const out = new Set<string>();
+  const up: string[] = [rootId];
+  while (up.length) {
+    const id = up.pop()!;
+    if (out.has(id)) continue;
+    out.add(id);
+    for (const pid of indexes.parentsOf.get(id) ?? []) up.push(pid);
+  }
+  const down: string[] = [rootId];
+  while (down.length) {
+    const id = down.pop()!;
+    if (out.has(id) && id !== rootId) continue;
+    out.add(id);
+    for (const cid of indexes.childrenOf.get(id) ?? []) down.push(cid);
+  }
+  return out;
+}
+
+export const FamilyTreeViewer = memo(FamilyTreeViewerImpl);

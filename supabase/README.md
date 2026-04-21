@@ -1,0 +1,50 @@
+# Supabase — local dev
+
+## Install the CLI (once)
+
+```bash
+brew install supabase/tap/supabase
+```
+
+## Start
+
+From the repo root:
+
+```bash
+supabase start
+```
+
+This spins up Postgres (port 54322), the REST API (54321), Studio (54323),
+Auth, and Storage in Docker. The `migrations/0001_init.sql` file is
+applied automatically on first start.
+
+Studio: http://localhost:54323
+
+## Apply / reset
+
+```bash
+supabase db reset            # drop + recreate + rerun migrations
+supabase db push             # push migrations to a linked remote project
+```
+
+## What the schema gives you
+
+- `trees` + `memberships` — tenant model. Any authed user can create a
+  tree; a trigger auto-inserts an `owner` membership.
+- `persons`, `relations`, `places`, `occupations`, `sources`,
+  `person_sources` — domain tables, all `tree_id`-scoped, all RLS-locked
+  to members. Writes require `editor` or `owner`.
+- `import_jobs` — progress tracking for .hzb uploads (M7).
+- Helper SQL functions `is_tree_member(tree_id)`, `tree_role_for(tree_id)`,
+  `can_write_tree(tree_id)` — used by every RLS policy.
+
+## Known quirks preserved by the schema
+
+- **>2 parents per person**: allowed. The source data has real unmerged
+  duplicates (e.g. Jort Bouwman id 12187 with 3 parents). Renderer caps.
+- **Haza date strings**: stored in `birth_date_raw` / `death_date_raw` as
+  the original encoding. The decoded form (if any) goes in `birth_date` /
+  `death_date`. No lossy conversion at import time.
+- **Symmetric relations** (partner, lives_with): a CHECK constraint
+  canonicalizes the pair to `person1_id < person2_id`, preventing the
+  duplicate-row class of bug the prior POC hit.

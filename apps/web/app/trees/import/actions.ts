@@ -1,0 +1,105 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { parseHzbBuffer } from "@familytree/hzb-parser";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
+import { seedTreeFromParse, type SeedReport } from "@/lib/import/seed";
+
+// Server action that accepts a .hzb upload + new tree name. Parses the
+// file in-process, creates a new tree owned by the current user, then
+// batch-upserts persons + relations via the service-role client (same
+// path the CLI importer uses — bypasses RLS so the bulk insert runs
+// fast).
+//
+// We use the user's auth client only to:
+//   1. Identify who they are (auth.uid()).
+//   2. Create the `trees` row under their ownership — the `trees_ensure
+//      _owner_membership` trigger then grants them the owner membership
+//      automatically, so subsequent reads through RLS work.
+// The bulk insert itself uses service_role because otherwise each row
+// triggers a membership check and the import grows into minutes.
+
+export type CreateFromHzbResult =
+  | { ok: true; treeId: string; report: SeedReport; elapsedMs: number }
+  | { ok: false; error: "auth" | "validation" | "parse" | "unknown"; message: string };
+
+const MAX_BYTES = 15 * 1024 * 1024; // 15 MB — a bit more than the demo file
+
+export async function createTreeFromHzb(
+  formData: FormData
+): Promise<CreateFromHzbResult> {
+  const t0 = Date.now();
+
+  const name = String(formData.get("name") ?? "").trim();
+  const file = formData.get("file");
+
+  if (!name) {
+    return { ok: false, error: "validation", message: "Tree name is required." };
+  }
+  if (!(file instanceof File) || file.size === 0) {
+    return { ok: false, error: "validation", message: "Pick a .hzb file to upload." };
+  }
+  if (file.size > MAX_BYTES) {
+    return {
+      ok: false,
+      error: "validation",
+      message: `File is ${(file.size / 1024 / 1024).toFixed(1)} MB — max is ${MAX_BYTES / 1024 / 1024} MB.`,
+    };
+  }
+
+  // Who is the uploader? The tree gets created under their auth so the
+  // owner-membership trigger fires. We go through the SSR client so
+  // RLS sees the real user.
+  const authed = await createSupabaseServerClient();
+  const {
+    data: { user },
+    error: authErr,
+  } = await authed.auth.getUser();
+  if (authErr || !user) {
+    return { ok: false, error: "auth", message: "You must be signed in." };
+  }
+
+  // Parse.
+  let parsed;
+  try {
+    const buf = Buffer.from(await file.arrayBuffer());
+    parsed = parseHzbBuffer(buf);
+  } catch (err) {
+    return {
+      ok: false,
+      error: "parse",
+      message: `Could not parse the .hzb file: ${(err as Error).message}`,
+    };
+  }
+
+  // Create the tree. Using the user's client so auth.uid() === owner_id
+  // satisfies the trees_insert RLS policy.
+  const { data: created, error: treeErr } = await authed
+    .from("trees")
+    .insert({ name, owner_id: user.id })
+    .select("id")
+    .single();
+  if (treeErr) {
+    return { ok: false, error: "unknown", message: treeErr.message };
+  }
+  const treeId = created!.id as string;
+
+  // Bulk seed via service_role.
+  try {
+    const svc = serviceSupabase();
+    const report = await seedTreeFromParse(svc, treeId, parsed);
+    revalidatePath("/trees");
+    return { ok: true, treeId, report, elapsedMs: Date.now() - t0 };
+  } catch (err) {
+    // Best-effort rollback — remove the empty/partially-filled tree so
+    // the user isn't left with a broken entry in their list.
+    const svc = serviceSupabase();
+    await svc.from("trees").delete().eq("id", treeId);
+    return {
+      ok: false,
+      error: "unknown",
+      message: `Import failed: ${(err as Error).message}`,
+    };
+  }
+}

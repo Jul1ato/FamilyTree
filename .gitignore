@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Next.js builds & caches
+.next/
+out/
+
+# TypeScript
+*.tsbuildinfo
+
+# Env files (Supabase keys etc.)
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Testing
+coverage/
