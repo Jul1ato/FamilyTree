@@ -17,6 +17,7 @@ export interface TreePerson {
   alive: boolean | null;
   notes: string;
   isPlaceholder: boolean;
+  avatarPath: string | null; // storage path in person-avatars bucket
   updatedAt: string;        // ISO — used as optimistic-lock token by editor
 }
 

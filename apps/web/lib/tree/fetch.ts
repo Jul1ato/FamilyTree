@@ -32,6 +32,7 @@ export const fetchTreePayload = cache(async (treeId: string): Promise<TreePayloa
     alive: (row.alive as boolean | null) ?? null,
     notes: row.notes ?? "",
     isPlaceholder: !!row.is_placeholder,
+    avatarPath: row.avatar_path ?? null,
     updatedAt: row.updated_at ?? "",
   }));
 
@@ -63,6 +64,7 @@ type RawPersonRow = {
   alive: boolean | null;
   notes: string | null;
   is_placeholder: boolean | null;
+  avatar_path: string | null;
   updated_at: string | null;
 };
 

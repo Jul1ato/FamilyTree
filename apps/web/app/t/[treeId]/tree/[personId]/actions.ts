@@ -582,6 +582,93 @@ export async function createPersonAndLink(
   return { ok: true, newPersonId };
 }
 
+// ─── Person avatar ─────────────────────────────────────────────────────
+
+export type AvatarUploadResult =
+  | { ok: true; avatarPath: string }
+  | { ok: false; error: "validation" | "forbidden" | "unknown"; message: string };
+
+export async function uploadPersonAvatar(
+  treeId: string,
+  personId: string,
+  formData: FormData
+): Promise<AvatarUploadResult> {
+  const file = formData.get("file") as File | null;
+  if (!file || file.size === 0) {
+    return { ok: false, error: "validation", message: "No file provided." };
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return { ok: false, error: "validation", message: "File too large (max 5 MB)." };
+  }
+  const allowed = ["image/jpeg", "image/png", "image/webp"];
+  if (!allowed.includes(file.type)) {
+    return { ok: false, error: "validation", message: "Only JPEG, PNG, or WebP images are allowed." };
+  }
+
+  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const storagePath = `${treeId}/${personId}/avatar.${ext}`;
+
+  const db = await createSupabaseServerClient();
+
+  const bytes = await file.arrayBuffer();
+  const { error: uploadErr } = await db.storage
+    .from("person-avatars")
+    .upload(storagePath, bytes, { contentType: file.type, upsert: true });
+
+  if (uploadErr) {
+    if ((uploadErr as { statusCode?: string }).statusCode === "403") {
+      return { ok: false, error: "forbidden", message: "You don't have permission to upload photos for this tree." };
+    }
+    return { ok: false, error: "unknown", message: uploadErr.message };
+  }
+
+  const { error: updateErr } = await db
+    .from("persons")
+    .update({ avatar_path: storagePath })
+    .eq("id", personId)
+    .eq("tree_id", treeId);
+
+  if (updateErr) {
+    return { ok: false, error: "unknown", message: updateErr.message };
+  }
+
+  revalidatePath(`/t/${treeId}/tree/${personId}`);
+  return { ok: true, avatarPath: storagePath };
+}
+
+export type AvatarDeleteResult =
+  | { ok: true }
+  | { ok: false; error: "forbidden" | "unknown"; message: string };
+
+export async function deletePersonAvatar(
+  treeId: string,
+  personId: string,
+  avatarPath: string
+): Promise<AvatarDeleteResult> {
+  const db = await createSupabaseServerClient();
+
+  const { error: removeErr } = await db.storage
+    .from("person-avatars")
+    .remove([avatarPath]);
+
+  if (removeErr) {
+    return { ok: false, error: "unknown", message: removeErr.message };
+  }
+
+  const { error: updateErr } = await db
+    .from("persons")
+    .update({ avatar_path: null })
+    .eq("id", personId)
+    .eq("tree_id", treeId);
+
+  if (updateErr) {
+    return { ok: false, error: "unknown", message: updateErr.message };
+  }
+
+  revalidatePath(`/t/${treeId}/tree/${personId}`);
+  return { ok: true };
+}
+
 // Walks descendants of `child`. Returns true if `parent` is reachable —
 // meaning adding parent_child(child → parent) would close a cycle.
 async function wouldCreateCycle(

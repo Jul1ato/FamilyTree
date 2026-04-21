@@ -11,6 +11,15 @@ const config: NextConfig = {
     // .hzb uploads can be several MB; the demo file is ~6 MB.
     serverActions: { bodySizeLimit: "20mb" },
   },
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "*.supabase.co",
+        pathname: "/storage/v1/object/public/**",
+      },
+    ],
+  },
 };
 
 export default config;

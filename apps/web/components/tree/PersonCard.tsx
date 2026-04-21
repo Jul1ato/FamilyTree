@@ -6,6 +6,8 @@ import { CARD_DIMENSIONS } from "@/lib/tree/layout";
 
 const { CARD_W, CARD_H } = CARD_DIMENSIONS;
 
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+
 interface Props {
   person: TreePerson;
   x: number;
@@ -24,6 +26,12 @@ function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: P
         ? "border-l-pink-400"
         : "border-l-neutral-300";
 
+  const avatarUrl = person.avatarPath
+    ? `${SUPABASE_URL}/storage/v1/object/public/person-avatars/${person.avatarPath}`
+    : null;
+
+  const initial = person.name?.[0]?.toUpperCase() ?? "?";
+
   return (
     <button
       type="button"
@@ -38,23 +46,33 @@ function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: P
         transition: "opacity 120ms ease",
       }}
       className={[
-        "flex flex-col items-start justify-center gap-0.5 rounded bg-white px-3 text-left shadow-sm",
+        "flex flex-row items-center gap-2 rounded bg-white px-2 text-left shadow-sm",
         "border border-neutral-200 border-l-4",
         borderColor,
         focused ? "ring-2 ring-neutral-900" : inLineage ? "ring-1 ring-amber-400" : "",
         "hover:z-10 hover:scale-[1.02] hover:shadow-md",
       ].join(" ")}
     >
-      <div className="w-full truncate text-sm font-medium leading-tight">
-        {person.name || "(unnamed)"}
+      <div className="shrink-0 h-9 w-9 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center border border-neutral-200">
+        {avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <span className="text-xs font-semibold text-neutral-400">{initial}</span>
+        )}
       </div>
-      <div className="flex w-full items-center justify-between gap-2 text-xs text-neutral-500">
-        <span className="truncate">
-          {person.birth ? `b. ${person.birth}` : null}
-          {person.birth && person.death ? " · " : null}
-          {person.death ? `d. ${person.death}` : null}
-        </span>
-        <span className="uppercase tracking-wide">{person.gender === "X" ? "" : person.gender}</span>
+      <div className="flex flex-col min-w-0 flex-1 gap-0.5">
+        <div className="w-full truncate text-sm font-medium leading-tight">
+          {person.name || "(unnamed)"}
+        </div>
+        <div className="flex w-full items-center justify-between gap-2 text-xs text-neutral-500">
+          <span className="truncate">
+            {person.birth ? `b. ${person.birth}` : null}
+            {person.birth && person.death ? " · " : null}
+            {person.death ? `d. ${person.death}` : null}
+          </span>
+          <span className="uppercase tracking-wide">{person.gender === "X" ? "" : person.gender}</span>
+        </div>
       </div>
     </button>
   );

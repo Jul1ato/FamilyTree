@@ -1,19 +1,23 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { TreePerson, TreeRelation } from "@/lib/tree/types";
 import {
   addRelation,
   createPersonAndLink,
   deletePerson,
+  deletePersonAvatar,
   removeRelation,
   updatePerson,
+  uploadPersonAvatar,
   type PersonEdits,
   type RelationKind,
   type UpdatePersonResult,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { PersonPicker } from "./PersonPicker";
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 
 export interface PersonRelations {
   parents: TreePerson[];
@@ -109,8 +113,22 @@ export function PersonDrawer({
 }
 
 function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }) {
+  const avatarUrl = person.avatarPath
+    ? `${SUPABASE_URL}/storage/v1/object/public/person-avatars/${person.avatarPath}`
+    : null;
+
   return (
     <div className="space-y-4 p-4 text-sm">
+      {avatarUrl ? (
+        <div className="flex justify-center pb-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={avatarUrl}
+            alt={person.name || "avatar"}
+            className="h-24 w-24 rounded-full object-cover border border-neutral-200 shadow-sm"
+          />
+        </div>
+      ) : null}
       <Row label="Full name" value={person.name} />
       <div className="grid grid-cols-3 gap-2">
         <Row label="First" value={person.firstName} small />
@@ -247,6 +265,8 @@ function EditForm({
       }}
       className="space-y-3 p-4 text-sm"
     >
+      <AvatarUpload treeId={treeId} person={person} onPatchPerson={onPatchPerson} />
+
       <Field label="Full name">
         <input
           required={!form.isPlaceholder}
@@ -403,6 +423,96 @@ function EditForm({
         updated {person.updatedAt.slice(0, 19).replace("T", " ")} UTC
       </div>
     </form>
+  );
+}
+
+function AvatarUpload({
+  treeId,
+  person,
+  onPatchPerson,
+}: {
+  treeId: string;
+  person: TreePerson;
+  onPatchPerson: (updated: TreePerson) => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const avatarUrl = person.avatarPath
+    ? `${SUPABASE_URL}/storage/v1/object/public/person-avatars/${person.avatarPath}`
+    : null;
+
+  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    const fd = new FormData();
+    fd.append("file", file);
+    e.target.value = "";
+    startTransition(async () => {
+      const result = await uploadPersonAvatar(treeId, person.id, fd);
+      if (result.ok) {
+        onPatchPerson({ ...person, avatarPath: result.avatarPath });
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  function handleRemove() {
+    if (!person.avatarPath) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await deletePersonAvatar(treeId, person.id, person.avatarPath!);
+      if (result.ok) {
+        onPatchPerson({ ...person, avatarPath: null });
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-2 pb-2">
+      <div className="h-20 w-20 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center border border-neutral-200">
+        {avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <span className="text-2xl font-medium text-neutral-400">
+            {person.name?.[0]?.toUpperCase() ?? "?"}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={pending}
+          className="text-xs text-neutral-600 underline hover:text-neutral-900 disabled:cursor-not-allowed"
+        >
+          {pending ? "Uploading…" : avatarUrl ? "Change photo" : "Add photo"}
+        </button>
+        {avatarUrl && !pending ? (
+          <button
+            type="button"
+            onClick={handleRemove}
+            className="text-xs text-red-500 underline hover:text-red-700"
+          >
+            Remove
+          </button>
+        ) : null}
+      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={handleFile}
+        className="hidden"
+      />
+      {error ? <div className="text-xs text-red-700">{error}</div> : null}
+    </div>
   );
 }
 
