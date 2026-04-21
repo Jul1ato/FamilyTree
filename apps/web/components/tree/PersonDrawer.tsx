@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { TreePerson } from "@/lib/tree/types";
+import type { TreePerson, TreeRelation } from "@/lib/tree/types";
 import {
   addRelation,
   createPersonAndLink,
@@ -28,6 +28,8 @@ interface Props {
   allPersons: TreePerson[];
   onFocus: (id: string) => void;
   onClose: () => void;
+  onPatchPerson: (updated: TreePerson) => void;
+  onPatchRelations: (add: TreeRelation[], remove: TreeRelation[]) => void;
 }
 
 export function PersonDrawer({
@@ -37,6 +39,8 @@ export function PersonDrawer({
   allPersons,
   onFocus,
   onClose,
+  onPatchPerson,
+  onPatchRelations,
 }: Props) {
   const [editing, setEditing] = useState(false);
 
@@ -86,6 +90,7 @@ export function PersonDrawer({
             person={person}
             onCancel={() => setEditing(false)}
             onSaved={() => setEditing(false)}
+            onPatchPerson={onPatchPerson}
           />
         ) : (
           <ReadView person={person} onEdit={() => setEditing(true)} />
@@ -96,6 +101,7 @@ export function PersonDrawer({
           relations={relations}
           allPersons={allPersons}
           onFocus={onFocus}
+          onPatchRelations={onPatchRelations}
         />
       </div>
     </aside>
@@ -171,13 +177,14 @@ function EditForm({
   person,
   onCancel,
   onSaved,
+  onPatchPerson,
 }: {
   treeId: string;
   person: TreePerson;
   onCancel: () => void;
   onSaved: () => void;
+  onPatchPerson: (updated: TreePerson) => void;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -207,9 +214,24 @@ function EditForm({
         form
       );
       if (result.ok) {
-        // Re-fetch the server-rendered tree so the cards pick up the new
-        // values. Then exit edit mode.
-        router.refresh();
+        // Patch local state immediately — no server round-trip needed.
+        onPatchPerson({
+          ...person,
+          name: form.name.trim(),
+          firstName: form.firstName.trim(),
+          middleName: form.middleName.trim(),
+          surname: form.surname.trim(),
+          nickname: form.nickname.trim(),
+          gender: form.gender,
+          birthRaw: form.birthDateRaw.trim() || null,
+          birth: parsableDate(form.birthDateRaw),
+          deathRaw: form.deathDateRaw.trim() || null,
+          death: parsableDate(form.deathDateRaw),
+          alive: form.alive,
+          notes: form.notes,
+          isPlaceholder: form.isPlaceholder,
+          updatedAt: result.updatedAt,
+        });
         onSaved();
       } else {
         setError(result.message);
@@ -486,12 +508,14 @@ function RelationsSection({
   relations,
   allPersons,
   onFocus,
+  onPatchRelations,
 }: {
   treeId: string;
   person: TreePerson;
   relations: PersonRelations;
   allPersons: TreePerson[];
   onFocus: (id: string) => void;
+  onPatchRelations: (add: TreeRelation[], remove: TreeRelation[]) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -511,36 +535,30 @@ function RelationsSection({
   function handleAdd(otherId: string, kind: RelationKind) {
     setError(null);
     startTransition(async () => {
-      // For parent_child, the FOCUSED person is either parent or child
-      // depending on the button pressed.
-      // - "Add parent" → person is child, other is parent → (person, other)
-      // - "Add child"  → person is parent, other is child → (other, person)
-      // Server action expects (person1=child, person2=parent).
       const result = await addRelation(treeId, person.id, otherId, kind);
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      router.refresh();
+      if (!result.ok) { setError(result.message); return; }
+      // partner is symmetric — canonicalize the same way the server does.
+      let p1 = person.id, p2 = otherId;
+      if (kind === "partner" && p1 > p2) [p1, p2] = [p2, p1];
+      onPatchRelations([[p1, p2, kindCode(kind)]], []);
     });
   }
 
   function handleAddParent(otherId: string) {
-    // person is child, other is parent → insert (child=person, parent=other)
     startTransition(async () => {
       setError(null);
       const result = await addRelation(treeId, person.id, otherId, "parent_child");
-      if (!result.ok) setError(result.message);
-      else router.refresh();
+      if (!result.ok) { setError(result.message); return; }
+      onPatchRelations([[person.id, otherId, 3]], []);
     });
   }
+
   function handleAddChild(otherId: string) {
-    // person is parent, other is child → insert (child=other, parent=person)
     startTransition(async () => {
       setError(null);
       const result = await addRelation(treeId, otherId, person.id, "parent_child");
-      if (!result.ok) setError(result.message);
-      else router.refresh();
+      if (!result.ok) { setError(result.message); return; }
+      onPatchRelations([[otherId, person.id, 3]], []);
     });
   }
 
@@ -552,12 +570,8 @@ function RelationsSection({
     startTransition(async () => {
       setError(null);
       const result = await createPersonAndLink(treeId, person.id, role, { name, gender });
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      // Refresh the payload, then focus the brand-new person — that
-      // prompts the user to fill in dates, places, etc.
+      if (!result.ok) { setError(result.message); return; }
+      // The new person isn't in localPayload yet — refresh to get it, then focus it.
       router.refresh();
       onFocus(result.newPersonId);
     });
@@ -566,20 +580,13 @@ function RelationsSection({
   function handleRemove(otherId: string, kind: RelationKind, role: "parent" | "child" | "partner") {
     startTransition(async () => {
       setError(null);
-      // parent_child direction: (child, parent). For this person's parents:
-      //   person is child → (person.id, other.id)
-      // For children of this person:
-      //   other is child → (other.id, person.id)
-      // For partners (symmetric): server canonicalizes internally.
       let p1 = person.id;
       let p2 = otherId;
-      if (kind === "parent_child" && role === "child") {
-        p1 = otherId;
-        p2 = person.id;
-      }
+      if (kind === "parent_child" && role === "child") { p1 = otherId; p2 = person.id; }
+      if ((kind === "partner" || kind === "lives_with") && p1 > p2) [p1, p2] = [p2, p1];
       const result = await removeRelation(treeId, p1, p2, kind);
-      if (!result.ok) setError(result.message);
-      else router.refresh();
+      if (!result.ok) { setError(result.message); return; }
+      onPatchRelations([], [[p1, p2, kindCode(kind)]]);
     });
   }
 
@@ -740,3 +747,21 @@ function statusLabel(person: TreePerson): string {
 
 const inputCls =
   "w-full rounded border border-neutral-300 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-600";
+
+// Returns a displayable date string if it looks like a real date, else null.
+// Mirrors the same logic in lib/tree/fetch.ts.
+function parsableDate(raw: string): string | null {
+  const s = raw.trim();
+  if (!s) return null;
+  if (/^\d{4}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{2}-\d{2}-\d{4}$/.test(s)) return s;
+  return null;
+}
+
+// Maps relation kind string to the numeric code used in TreeRelation tuples.
+function kindCode(kind: RelationKind): 1 | 3 | 9 {
+  if (kind === "partner") return 1;
+  if (kind === "parent_child") return 3;
+  return 9; // lives_with
+}

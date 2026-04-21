@@ -8,14 +8,23 @@ import {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
-import type { TreePayload } from "@/lib/tree/types";
+import dynamic from "next/dynamic";
+import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { CARD_DIMENSIONS, computeLayout } from "@/lib/tree/layout";
 import { PersonCard } from "./PersonCard";
 import { Connectors } from "./Connectors";
-import { PersonDrawer } from "./PersonDrawer";
 import { InfoTip } from "./InfoTip";
+
+const PersonDrawer = dynamic(
+  () => import("./PersonDrawer").then((m) => ({ default: m.PersonDrawer })),
+  {
+    ssr: false,
+    loading: () => (
+      <aside className="flex h-full w-[360px] shrink-0 border-l border-neutral-200 bg-white animate-pulse" />
+    ),
+  }
+);
 
 // ── pan/zoom tuning ───────────────────────────────────────────────────
 // Pinch range of 0.05×–8×: 0.05 lets people zoom far enough out to see a
@@ -51,10 +60,24 @@ interface Props {
 }
 
 function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
-  const router = useRouter();
+  // Sync localPayload and currentFocusId when the server sends fresh props
+  // (after router.refresh() or a new page navigation). The "update during
+  // render" pattern avoids an extra useEffect render.
+  const [serverPayload, setServerPayload] = useState(payload);
+  const [localPayload, setLocalPayload] = useState(payload);
+  if (payload !== serverPayload) {
+    setServerPayload(payload);
+    setLocalPayload(payload);
+  }
+  const [serverFocusedId, setServerFocusedId] = useState(focusedId);
+  const [currentFocusId, setCurrentFocusId] = useState(focusedId);
+  if (focusedId !== serverFocusedId) {
+    setServerFocusedId(focusedId);
+    setCurrentFocusId(focusedId);
+  }
 
   // Indexes built once per payload (13k persons + 22k relations ~2MB).
-  const indexes = useMemo(() => buildIndexes(payload), [payload]);
+  const indexes = useMemo(() => buildIndexes(localPayload), [localPayload]);
 
   const [gensUp, setGensUp] = useState(3);
   const [gensDown, setGensDown] = useState(3);
@@ -63,14 +86,39 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(true);
 
   const layout = useMemo(
-    () => computeLayout(indexes, focusedId, gensUp, gensDown),
-    [indexes, focusedId, gensUp, gensDown]
+    () => computeLayout(indexes, currentFocusId, gensUp, gensDown),
+    [indexes, currentFocusId, gensUp, gensDown]
   );
 
   const lineage = useMemo(() => {
     if (!highlightLineage) return null;
-    return computeLineage(indexes, focusedId);
-  }, [indexes, focusedId, highlightLineage]);
+    return computeLineage(indexes, currentFocusId);
+  }, [indexes, currentFocusId, highlightLineage]);
+
+  // Optimistic patch callbacks — mutate local state so mutations are
+  // instant without a server round-trip.
+  const patchPerson = useCallback((updated: TreePerson) => {
+    setLocalPayload((prev) => ({
+      ...prev,
+      persons: prev.persons.map((p) => (p.id === updated.id ? updated : p)),
+    }));
+  }, []);
+
+  const patchRelations = useCallback(
+    (add: TreeRelation[], remove: TreeRelation[]) => {
+      setLocalPayload((prev) => {
+        const removeSet = new Set(remove.map((r) => r.join(",")));
+        return {
+          ...prev,
+          relations: [
+            ...prev.relations.filter((r) => !removeSet.has(r.join(","))),
+            ...add,
+          ],
+        };
+      });
+    },
+    []
+  );
 
   // ── pan & zoom ────────────────────────────────────────────────────
   // Design notes:
@@ -247,10 +295,22 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
 
   const onFocus = useCallback(
     (id: string) => {
-      router.push(`/t/${treeId}/tree/${id}`);
+      setCurrentFocusId(id);
+      window.history.pushState(null, "", `/t/${treeId}/tree/${id}`);
     },
-    [router, treeId]
+    [treeId]
   );
+
+  // Sync currentFocusId when the user navigates with the browser back/forward buttons.
+  useEffect(() => {
+    const onPopState = () => {
+      const parts = window.location.pathname.split("/");
+      const id = parts[parts.length - 1];
+      if (id && id.length === 36) setCurrentFocusId(id);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const fitToScreen = useCallback(
     (animated = true) => {
@@ -274,7 +334,7 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
   const centerOnFocused = useCallback(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const node = layout.nodes.find((n) => n.id === focusedId);
+    const node = layout.nodes.find((n) => n.id === currentFocusId);
     if (!node) return;
     const targetScale = 1.0;
     const cardCenterX = node.x + CARD_DIMENSIONS.CARD_W / 2;
@@ -542,8 +602,8 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q.length < 2) return [];
-    const out: typeof payload.persons = [];
-    for (const p of payload.persons) {
+    const out: typeof localPayload.persons = [];
+    for (const p of localPayload.persons) {
       if (p.isPlaceholder) continue;
       if (p.name.toLowerCase().includes(q) || p.surname.toLowerCase().includes(q)) {
         out.push(p);
@@ -551,9 +611,9 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
       }
     }
     return out;
-  }, [query, payload.persons]);
+  }, [query, localPayload.persons]);
 
-  const focusedPerson = indexes.personById.get(focusedId);
+  const focusedPerson = indexes.personById.get(currentFocusId);
 
   // Build the relations summary the drawer renders. We hydrate from the
   // indexes (which include every person, even placeholders — this list
@@ -564,11 +624,11 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
         .map((id) => indexes.personById.get(id))
         .filter((p): p is NonNullable<typeof p> => Boolean(p));
     return {
-      parents: map(indexes.parentsOf.get(focusedId)),
-      partners: map(indexes.partnersOf.get(focusedId)),
-      children: map(indexes.childrenOf.get(focusedId)),
+      parents: map(indexes.parentsOf.get(currentFocusId)),
+      partners: map(indexes.partnersOf.get(currentFocusId)),
+      children: map(indexes.childrenOf.get(currentFocusId)),
     };
-  }, [indexes, focusedId]);
+  }, [indexes, currentFocusId]);
 
   return (
     <div className="flex h-full w-full">
@@ -735,7 +795,7 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
                   person={person}
                   x={n.x}
                   y={n.y}
-                  focused={n.id === focusedId}
+                  focused={n.id === currentFocusId}
                   inLineage={inLineage}
                   dimmed={dimmed && n.id !== focusedId}
                   onFocus={onFocus}
@@ -776,9 +836,11 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
           treeId={treeId}
           person={focusedPerson ?? null}
           relations={drawerRelations}
-          allPersons={payload.persons}
+          allPersons={localPayload.persons}
           onFocus={onFocus}
           onClose={() => setDrawerOpen(false)}
+          onPatchPerson={patchPerson}
+          onPatchRelations={patchRelations}
         />
       ) : null}
     </div>
