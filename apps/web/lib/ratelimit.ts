@@ -1,23 +1,36 @@
 import "server-only";
-import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
 
-const redis = Redis.fromEnv();
+// Simple in-memory rate limiter. Resets per serverless instance (not
+// shared across Vercel function replicas), but sufficient to block
+// brute-force attempts within a single instance's lifetime.
 
-export const loginRateLimit = new Ratelimit({
-  redis,
-  limiter: Ratelimit.slidingWindow(5, "1 m"),
-  prefix: "rl:login",
-});
+interface Window {
+  count: number;
+  resetAt: number;
+}
 
-export const inviteRateLimit = new Ratelimit({
-  redis,
-  limiter: Ratelimit.slidingWindow(10, "1 h"),
-  prefix: "rl:invite",
-});
+const store = new Map<string, Window>();
 
-export const importRateLimit = new Ratelimit({
-  redis,
-  limiter: Ratelimit.slidingWindow(3, "1 h"),
-  prefix: "rl:import",
-});
+function check(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const entry = store.get(key);
+  if (!entry || now > entry.resetAt) {
+    store.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= limit) return false;
+  entry.count++;
+  return true;
+}
+
+export const loginRateLimit = {
+  limit: (ip: string) => ({ success: check(`login:${ip}`, 5, 60_000) }),
+};
+
+export const inviteRateLimit = {
+  limit: (userId: string) => ({ success: check(`invite:${userId}`, 10, 3_600_000) }),
+};
+
+export const importRateLimit = {
+  limit: (userId: string) => ({ success: check(`import:${userId}`, 3, 3_600_000) }),
+};
