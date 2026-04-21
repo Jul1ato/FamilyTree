@@ -338,7 +338,7 @@ function EditForm({
           disabled={!dirty || pending}
           className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
         >
-          {pending ? "Saving…" : "Save"}
+          {pending ? "Updating…" : "Update"}
         </button>
         <button
           type="button"
