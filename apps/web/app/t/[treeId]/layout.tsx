@@ -61,6 +61,14 @@ export default async function TreeLayout({
           ) : null}
         </div>
         <div className="flex items-center gap-3 text-xs text-neutral-500">
+          {membership?.role === "owner" ? (
+            <Link
+              href={`/t/${treeId}/members`}
+              className="hover:text-neutral-900"
+            >
+              Members
+            </Link>
+          ) : null}
           <Link
             href={`/t/${treeId}/trash`}
             className="hover:text-neutral-900"
