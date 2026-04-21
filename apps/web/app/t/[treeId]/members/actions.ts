@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -46,10 +47,14 @@ export async function createInvite(
     return { ok: false, error: "unknown", message: error.message };
   }
 
-  // Build the absolute URL. The request host isn't available from a
-  // server action directly; we rely on NEXT_PUBLIC_SITE_URL when set,
-  // otherwise fall back to a relative URL (users can still copy/share).
-  const base = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "";
+  // Derive the URL from the actual request host so it works in any
+  // environment (local, preview, production) without env var config.
+  const h = await headers();
+  const host = h.get("host") ?? "";
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  const base = host
+    ? `${proto}://${host}`
+    : (process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "");
   const url = `${base}/invite/${code}`;
 
   revalidatePath(`/t/${treeId}/members`);
