@@ -142,6 +142,82 @@ export async function acceptInvite(code: string): Promise<AcceptInviteResult> {
   return { ok: true, treeId: data as string };
 }
 
+// ─── Member management ───────────────────────────────────────────────────
+
+export interface Member {
+  userId: string;
+  email: string;
+  role: "owner" | "editor" | "viewer";
+  addedAt: string;
+}
+
+export type MemberActionResult =
+  | { ok: true }
+  | { ok: false; message: string };
+
+export async function listMembers(treeId: string): Promise<Member[]> {
+  const db = await createSupabaseServerClient();
+  const { data, error } = await db.rpc("list_tree_members", {
+    p_tree_id: treeId,
+  });
+  if (error || !data) return [];
+  return (
+    data as Array<{
+      user_id: string;
+      email: string;
+      role: string;
+      added_at: string;
+    }>
+  ).map((r) => ({
+    userId: r.user_id,
+    email: r.email,
+    role: r.role as Member["role"],
+    addedAt: r.added_at,
+  }));
+}
+
+export async function removeMember(
+  treeId: string,
+  userId: string
+): Promise<MemberActionResult> {
+  const db = await createSupabaseServerClient();
+  const { error } = await db
+    .from("memberships")
+    .delete()
+    .eq("tree_id", treeId)
+    .eq("user_id", userId);
+  if (error) {
+    if (error.code === "42501")
+      return { ok: false, message: "Only the tree owner can remove members." };
+    return { ok: false, message: error.message };
+  }
+  revalidatePath(`/t/${treeId}/members`);
+  return { ok: true };
+}
+
+export async function changeMemberRole(
+  treeId: string,
+  userId: string,
+  newRole: "viewer" | "editor"
+): Promise<MemberActionResult> {
+  const db = await createSupabaseServerClient();
+  const { error } = await db
+    .from("memberships")
+    .update({ role: newRole })
+    .eq("tree_id", treeId)
+    .eq("user_id", userId)
+    .neq("role", "owner");
+  if (error) {
+    if (error.code === "42501")
+      return { ok: false, message: "Only the tree owner can change roles." };
+    return { ok: false, message: error.message };
+  }
+  revalidatePath(`/t/${treeId}/members`);
+  return { ok: true };
+}
+
+// ─── Invite landing ──────────────────────────────────────────────────────
+
 // Minimal read used by the invite landing page to show "Join TREE as
 // viewer". Goes through a SECURITY DEFINER RPC so the invitee doesn't
 // need RLS access to the invites table.

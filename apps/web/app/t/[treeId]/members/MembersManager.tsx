@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import {
   createInvite,
   revokeInvite,
+  removeMember,
+  changeMemberRole,
   type InviteRole,
+  type Member,
 } from "./actions";
 
 interface Invite {
@@ -20,9 +23,13 @@ interface Invite {
 
 export function MembersManager({
   treeId,
+  currentUserId,
+  members,
   invites,
 }: {
   treeId: string;
+  currentUserId: string;
+  members: Member[];
   invites: Invite[];
 }) {
   const router = useRouter();
@@ -54,6 +61,24 @@ export function MembersManager({
     });
   }
 
+  function doRemove(userId: string) {
+    setError(null);
+    startTransition(async () => {
+      const result = await removeMember(treeId, userId);
+      if (!result.ok) setError(result.message);
+      else router.refresh();
+    });
+  }
+
+  function doChangeRole(userId: string, newRole: "viewer" | "editor") {
+    setError(null);
+    startTransition(async () => {
+      const result = await changeMemberRole(treeId, userId, newRole);
+      if (!result.ok) setError(result.message);
+      else router.refresh();
+    });
+  }
+
   function copy(code: string) {
     const url = `${window.location.origin}/invite/${code}`;
     navigator.clipboard.writeText(url);
@@ -66,6 +91,61 @@ export function MembersManager({
 
   return (
     <div className="space-y-6">
+      {/* Member roster */}
+      <section className="rounded border border-neutral-200 bg-white">
+        <div className="border-b border-neutral-200 px-4 py-2 text-sm font-semibold">
+          Members ({members.length})
+        </div>
+        {members.length === 0 ? (
+          <div className="px-4 py-3 text-sm text-neutral-500">No members yet.</div>
+        ) : (
+          <ul className="divide-y divide-neutral-200">
+            {members.map((m) => {
+              const isSelf = m.userId === currentUserId;
+              return (
+                <li key={m.userId} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium">{m.email}</div>
+                    <div className="mt-0.5 text-xs text-neutral-400">
+                      joined {new Date(m.addedAt).toLocaleDateString()}
+                    </div>
+                  </div>
+                  {m.role === "owner" ? (
+                    <span className="rounded bg-neutral-900 px-2 py-0.5 text-xs text-white">
+                      owner
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={m.role}
+                        disabled={pending}
+                        onChange={(e) =>
+                          doChangeRole(m.userId, e.target.value as "viewer" | "editor")
+                        }
+                        className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs disabled:cursor-not-allowed"
+                      >
+                        <option value="viewer">viewer</option>
+                        <option value="editor">editor</option>
+                      </select>
+                      {!isSelf && (
+                        <button
+                          type="button"
+                          onClick={() => doRemove(m.userId)}
+                          disabled={pending}
+                          className="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:cursor-not-allowed"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
       {/* Create invite */}
       <section className="rounded border border-neutral-200 bg-white p-4">
         <h3 className="mb-3 text-sm font-semibold">Create an invite link</h3>

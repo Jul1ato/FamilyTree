@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { MembersManager } from "./MembersManager";
+import { listMembers } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,8 @@ export default async function MembersPage({
     .eq("tree_id", treeId)
     .order("created_at", { ascending: false });
 
+  const members = isOwner ? await listMembers(treeId) : [];
+
   return (
     <main className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
@@ -50,7 +53,12 @@ export default async function MembersPage({
           </span>
         </div>
       ) : (
-        <MembersManager treeId={treeId} invites={invites ?? []} />
+        <MembersManager
+          treeId={treeId}
+          currentUserId={user?.id ?? ""}
+          members={members}
+          invites={invites ?? []}
+        />
       )}
     </main>
   );

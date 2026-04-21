@@ -26,12 +26,15 @@ export default async function LoginPage({
     "use server";
     const email = String(formData.get("email") ?? "");
     const password = String(formData.get("password") ?? "");
+    const nextParam = String(formData.get("next") ?? "/trees");
     const db = await createSupabaseServerClient();
-    const { error } = await db.auth.signUp({ email, password });
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+    const emailRedirectTo = `${siteUrl}/auth/callback?next=${encodeURIComponent(nextParam)}`;
+    const { error } = await db.auth.signUp({ email, password, options: { emailRedirectTo } });
     if (error) {
-      redirect(`/login?mode=signup&error=${encodeURIComponent(error.message)}`);
+      redirect(`/login?mode=signup&error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`);
     }
-    redirect("/login?error=Check%20your%20email%20to%20confirm%20your%20account.");
+    redirect(`/login?error=Check%20your%20email%20to%20confirm%20your%20account.&next=${encodeURIComponent(nextParam)}`);
   }
 
   return (
