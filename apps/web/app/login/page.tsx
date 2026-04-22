@@ -3,6 +3,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { loginRateLimit } from "@/lib/ratelimit";
+import { SignInForm } from "./SignInForm";
+import { SignUpForm } from "./SignUpForm";
 
 // Compute the absolute URL Supabase should embed in the confirmation email.
 // Uses request headers so preview deploys work without reconfiguring the env;
@@ -122,37 +124,11 @@ export default async function LoginPage({
         </div>
       ) : null}
 
-      <form action={isSignup ? signUp : signIn} className="flex flex-col gap-3">
-        <input type="hidden" name="next" value={next} />
-        <label className="flex flex-col gap-1 text-sm">
-          {t("emailLabel")}
-          <input
-            type="email"
-            name="email"
-            required
-            autoComplete="email"
-            defaultValue={prefilledEmail ?? ""}
-            className="rounded border border-neutral-300 bg-white px-3 py-2 outline-none focus:border-neutral-600"
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          {t("passwordLabel")}
-          <input
-            type="password"
-            name="password"
-            required
-            minLength={6}
-            autoComplete={isSignup ? "new-password" : "current-password"}
-            className="rounded border border-neutral-300 bg-white px-3 py-2 outline-none focus:border-neutral-600"
-          />
-        </label>
-        <button
-          type="submit"
-          className="mt-2 rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
-        >
-          {isSignup ? t("createAccount") : t("signIn")}
-        </button>
-      </form>
+      {isSignup ? (
+        <SignUpForm action={signUp} next={next} defaultEmail={prefilledEmail} />
+      ) : (
+        <SignInForm action={signIn} next={next} />
+      )}
 
       {showResend === "1" ? (
         <form action={resendVerification} className="mt-6 border-t border-neutral-200 pt-4">

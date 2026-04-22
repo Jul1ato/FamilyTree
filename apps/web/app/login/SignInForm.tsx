@@ -1,0 +1,58 @@
+"use client";
+
+import { useState } from "react";
+import { useT } from "@/lib/i18n/context";
+
+export function SignInForm({
+  action,
+  next,
+}: {
+  action: (formData: FormData) => void;
+  next: string;
+}) {
+  const t = useT();
+  const [show, setShow] = useState(false);
+
+  return (
+    <form action={action} className="flex flex-col gap-3">
+      <input type="hidden" name="next" value={next} />
+      <label className="flex flex-col gap-1 text-sm">
+        {t("emailLabel")}
+        <input
+          type="email"
+          name="email"
+          required
+          autoComplete="email"
+          className="rounded border border-neutral-300 bg-white px-3 py-2 outline-none focus:border-neutral-600"
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        {t("passwordLabel")}
+        <div className="relative">
+          <input
+            type={show ? "text" : "password"}
+            name="password"
+            required
+            minLength={6}
+            autoComplete="current-password"
+            className="w-full rounded border border-neutral-300 bg-white px-3 py-2 pr-16 outline-none focus:border-neutral-600"
+          />
+          <button
+            type="button"
+            onClick={() => setShow((s) => !s)}
+            aria-label={show ? t("hidePassword") : t("showPassword")}
+            className="absolute inset-y-0 right-0 px-3 text-xs text-neutral-500 hover:text-neutral-700"
+          >
+            {show ? t("hidePassword") : t("showPassword")}
+          </button>
+        </div>
+      </label>
+      <button
+        type="submit"
+        className="mt-2 rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+      >
+        {t("signIn")}
+      </button>
+    </form>
+  );
+}
