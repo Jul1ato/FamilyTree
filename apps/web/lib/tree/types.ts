@@ -11,11 +11,13 @@ export interface TreePerson {
   middleName: string;
   surname: string;
   birth: string | null;     // decoded, best-effort
-  birthRaw: string | null;  // original Haza encoding, editable
+  birthRaw: string | null;  // original Haza encoding — null until drawer loads details
   death: string | null;
-  deathRaw: string | null;
+  deathRaw: string | null;  // same — null until drawer loads details
   alive: boolean | null;
-  notes: string;
+  // null = not yet loaded from the server; "" or a real string = loaded.
+  // The slim tree payload omits notes; the drawer fetches them lazily.
+  notes: string | null;
   isPlaceholder: boolean;
   avatarPath: string | null; // storage path in person-avatars bucket
   updatedAt: string;        // ISO — used as optimistic-lock token by editor

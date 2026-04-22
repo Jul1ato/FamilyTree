@@ -1,11 +1,13 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TreePayload, TreePerson, TreeRelation } from "./types";
 
-// Shape the RPC returns, and the shape we normalize it into. Split out
-// of fetchTreePayload so both the server-component path and the API
-// revalidation route can call the same mapper.
+// Shape the (slim) RPC returns, and the shape we normalize it into.
+// The slim variant omits notes / birth_date_raw / death_date_raw — those
+// are loaded lazily via get_person_details when the drawer opens.
 type RawRpcResult = {
   persons: RawPersonRow[] | null;
   relations: [string, string, string][] | null;
@@ -22,12 +24,12 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
     firstName: row.first_name ?? "",
     middleName: row.middle_name ?? "",
     surname: row.surname ?? "",
-    birth: displayableDate(row.birth_date, row.birth_date_raw),
-    birthRaw: row.birth_date_raw ?? null,
-    death: displayableDate(row.death_date, row.death_date_raw),
-    deathRaw: row.death_date_raw ?? null,
+    birth: displayableDate(row.birth_date, null),
+    birthRaw: null,
+    death: displayableDate(row.death_date, null),
+    deathRaw: null,
     alive: (row.alive as boolean | null) ?? null,
-    notes: row.notes ?? "",
+    notes: null,
     isPlaceholder: !!row.is_placeholder,
     avatarPath: row.avatar_path ?? null,
     updatedAt: row.updated_at ?? "",
@@ -49,20 +51,46 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
 async function fetchRawPayload(db: SupabaseClient, treeId: string): Promise<TreePayload> {
   const { data, error } = await (db as unknown as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
-  }).rpc("get_tree_payload", { p_tree_id: treeId });
+  }).rpc("get_tree_payload_slim", { p_tree_id: treeId });
   if (error) throw error;
   return normalizeTreePayload(data as RawRpcResult | null);
 }
 
-// Single-RPC fetch: all 13k persons + 22k relations in one server-side
-// aggregate (see migration 0007). Replaces ~35 parallel PostgREST
-// page-queries that previously took ~5s.
+// Cached payload fetch keyed by treeId and tagged with `tree:{treeId}`.
+// Uses the service-role client to bypass RLS — safe because tree payloads
+// are identical across all members of a tree (the row-level policy is
+// membership-based, not per-user). Membership gating happens in
+// fetchTreePayload below, outside the cache.
+//
+// We instantiate the unstable_cache lazily because it captures the treeId
+// into the cache key.
+function cachedTreePayload(treeId: string) {
+  return unstable_cache(
+    async () => {
+      const sv = serviceSupabase();
+      // Scope the service query to the tree_id — the RPC already does
+      // `where tree_id = p_tree_id`, so there's no cross-tenant leakage.
+      return fetchRawPayload(sv, treeId);
+    },
+    [`tree-payload:${treeId}`],
+    { tags: [`tree:${treeId}`] }
+  );
+}
+
+// Primary server-component fetcher. Verifies the caller is a member of
+// the tree (uncached, per-user), then serves from the shared server-side
+// cache. A non-member gets an empty payload — same behavior as before
+// but without ever touching the cache.
 //
 // React.cache() deduplicates within a single server render so concurrent
 // Suspense boundaries or parallel segments don't double-fetch.
 export const fetchTreePayload = cache(async (treeId: string): Promise<TreePayload> => {
-  const db = await createSupabaseServerClient();
-  return fetchRawPayload(db as unknown as SupabaseClient, treeId);
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  const { data: allowed } = await (db as unknown as {
+    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
+  }).rpc("is_tree_member", { t: treeId });
+  if (!allowed) return { persons: [], relations: [] };
+  return cachedTreePayload(treeId)();
 });
 
 // Cheap fingerprint — count + max(updated_at) across persons + relations
@@ -106,11 +134,8 @@ type RawPersonRow = {
   middle_name: string | null;
   surname: string | null;
   birth_date: string | null;
-  birth_date_raw: string | null;
   death_date: string | null;
-  death_date_raw: string | null;
   alive: boolean | null;
-  notes: string | null;
   is_placeholder: boolean | null;
   avatar_path: string | null;
   updated_at: string | null;

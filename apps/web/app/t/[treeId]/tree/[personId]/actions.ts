@@ -1,8 +1,18 @@
 "use server";
 
+import { revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { PersonEditsSchema, CreatePersonSchema } from "@/lib/validation/schemas";
 import logger from "@/lib/logger";
+
+// Invalidate the Next.js data cache entry for this tree's payload.
+// Different from the removed revalidatePath calls: this only purges
+// the server-side cache, so the next request computes a fresh payload.
+// It does NOT trigger a client router refresh, so optimistic UI
+// patches stay on screen.
+function invalidateTreeCache(treeId: string) {
+  revalidateTag(`tree:${treeId}`);
+}
 
 // Server action to update a single person. RLS enforces that only
 // members with role=owner|editor can write. The compare-and-set on
@@ -96,9 +106,7 @@ export async function updatePerson(
     };
   }
 
-  // No revalidatePath: the client patches local state optimistically via
-  // onPatchPerson after this returns. Forcing a server re-render here
-  // would trigger a full get_tree_payload refetch and snap the UI back.
+  invalidateTreeCache(treeId);
   return { ok: true, updatedAt: updated.updated_at as string };
 }
 
@@ -202,10 +210,7 @@ export async function deletePerson(
     };
   }
 
-  // No revalidatePath: the delete button handler on the client navigates
-  // to /t/{treeId}/tree and calls router.refresh(), which re-fetches
-  // the next page fresh. The trash page also calls router.refresh() on
-  // its own restore flow.
+  invalidateTreeCache(treeId);
   return { ok: true };
 }
 
@@ -334,8 +339,7 @@ export async function restorePerson(
     .update({ restored_at: new Date().toISOString() })
     .eq("id", auditId);
 
-  // No revalidatePath: TrashList.tsx calls router.refresh() after this
-  // returns, which re-fetches the trash page fresh.
+  invalidateTreeCache(treeId);
   return {
     ok: true,
     personId: audit.original_person_id as string,
@@ -431,8 +435,7 @@ export async function addRelation(
     return { ok: false, error: "unknown", message: error.message };
   }
 
-  // No revalidatePath: the drawer patches relations optimistically via
-  // onPatchRelations after this returns.
+  invalidateTreeCache(treeId);
   return { ok: true };
 }
 
@@ -478,8 +481,7 @@ export async function removeRelation(
     };
   }
 
-  // No revalidatePath: the drawer patches relations optimistically via
-  // onPatchRelations after this returns.
+  invalidateTreeCache(treeId);
   return { ok: true };
 }
 
@@ -587,8 +589,7 @@ export async function createPersonAndLink(
     };
   }
 
-  // No revalidatePath: the drawer calls router.refresh() after this
-  // because the brand-new person isn't in the client payload yet.
+  invalidateTreeCache(treeId);
   return { ok: true, newPersonId };
 }
 
@@ -664,8 +665,7 @@ export async function uploadPersonAvatar(
     await db.storage.from("person-avatars").remove([previousPath]);
   }
 
-  // No revalidatePath: the drawer's avatar handler patches the person
-  // locally via onPatchPerson with the new avatarPath.
+  invalidateTreeCache(treeId);
   return { ok: true, avatarPath: storagePath };
 }
 
@@ -698,8 +698,7 @@ export async function deletePersonAvatar(
     return { ok: false, error: "unknown", message: updateErr.message };
   }
 
-  // No revalidatePath: the drawer's avatar delete handler patches the
-  // person locally via onPatchPerson with avatarPath: null.
+  invalidateTreeCache(treeId);
   return { ok: true };
 }
 

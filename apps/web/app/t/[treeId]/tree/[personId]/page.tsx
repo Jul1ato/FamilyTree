@@ -2,7 +2,11 @@ import { notFound } from "next/navigation";
 import { fetchTreePayload, fetchTreeVersion } from "@/lib/tree/fetch";
 import { FamilyTreeViewer } from "@/components/tree/FamilyTreeViewer";
 
-export const dynamic = "force-dynamic";
+// No `force-dynamic`: the payload fetch goes through unstable_cache
+// (tagged tree:{id}, invalidated by mutation actions). The page still
+// renders dynamically because the Supabase server client reads cookies
+// for auth — that's enough to opt out of static rendering per request
+// without forcing a fresh RPC every time.
 
 export default async function TreeCanvas({
   params,

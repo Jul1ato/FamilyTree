@@ -70,6 +70,42 @@ export function PersonDrawer({
     return () => window.removeEventListener("keydown", h);
   }, [person, onClose]);
 
+  // Lazy-load the fields omitted from the slim tree payload: notes, raw
+  // birth / death strings. Fires once per distinct person.id when the
+  // drawer opens on a person whose details haven't been fetched yet.
+  // Patches the result into the parent's payload so later drawer opens
+  // on the same person hit the cache.
+  const personId = person?.id;
+  const needsDetails = person !== null && person.notes === null;
+  useEffect(() => {
+    if (!personId || !needsDetails) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/persons/${personId}`, { cache: "no-store" });
+        if (cancelled || !res.ok) return;
+        const body = (await res.json()) as {
+          notes: string | null;
+          birthDateRaw: string | null;
+          deathDateRaw: string | null;
+        };
+        if (cancelled || !person || person.id !== personId) return;
+        onPatchPerson({
+          ...person,
+          notes: body.notes ?? "",
+          birthRaw: body.birthDateRaw ?? null,
+          deathRaw: body.deathDateRaw ?? null,
+        });
+      } catch {
+        // Network error — the Edit button stays disabled, avoiding the
+        // risk of overwriting real notes with an empty string.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [personId, needsDetails, person, onPatchPerson]);
+
   if (!person) return null;
 
   const genderLabel =
@@ -102,7 +138,7 @@ export function PersonDrawer({
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {editing ? (
+        {editing && person.notes !== null ? (
           <EditForm
             treeId={treeId}
             person={person}
@@ -111,7 +147,11 @@ export function PersonDrawer({
             onPatchPerson={onPatchPerson}
           />
         ) : (
-          <ReadView person={person} onEdit={() => setEditing(true)} />
+          <ReadView
+            person={person}
+            onEdit={() => setEditing(true)}
+            detailsLoaded={person.notes !== null}
+          />
         )}
         <RelationsSection
           treeId={treeId}
@@ -126,7 +166,15 @@ export function PersonDrawer({
   );
 }
 
-function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }) {
+function ReadView({
+  person,
+  onEdit,
+  detailsLoaded,
+}: {
+  person: TreePerson;
+  onEdit: () => void;
+  detailsLoaded: boolean;
+}) {
   const t = useT();
   const [imgBroken, setImgBroken] = useState(false);
   useEffect(() => {
@@ -168,7 +216,7 @@ function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }
         <Row label={t("death")} value={person.death ?? ""} small />
       </div>
       <Row label={t("status")} value={statusLabel()} />
-      <Row label={t("notes")} value={person.notes} multiline />
+      <Row label={t("notes")} value={person.notes ?? ""} multiline />
       {person.isPlaceholder ? (
         <div className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
           {t("placeholderNotice")}
@@ -177,7 +225,8 @@ function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }
       <button
         type="button"
         onClick={onEdit}
-        className="w-full rounded bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+        disabled={!detailsLoaded}
+        className="w-full rounded bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {t("edit")}
       </button>
@@ -231,6 +280,8 @@ function EditForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
+  // The drawer only mounts EditForm when person.notes !== null (see
+  // PersonDrawer), so `notes` is safe to coerce here.
   const initial: PersonEdits = {
     name: person.name,
     firstName: person.firstName,
@@ -241,7 +292,7 @@ function EditForm({
     birthDateRaw: person.birthRaw ?? "",
     deathDateRaw: person.deathRaw ?? "",
     alive: person.alive,
-    notes: person.notes,
+    notes: person.notes ?? "",
     isPlaceholder: person.isPlaceholder,
   };
   const [form, setForm] = useState<PersonEdits>(initial);
