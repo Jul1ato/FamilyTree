@@ -12,6 +12,7 @@ import dynamic from "next/dynamic";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { CARD_DIMENSIONS, computeLayout } from "@/lib/tree/layout";
+import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
 import { PersonCard } from "./PersonCard";
 import { Connectors } from "./Connectors";
 import { InfoTip } from "./InfoTip";
@@ -56,11 +57,12 @@ function easeOutCubic(t: number): number {
 
 interface Props {
   payload: TreePayload;
+  version: string;
   treeId: string;
   focusedId: string;
 }
 
-function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
+function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
   const t = useT();
 
   // Sync localPayload and currentFocusId when the server sends fresh props
@@ -78,6 +80,64 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
     setServerFocusedId(focusedId);
     setCurrentFocusId(focusedId);
   }
+
+  // On mount (and whenever the server sends a new SSR payload): seed
+  // the IndexedDB cache with what the server rendered, then kick off a
+  // single background revalidation against the API route to catch any
+  // changes made since the SSR snapshot was taken. If the response
+  // carries a newer payload we swap it in without a full page reload.
+  useEffect(() => {
+    let cancelled = false;
+    saveTreePayload(treeId, payload, version);
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/trees/${treeId}/payload?since=${encodeURIComponent(version)}`,
+          { cache: "no-store" }
+        );
+        if (cancelled) return;
+        if (res.status === 204) return; // unchanged — IDB copy is fresh
+        if (!res.ok) return;
+        const body = (await res.json()) as { payload: TreePayload; version: string };
+        if (cancelled) return;
+        setServerPayload(body.payload);
+        setLocalPayload(body.payload);
+        saveTreePayload(treeId, body.payload, body.version);
+      } catch {
+        // Offline / network error — keep whatever we rendered.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [treeId, payload, version]);
+
+  // Separately: first time we mount for a treeId, check if IDB has a
+  // *newer* cached copy than what the server sent (e.g. the user edited
+  // in another tab, or the SSR snapshot is behind a recent mutation).
+  // If so, hydrate from the cache — the revalidation fetch above will
+  // either confirm or overwrite it.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const cached = await loadTreePayload(treeId);
+      if (cancelled || !cached) return;
+      if (cached.version === version) return; // same snapshot, nothing to do
+      // Prefer the cache only when it carries at least as much data as
+      // the server snapshot (a conservative guard against regressing to
+      // a stale smaller cache).
+      if (
+        cached.payload.persons.length >= payload.persons.length &&
+        cached.payload.relations.length >= payload.relations.length
+      ) {
+        setLocalPayload(cached.payload);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treeId]);
 
   // Indexes built once per payload (13k persons + 22k relations ~2MB).
   const indexes = useMemo(() => buildIndexes(localPayload), [localPayload]);
@@ -99,28 +159,42 @@ function FamilyTreeViewerImpl({ payload, treeId, focusedId }: Props) {
   }, [indexes, currentFocusId, highlightLineage]);
 
   // Optimistic patch callbacks — mutate local state so mutations are
-  // instant without a server round-trip.
-  const patchPerson = useCallback((updated: TreePerson) => {
-    setLocalPayload((prev) => ({
-      ...prev,
-      persons: prev.persons.map((p) => (p.id === updated.id ? updated : p)),
-    }));
-  }, []);
+  // instant without a server round-trip. We also write the mutated
+  // payload to IndexedDB so a browser reload or navigation within the
+  // session keeps the edit visible even before the server round-trip
+  // completes. The cached version is cleared because we no longer know
+  // the canonical fingerprint — the next revalidation will recompute it
+  // and either confirm or overwrite our local copy.
+  const patchPerson = useCallback(
+    (updated: TreePerson) => {
+      setLocalPayload((prev) => {
+        const next = {
+          ...prev,
+          persons: prev.persons.map((p) => (p.id === updated.id ? updated : p)),
+        };
+        saveTreePayload(treeId, next, "");
+        return next;
+      });
+    },
+    [treeId]
+  );
 
   const patchRelations = useCallback(
     (add: TreeRelation[], remove: TreeRelation[]) => {
       setLocalPayload((prev) => {
         const removeSet = new Set(remove.map((r) => r.join(",")));
-        return {
+        const next = {
           ...prev,
           relations: [
             ...prev.relations.filter((r) => !removeSet.has(r.join(","))),
             ...add,
           ],
         };
+        saveTreePayload(treeId, next, "");
+        return next;
       });
     },
-    []
+    [treeId]
   );
 
   // ── pan & zoom ────────────────────────────────────────────────────

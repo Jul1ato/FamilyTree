@@ -1,20 +1,18 @@
 import { cache } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TreePayload, TreePerson, TreeRelation } from "./types";
 
-// Single-RPC fetch: all 13k persons + 22k relations in one server-side
-// aggregate (see migration 0007). Replaces ~35 parallel PostgREST
-// page-queries that previously took ~5s.
-//
-// React.cache() deduplicates within a single server render so concurrent
-// Suspense boundaries or parallel segments don't double-fetch.
-export const fetchTreePayload = cache(async (treeId: string): Promise<TreePayload> => {
-  const db = await createSupabaseServerClient();
-  const { data, error } = await (db as any).rpc("get_tree_payload", { p_tree_id: treeId });
-  if (error) throw error;
-  if (!data) return { persons: [], relations: [] };
+// Shape the RPC returns, and the shape we normalize it into. Split out
+// of fetchTreePayload so both the server-component path and the API
+// revalidation route can call the same mapper.
+type RawRpcResult = {
+  persons: RawPersonRow[] | null;
+  relations: [string, string, string][] | null;
+};
 
-  const raw = data as { persons: RawPersonRow[] | null; relations: [string, string, string][] | null };
+export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
+  if (!raw) return { persons: [], relations: [] };
 
   const persons: TreePerson[] = (raw.persons ?? []).map((row) => ({
     id: row.id,
@@ -46,7 +44,58 @@ export const fetchTreePayload = cache(async (treeId: string): Promise<TreePayloa
   }
 
   return { persons, relations };
+}
+
+async function fetchRawPayload(db: SupabaseClient, treeId: string): Promise<TreePayload> {
+  const { data, error } = await (db as unknown as {
+    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+  }).rpc("get_tree_payload", { p_tree_id: treeId });
+  if (error) throw error;
+  return normalizeTreePayload(data as RawRpcResult | null);
+}
+
+// Single-RPC fetch: all 13k persons + 22k relations in one server-side
+// aggregate (see migration 0007). Replaces ~35 parallel PostgREST
+// page-queries that previously took ~5s.
+//
+// React.cache() deduplicates within a single server render so concurrent
+// Suspense boundaries or parallel segments don't double-fetch.
+export const fetchTreePayload = cache(async (treeId: string): Promise<TreePayload> => {
+  const db = await createSupabaseServerClient();
+  return fetchRawPayload(db as unknown as SupabaseClient, treeId);
 });
+
+// Cheap fingerprint — count + max(updated_at) across persons + relations
+// hashed on the DB side (see migration 0012). Used by the client IDB
+// cache to skip re-fetching a tree that hasn't changed.
+export const fetchTreeVersion = cache(async (treeId: string): Promise<string> => {
+  const db = await createSupabaseServerClient();
+  const { data, error } = await (db as unknown as {
+    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+  }).rpc("get_tree_version", { p_tree_id: treeId });
+  if (error) throw error;
+  return (data as string | null) ?? "";
+});
+
+// Server-side variant of the revalidation endpoint: the caller already
+// has a Supabase client (e.g. the API route reusing the session cookie).
+// Returns the current version, and the payload only if it has changed.
+export async function fetchTreePayloadIfChanged(
+  db: SupabaseClient,
+  treeId: string,
+  sinceVersion: string
+): Promise<{ version: string; payload: TreePayload | null }> {
+  const { data: versionData, error: versionErr } = await (db as unknown as {
+    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+  }).rpc("get_tree_version", { p_tree_id: treeId });
+  if (versionErr) throw versionErr;
+  const version = (versionData as string | null) ?? "";
+  if (version && version === sinceVersion) {
+    return { version, payload: null };
+  }
+  const payload = await fetchRawPayload(db, treeId);
+  return { version, payload };
+}
 
 type RawPersonRow = {
   id: string;

@@ -1,0 +1,46 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { fetchTreePayloadIfChanged } from "@/lib/tree/fetch";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+// Revalidation endpoint for the client IndexedDB cache.
+//
+// The client calls GET /api/trees/{treeId}/payload?since={version}. The
+// server computes the current tree version (cheap aggregate), and:
+//   * If it matches the client's `since`, returns 204 No Content.
+//     (We use 204 rather than 304 because 304 responses with fetch()
+//     have awkward semantics around response.body access — 204 is
+//     plain and works identically for "no change".)
+//   * Otherwise returns { payload, version } as JSON.
+//
+// RLS is enforced by the user's session cookie — a non-member gets
+// empty arrays from the RPC.
+
+export const dynamic = "force-dynamic";
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ treeId: string }> }
+) {
+  const { treeId } = await params;
+  const since = req.nextUrl.searchParams.get("since") ?? "";
+
+  if (!/^[0-9a-f-]{36}$/i.test(treeId)) {
+    return NextResponse.json({ error: "invalid tree id" }, { status: 400 });
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  try {
+    const { version, payload } = await fetchTreePayloadIfChanged(db, treeId, since);
+    if (payload === null) {
+      return new NextResponse(null, { status: 204 });
+    }
+    return NextResponse.json({ payload, version });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "unknown" },
+      { status: 500 }
+    );
+  }
+}
