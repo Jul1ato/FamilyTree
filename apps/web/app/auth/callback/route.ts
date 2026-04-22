@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookies) {
+        setAll(cookies: { name: string; value: string; options?: Record<string, unknown> }[]) {
           for (const { name, value, options } of cookies) {
             response.cookies.set(name, value, {
               ...options,
