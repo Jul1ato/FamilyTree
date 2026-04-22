@@ -1,8 +1,53 @@
 import Link from "next/link";
+import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 import { MembersManager } from "./MembersManager";
 import { listMembers } from "./actions";
 import { getT } from "@/lib/i18n/server";
+
+interface CachedMembersData {
+  invites: Array<{
+    id: string;
+    code: string;
+    role: string;
+    created_at: string;
+    expires_at: string | null;
+    accepted_at: string | null;
+    accepted_by: string | null;
+  }>;
+  members: Array<{
+    userId: string;
+    email: string;
+    role: "owner" | "editor" | "viewer";
+    addedAt: string;
+  }>;
+  memberError: string | null;
+}
+
+function cachedMembersData(treeId: string) {
+  return unstable_cache(
+    async () => {
+      const sv = serviceSupabase();
+      const [{ data: invites }, { members, error: memberError }] = await Promise.all([
+        sv
+          .from("tree_invites")
+          .select("id, code, role, created_at, expires_at, accepted_at, accepted_by")
+          .eq("tree_id", treeId)
+          .order("created_at", { ascending: false }),
+        await listMembers(treeId),
+      ]);
+
+      return {
+        invites: invites ?? [],
+        members,
+        memberError,
+      };
+    },
+    [`members-data:${treeId}`],
+    { tags: [`members:${treeId}`] }
+  );
+}
 
 export default async function MembersPage({
   params,
@@ -20,29 +65,20 @@ export default async function MembersPage({
   } = await db.auth.getSession();
   const user = session?.user ?? null;
 
-  // Membership + invites are independent — run them in parallel
-  // instead of the previous sequential chain.
-  const [{ data: myMembership }, { data: invites }] = await Promise.all([
-    user
-      ? db
-          .from("memberships")
-          .select("role")
-          .eq("tree_id", treeId)
-          .eq("user_id", user.id)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
-    db
-      .from("tree_invites")
-      .select("id, code, role, created_at, expires_at, accepted_at, accepted_by")
-      .eq("tree_id", treeId)
-      .order("created_at", { ascending: false }),
-  ]);
+  // Check membership on every request (security boundary — must not serve
+  // cached data to a revoked user). Then fetch cached members data only if owner.
+  const { data: myMembership } = await db
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", user?.id ?? "")
+    .maybeSingle();
 
   const isOwner = myMembership?.role === "owner";
 
-  const { members, error: memberError } = isOwner
-    ? await listMembers(treeId)
-    : { members: [], error: null };
+  const { members, memberError, invites } = isOwner
+    ? await cachedMembersData(treeId)()
+    : { members: [], memberError: null, invites: [] };
 
   return (
     <main className="mx-auto max-w-2xl p-6">

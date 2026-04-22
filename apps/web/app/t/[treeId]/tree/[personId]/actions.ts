@@ -12,6 +12,8 @@ import logger from "@/lib/logger";
 //     re-run, causing a visible flicker. Staleness is masked by the
 //     client's IDB + /api/trees/[id]/payload revalidation path, which
 //     bypasses unstable_cache and always fetches ground truth.
+//   - `dashboard:{id}` (persons/relations/placeholders counts + sample):
+//     IS invalidated by person/relation mutations to keep counts fresh.
 //   - `trash:{id}` (deletion_audit count, used by the header badge):
 //     IS invalidated by soft-delete / restore below. The query is tiny
 //     and doesn't cause flicker, and without invalidation the badge
@@ -213,6 +215,7 @@ export async function deletePerson(
   }
 
   revalidateTag(`trash:${treeId}`);
+  revalidateTag(`dashboard:${treeId}`);
   return { ok: true };
 }
 
@@ -329,6 +332,7 @@ export async function restorePerson(
         .update({ restored_at: new Date().toISOString() })
         .eq("id", auditId);
       revalidateTag(`trash:${treeId}`);
+      revalidateTag(`dashboard:${treeId}`);
       return {
         ok: true,
         personId: audit.original_person_id as string,
@@ -343,6 +347,7 @@ export async function restorePerson(
     .eq("id", auditId);
 
   revalidateTag(`trash:${treeId}`);
+  revalidateTag(`dashboard:${treeId}`);
   return {
     ok: true,
     personId: audit.original_person_id as string,
@@ -452,6 +457,7 @@ export async function addRelation(
     return { ok: false, error: "unknown", message: error.message };
   }
 
+  revalidateTag(`dashboard:${treeId}`);
   return { ok: true };
 }
 
@@ -497,6 +503,7 @@ export async function removeRelation(
     };
   }
 
+  revalidateTag(`dashboard:${treeId}`);
   return { ok: true };
 }
 
@@ -604,6 +611,7 @@ export async function createPersonAndLink(
     };
   }
 
+  revalidateTag(`dashboard:${treeId}`);
   return { ok: true, newPersonId };
 }
 

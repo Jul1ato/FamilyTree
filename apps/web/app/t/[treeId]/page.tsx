@@ -1,8 +1,45 @@
 import Link from "next/link";
+import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 import { getT } from "@/lib/i18n/server";
 
-export const dynamic = "force-dynamic";
+function cachedTreeStats(treeId: string) {
+  return unstable_cache(
+    async () => {
+      const sv = serviceSupabase();
+      const [
+        { count: personCount },
+        { count: relationCount },
+        { count: placeholderCount },
+        { data: samplePersons },
+      ] = await Promise.all([
+        sv.from("persons").select("*", { count: "exact", head: true }).eq("tree_id", treeId),
+        sv.from("relations").select("*", { count: "exact", head: true }).eq("tree_id", treeId),
+        sv
+          .from("persons")
+          .select("*", { count: "exact", head: true })
+          .eq("tree_id", treeId)
+          .eq("is_placeholder", true),
+        sv
+          .from("persons")
+          .select("id, name, gender, nickname, birth_date_raw")
+          .eq("tree_id", treeId)
+          .eq("is_placeholder", false)
+          .order("source_id", { ascending: true })
+          .limit(10),
+      ]);
+      return {
+        personCount: personCount ?? 0,
+        relationCount: relationCount ?? 0,
+        placeholderCount: placeholderCount ?? 0,
+        samplePersons: samplePersons ?? [],
+      };
+    },
+    [`tree-stats:${treeId}`],
+    { tags: [`dashboard:${treeId}`] }
+  );
+}
 
 export default async function TreeDashboard({
   params,
@@ -10,39 +47,18 @@ export default async function TreeDashboard({
   params: Promise<{ treeId: string }>;
 }) {
   const { treeId } = await params;
-  const db = await createSupabaseServerClient();
   const t = await getT();
 
-  const [
-    { count: personCount },
-    { count: relationCount },
-    { count: placeholderCount },
-    { data: samplePersons },
-  ] = await Promise.all([
-    db.from("persons").select("*", { count: "exact", head: true }).eq("tree_id", treeId),
-    db.from("relations").select("*", { count: "exact", head: true }).eq("tree_id", treeId),
-    db
-      .from("persons")
-      .select("*", { count: "exact", head: true })
-      .eq("tree_id", treeId)
-      .eq("is_placeholder", true),
-    db
-      .from("persons")
-      .select("id, name, gender, nickname, birth_date_raw")
-      .eq("tree_id", treeId)
-      .eq("is_placeholder", false)
-      .order("source_id", { ascending: true })
-      .limit(10),
-  ]);
+  const { personCount, relationCount, placeholderCount, samplePersons } = await cachedTreeStats(treeId)();
 
   return (
     <main className="mx-auto max-w-3xl p-6">
       <h2 className="mb-4 text-xl font-semibold">{t("dashboard")}</h2>
 
       <div className="mb-6 grid grid-cols-3 gap-3">
-        <Stat label={t("persons")} value={personCount ?? 0} />
-        <Stat label={t("relations")} value={relationCount ?? 0} />
-        <Stat label={t("placeholders")} value={placeholderCount ?? 0} />
+        <Stat label={t("persons")} value={personCount} />
+        <Stat label={t("relations")} value={relationCount} />
+        <Stat label={t("placeholders")} value={placeholderCount} />
       </div>
 
       <section className="rounded border border-neutral-200 bg-white p-4">
@@ -50,7 +66,7 @@ export default async function TreeDashboard({
           {t("first10Persons")}
         </h3>
         <ul className="divide-y divide-neutral-100">
-          {samplePersons?.map((p) => (
+          {samplePersons.map((p) => (
             <li key={p.id} className="flex items-center justify-between py-2 text-sm">
               <span>
                 {p.name}

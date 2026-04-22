@@ -123,6 +123,7 @@ export default async function TreeLayout({
             <Link
               href={`/t/${treeId}/members`}
               className="hover:text-neutral-900"
+              prefetch={true}
             >
               {t("navMembers")}
             </Link>
@@ -130,6 +131,7 @@ export default async function TreeLayout({
           <Link
             href={`/t/${treeId}/trash`}
             className="hover:text-neutral-900"
+            prefetch={true}
           >
             {t("navTrash")}{trashCount ? ` (${trashCount})` : ""}
           </Link>

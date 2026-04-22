@@ -1,7 +1,29 @@
 import Link from "next/link";
+import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 import { TrashList } from "./TrashList";
 import { getT } from "@/lib/i18n/server";
+
+function cachedTrashEntries(treeId: string) {
+  return unstable_cache(
+    async () => {
+      const sv = serviceSupabase();
+      const { data, error } = await sv
+        .from("deletion_audit")
+        .select(
+          "id, original_person_id, person_name, deleted_at, deleted_by, restored_at, relations_snapshot"
+        )
+        .eq("tree_id", treeId)
+        .is("restored_at", null)
+        .order("deleted_at", { ascending: false });
+
+      return { data: data ?? [], error };
+    },
+    [`trash-entries:${treeId}`],
+    { tags: [`trash:${treeId}`] }
+  );
+}
 
 export default async function TrashPage({
   params,
@@ -9,17 +31,9 @@ export default async function TrashPage({
   params: Promise<{ treeId: string }>;
 }) {
   const { treeId } = await params;
-  const db = await createSupabaseServerClient();
   const t = await getT();
 
-  const { data: entries, error } = await db
-    .from("deletion_audit")
-    .select(
-      "id, original_person_id, person_name, deleted_at, deleted_by, restored_at, relations_snapshot"
-    )
-    .eq("tree_id", treeId)
-    .is("restored_at", null)
-    .order("deleted_at", { ascending: false });
+  const { data: entries, error } = await cachedTrashEntries(treeId)();
 
   return (
     <main className="mx-auto max-w-2xl p-6">

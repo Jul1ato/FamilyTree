@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import { headers } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { CreateInviteSchema, ChangeMemberRoleSchema } from "@/lib/validation/schemas";
 import { inviteRateLimit } from "@/lib/ratelimit";
@@ -81,7 +81,7 @@ export async function createInvite(
     : (process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "");
   const url = `${base}/invite/${code}`;
 
-  revalidatePath(`/t/${treeId}/members`);
+  revalidateTag(`members:${treeId}`);
   return { ok: true, code, url };
 }
 
@@ -122,7 +122,7 @@ export async function revokeInvite(
     });
   }
 
-  revalidatePath(`/t/${treeId}/members`);
+  revalidateTag(`members:${treeId}`);
   return { ok: true };
 }
 
@@ -176,6 +176,9 @@ export async function acceptInvite(code: string): Promise<AcceptInviteResult> {
   }
 
   revalidatePath("/trees");
+  // Also invalidate the members cache for the tree being joined, so the owner
+  // sees the new member appear immediately.
+  revalidateTag(`members:${data as string}`);
   return { ok: true, treeId: data as string };
 }
 
@@ -257,7 +260,7 @@ export async function removeMember(
     });
   }
 
-  revalidatePath(`/t/${treeId}/members`);
+  revalidateTag(`members:${treeId}`);
   return { ok: true };
 }
 
@@ -297,7 +300,7 @@ export async function changeMemberRole(
     });
   }
 
-  revalidatePath(`/t/${treeId}/members`);
+  revalidateTag(`members:${treeId}`);
   return { ok: true };
 }
 
