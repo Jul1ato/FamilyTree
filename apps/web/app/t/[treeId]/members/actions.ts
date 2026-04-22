@@ -192,13 +192,28 @@ export type MemberActionResult =
   | { ok: true }
   | { ok: false; message: string };
 
-export async function listMembers(treeId: string): Promise<Member[]> {
+export type ListMembersResult = {
+  members: Member[];
+  error: string | null;
+};
+
+export async function listMembers(treeId: string): Promise<ListMembersResult> {
   const db = await createSupabaseServerClient();
   const { data, error } = await db.rpc("list_tree_members", {
     p_tree_id: treeId,
   });
-  if (error || !data) return [];
-  return (
+  if (error) {
+    logger.error({ err: error, treeId }, "list_tree_members RPC failed");
+    // Common causes surfaced to the UI:
+    //   - 42883 "function does not exist" → migration 0006 not applied
+    //   - 42501 "not owner" → caller isn't the tree owner (shouldn't happen here,
+    //     we guard in page.tsx, but surface anyway for debugging)
+    return { members: [], error: `${error.code ?? "error"}: ${error.message}` };
+  }
+  if (!data) {
+    return { members: [], error: null };
+  }
+  const members = (
     data as Array<{
       user_id: string;
       email: string;
@@ -211,6 +226,7 @@ export async function listMembers(treeId: string): Promise<Member[]> {
     role: r.role as Member["role"],
     addedAt: r.added_at,
   }));
+  return { members, error: null };
 }
 
 export async function removeMember(

@@ -33,7 +33,9 @@ export default async function MembersPage({
     .eq("tree_id", treeId)
     .order("created_at", { ascending: false });
 
-  const members = isOwner ? await listMembers(treeId) : [];
+  const { members, error: memberError } = isOwner
+    ? await listMembers(treeId)
+    : { members: [], error: null };
 
   return (
     <main className="mx-auto max-w-2xl p-6">
@@ -52,12 +54,25 @@ export default async function MembersPage({
           </span>
         </div>
       ) : (
-        <MembersManager
-          treeId={treeId}
-          currentUserId={user?.id ?? ""}
-          members={members}
-          invites={invites ?? []}
-        />
+        <>
+          {memberError ? (
+            <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+              <div className="font-medium">Couldn&apos;t load members</div>
+              <div className="mt-1 font-mono text-xs">{memberError}</div>
+              <div className="mt-2 text-xs text-red-700">
+                If this says <code>function list_tree_members(...) does not exist</code>,
+                the database migrations haven&apos;t been applied to this Supabase project.
+                Run <code>supabase db push</code> or apply migration 0006 in the SQL editor.
+              </div>
+            </div>
+          ) : null}
+          <MembersManager
+            treeId={treeId}
+            currentUserId={user?.id ?? ""}
+            members={members}
+            invites={invites ?? []}
+          />
+        </>
       )}
     </main>
   );
