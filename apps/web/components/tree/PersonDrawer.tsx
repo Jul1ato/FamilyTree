@@ -476,8 +476,11 @@ function EditForm({
         <button
           type="submit"
           disabled={!dirty || pending}
-          className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
+          className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300 flex items-center gap-2"
         >
+          {pending && (
+            <div className="h-3 w-3 rounded-full border-2 border-white border-t-transparent animate-spin" />
+          )}
           {pending ? t("updating") : t("update")}
         </button>
         <button
@@ -690,8 +693,11 @@ function DeletePersonButton({
               type="button"
               onClick={doDelete}
               disabled={pending}
-              className="rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300"
+              className="rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300 flex items-center gap-1"
             >
+              {pending && (
+                <div className="h-2.5 w-2.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+              )}
               {pending ? t("deleting") : t("yesDelete")}
             </button>
             <button
@@ -932,9 +938,13 @@ function RelationList({
                   onClick={() => onRemove(p.id)}
                   disabled={disabled}
                   aria-label={`Remove ${p.name}`}
-                  className="ml-2 rounded px-1 text-xs text-neutral-400 opacity-0 hover:text-red-600 group-hover:opacity-100 disabled:cursor-not-allowed"
+                  className="ml-2 rounded px-1 text-xs text-neutral-400 opacity-0 hover:text-red-600 group-hover:opacity-100 disabled:cursor-not-allowed flex items-center justify-center w-5 h-5"
                 >
-                  ✕
+                  {disabled ? (
+                    <div className="h-2 w-2 rounded-full border border-neutral-400 border-t-red-600 animate-spin" />
+                  ) : (
+                    "✕"
+                  )}
                 </button>
               ) : null}
             </li>

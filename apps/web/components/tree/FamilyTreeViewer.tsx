@@ -790,7 +790,14 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
               {t("noNodesFound")}
             </div>
           ) : (
-            <div className="absolute inset-0 animate-pulse bg-neutral-100" />
+            <div className="absolute inset-0 flex items-center justify-center bg-neutral-50">
+              <div className="flex flex-col items-center gap-3">
+                <div className="relative h-8 w-8">
+                  <div className="absolute inset-0 rounded-full border-2 border-neutral-300 border-t-amber-500 animate-spin" />
+                </div>
+                <p className="text-sm text-neutral-500 animate-pulse">{t("loadingTree", "Loading tree…")}</p>
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -993,7 +1000,14 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
             })}
           </div>
         ) : (
-          <div className="absolute inset-0 animate-pulse bg-neutral-100" />
+          <div className="absolute inset-0 flex items-center justify-center bg-neutral-50">
+            <div className="flex flex-col items-center gap-3">
+              <div className="relative h-10 w-10">
+                <div className="absolute inset-0 rounded-full border-3 border-neutral-200 border-t-amber-500 animate-spin" />
+              </div>
+              <p className="text-sm text-neutral-500 animate-pulse">{t("computingLayout", "Computing layout…")}</p>
+            </div>
+          </div>
         )}
         {layout && layout.nodes.length === 0 ? (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-500">
