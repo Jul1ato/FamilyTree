@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import type { TreePerson } from "@/lib/tree/types";
 import { CARD_DIMENSIONS } from "@/lib/tree/layout";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -25,6 +25,13 @@ interface Props {
 
 function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: Props) {
   const [imgBroken, setImgBroken] = useState(false);
+
+  // PersonCard stays mounted while the tree is open, so imgBroken would
+  // persist across an avatar upload and keep showing the fallback letter
+  // even after the path changed. Reset the flag whenever avatarPath moves.
+  useEffect(() => {
+    setImgBroken(false);
+  }, [person.avatarPath]);
 
   const borderColor =
     person.gender === "M"

@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { PersonEditsSchema, CreatePersonSchema } from "@/lib/validation/schemas";
 import logger from "@/lib/logger";
@@ -97,7 +96,9 @@ export async function updatePerson(
     };
   }
 
-  revalidatePath(`/t/${treeId}/tree/${personId}`);
+  // No revalidatePath: the client patches local state optimistically via
+  // onPatchPerson after this returns. Forcing a server re-render here
+  // would trigger a full get_tree_payload refetch and snap the UI back.
   return { ok: true, updatedAt: updated.updated_at as string };
 }
 
@@ -201,8 +202,10 @@ export async function deletePerson(
     };
   }
 
-  revalidatePath(`/t/${treeId}/tree`);
-  revalidatePath(`/t/${treeId}/trash`);
+  // No revalidatePath: the delete button handler on the client navigates
+  // to /t/{treeId}/tree and calls router.refresh(), which re-fetches
+  // the next page fresh. The trash page also calls router.refresh() on
+  // its own restore flow.
   return { ok: true };
 }
 
@@ -331,8 +334,8 @@ export async function restorePerson(
     .update({ restored_at: new Date().toISOString() })
     .eq("id", auditId);
 
-  revalidatePath(`/t/${treeId}/tree`);
-  revalidatePath(`/t/${treeId}/trash`);
+  // No revalidatePath: TrashList.tsx calls router.refresh() after this
+  // returns, which re-fetches the trash page fresh.
   return {
     ok: true,
     personId: audit.original_person_id as string,
@@ -428,7 +431,8 @@ export async function addRelation(
     return { ok: false, error: "unknown", message: error.message };
   }
 
-  revalidatePath(`/t/${treeId}/tree`);
+  // No revalidatePath: the drawer patches relations optimistically via
+  // onPatchRelations after this returns.
   return { ok: true };
 }
 
@@ -474,7 +478,8 @@ export async function removeRelation(
     };
   }
 
-  revalidatePath(`/t/${treeId}/tree`);
+  // No revalidatePath: the drawer patches relations optimistically via
+  // onPatchRelations after this returns.
   return { ok: true };
 }
 
@@ -582,7 +587,8 @@ export async function createPersonAndLink(
     };
   }
 
-  revalidatePath(`/t/${treeId}/tree`);
+  // No revalidatePath: the drawer calls router.refresh() after this
+  // because the brand-new person isn't in the client payload yet.
   return { ok: true, newPersonId };
 }
 
@@ -610,9 +616,24 @@ export async function uploadPersonAvatar(
   }
 
   const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-  const storagePath = `${treeId}/${personId}/avatar.${ext}`;
+  // Timestamped filename so every upload is a unique URL. Fixes two
+  // problems with a stable `avatar.{ext}` name: (a) browser/CDN cache
+  // keeps serving the previous image on replace, (b) switching format
+  // (jpg → png) leaves the old file as a bucket orphan because the
+  // path reference changes.
+  const storagePath = `${treeId}/${personId}/avatar-${Date.now()}.${ext}`;
 
   const db = await createSupabaseServerClient();
+
+  // Read the previous avatar_path so we can delete it after the new
+  // file is in place — keeps the bucket from collecting orphans.
+  const { data: prev } = await db
+    .from("persons")
+    .select("avatar_path")
+    .eq("id", personId)
+    .eq("tree_id", treeId)
+    .maybeSingle();
+  const previousPath = (prev?.avatar_path as string | null | undefined) ?? null;
 
   const bytes = await file.arrayBuffer();
   const { error: uploadErr } = await db.storage
@@ -636,7 +657,15 @@ export async function uploadPersonAvatar(
     return { ok: false, error: "unknown", message: updateErr.message };
   }
 
-  revalidatePath(`/t/${treeId}/tree/${personId}`);
+  // Best-effort cleanup of the previous file. If this fails the user
+  // just has a stale orphan in the bucket — the DB/UI already points
+  // at the new path, so correctness is unaffected.
+  if (previousPath && previousPath !== storagePath) {
+    await db.storage.from("person-avatars").remove([previousPath]);
+  }
+
+  // No revalidatePath: the drawer's avatar handler patches the person
+  // locally via onPatchPerson with the new avatarPath.
   return { ok: true, avatarPath: storagePath };
 }
 
@@ -669,7 +698,8 @@ export async function deletePersonAvatar(
     return { ok: false, error: "unknown", message: updateErr.message };
   }
 
-  revalidatePath(`/t/${treeId}/tree/${personId}`);
+  // No revalidatePath: the drawer's avatar delete handler patches the
+  // person locally via onPatchPerson with avatarPath: null.
   return { ok: true };
 }
 

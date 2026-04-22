@@ -129,6 +129,9 @@ export function PersonDrawer({
 function ReadView({ person, onEdit }: { person: TreePerson; onEdit: () => void }) {
   const t = useT();
   const [imgBroken, setImgBroken] = useState(false);
+  useEffect(() => {
+    setImgBroken(false);
+  }, [person.avatarPath]);
   const avatarUrl = person.avatarPath && !imgBroken
     ? avatarPublicUrl(person.avatarPath)
     : null;
@@ -461,6 +464,10 @@ function AvatarUpload({
   const [error, setError] = useState<string | null>(null);
   const [imgBroken, setImgBroken] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setImgBroken(false);
+  }, [person.avatarPath]);
 
   const avatarUrl = person.avatarPath && !imgBroken
     ? avatarPublicUrl(person.avatarPath)
