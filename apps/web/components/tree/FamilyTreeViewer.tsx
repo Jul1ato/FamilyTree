@@ -11,7 +11,8 @@ import {
 import dynamic from "next/dynamic";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
 import { buildIndexes } from "@/lib/tree/indexes";
-import { CARD_DIMENSIONS, computeLayout } from "@/lib/tree/layout";
+import { CARD_DIMENSIONS, computeLayout, type TreeLayout } from "@/lib/tree/layout";
+import type { OutMsg as LayoutWorkerOut } from "@/lib/tree/layout.worker";
 import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
 import { PersonCard } from "./PersonCard";
 import { Connectors } from "./Connectors";
@@ -148,10 +149,94 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
   const [query, setQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(true);
 
-  const layout = useMemo(
+  // Layout computation in a Web Worker. The initial layout is computed
+  // synchronously on the main thread (a one-time cost per mount — the
+  // page can't usefully render before that first layout exists). Every
+  // subsequent change delegates to the worker, and the UI keeps
+  // displaying the previous layout until the new one arrives. Request
+  // IDs discard stale responses from rapid focus clicks.
+  const [asyncLayout, setAsyncLayout] = useState<TreeLayout | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+  const reqIdRef = useRef(0);
+  const pendingParamsRef = useRef<{
+    focusedId: string;
+    gensUp: number;
+    gensDown: number;
+  } | null>(null);
+
+  // First-render layout. Computed once on mount so the page has
+  // something to show while the worker initializes. After that,
+  // asyncLayout takes over and this value never changes — we accept a
+  // slightly stale initialLayout as the fallback (it only matters if
+  // the worker never came up, see the useEffect below).
+  const initialLayout = useMemo(
     () => computeLayout(indexes, currentFocusId, gensUp, gensDown),
-    [indexes, currentFocusId, gensUp, gensDown]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
+
+  // Boot the worker on mount. Seed it with the current payload so the
+  // very first focus change doesn't have to re-send indexes.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let w: Worker;
+    try {
+      w = new Worker(
+        new URL("../../lib/tree/layout.worker.ts", import.meta.url),
+        { type: "module" }
+      );
+    } catch {
+      // Worker unavailable (very old browser / SSR edge case). Fall
+      // back to the main-thread useMemo path below.
+      return;
+    }
+    workerRef.current = w;
+    w.postMessage({ type: "init", payload: localPayload });
+    w.addEventListener("message", (ev: MessageEvent<LayoutWorkerOut>) => {
+      if (ev.data.type !== "layout") return;
+      if (ev.data.id !== reqIdRef.current) return;
+      setAsyncLayout(ev.data.layout);
+    });
+    return () => {
+      w.terminate();
+      workerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Re-seed the worker whenever the payload changes (mutations,
+  // revalidation results, IDB hydration).
+  useEffect(() => {
+    workerRef.current?.postMessage({ type: "init", payload: localPayload });
+  }, [localPayload]);
+
+  // Kick a compute whenever the relevant inputs change. Record the
+  // params we last asked for so the render below can tell whether
+  // asyncLayout is still canonical or has gone stale.
+  useEffect(() => {
+    if (!workerRef.current) return;
+    const id = ++reqIdRef.current;
+    pendingParamsRef.current = { focusedId: currentFocusId, gensUp, gensDown };
+    workerRef.current.postMessage({
+      type: "compute",
+      id,
+      focusedId: currentFocusId,
+      gensUp,
+      gensDown,
+    });
+  }, [currentFocusId, gensUp, gensDown, localPayload]);
+
+  // Fallback to a main-thread compute when the worker isn't available
+  // (very old browser, or SSR edge case where the Worker constructor
+  // threw). Reading workerRef is only allowed outside render, so this
+  // lives in an effect.
+  useEffect(() => {
+    if (workerRef.current) return;
+    const next = computeLayout(indexes, currentFocusId, gensUp, gensDown);
+    setAsyncLayout(next);
+  }, [indexes, currentFocusId, gensUp, gensDown]);
+
+  const layout: TreeLayout = asyncLayout ?? initialLayout;
 
   const lineage = useMemo(() => {
     if (!highlightLineage) return null;

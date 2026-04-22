@@ -18,6 +18,7 @@ import {
 import { PersonPicker } from "./PersonPicker";
 import { useT } from "@/lib/i18n/context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { compressImageForUpload } from "@/lib/image";
 
 function avatarPublicUrl(path: string): string {
   return createSupabaseBrowserClient()
@@ -528,10 +529,24 @@ function AvatarUpload({
     if (!file) return;
     setError(null);
     setBrokenPath(null);
-    const fd = new FormData();
-    fd.append("file", file);
     e.target.value = "";
     startTransition(async () => {
+      // Resize + re-encode as WebP on the client. A 5 MB phone photo
+      // typically becomes 100-300 KB, dropping upload time 10-50×.
+      // If compression fails for any reason we upload the original.
+      let body: Blob = file;
+      let bodyName = file.name;
+      let bodyType = file.type;
+      try {
+        const compressed = await compressImageForUpload(file);
+        body = compressed;
+        bodyType = compressed.type || "image/webp";
+        bodyName = file.name.replace(/\.[^.]+$/, "") + ".webp";
+      } catch {
+        // Leave body as-is.
+      }
+      const fd = new FormData();
+      fd.append("file", new File([body], bodyName, { type: bodyType }));
       const result = await uploadPersonAvatar(treeId, person.id, fd);
       if (result.ok) {
         onPatchPerson({ ...person, avatarPath: result.avatarPath });

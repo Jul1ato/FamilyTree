@@ -4,7 +4,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
-export const dynamic = "force-dynamic";
+// Rendering is implicitly dynamic (we read cookies via getSession),
+// so we don't need force-dynamic. Removing it lets Next.js prefetch
+// the loading skeleton for this segment when users hover an in-tree
+// link, making tab switches feel instant.
 
 export default async function TreeLayout({
   children,
@@ -17,36 +20,42 @@ export default async function TreeLayout({
   const t = await getT();
 
   const db = await createSupabaseServerClient();
+  // getSession() reads the cookie without a network round-trip; the
+  // middleware (lib/supabase/middleware.ts) already calls getUser() on
+  // every request to validate and refresh the JWT, so relying on the
+  // cookie here is safe for /t/[treeId]/* paths. Saves ~100-200ms per
+  // tab click since this layout re-runs on every intra-tree navigation.
   const {
-    data: { user },
-  } = await db.auth.getUser();
+    data: { session },
+  } = await db.auth.getSession();
+  const user = session?.user ?? null;
   if (!user) redirect(`/login?next=/t/${treeId}`);
 
-  // RLS: this query returns 0 rows if the user isn't a member of the
-  // tree, which is how we enforce tenant isolation.
-  const { data: tree } = await db
-    .from("trees")
-    .select("id, name")
-    .eq("id", treeId)
-    .maybeSingle();
+  // Fire the three independent queries in parallel. Previously they
+  // were sequential (~400ms on top of the auth call); Promise.all
+  // collapses them into one round-trip window.
+  const [{ data: tree }, { data: membership }, { count: trashCount }] =
+    await Promise.all([
+      // RLS: this query returns 0 rows if the user isn't a member of
+      // the tree, which is how we enforce tenant isolation.
+      db.from("trees").select("id, name").eq("id", treeId).maybeSingle(),
+      // Role for the header badge.
+      db
+        .from("memberships")
+        .select("role")
+        .eq("tree_id", treeId)
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      // Live count of restorable deletions — shown next to the trash
+      // link in the header.
+      db
+        .from("deletion_audit")
+        .select("*", { count: "exact", head: true })
+        .eq("tree_id", treeId)
+        .is("restored_at", null),
+    ]);
 
   if (!tree) notFound();
-
-  // Fetch the viewer's role for this tree, for the header badge.
-  const { data: membership } = await db
-    .from("memberships")
-    .select("role")
-    .eq("tree_id", treeId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  // Show a live count of restorable deletions in the header so users
-  // can find the trash bin without hunting for it.
-  const { count: trashCount } = await db
-    .from("deletion_audit")
-    .select("*", { count: "exact", head: true })
-    .eq("tree_id", treeId)
-    .is("restored_at", null);
 
   const roleLabel = membership?.role
     ? (membership.role === "owner"

@@ -4,8 +4,6 @@ import { MembersManager } from "./MembersManager";
 import { listMembers } from "./actions";
 import { getT } from "@/lib/i18n/server";
 
-export const dynamic = "force-dynamic";
-
 export default async function MembersPage({
   params,
 }: {
@@ -15,23 +13,32 @@ export default async function MembersPage({
   const db = await createSupabaseServerClient();
   const t = await getT();
 
+  // Session read is cookie-only — middleware already validated the
+  // JWT for this request, so no network round-trip.
   const {
-    data: { user },
-  } = await db.auth.getUser();
-  const { data: myMembership } = await db
-    .from("memberships")
-    .select("role")
-    .eq("tree_id", treeId)
-    .eq("user_id", user?.id ?? "")
-    .maybeSingle();
+    data: { session },
+  } = await db.auth.getSession();
+  const user = session?.user ?? null;
+
+  // Membership + invites are independent — run them in parallel
+  // instead of the previous sequential chain.
+  const [{ data: myMembership }, { data: invites }] = await Promise.all([
+    user
+      ? db
+          .from("memberships")
+          .select("role")
+          .eq("tree_id", treeId)
+          .eq("user_id", user.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    db
+      .from("tree_invites")
+      .select("id, code, role, created_at, expires_at, accepted_at, accepted_by")
+      .eq("tree_id", treeId)
+      .order("created_at", { ascending: false }),
+  ]);
 
   const isOwner = myMembership?.role === "owner";
-
-  const { data: invites } = await db
-    .from("tree_invites")
-    .select("id, code, role, created_at, expires_at, accepted_at, accepted_by")
-    .eq("tree_id", treeId)
-    .order("created_at", { ascending: false });
 
   const { members, error: memberError } = isOwner
     ? await listMembers(treeId)
