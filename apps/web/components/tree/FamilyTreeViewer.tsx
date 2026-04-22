@@ -10,8 +10,8 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
-import { buildIndexes } from "@/lib/tree/indexes";
-import { CARD_DIMENSIONS, computeLayout, type TreeLayout } from "@/lib/tree/layout";
+import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
+import { CARD_DIMENSIONS, type TreeLayout } from "@/lib/tree/layout";
 import type { OutMsg as LayoutWorkerOut } from "@/lib/tree/layout.worker";
 import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
 import { PersonCard } from "./PersonCard";
@@ -57,24 +57,25 @@ function easeOutCubic(t: number): number {
 }
 
 interface Props {
-  payload: TreePayload;
-  version: string;
   treeId: string;
   focusedId: string;
 }
 
-function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
+const EMPTY_INDEXES: TreeIndexes = {
+  personById: new Map(),
+  childrenOf: new Map(),
+  parentsOf: new Map(),
+  partnersOf: new Map(),
+};
+
+function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
   const t = useT();
 
-  // Sync localPayload and currentFocusId when the server sends fresh props
-  // (after router.refresh() or a new page navigation). The "update during
-  // render" pattern avoids an extra useEffect render.
-  const [serverPayload, setServerPayload] = useState(payload);
-  const [localPayload, setLocalPayload] = useState(payload);
-  if (payload !== serverPayload) {
-    setServerPayload(payload);
-    setLocalPayload(payload);
-  }
+  // Payload is loaded entirely client-side: IDB first (warm loads paint
+  // in <100ms), then an /api call on a miss. `null` means "still loading".
+  const [localPayload, setLocalPayload] = useState<TreePayload | null>(null);
+  const [loadError, setLoadError] = useState(false);
+
   const [serverFocusedId, setServerFocusedId] = useState(focusedId);
   const [currentFocusId, setCurrentFocusId] = useState(focusedId);
   if (focusedId !== serverFocusedId) {
@@ -82,66 +83,59 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
     setCurrentFocusId(focusedId);
   }
 
-  // On mount (and whenever the server sends a new SSR payload): seed
-  // the IndexedDB cache with what the server rendered, then kick off a
-  // single background revalidation against the API route to catch any
-  // changes made since the SSR snapshot was taken. If the response
-  // carries a newer payload we swap it in without a full page reload.
+  // Single effect that owns the data-loading state machine:
+  //   1. Read IDB — if hit, paint immediately with cached data.
+  //   2. Always fire a revalidation fetch with `?since=<cachedVersion>`.
+  //      Empty `since` on a cache miss → API returns the full payload.
+  //      Matching `since` → 204 (IDB is canonical).
+  //      Otherwise → fresh payload, swap it in and re-cache.
   useEffect(() => {
     let cancelled = false;
-    saveTreePayload(treeId, payload, version);
+
     (async () => {
+      const cached = await loadTreePayload(treeId);
+      if (cancelled) return;
+      let sinceVersion = "";
+      if (cached) {
+        setLocalPayload(cached.payload);
+        sinceVersion = cached.version;
+      }
+
       try {
         const res = await fetch(
-          `/api/trees/${treeId}/payload?since=${encodeURIComponent(version)}`,
+          `/api/trees/${treeId}/payload?since=${encodeURIComponent(sinceVersion)}`,
           { cache: "no-store" }
         );
         if (cancelled) return;
-        if (res.status === 204) return; // unchanged — IDB copy is fresh
-        if (!res.ok) return;
+        if (res.status === 204) return; // IDB copy is fresh
+        if (!res.ok) {
+          if (!cached) setLoadError(true);
+          return;
+        }
         const body = (await res.json()) as { payload: TreePayload; version: string };
         if (cancelled) return;
-        setServerPayload(body.payload);
         setLocalPayload(body.payload);
         saveTreePayload(treeId, body.payload, body.version);
       } catch {
-        // Offline / network error — keep whatever we rendered.
+        // Offline / network error — if IDB had something, keep it;
+        // otherwise surface a load error.
+        if (!cached) setLoadError(true);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [treeId, payload, version]);
 
-  // Separately: first time we mount for a treeId, check if IDB has a
-  // *newer* cached copy than what the server sent (e.g. the user edited
-  // in another tab, or the SSR snapshot is behind a recent mutation).
-  // If so, hydrate from the cache — the revalidation fetch above will
-  // either confirm or overwrite it.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const cached = await loadTreePayload(treeId);
-      if (cancelled || !cached) return;
-      if (cached.version === version) return; // same snapshot, nothing to do
-      // Prefer the cache only when it carries at least as much data as
-      // the server snapshot (a conservative guard against regressing to
-      // a stale smaller cache).
-      if (
-        cached.payload.persons.length >= payload.persons.length &&
-        cached.payload.relations.length >= payload.relations.length
-      ) {
-        setLocalPayload(cached.payload);
-      }
-    })();
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [treeId]);
 
   // Indexes built once per payload (13k persons + 22k relations ~2MB).
-  const indexes = useMemo(() => buildIndexes(localPayload), [localPayload]);
+  // When the payload hasn't arrived yet, use empty indexes so hooks
+  // below can run unconditionally — the render path bails to a skeleton
+  // while localPayload is null, so these are never read.
+  const indexes = useMemo(
+    () => (localPayload ? buildIndexes(localPayload) : EMPTY_INDEXES),
+    [localPayload]
+  );
 
   const [gensUp, setGensUp] = useState(3);
   const [gensDown, setGensDown] = useState(3);
@@ -149,34 +143,16 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
   const [query, setQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(true);
 
-  // Layout computation in a Web Worker. The initial layout is computed
-  // synchronously on the main thread (a one-time cost per mount — the
-  // page can't usefully render before that first layout exists). Every
-  // subsequent change delegates to the worker, and the UI keeps
-  // displaying the previous layout until the new one arrives. Request
-  // IDs discard stale responses from rapid focus clicks.
+  // Layout computation runs entirely in a Web Worker — no synchronous
+  // main-thread compute on mount. The viewport renders a skeleton until
+  // the worker returns the first layout. Request IDs discard stale
+  // responses from rapid focus clicks.
   const [asyncLayout, setAsyncLayout] = useState<TreeLayout | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
-  const pendingParamsRef = useRef<{
-    focusedId: string;
-    gensUp: number;
-    gensDown: number;
-  } | null>(null);
 
-  // First-render layout. Computed once on mount so the page has
-  // something to show while the worker initializes. After that,
-  // asyncLayout takes over and this value never changes — we accept a
-  // slightly stale initialLayout as the fallback (it only matters if
-  // the worker never came up, see the useEffect below).
-  const initialLayout = useMemo(
-    () => computeLayout(indexes, currentFocusId, gensUp, gensDown),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
-
-  // Boot the worker on mount. Seed it with the current payload so the
-  // very first focus change doesn't have to re-send indexes.
+  // Boot the worker on mount. The payload is posted separately once
+  // it's loaded (IDB or API) — see the `init`-posting effect below.
   useEffect(() => {
     if (typeof window === "undefined") return;
     let w: Worker;
@@ -186,12 +162,11 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
         { type: "module" }
       );
     } catch {
-      // Worker unavailable (very old browser / SSR edge case). Fall
-      // back to the main-thread useMemo path below.
+      // Worker unavailable (very old browser). Fall back to the
+      // main-thread compute path below.
       return;
     }
     workerRef.current = w;
-    w.postMessage({ type: "init", payload: localPayload });
     w.addEventListener("message", (ev: MessageEvent<LayoutWorkerOut>) => {
       if (ev.data.type !== "layout") return;
       if (ev.data.id !== reqIdRef.current) return;
@@ -201,22 +176,21 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
       w.terminate();
       workerRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Re-seed the worker whenever the payload changes (mutations,
-  // revalidation results, IDB hydration).
+  // Seed / re-seed the worker whenever the payload changes (first load,
+  // mutations, revalidation results).
   useEffect(() => {
+    if (!localPayload) return;
     workerRef.current?.postMessage({ type: "init", payload: localPayload });
   }, [localPayload]);
 
-  // Kick a compute whenever the relevant inputs change. Record the
-  // params we last asked for so the render below can tell whether
-  // asyncLayout is still canonical or has gone stale.
+  // Kick a compute whenever the relevant inputs change. Waits for the
+  // payload to be loaded so the worker has indexes to operate on.
   useEffect(() => {
+    if (!localPayload) return;
     if (!workerRef.current) return;
     const id = ++reqIdRef.current;
-    pendingParamsRef.current = { focusedId: currentFocusId, gensUp, gensDown };
     workerRef.current.postMessage({
       type: "compute",
       id,
@@ -227,16 +201,23 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
   }, [currentFocusId, gensUp, gensDown, localPayload]);
 
   // Fallback to a main-thread compute when the worker isn't available
-  // (very old browser, or SSR edge case where the Worker constructor
-  // threw). Reading workerRef is only allowed outside render, so this
-  // lives in an effect.
+  // (very old browser). Lazy-imports computeLayout so the worker path
+  // doesn't pay the main-bundle cost for it.
   useEffect(() => {
+    if (!localPayload) return;
     if (workerRef.current) return;
-    const next = computeLayout(indexes, currentFocusId, gensUp, gensDown);
-    setAsyncLayout(next);
-  }, [indexes, currentFocusId, gensUp, gensDown]);
+    let cancelled = false;
+    (async () => {
+      const { computeLayout } = await import("@/lib/tree/layout");
+      if (cancelled) return;
+      setAsyncLayout(computeLayout(indexes, currentFocusId, gensUp, gensDown));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [indexes, currentFocusId, gensUp, gensDown, localPayload]);
 
-  const layout: TreeLayout = asyncLayout ?? initialLayout;
+  const layout: TreeLayout | null = asyncLayout;
 
   const lineage = useMemo(() => {
     if (!highlightLineage) return null;
@@ -253,6 +234,7 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
   const patchPerson = useCallback(
     (updated: TreePerson) => {
       setLocalPayload((prev) => {
+        if (!prev) return prev;
         const next = {
           ...prev,
           persons: prev.persons.map((p) => (p.id === updated.id ? updated : p)),
@@ -267,6 +249,7 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
   const patchRelations = useCallback(
     (add: TreeRelation[], remove: TreeRelation[]) => {
       setLocalPayload((prev) => {
+        if (!prev) return prev;
         const removeSet = new Set(remove.map((r) => r.join(",")));
         const next = {
           ...prev,
@@ -477,7 +460,7 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
   const fitToScreen = useCallback(
     (animated = true) => {
       const el = viewportRef.current;
-      if (!el || layout.canvasWidth === 0 || layout.canvasHeight === 0) return;
+      if (!el || !layout || layout.canvasWidth === 0 || layout.canvasHeight === 0) return;
       const pad = 60;
       const sx = (el.clientWidth - pad * 2) / layout.canvasWidth;
       const sy = (el.clientHeight - pad * 2) / layout.canvasHeight;
@@ -490,12 +473,12 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
         setViewport(s, nx, ny);
       }
     },
-    [layout.canvasWidth, layout.canvasHeight, animateTo, cancelAnimations, setViewport]
+    [layout, animateTo, cancelAnimations, setViewport]
   );
 
   const centerOnFocused = useCallback(() => {
     const el = viewportRef.current;
-    if (!el) return;
+    if (!el || !layout) return;
     const node = layout.nodes.find((n) => n.id === currentFocusId);
     if (!node) return;
     const targetScale = 1.0;
@@ -506,7 +489,7 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
       el.clientWidth / 2 - cardCenterX * targetScale,
       el.clientHeight / 2 - cardCenterY * targetScale
     );
-  }, [layout.nodes, focusedId, animateTo]);
+  }, [layout, currentFocusId, animateTo]);
 
   const resetTo100 = useCallback(() => {
     const el = viewportRef.current;
@@ -521,15 +504,18 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
 
   // Auto-fit on first mount and whenever layout size changes.
   // First mount: instant (no tween — would animate from 0.8 to fit,
-  // looks like the page is loading). Subsequent: tweened.
+  // looks like the page is loading). Subsequent: tweened. We gate on
+  // layout being non-null so the first "real" fit is the one that
+  // consumes the no-tween slot, not a no-op before the worker returned.
   useEffect(() => {
+    if (!layout) return;
     if (firstFitRef.current) {
       firstFitRef.current = false;
       fitToScreen(false);
     } else {
       fitToScreen(true);
     }
-  }, [fitToScreen]);
+  }, [fitToScreen, layout]);
 
   // Attach wheel / gesture listeners as NATIVE non-passive handlers.
   // React synthesizes wheel events as passive by default, which makes
@@ -763,8 +749,8 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
   // ── search ────────────────────────────────────────────────────────
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (q.length < 2) return [];
-    const out: typeof localPayload.persons = [];
+    if (q.length < 2 || !localPayload) return [];
+    const out: TreePerson[] = [];
     for (const p of localPayload.persons) {
       if (p.isPlaceholder) continue;
       if (p.name.toLowerCase().includes(q) || p.surname.toLowerCase().includes(q)) {
@@ -773,7 +759,7 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
       }
     }
     return out;
-  }, [query, localPayload.persons]);
+  }, [query, localPayload]);
 
   const focusedPerson = indexes.personById.get(currentFocusId);
 
@@ -791,6 +777,44 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
       children: map(indexes.childrenOf.get(currentFocusId)),
     };
   }, [indexes, currentFocusId]);
+
+  // Payload hasn't arrived (or fetch failed with no IDB fallback) →
+  // render a lightweight skeleton so the page paints immediately.
+  if (!localPayload) {
+    return (
+      <div className="flex h-full w-full">
+        <aside className="flex w-72 shrink-0 flex-col gap-4 border-r border-neutral-200 bg-neutral-900 p-4" />
+        <div className="relative flex-1 overflow-hidden bg-neutral-50">
+          {loadError ? (
+            <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-500">
+              {t("noNodesFound")}
+            </div>
+          ) : (
+            <div className="absolute inset-0 animate-pulse bg-neutral-100" />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Payload loaded but the focused personId isn't in it — invalid URL
+  // (the equivalent of the former server-side notFound()). Show a
+  // recoverable inline message instead of a 404.
+  if (!focusedPerson) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-neutral-50">
+        <div className="flex flex-col items-center gap-2 text-sm text-neutral-600">
+          <span>{t("noFocused")}</span>
+          <a
+            href={`/t/${treeId}/tree`}
+            className="text-amber-700 hover:underline"
+          >
+            {t("navBackToTrees")}
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full w-full">
@@ -917,7 +941,7 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
         </div>
 
         <div className="mt-auto text-xs text-neutral-500">
-          {t("nodeCount", { count: layout.nodes.length })}
+          {t("nodeCount", { count: layout?.nodes.length ?? 0 })}
         </div>
       </aside>
 
@@ -933,41 +957,45 @@ function FamilyTreeViewerImpl({ payload, version, treeId, focusedId }: Props) {
         // eslint-disable-next-line react-hooks/refs
         style={{ cursor: panRef.current ? "grabbing" : "grab" }}
       >
-        <div
-          style={{
-            position: "absolute",
-            transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
-            transformOrigin: "0 0",
-            width: layout.canvasWidth,
-            height: layout.canvasHeight,
-          }}
-        >
-          <Connectors
-            connectors={layout.connectors}
-            width={layout.canvasWidth}
-            height={layout.canvasHeight}
-          />
-          {layout.nodes.map((n) => {
-            const person = indexes.personById.get(n.id);
-            if (!person) return null;
-            const inLineage = !!(lineage && lineage.has(n.id));
-            const dimmed = !!(lineage && !lineage.has(n.id));
-            return (
-              <div key={n.id} data-node="true">
-                <PersonCard
-                  person={person}
-                  x={n.x}
-                  y={n.y}
-                  focused={n.id === currentFocusId}
-                  inLineage={inLineage}
-                  dimmed={dimmed && n.id !== focusedId}
-                  onFocus={onFocus}
-                />
-              </div>
-            );
-          })}
-        </div>
-        {layout.nodes.length === 0 ? (
+        {layout ? (
+          <div
+            style={{
+              position: "absolute",
+              transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
+              transformOrigin: "0 0",
+              width: layout.canvasWidth,
+              height: layout.canvasHeight,
+            }}
+          >
+            <Connectors
+              connectors={layout.connectors}
+              width={layout.canvasWidth}
+              height={layout.canvasHeight}
+            />
+            {layout.nodes.map((n) => {
+              const person = indexes.personById.get(n.id);
+              if (!person) return null;
+              const inLineage = !!(lineage && lineage.has(n.id));
+              const dimmed = !!(lineage && !lineage.has(n.id));
+              return (
+                <div key={n.id} data-node="true">
+                  <PersonCard
+                    person={person}
+                    x={n.x}
+                    y={n.y}
+                    focused={n.id === currentFocusId}
+                    inLineage={inLineage}
+                    dimmed={dimmed && n.id !== focusedId}
+                    onFocus={onFocus}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="absolute inset-0 animate-pulse bg-neutral-100" />
+        )}
+        {layout && layout.nodes.length === 0 ? (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-500">
             {t("noNodesFound")}
           </div>

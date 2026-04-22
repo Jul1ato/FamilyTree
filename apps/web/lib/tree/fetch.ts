@@ -1,7 +1,4 @@
-import { cache } from "react";
-import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { serviceSupabase } from "@/lib/supabase/service";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TreePayload, TreePerson, TreeRelation } from "./types";
 
@@ -55,77 +52,6 @@ async function fetchRawPayload(db: SupabaseClient, treeId: string): Promise<Tree
   if (error) throw error;
   return normalizeTreePayload(data as RawRpcResult | null);
 }
-
-// Cached payload fetch keyed by treeId and tagged with `tree:{treeId}`.
-// Uses the service-role client to bypass RLS — safe because tree payloads
-// are identical across all members of a tree (the row-level policy is
-// membership-based, not per-user). Membership gating happens in
-// fetchTreePayload below, outside the cache.
-//
-// We instantiate the unstable_cache lazily because it captures the treeId
-// into the cache key.
-function cachedTreePayload(treeId: string) {
-  return unstable_cache(
-    async () => {
-      const sv = serviceSupabase();
-      // Scope the service query to the tree_id — the RPC already does
-      // `where tree_id = p_tree_id`, so there's no cross-tenant leakage.
-      return fetchRawPayload(sv, treeId);
-    },
-    [`tree-payload:${treeId}`],
-    { tags: [`tree:${treeId}`] }
-  );
-}
-
-// Primary server-component fetcher. Verifies the caller is a member of
-// the tree (uncached, per-user), then serves from the shared server-side
-// cache. A non-member gets an empty payload — same behavior as before
-// but without ever touching the cache.
-//
-// React.cache() deduplicates within a single server render so concurrent
-// Suspense boundaries or parallel segments don't double-fetch.
-export const fetchTreePayload = cache(async (treeId: string): Promise<TreePayload> => {
-  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
-  const { data: allowed } = await (db as unknown as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
-  }).rpc("is_tree_member", { t: treeId });
-  if (!allowed) return { persons: [], relations: [] };
-  return cachedTreePayload(treeId)();
-});
-
-// Cheap fingerprint — count + max(updated_at) across persons + relations
-// hashed on the DB side (see migration 0012). Used by the client IDB
-// cache to skip re-fetching a tree that hasn't changed.
-//
-// Cached under the same `tree:{id}` tag as the payload so that SSR
-// always returns a consistent pair (same snapshot-in-time). The API
-// route `/api/trees/[treeId]/payload` deliberately bypasses this
-// cache and hits the DB directly, so the client's revalidation fetch
-// always gets ground truth and can detect staleness even though SSR
-// served cached values.
-function cachedTreeVersion(treeId: string) {
-  return unstable_cache(
-    async () => {
-      const sv = serviceSupabase();
-      const { data, error } = await (sv as unknown as {
-        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
-      }).rpc("get_tree_version", { p_tree_id: treeId });
-      if (error) throw error;
-      return (data as string | null) ?? "";
-    },
-    [`tree-version:${treeId}`],
-    { tags: [`tree:${treeId}`] }
-  );
-}
-
-export const fetchTreeVersion = cache(async (treeId: string): Promise<string> => {
-  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
-  const { data: allowed } = await (db as unknown as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
-  }).rpc("is_tree_member", { t: treeId });
-  if (!allowed) return "";
-  return cachedTreeVersion(treeId)();
-});
 
 // Server-side variant of the revalidation endpoint: the caller already
 // has a Supabase client (e.g. the API route reusing the session cookie).
