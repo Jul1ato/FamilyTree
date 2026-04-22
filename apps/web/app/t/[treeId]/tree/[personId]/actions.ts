@@ -1,17 +1,21 @@
 "use server";
 
+import { revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { PersonEditsSchema, CreatePersonSchema } from "@/lib/validation/schemas";
 import logger from "@/lib/logger";
 
-// No tag invalidation on mutations: Next.js' auto-refresh of the
-// current route fires after any server action regardless of
-// revalidateTag, and when the tagged cache is invalidated the
-// refresh has to re-run the payload RPC — user sees a visible
-// flicker. Instead we leave the Next.js data cache stale; the
-// client's revalidation path (IDB cache + /api/trees/[id]/payload,
-// which bypasses unstable_cache) always fetches ground truth on
-// mount, so staleness is never user-visible.
+// Tag invalidation policy:
+//   - `tree:{id}` (tree payload RPC): NOT invalidated on person mutations.
+//     Next.js auto-refreshes the current route after any server action,
+//     and busting this tag would force the expensive payload RPC to
+//     re-run, causing a visible flicker. Staleness is masked by the
+//     client's IDB + /api/trees/[id]/payload revalidation path, which
+//     bypasses unstable_cache and always fetches ground truth.
+//   - `trash:{id}` (deletion_audit count, used by the header badge):
+//     IS invalidated by soft-delete / restore below. The query is tiny
+//     and doesn't cause flicker, and without invalidation the badge
+//     would read stale for up to the cache TTL.
 
 // Server action to update a single person. RLS enforces that only
 // members with role=owner|editor can write. The compare-and-set on
@@ -208,6 +212,7 @@ export async function deletePerson(
     };
   }
 
+  revalidateTag(`trash:${treeId}`);
   return { ok: true };
 }
 
@@ -323,6 +328,7 @@ export async function restorePerson(
         .from("deletion_audit")
         .update({ restored_at: new Date().toISOString() })
         .eq("id", auditId);
+      revalidateTag(`trash:${treeId}`);
       return {
         ok: true,
         personId: audit.original_person_id as string,
@@ -336,6 +342,7 @@ export async function restorePerson(
     .update({ restored_at: new Date().toISOString() })
     .eq("id", auditId);
 
+  revalidateTag(`trash:${treeId}`);
   return {
     ok: true,
     personId: audit.original_person_id as string,

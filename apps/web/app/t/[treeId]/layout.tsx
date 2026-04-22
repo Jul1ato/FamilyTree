@@ -1,8 +1,50 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+
+// Tree row + trash count rarely change per tab click but were re-queried
+// on every intra-tree navigation. Both are cached through the Next.js
+// data cache under the tree's tag, invalidated by rename flows (existing
+// `tree:{id}` tag) and by soft-delete / restore (`trash:{id}` tag).
+// Membership role is deliberately NOT cached: per-user keys create a
+// security boundary — a revoked user could keep seeing owner UI until
+// the cache TTL — and the lookup is already <5ms.
+function cachedTreeRow(treeId: string) {
+  return unstable_cache(
+    async () => {
+      const sv = serviceSupabase();
+      // Scoped to tree_id; membership gating happens at the caller.
+      const { data } = await sv
+        .from("trees")
+        .select("id, name")
+        .eq("id", treeId)
+        .maybeSingle();
+      return data as { id: string; name: string } | null;
+    },
+    [`tree-meta:${treeId}`],
+    { tags: [`tree:${treeId}`] }
+  );
+}
+
+function cachedTrashCount(treeId: string) {
+  return unstable_cache(
+    async () => {
+      const sv = serviceSupabase();
+      const { count } = await sv
+        .from("deletion_audit")
+        .select("*", { count: "exact", head: true })
+        .eq("tree_id", treeId)
+        .is("restored_at", null);
+      return count ?? 0;
+    },
+    [`trash-count:${treeId}`],
+    { tags: [`trash:${treeId}`] }
+  );
+}
 
 // Rendering is implicitly dynamic (we read cookies via getSession),
 // so we don't need force-dynamic. Removing it lets Next.js prefetch
@@ -31,29 +73,26 @@ export default async function TreeLayout({
   const user = session?.user ?? null;
   if (!user) redirect(`/login?next=/t/${treeId}`);
 
-  // Fire the three independent queries in parallel. Previously they
-  // were sequential (~400ms on top of the auth call); Promise.all
-  // collapses them into one round-trip window.
-  const [{ data: tree }, { data: membership }, { count: trashCount }] =
-    await Promise.all([
-      // RLS: this query returns 0 rows if the user isn't a member of
-      // the tree, which is how we enforce tenant isolation.
-      db.from("trees").select("id, name").eq("id", treeId).maybeSingle(),
-      // Role for the header badge.
-      db
-        .from("memberships")
-        .select("role")
-        .eq("tree_id", treeId)
-        .eq("user_id", user.id)
-        .maybeSingle(),
-      // Live count of restorable deletions — shown next to the trash
-      // link in the header.
-      db
-        .from("deletion_audit")
-        .select("*", { count: "exact", head: true })
-        .eq("tree_id", treeId)
-        .is("restored_at", null),
-    ]);
+  // Membership is the only per-user query and also our tenant gate:
+  // if the user isn't a member, RLS returns no row and we 404. We do
+  // it first (and uncached) so a revoked user can never hit the
+  // cached tree-row / trash-count paths.
+  const { data: membership } = await db
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!membership) notFound();
+
+  // Tree row + trash count come from the Next.js data cache. Both are
+  // scoped to the tree, tagged, and invalidated by the relevant
+  // mutation paths (rename → tree:{id}, delete/restore → trash:{id}).
+  const [tree, trashCount] = await Promise.all([
+    cachedTreeRow(treeId)(),
+    cachedTrashCount(treeId)(),
+  ]);
 
   if (!tree) notFound();
 

@@ -13,6 +13,12 @@ const config: NextConfig = {
     // bundling it for the browser.
     // .hzb uploads can be several MB; the demo file is ~6 MB.
     serverActions: { bodySizeLimit: "20mb" },
+    // Next.js 15 defaults `dynamic` to 0s, which invalidates the
+    // client-side router cache on every tab click — so switching between
+    // /t/[treeId]/{tree,members,trash} always paid a full RSC round-trip
+    // even when revisiting a page seconds later. Mutations already call
+    // router.refresh(), so a 30s TTL is safe and makes revisits instant.
+    staleTimes: { dynamic: 30, static: 300 },
   },
   images: {
     remotePatterns: [
