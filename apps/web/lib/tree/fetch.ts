@@ -96,13 +96,35 @@ export const fetchTreePayload = cache(async (treeId: string): Promise<TreePayloa
 // Cheap fingerprint — count + max(updated_at) across persons + relations
 // hashed on the DB side (see migration 0012). Used by the client IDB
 // cache to skip re-fetching a tree that hasn't changed.
+//
+// Cached under the same `tree:{id}` tag as the payload so that SSR
+// always returns a consistent pair (same snapshot-in-time). The API
+// route `/api/trees/[treeId]/payload` deliberately bypasses this
+// cache and hits the DB directly, so the client's revalidation fetch
+// always gets ground truth and can detect staleness even though SSR
+// served cached values.
+function cachedTreeVersion(treeId: string) {
+  return unstable_cache(
+    async () => {
+      const sv = serviceSupabase();
+      const { data, error } = await (sv as unknown as {
+        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+      }).rpc("get_tree_version", { p_tree_id: treeId });
+      if (error) throw error;
+      return (data as string | null) ?? "";
+    },
+    [`tree-version:${treeId}`],
+    { tags: [`tree:${treeId}`] }
+  );
+}
+
 export const fetchTreeVersion = cache(async (treeId: string): Promise<string> => {
-  const db = await createSupabaseServerClient();
-  const { data, error } = await (db as unknown as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
-  }).rpc("get_tree_version", { p_tree_id: treeId });
-  if (error) throw error;
-  return (data as string | null) ?? "";
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  const { data: allowed } = await (db as unknown as {
+    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
+  }).rpc("is_tree_member", { t: treeId });
+  if (!allowed) return "";
+  return cachedTreeVersion(treeId)();
 });
 
 // Server-side variant of the revalidation endpoint: the caller already

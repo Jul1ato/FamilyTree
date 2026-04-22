@@ -1,18 +1,17 @@
 "use server";
 
-import { revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { PersonEditsSchema, CreatePersonSchema } from "@/lib/validation/schemas";
 import logger from "@/lib/logger";
 
-// Invalidate the Next.js data cache entry for this tree's payload.
-// Different from the removed revalidatePath calls: this only purges
-// the server-side cache, so the next request computes a fresh payload.
-// It does NOT trigger a client router refresh, so optimistic UI
-// patches stay on screen.
-function invalidateTreeCache(treeId: string) {
-  revalidateTag(`tree:${treeId}`);
-}
+// No tag invalidation on mutations: Next.js' auto-refresh of the
+// current route fires after any server action regardless of
+// revalidateTag, and when the tagged cache is invalidated the
+// refresh has to re-run the payload RPC — user sees a visible
+// flicker. Instead we leave the Next.js data cache stale; the
+// client's revalidation path (IDB cache + /api/trees/[id]/payload,
+// which bypasses unstable_cache) always fetches ground truth on
+// mount, so staleness is never user-visible.
 
 // Server action to update a single person. RLS enforces that only
 // members with role=owner|editor can write. The compare-and-set on
@@ -106,7 +105,6 @@ export async function updatePerson(
     };
   }
 
-  invalidateTreeCache(treeId);
   return { ok: true, updatedAt: updated.updated_at as string };
 }
 
@@ -210,7 +208,6 @@ export async function deletePerson(
     };
   }
 
-  invalidateTreeCache(treeId);
   return { ok: true };
 }
 
@@ -339,7 +336,6 @@ export async function restorePerson(
     .update({ restored_at: new Date().toISOString() })
     .eq("id", auditId);
 
-  invalidateTreeCache(treeId);
   return {
     ok: true,
     personId: audit.original_person_id as string,
@@ -449,7 +445,6 @@ export async function addRelation(
     return { ok: false, error: "unknown", message: error.message };
   }
 
-  invalidateTreeCache(treeId);
   return { ok: true };
 }
 
@@ -495,7 +490,6 @@ export async function removeRelation(
     };
   }
 
-  invalidateTreeCache(treeId);
   return { ok: true };
 }
 
@@ -603,7 +597,6 @@ export async function createPersonAndLink(
     };
   }
 
-  invalidateTreeCache(treeId);
   return { ok: true, newPersonId };
 }
 
@@ -679,7 +672,6 @@ export async function uploadPersonAvatar(
     await db.storage.from("person-avatars").remove([previousPath]);
   }
 
-  invalidateTreeCache(treeId);
   return { ok: true, avatarPath: storagePath };
 }
 
@@ -712,6 +704,5 @@ export async function deletePersonAvatar(
     return { ok: false, error: "unknown", message: updateErr.message };
   }
 
-  invalidateTreeCache(treeId);
   return { ok: true };
 }
