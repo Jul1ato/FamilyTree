@@ -397,10 +397,24 @@ export async function addRelation(
   }
 
   if (kind === "parent_child") {
-    // Parent-child cycle check: if p2 (the proposed parent) is already
-    // a descendant of p1 (the child), this edge would create a cycle.
-    const cycle = await wouldCreateCycle(db, treeId, /* child */ p1, /* parent */ p2);
-    if (cycle) {
+    // Parent-child cycle check via a recursive CTE on the DB (see
+    // migration 0014). Replaces a paginated client-side BFS that was
+    // making ~22 sequential round-trips on a 13k-person tree.
+    const { data: cycle, error: cycleErr } = await (db as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>
+      ) => Promise<{ data: boolean | null; error: { message: string } | null }>;
+    }).rpc("would_create_parent_child_cycle", {
+      p_tree_id: treeId,
+      p_child_id: p1,
+      p_parent_id: p2,
+    });
+    if (cycleErr) {
+      logger.error({ err: cycleErr, treeId, p1, p2 }, "cycle check failed");
+      return { ok: false, error: "unknown", message: cycleErr.message };
+    }
+    if (cycle === true) {
       return {
         ok: false,
         error: "cycle",
@@ -700,54 +714,4 @@ export async function deletePersonAvatar(
 
   invalidateTreeCache(treeId);
   return { ok: true };
-}
-
-// Walks descendants of `child`. Returns true if `parent` is reachable —
-// meaning adding parent_child(child → parent) would close a cycle.
-async function wouldCreateCycle(
-  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  treeId: string,
-  childId: string,
-  parentId: string
-): Promise<boolean> {
-  // Pull all parent_child edges for this tree in one shot. On our demo
-  // that's ~17k rows and <1 MB, well within PostgREST's 1000-row pages
-  // for a paged scan — but we can simplify by hitting the DB once with
-  // pagination.
-  const pageSize = 1000;
-  const downstream = new Map<string, string[]>(); // parent → children
-  let from = 0;
-  while (true) {
-    const { data, error } = await db
-      .from("relations")
-      .select("person1_id, person2_id")
-      .eq("tree_id", treeId)
-      .eq("kind", "parent_child")
-      .range(from, from + pageSize - 1);
-    if (error) throw error;
-    if (!data || data.length === 0) break;
-    for (const r of data) {
-      const child = r.person1_id as string;
-      const parent = r.person2_id as string;
-      const list = downstream.get(parent);
-      if (list) list.push(child);
-      else downstream.set(parent, [child]);
-    }
-    if (data.length < pageSize) break;
-    from += pageSize;
-  }
-
-  // BFS from `child` downwards; if we hit `parent`, it's a cycle.
-  const visited = new Set<string>([childId]);
-  const stack = [childId];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    if (cur === parentId) return true;
-    for (const kid of downstream.get(cur) ?? []) {
-      if (visited.has(kid)) continue;
-      visited.add(kid);
-      stack.push(kid);
-    }
-  }
-  return false;
 }

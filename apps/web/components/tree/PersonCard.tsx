@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useState } from "react";
+import { memo, useState } from "react";
 import type { TreePerson } from "@/lib/tree/types";
 import { CARD_DIMENSIONS } from "@/lib/tree/layout";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -24,14 +24,11 @@ interface Props {
 }
 
 function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: Props) {
-  const [imgBroken, setImgBroken] = useState(false);
-
-  // PersonCard stays mounted while the tree is open, so imgBroken would
-  // persist across an avatar upload and keep showing the fallback letter
-  // even after the path changed. Reset the flag whenever avatarPath moves.
-  useEffect(() => {
-    setImgBroken(false);
-  }, [person.avatarPath]);
+  // Track the specific avatarPath that failed to load, not a boolean.
+  // When the path changes (e.g. after an avatar upload), brokenPath is
+  // stale and imgBroken naturally becomes false — no effect needed.
+  const [brokenPath, setBrokenPath] = useState<string | null>(null);
+  const imgBroken = !!person.avatarPath && brokenPath === person.avatarPath;
 
   const borderColor =
     person.gender === "M"
@@ -74,7 +71,7 @@ function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: P
             src={avatarUrl}
             alt=""
             className="h-full w-full object-cover"
-            onError={() => setImgBroken(true)}
+            onError={() => setBrokenPath(person.avatarPath)}
           />
         ) : (
           <span className="text-xs font-semibold text-neutral-400">{initial}</span>

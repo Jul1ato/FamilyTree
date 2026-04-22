@@ -176,10 +176,10 @@ function ReadView({
   detailsLoaded: boolean;
 }) {
   const t = useT();
-  const [imgBroken, setImgBroken] = useState(false);
-  useEffect(() => {
-    setImgBroken(false);
-  }, [person.avatarPath]);
+  // Track the specific failing avatarPath instead of a boolean so a
+  // new upload's path doesn't inherit the old broken state.
+  const [brokenPath, setBrokenPath] = useState<string | null>(null);
+  const imgBroken = !!person.avatarPath && brokenPath === person.avatarPath;
   const avatarUrl = person.avatarPath && !imgBroken
     ? avatarPublicUrl(person.avatarPath)
     : null;
@@ -200,7 +200,7 @@ function ReadView({
             src={avatarUrl}
             alt=""
             className="h-24 w-24 rounded-full object-cover border border-neutral-200 shadow-sm"
-            onError={() => setImgBroken(true)}
+            onError={() => setBrokenPath(person.avatarPath)}
           />
         </div>
       ) : null}
@@ -513,13 +513,12 @@ function AvatarUpload({
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [imgBroken, setImgBroken] = useState(false);
+  // Track the specific failing avatarPath instead of a boolean so new
+  // uploads don't inherit the previous broken state.
+  const [brokenPath, setBrokenPath] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    setImgBroken(false);
-  }, [person.avatarPath]);
-
+  const imgBroken = !!person.avatarPath && brokenPath === person.avatarPath;
   const avatarUrl = person.avatarPath && !imgBroken
     ? avatarPublicUrl(person.avatarPath)
     : null;
@@ -528,7 +527,7 @@ function AvatarUpload({
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
-    setImgBroken(false);
+    setBrokenPath(null);
     const fd = new FormData();
     fd.append("file", file);
     e.target.value = "";
@@ -549,7 +548,7 @@ function AvatarUpload({
       const result = await deletePersonAvatar(treeId, person.id, person.avatarPath!);
       if (result.ok) {
         onPatchPerson({ ...person, avatarPath: null });
-        setImgBroken(false);
+        setBrokenPath(null);
       } else {
         setError(result.message);
       }
@@ -565,7 +564,7 @@ function AvatarUpload({
             src={avatarUrl}
             alt=""
             className="h-full w-full object-cover"
-            onError={() => setImgBroken(true)}
+            onError={() => setBrokenPath(person.avatarPath)}
           />
         ) : (
           <span className="text-2xl font-medium text-neutral-400">
