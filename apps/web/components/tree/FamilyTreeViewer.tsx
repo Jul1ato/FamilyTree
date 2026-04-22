@@ -611,7 +611,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
       el.removeEventListener("gesturechange", prevent as EventListener);
       el.removeEventListener("gestureend", prevent as EventListener);
     };
-  }, [zoomAt, setViewport, startInertia, springScaleIntoBounds]);
+  }, [zoomAt, setViewport, startInertia, springScaleIntoBounds, localPayload]);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
