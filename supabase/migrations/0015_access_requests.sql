@@ -61,13 +61,14 @@ create policy access_requests_update_owner on access_requests for update
 -- Auto-close the pending request when the owner bumps the viewer's role
 -- through the existing Members UI. Without this, the viewer's button
 -- would stay stuck on "Access requested" even though they can now edit.
+-- Handles 'editor', 'admin', and 'owner' — any non-viewer role.
 create or replace function close_access_requests_on_promote()
 returns trigger
 language plpgsql
 set search_path = public
 as $$
 begin
-  if new.role in ('editor','owner') and old.role = 'viewer' then
+  if new.role != 'viewer' and old.role = 'viewer' then
     update access_requests
        set status = 'approved',
            decided_at = now(),
