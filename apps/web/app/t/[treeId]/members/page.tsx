@@ -6,45 +6,18 @@ import { MembersManager } from "./MembersManager";
 import { listMembers } from "./actions";
 import { getT } from "@/lib/i18n/server";
 
-interface CachedMembersData {
-  invites: Array<{
-    id: string;
-    code: string;
-    role: string;
-    created_at: string;
-    expires_at: string | null;
-    accepted_at: string | null;
-    accepted_by: string | null;
-  }>;
-  members: Array<{
-    userId: string;
-    email: string;
-    role: "owner" | "editor" | "viewer";
-    addedAt: string;
-  }>;
-  memberError: string | null;
-}
-
-function cachedMembersData(treeId: string) {
+function cachedInvites(treeId: string) {
   return unstable_cache(
     async () => {
       const sv = serviceSupabase();
-      const [{ data: invites }, { members, error: memberError }] = await Promise.all([
-        sv
-          .from("tree_invites")
-          .select("id, code, role, created_at, expires_at, accepted_at, accepted_by")
-          .eq("tree_id", treeId)
-          .order("created_at", { ascending: false }),
-        await listMembers(treeId),
-      ]);
-
-      return {
-        invites: invites ?? [],
-        members,
-        memberError,
-      };
+      const { data } = await sv
+        .from("tree_invites")
+        .select("id, code, role, created_at, expires_at, accepted_at, accepted_by")
+        .eq("tree_id", treeId)
+        .order("created_at", { ascending: false });
+      return data ?? [];
     },
-    [`members-data:${treeId}`],
+    [`members-invites:${treeId}`],
     { tags: [`members:${treeId}`] }
   );
 }
@@ -76,9 +49,9 @@ export default async function MembersPage({
 
   const isOwner = myMembership?.role === "owner";
 
-  const { members, memberError, invites } = isOwner
-    ? await cachedMembersData(treeId)()
-    : { members: [], memberError: null, invites: [] };
+  const [invites, { members, error: memberError }] = isOwner
+    ? await Promise.all([cachedInvites(treeId)(), listMembers(treeId)])
+    : [[], { members: [], error: null }];
 
   return (
     <main className="mx-auto max-w-2xl p-6">
