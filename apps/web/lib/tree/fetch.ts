@@ -14,25 +14,33 @@ type RawRpcResult = {
 export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
   if (!raw) return { persons: [], relations: [] };
 
-  const persons: TreePerson[] = (raw.persons ?? []).map((row) => ({
-    id: row.id,
-    name: row.name ?? "",
-    gender: (row.gender as "M" | "V" | "X" | null) ?? "X",
-    nickname: row.nickname ?? "",
-    firstName: row.first_name ?? "",
-    middleName: row.middle_name ?? "",
-    surname: row.surname ?? "",
-    birth: displayableDate(row.birth_date, null),
-    birthRaw: null,
-    death: displayableDate(row.death_date, null),
-    deathRaw: null,
-    alive: (row.alive as boolean | null) ?? null,
-    notes: null,
-    isPlaceholder: !!row.is_placeholder,
-    avatarPath: row.avatar_path ?? null,
-    avatarUrl: avatarPublicUrl(row.avatar_path ?? null),
-    updatedAt: row.updated_at ?? "",
-  }));
+  const persons: TreePerson[] = (raw.persons ?? []).map((row) => {
+    const name = row.name ?? "";
+    const surname = row.surname ?? "";
+    return {
+      id: row.id,
+      name,
+      gender: (row.gender as "M" | "V" | "X" | null) ?? "X",
+      nickname: row.nickname ?? "",
+      firstName: row.first_name ?? "",
+      middleName: row.middle_name ?? "",
+      surname,
+      birth: displayableDate(row.birth_date, null),
+      birthRaw: null,
+      death: displayableDate(row.death_date, null),
+      deathRaw: null,
+      alive: (row.alive as boolean | null) ?? null,
+      notes: null,
+      isPlaceholder: !!row.is_placeholder,
+      avatarPath: row.avatar_path ?? null,
+      avatarUrl: avatarPublicUrl(row.avatar_path ?? null),
+      // Precompute for the search hot path — one toLowerCase per person
+      // instead of 26k per keystroke on a 13k tree.
+      nameLower: name.toLowerCase(),
+      surnameLower: surname.toLowerCase(),
+      updatedAt: row.updated_at ?? "",
+    };
+  });
 
   const relations: TreeRelation[] = [];
   for (const [p1, p2, kindStr] of raw.relations ?? []) {

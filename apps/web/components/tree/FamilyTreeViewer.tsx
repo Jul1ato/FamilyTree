@@ -3,7 +3,9 @@
 import {
   memo,
   useCallback,
+  useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,7 +15,11 @@ import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import { CARD_DIMENSIONS, type TreeLayout } from "@/lib/tree/layout";
 import type { OutMsg as LayoutWorkerOut } from "@/lib/tree/layout.worker";
-import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
+import {
+  loadTreePayload,
+  saveTreePayload,
+  schedulePayloadWrite,
+} from "@/lib/tree/cache";
 import { startViewTransition } from "@/lib/view-transition";
 import { PersonCard } from "./PersonCard";
 import { Connectors } from "./Connectors";
@@ -29,6 +35,16 @@ const PersonDrawer = dynamic(
     ),
   }
 );
+
+// Kick the drawer chunk's fetch the moment this module loads, rather
+// than waiting for the dynamic() to render its loading fallback and
+// decide to import. The import resolves to the same cached module so
+// there's no duplicate work — just parallelized network. Side-effected
+// import (void) because we don't need the returned module here; the
+// dynamic() wrapper still handles the actual React component binding.
+if (typeof window !== "undefined") {
+  void import("./PersonDrawer");
+}
 
 // ── pan/zoom tuning ───────────────────────────────────────────────────
 // Pinch range of 0.05×–8×: 0.05 lets people zoom far enough out to see a
@@ -143,17 +159,24 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
 
   const [gensUp, setGensUp] = useState(3);
   const [gensDown, setGensDown] = useState(3);
+  // Deferred values for the worker / layout compute: the slider UI
+  // updates immediately (tracks the drag), but the heavy recompute is
+  // scheduled at low priority so the drag doesn't stutter.
+  const gensUpDeferred = useDeferredValue(gensUp);
+  const gensDownDeferred = useDeferredValue(gensDown);
   const [highlightLineage, setHighlightLineage] = useState(true);
   const [query, setQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(true);
 
-  // Layout computation runs entirely in a Web Worker — no synchronous
-  // main-thread compute on mount. The viewport renders a skeleton until
-  // the worker returns the first layout. Request IDs discard stale
-  // responses from rapid focus clicks.
+  // Layout + lineage computation runs entirely in a Web Worker — no
+  // synchronous main-thread compute on mount. The viewport renders a
+  // skeleton until the worker returns the first layout. Request IDs
+  // discard stale responses from rapid focus clicks.
   const [asyncLayout, setAsyncLayout] = useState<TreeLayout | null>(null);
+  const [lineage, setLineage] = useState<Set<string> | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
+  const lineageReqIdRef = useRef(0);
 
   // Boot the worker on mount. The payload is posted separately once
   // it's loaded (IDB or API) — see the `init`-posting effect below.
@@ -172,9 +195,15 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
     }
     workerRef.current = w;
     w.addEventListener("message", (ev: MessageEvent<LayoutWorkerOut>) => {
-      if (ev.data.type !== "layout") return;
-      if (ev.data.id !== reqIdRef.current) return;
-      setAsyncLayout(ev.data.layout);
+      if (ev.data.type === "layout") {
+        if (ev.data.id !== reqIdRef.current) return;
+        setAsyncLayout(ev.data.layout);
+      } else if (ev.data.type === "lineage") {
+        if (ev.data.id !== lineageReqIdRef.current) return;
+        // Reconstruct Set from array — worker postMessage can't send
+        // a Set directly through structured clone without extra cost.
+        setLineage(new Set(ev.data.ids));
+      }
     });
     return () => {
       w.terminate();
@@ -191,6 +220,8 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
 
   // Kick a compute whenever the relevant inputs change. Waits for the
   // payload to be loaded so the worker has indexes to operate on.
+  // Uses deferred gens values so slider drags don't fire a worker post
+  // per value — React commits the deferred update when main-thread idle.
   useEffect(() => {
     if (!localPayload) return;
     if (!workerRef.current) return;
@@ -199,10 +230,10 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
       type: "compute",
       id,
       focusedId: currentFocusId,
-      gensUp,
-      gensDown,
+      gensUp: gensUpDeferred,
+      gensDown: gensDownDeferred,
     });
-  }, [currentFocusId, gensUp, gensDown, localPayload]);
+  }, [currentFocusId, gensUpDeferred, gensDownDeferred, localPayload]);
 
   // Fallback to a main-thread compute when the worker isn't available
   // (very old browser). Lazy-imports computeLayout so the worker path
@@ -214,19 +245,34 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
     (async () => {
       const { computeLayout } = await import("@/lib/tree/layout");
       if (cancelled) return;
-      setAsyncLayout(computeLayout(indexes, currentFocusId, gensUp, gensDown));
+      setAsyncLayout(
+        computeLayout(indexes, currentFocusId, gensUpDeferred, gensDownDeferred)
+      );
     })();
     return () => {
       cancelled = true;
     };
-  }, [indexes, currentFocusId, gensUp, gensDown, localPayload]);
+  }, [indexes, currentFocusId, gensUpDeferred, gensDownDeferred, localPayload]);
 
   const layout: TreeLayout | null = asyncLayout;
 
-  const lineage = useMemo(() => {
-    if (!highlightLineage) return null;
-    return computeLineage(indexes, currentFocusId);
-  }, [indexes, currentFocusId, highlightLineage]);
+  // Lineage BFS (5-15ms on deep ancestries) runs in the worker
+  // alongside layout. When highlighting is off, clear immediately —
+  // otherwise request from worker, or fall back to main-thread compute
+  // for the very-old-browser case where the worker couldn't boot.
+  useEffect(() => {
+    if (!highlightLineage || !localPayload) {
+      setLineage(null);
+      return;
+    }
+    const w = workerRef.current;
+    if (w) {
+      const id = ++lineageReqIdRef.current;
+      w.postMessage({ type: "lineage", id, focusedId: currentFocusId });
+    } else {
+      setLineage(computeLineage(indexes, currentFocusId));
+    }
+  }, [highlightLineage, currentFocusId, indexes, localPayload]);
 
   // Optimistic patch callbacks — mutate local state so mutations are
   // instant without a server round-trip. We also write the mutated
@@ -243,7 +289,9 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
           ...prev,
           persons: prev.persons.map((p) => (p.id === updated.id ? updated : p)),
         };
-        saveTreePayload(treeId, next, "");
+        // Debounced — rapid edits coalesce into one 550KB IDB write.
+        // pagehide listener flushes outstanding writes on navigation.
+        schedulePayloadWrite(treeId, next);
         return next;
       });
     },
@@ -262,7 +310,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
             ...add,
           ],
         };
-        saveTreePayload(treeId, next, "");
+        schedulePayloadWrite(treeId, next);
         return next;
       });
     },
@@ -352,7 +400,9 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
         });
         if (!changed) return prev;
         const next = { ...prev, persons };
-        saveTreePayload(treeId, next, "");
+        // Debounced like the other optimistic paths — the prefetch
+        // batch may overlap with a concurrent drawer edit.
+        schedulePayloadWrite(treeId, next);
         return next;
       });
     })();
@@ -377,15 +427,31 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
   //   * Every programmatic viewport change (buttons / keyboard / fit)
   //     tweens via rAF with ease-out-cubic so nothing snaps.
   const viewportRef = useRef<HTMLDivElement>(null);
+  // Inner canvas gets transform written directly via ref during gestures
+  // (no React reconciliation at 60-240Hz). React still renders this div
+  // when layout/payload changes; a useLayoutEffect below re-applies the
+  // current transform from refs on every render so those re-renders
+  // don't reset the viewport.
+  const innerCanvasRef = useRef<HTMLDivElement>(null);
+  // Scale state drives the zoom indicator (Math.round(scale * 100) %).
+  // setViewport only calls setScale when the integer percentage changes,
+  // so scroll/pan zoom gestures trigger maybe ~15 React renders across
+  // the whole gesture instead of 60-240/sec.
   const [scale, setScale] = useState(0.8);
-  const [tx, setTx] = useState(0);
-  const [ty, setTy] = useState(0);
-  // Mirror state into refs so rAF loops (animation, inertia) see fresh
-  // values without re-subscribing, and so wheel handlers can compose
-  // several events per frame without racing React's batched setState.
+  // Refs are the source of truth for the viewport transform. rAF loops,
+  // animations, inertia, springs, and the imperative setViewport all
+  // read/write these — state is a derived projection for the indicator.
   const scaleRef = useRef(0.8);
   const txRef = useRef(0);
   const tyRef = useRef(0);
+  // Last integer percentage pushed to React state; avoids redundant
+  // setScale calls when the rounded value hasn't changed.
+  const displayedPctRef = useRef(Math.round(0.8 * 100));
+  // Cached viewport rect so pointermove/wheel don't force a layout
+  // reflow via getBoundingClientRect on every event. Refreshed on mount,
+  // on resize (ResizeObserver), and on pointerdown/wheelstart as a
+  // defensive catch for rare off-screen layout shifts.
+  const rectRef = useRef<DOMRect | null>(null);
 
   const panRef = useRef<{ x: number; y: number; tx: number; ty: number; t: number } | null>(null);
   const cursorRef = useRef<{ x: number; y: number } | null>(null);
@@ -410,10 +476,52 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
     scaleRef.current = s;
     txRef.current = x;
     tyRef.current = y;
-    setScale(s);
-    setTx(x);
-    setTy(y);
+    // Direct DOM write — bypasses React reconciliation at gesture rate.
+    // translate3d also pins the canvas to its own GPU compositor layer
+    // so pan/zoom is pure texture translation, no repaint.
+    const el = innerCanvasRef.current;
+    if (el) {
+      el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${s})`;
+    }
+    // Only re-render when the zoom indicator's integer percentage
+    // actually changes. Cuts scroll-pan renders to zero and zoom renders
+    // to ~15 total across a typical gesture.
+    const pct = Math.round(s * 100);
+    if (pct !== displayedPctRef.current) {
+      displayedPctRef.current = pct;
+      setScale(s);
+    }
   }, []);
+
+  // Refresh the cached viewport rect. Called on mount, on resize
+  // (ResizeObserver below), and as a defensive catch at gesture start.
+  const refreshRect = useCallback(() => {
+    const el = viewportRef.current;
+    if (el) rectRef.current = el.getBoundingClientRect();
+  }, []);
+
+  useEffect(() => {
+    refreshRect();
+    const el = viewportRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(refreshRect);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [refreshRect]);
+
+  // Re-apply the imperative transform from refs after every React
+  // render. Whenever React re-renders the canvas for layout/payload
+  // reasons, it omits transform from the inline style — this effect
+  // re-establishes the current viewport so React commits don't visually
+  // reset it. Runs before the browser paints, so no flash. Runs on
+  // every commit (no deps) intentionally; the cost is a single style
+  // write.
+  useLayoutEffect(() => {
+    const el = innerCanvasRef.current;
+    if (el) {
+      el.style.transform = `translate3d(${txRef.current}px, ${tyRef.current}px, 0) scale(${scaleRef.current})`;
+    }
+  });
 
   const cancelAnimations = useCallback(() => {
     if (rafRef.current != null) {
@@ -481,12 +589,11 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
     const s = scaleRef.current;
     if (s >= MIN_SCALE && s <= MAX_SCALE) return false;
     const target = Math.max(MIN_SCALE, Math.min(MAX_SCALE, s));
-    const el = viewportRef.current;
+    const rect = rectRef.current;
     const c = cursorRef.current;
     let px = 0;
     let py = 0;
-    if (el) {
-      const rect = el.getBoundingClientRect();
+    if (rect) {
       px = c && c.x >= 0 && c.x <= rect.width ? c.x : rect.width / 2;
       py = c && c.y >= 0 && c.y <= rect.height ? c.y : rect.height / 2;
     }
@@ -518,10 +625,9 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
 
   const zoomButton = useCallback(
     (factor: number) => {
-      const el = viewportRef.current;
-      if (!el) return;
+      const rect = rectRef.current;
+      if (!rect) return;
       const c = cursorRef.current;
-      const rect = el.getBoundingClientRect();
       const px = c && c.x >= 0 && c.x <= rect.width ? c.x : rect.width / 2;
       const py = c && c.y >= 0 && c.y <= rect.height ? c.y : rect.height / 2;
       const prev = scaleRef.current;
@@ -536,6 +642,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
   const onFocus = useCallback(
     (id: string) => {
       setCurrentFocusId(id);
+      setDrawerOpen(true);
       window.history.pushState(null, "", `/t/${treeId}/tree/${id}`);
     },
     [treeId]
@@ -645,7 +752,9 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      const rect = el.getBoundingClientRect();
+      // Use the cached rect (refreshed on mount, on resize, and on
+      // pointerdown). Saves a forced layout reflow on every wheel tick.
+      const rect = rectRef.current ?? el.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
       cursorRef.current = { x: cx, y: cy };
@@ -715,6 +824,9 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
       e.preventDefault();
       // User grabbed the canvas → cancel any glide/tween mid-flight.
       cancelAnimations();
+      // Defensive rect refresh at gesture start — catches layout shifts
+      // the ResizeObserver didn't cover (e.g. adjacent panel resized).
+      refreshRect();
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       panRef.current = {
         x: e.clientX,
@@ -725,11 +837,15 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
       };
       velSamplesRef.current.length = 0;
     },
-    [cancelAnimations]
+    [cancelAnimations, refreshRect]
   );
   const onPointerMove = useCallback((e: React.PointerEvent) => {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    cursorRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    // Cached rect avoids getBoundingClientRect → layout reflow on every
+    // pointer event. Rect was refreshed at pointerdown so it's fresh.
+    const rect = rectRef.current;
+    if (rect) {
+      cursorRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
     const p = panRef.current;
     if (!p) return;
     const nx = p.tx + (e.clientX - p.x);
@@ -776,9 +892,8 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
   const onDoubleClick = useCallback(
     (e: React.MouseEvent) => {
       if ((e.target as HTMLElement).closest("[data-node='true']")) return;
-      const el = viewportRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect = rectRef.current;
+      if (!rect) return;
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
       const prev = scaleRef.current;
@@ -842,21 +957,65 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
   useEffect(() => () => cancelAnimations(), [cancelAnimations]);
 
   // ── search ────────────────────────────────────────────────────────
+  // Defer the query so the text input commits immediately while the
+  // results list (iterating 13k persons) renders at low priority.
+  // On fast devices there's no visible lag; on slow devices the input
+  // stays responsive and results catch up when typing pauses.
+  const deferredQuery = useDeferredValue(query);
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (q.length < 2 || !localPayload) return [];
     const out: TreePerson[] = [];
     for (const p of localPayload.persons) {
       if (p.isPlaceholder) continue;
-      if (p.name.toLowerCase().includes(q) || p.surname.toLowerCase().includes(q)) {
+      // nameLower/surnameLower are precomputed in normalizeTreePayload,
+      // so the hot path is pure String.prototype.includes (no per-person
+      // toLowerCase allocation). Fallback for stale IDB entries cached
+      // before these fields existed.
+      const nameLower = p.nameLower ?? p.name.toLowerCase();
+      const surnameLower = p.surnameLower ?? p.surname.toLowerCase();
+      if (nameLower.includes(q) || surnameLower.includes(q)) {
         out.push(p);
         if (out.length >= 20) break;
       }
     }
     return out;
-  }, [query, localPayload]);
+  }, [deferredQuery, localPayload]);
 
   const focusedPerson = indexes.personById.get(currentFocusId);
+
+  // Decorate layout nodes with per-card render data once per (layout,
+  // focus, lineage) change — the render map then pulls from this array
+  // without per-card indexes.get() / Set.has() calls on every re-render
+  // (drawer toggle, scale-indicator tick, drawerRelations update…).
+  const decoratedNodes = useMemo(() => {
+    if (!layout) return [];
+    const out: Array<{
+      id: string;
+      x: number;
+      y: number;
+      person: TreePerson;
+      focused: boolean;
+      inLineage: boolean;
+      dimmed: boolean;
+    }> = [];
+    for (const n of layout.nodes) {
+      const person = indexes.personById.get(n.id);
+      if (!person) continue;
+      const inLineage = !!(lineage && lineage.has(n.id));
+      const dimmed = !!(lineage && !lineage.has(n.id)) && n.id !== focusedId;
+      out.push({
+        id: n.id,
+        x: n.x,
+        y: n.y,
+        person,
+        focused: n.id === currentFocusId,
+        inLineage,
+        dimmed,
+      });
+    }
+    return out;
+  }, [layout, indexes, lineage, currentFocusId, focusedId]);
 
   // Build the relations summary the drawer renders. We hydrate from the
   // indexes (which include every person, even placeholders — this list
@@ -1061,10 +1220,16 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
       >
         {layout ? (
           <div
+            ref={innerCanvasRef}
             style={{
               position: "absolute",
-              transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
               transformOrigin: "0 0",
+              // will-change pins the canvas to its own GPU compositor
+              // layer so pan/zoom is pure texture translation, no paint.
+              // The transform itself is applied imperatively (see the
+              // useLayoutEffect + setViewport path) to bypass React
+              // reconciliation during gestures.
+              willChange: "transform",
               width: layout.canvasWidth,
               height: layout.canvasHeight,
             }}
@@ -1074,42 +1239,36 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
               width={layout.canvasWidth}
               height={layout.canvasHeight}
             />
-            {layout.nodes.map((n) => {
-              const person = indexes.personById.get(n.id);
-              if (!person) return null;
-              const inLineage = !!(lineage && lineage.has(n.id));
-              const dimmed = !!(lineage && !lineage.has(n.id));
-              return (
-                // The wrapper owns positioning, hover effects, and the
-                // content-visibility: auto hint — with a real layout box
-                // at (n.x, n.y) with fixed CARD_W/CARD_H, the browser
-                // skips painting cards far offscreen during zoom-in.
-                // The contain-intrinsic-size placeholder keeps layout
-                // stable when content is skipped (no scroll jumps).
-                <div
-                  key={n.id}
-                  data-node="true"
-                  style={{
-                    position: "absolute",
-                    left: n.x,
-                    top: n.y,
-                    width: CARD_DIMENSIONS.CARD_W,
-                    height: CARD_DIMENSIONS.CARD_H,
-                    contentVisibility: "auto",
-                    containIntrinsicSize: `${CARD_DIMENSIONS.CARD_W}px ${CARD_DIMENSIONS.CARD_H}px`,
-                  }}
-                  className="hover:z-10 hover:scale-[1.02] hover:shadow-md transition-transform"
-                >
-                  <PersonCard
-                    person={person}
-                    focused={n.id === currentFocusId}
-                    inLineage={inLineage}
-                    dimmed={dimmed && n.id !== focusedId}
-                    onFocus={onFocus}
-                  />
-                </div>
-              );
-            })}
+            {decoratedNodes.map((d) => (
+              // The wrapper owns positioning, hover effects, and the
+              // content-visibility: auto hint — with a real layout box
+              // at (d.x, d.y) with fixed CARD_W/CARD_H, the browser
+              // skips painting cards far offscreen during zoom-in.
+              // The contain-intrinsic-size placeholder keeps layout
+              // stable when content is skipped (no scroll jumps).
+              <div
+                key={d.id}
+                data-node="true"
+                style={{
+                  position: "absolute",
+                  left: d.x,
+                  top: d.y,
+                  width: CARD_DIMENSIONS.CARD_W,
+                  height: CARD_DIMENSIONS.CARD_H,
+                  contentVisibility: "auto",
+                  containIntrinsicSize: `${CARD_DIMENSIONS.CARD_W}px ${CARD_DIMENSIONS.CARD_H}px`,
+                }}
+                className="hover:z-10 hover:scale-[1.02] hover:shadow-md transition-transform"
+              >
+                <PersonCard
+                  person={d.person}
+                  focused={d.focused}
+                  inLineage={d.inLineage}
+                  dimmed={d.dimmed}
+                  onFocus={onFocus}
+                />
+              </div>
+            ))}
           </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-neutral-50">

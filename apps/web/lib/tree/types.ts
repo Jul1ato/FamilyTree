@@ -25,6 +25,12 @@ export interface TreePerson {
   // compat with IDB entries cached before this field existed — the
   // render path falls back to avatarPath.
   avatarUrl?: string | null;
+  // Precomputed lowercase forms for the search loop — saves 26k
+  // toLowerCase allocations per keystroke on a 13k tree. Optional for
+  // backward compat with stale IDB entries; search falls back to a
+  // per-call toLowerCase if missing.
+  nameLower?: string;
+  surnameLower?: string;
   updatedAt: string;        // ISO — used as optimistic-lock token by editor
 }
 

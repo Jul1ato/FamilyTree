@@ -88,3 +88,46 @@ export async function deleteTreePayload(treeId: string): Promise<void> {
     // Ignore.
   }
 }
+
+// Debounced payload writer for optimistic-patch flows. Multiple rapid
+// patchPerson / patchRelations / prefetch-merge calls would otherwise
+// each serialize + write the full ~550KB payload to IDB. Coalescing
+// within a 150ms window drops a typical rapid-edit burst from 3-5
+// writes to 1.
+//
+// Version is always "" for debounced writes — optimistic patches can't
+// know the canonical server fingerprint. Real revalidation responses
+// continue to call saveTreePayload directly with their real version.
+//
+// A pagehide listener flushes any outstanding write so edits aren't
+// lost on navigation / close. pagehide is the recommended event; it
+// fires on navigations and in iOS Safari on background, where
+// beforeunload is unreliable.
+const PAYLOAD_DEBOUNCE_MS = 150;
+
+const pendingWrites = new Map<
+  string,
+  { payload: TreePayload; timer: ReturnType<typeof setTimeout> }
+>();
+
+export function schedulePayloadWrite(treeId: string, payload: TreePayload): void {
+  if (typeof window === "undefined") return;
+  const existing = pendingWrites.get(treeId);
+  if (existing) clearTimeout(existing.timer);
+  const timer = setTimeout(() => {
+    pendingWrites.delete(treeId);
+    void saveTreePayload(treeId, payload, "");
+  }, PAYLOAD_DEBOUNCE_MS);
+  pendingWrites.set(treeId, { payload, timer });
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    if (pendingWrites.size === 0) return;
+    for (const [treeId, { payload, timer }] of pendingWrites) {
+      clearTimeout(timer);
+      void saveTreePayload(treeId, payload, "");
+    }
+    pendingWrites.clear();
+  });
+}
