@@ -890,7 +890,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
                 <div className="relative h-8 w-8">
                   <div className="absolute inset-0 rounded-full border-2 border-neutral-300 border-t-amber-500 animate-spin" />
                 </div>
-                <p className="text-sm text-neutral-500 animate-pulse">{t("loadingTree", "Loading tree…")}</p>
+                <p className="text-sm text-neutral-500 animate-pulse">{t("loadingTree")}</p>
               </div>
             </div>
           )}
@@ -1117,7 +1117,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
               <div className="relative h-10 w-10">
                 <div className="absolute inset-0 rounded-full border-3 border-neutral-200 border-t-amber-500 animate-spin" />
               </div>
-              <p className="text-sm text-neutral-500 animate-pulse">{t("computingLayout", "Computing layout…")}</p>
+              <p className="text-sm text-neutral-500 animate-pulse">{t("computingLayout")}</p>
             </div>
           </div>
         )}

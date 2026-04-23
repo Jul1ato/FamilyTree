@@ -202,6 +202,8 @@ const en = {
   noNodesFound: "No ancestors or descendants found for this person.",
   showDetails: "Show details",
   zoomHint: "Fit all (0) · Reset zoom (1) · Zoom (+/−)",
+  loadingTree: "Loading tree…",
+  computingLayout: "Computing layout…",
 } as const;
 
 type TranslationDict = { [K in keyof typeof en]: string };
@@ -409,6 +411,8 @@ const nl: TranslationDict = {
   noNodesFound: "Geen voorouders of nakomelingen gevonden voor deze persoon.",
   showDetails: "Details tonen",
   zoomHint: "Alles passen (0) · Zoom resetten (1) · Zoom (+/−)",
+  loadingTree: "Stamboom laden…",
+  computingLayout: "Indeling berekenen…",
 };
 
 export type TranslationKey = keyof typeof en;
