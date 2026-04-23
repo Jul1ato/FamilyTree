@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { TreePerson, TreeRelation } from "@/lib/tree/types";
 import {
@@ -17,14 +17,8 @@ import {
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { PersonPicker } from "./PersonPicker";
 import { useT } from "@/lib/i18n/context";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { compressImageForUpload } from "@/lib/image";
-
-function avatarPublicUrl(path: string): string {
-  return createSupabaseBrowserClient()
-    .storage.from("person-avatars")
-    .getPublicUrl(path).data.publicUrl;
-}
+import { avatarPublicUrl } from "@/lib/tree/avatar-url";
 
 export interface PersonRelations {
   parents: TreePerson[];
@@ -181,9 +175,9 @@ function ReadView({
   // new upload's path doesn't inherit the old broken state.
   const [brokenPath, setBrokenPath] = useState<string | null>(null);
   const imgBroken = !!person.avatarPath && brokenPath === person.avatarPath;
-  const avatarUrl = person.avatarPath && !imgBroken
-    ? avatarPublicUrl(person.avatarPath)
-    : null;
+  const avatarUrl = imgBroken
+    ? null
+    : person.avatarUrl ?? avatarPublicUrl(person.avatarPath);
 
   function statusLabel(): string {
     if (person.alive === true) return t("statusLiving");
@@ -297,7 +291,24 @@ function EditForm({
     isPlaceholder: person.isPlaceholder,
   };
   const [form, setForm] = useState<PersonEdits>(initial);
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  // Shallow field-by-field compare — cheaper than JSON.stringify on every
+  // keystroke (notes can be kilobytes). All PersonEdits fields are
+  // primitives so === is sufficient.
+  const dirty = useMemo(
+    () =>
+      form.name !== initial.name ||
+      form.firstName !== initial.firstName ||
+      form.middleName !== initial.middleName ||
+      form.surname !== initial.surname ||
+      form.nickname !== initial.nickname ||
+      form.gender !== initial.gender ||
+      form.birthDateRaw !== initial.birthDateRaw ||
+      form.deathDateRaw !== initial.deathDateRaw ||
+      form.alive !== initial.alive ||
+      form.notes !== initial.notes ||
+      form.isPlaceholder !== initial.isPlaceholder,
+    [form, initial]
+  );
 
   function save() {
     setError(null);
@@ -523,9 +534,9 @@ function AvatarUpload({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const imgBroken = !!person.avatarPath && brokenPath === person.avatarPath;
-  const avatarUrl = person.avatarPath && !imgBroken
-    ? avatarPublicUrl(person.avatarPath)
-    : null;
+  const avatarUrl = imgBroken
+    ? null
+    : person.avatarUrl ?? avatarPublicUrl(person.avatarPath);
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -552,7 +563,11 @@ function AvatarUpload({
       fd.append("file", new File([body], bodyName, { type: bodyType }));
       const result = await uploadPersonAvatar(treeId, person.id, fd);
       if (result.ok) {
-        onPatchPerson({ ...person, avatarPath: result.avatarPath });
+        onPatchPerson({
+          ...person,
+          avatarPath: result.avatarPath,
+          avatarUrl: avatarPublicUrl(result.avatarPath),
+        });
       } else {
         setError(result.message);
       }
@@ -565,7 +580,7 @@ function AvatarUpload({
     startTransition(async () => {
       const result = await deletePersonAvatar(treeId, person.id, person.avatarPath!);
       if (result.ok) {
-        onPatchPerson({ ...person, avatarPath: null });
+        onPatchPerson({ ...person, avatarPath: null, avatarUrl: null });
         setBrokenPath(null);
       } else {
         setError(result.message);

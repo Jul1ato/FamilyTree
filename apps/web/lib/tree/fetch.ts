@@ -1,6 +1,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TreePayload, TreePerson, TreeRelation } from "./types";
+import { avatarPublicUrl } from "./avatar-url";
 
 // Shape the (slim) RPC returns, and the shape we normalize it into.
 // The slim variant omits notes / birth_date_raw / death_date_raw — those
@@ -29,6 +30,7 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
     notes: null,
     isPlaceholder: !!row.is_placeholder,
     avatarPath: row.avatar_path ?? null,
+    avatarUrl: avatarPublicUrl(row.avatar_path ?? null),
     updatedAt: row.updated_at ?? "",
   }));
 

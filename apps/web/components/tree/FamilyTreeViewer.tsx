@@ -14,6 +14,7 @@ import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import { CARD_DIMENSIONS, type TreeLayout } from "@/lib/tree/layout";
 import type { OutMsg as LayoutWorkerOut } from "@/lib/tree/layout.worker";
 import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
+import { startViewTransition } from "@/lib/view-transition";
 import { PersonCard } from "./PersonCard";
 import { Connectors } from "./Connectors";
 import { InfoTip } from "./InfoTip";
@@ -104,7 +105,10 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
       try {
         const res = await fetch(
           `/api/trees/${treeId}/payload?since=${encodeURIComponent(sinceVersion)}`,
-          { cache: "no-store" }
+          // priority: "high" races the payload against the worker chunk
+          // on the network — without it the browser scheduler can park
+          // the payload behind other low-priority fetches.
+          { cache: "no-store", priority: "high" } as RequestInit
         );
         if (cancelled) return;
         if (res.status === 204) return; // IDB copy is fresh
@@ -264,6 +268,97 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
     },
     [treeId]
   );
+
+  // Prefetch neighbor details on focus. Users typically click a parent,
+  // partner, or child next — priming their notes/raw dates means the
+  // drawer opens with content already populated. All fetches batch into
+  // a single setLocalPayload so we pay one index rebuild + worker
+  // recompute per focus change, not one per neighbor. Dedupe via a ref
+  // Set so bouncing between focused persons doesn't re-fetch.
+  const prefetchedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!localPayload) return;
+    const parents = indexes.parentsOf.get(currentFocusId) ?? [];
+    const partners = indexes.partnersOf.get(currentFocusId) ?? [];
+    const children = indexes.childrenOf.get(currentFocusId) ?? [];
+    const candidateIds = [...parents, ...partners, ...children];
+
+    const toFetch: string[] = [];
+    for (const id of candidateIds) {
+      if (prefetchedRef.current.has(id)) continue;
+      const p = indexes.personById.get(id);
+      if (!p || p.notes !== null) continue;
+      toFetch.push(id);
+      prefetchedRef.current.add(id);
+      if (toFetch.length >= 12) break;
+    }
+    if (toFetch.length === 0) return;
+
+    const ac = new AbortController();
+    (async () => {
+      const results = await Promise.all(
+        toFetch.map(async (id) => {
+          try {
+            const res = await fetch(`/api/persons/${id}`, {
+              // priority: "low" keeps these behind any user-initiated
+              // request (the focused person's drawer fetch, payload
+              // revalidation, navigations).
+              cache: "no-store",
+              priority: "low",
+              signal: ac.signal,
+            } as RequestInit);
+            if (!res.ok) {
+              prefetchedRef.current.delete(id);
+              return null;
+            }
+            const body = (await res.json()) as {
+              notes: string | null;
+              birthDateRaw: string | null;
+              deathDateRaw: string | null;
+            };
+            return { id, body };
+          } catch {
+            // Aborts land here too; clearing lets a later focus retry.
+            prefetchedRef.current.delete(id);
+            return null;
+          }
+        })
+      );
+      if (ac.signal.aborted) return;
+
+      const byId = new Map<
+        string,
+        { notes: string | null; birthDateRaw: string | null; deathDateRaw: string | null }
+      >();
+      for (const r of results) if (r) byId.set(r.id, r.body);
+      if (byId.size === 0) return;
+
+      setLocalPayload((prev) => {
+        if (!prev) return prev;
+        let changed = false;
+        const persons = prev.persons.map((p) => {
+          const body = byId.get(p.id);
+          // Skip if the drawer's own fetch already populated notes —
+          // avoids clobbering a just-saved optimistic edit that the
+          // prefetch response couldn't have seen.
+          if (!body || p.notes !== null) return p;
+          changed = true;
+          return {
+            ...p,
+            notes: body.notes ?? "",
+            birthRaw: body.birthDateRaw ?? null,
+            deathRaw: body.deathDateRaw ?? null,
+          };
+        });
+        if (!changed) return prev;
+        const next = { ...prev, persons };
+        saveTreePayload(treeId, next, "");
+        return next;
+      });
+    })();
+
+    return () => ac.abort();
+  }, [currentFocusId, localPayload, indexes, treeId]);
 
   // ── pan & zoom ────────────────────────────────────────────────────
   // Design notes:
@@ -985,11 +1080,28 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
               const inLineage = !!(lineage && lineage.has(n.id));
               const dimmed = !!(lineage && !lineage.has(n.id));
               return (
-                <div key={n.id} data-node="true">
+                // The wrapper owns positioning, hover effects, and the
+                // content-visibility: auto hint — with a real layout box
+                // at (n.x, n.y) with fixed CARD_W/CARD_H, the browser
+                // skips painting cards far offscreen during zoom-in.
+                // The contain-intrinsic-size placeholder keeps layout
+                // stable when content is skipped (no scroll jumps).
+                <div
+                  key={n.id}
+                  data-node="true"
+                  style={{
+                    position: "absolute",
+                    left: n.x,
+                    top: n.y,
+                    width: CARD_DIMENSIONS.CARD_W,
+                    height: CARD_DIMENSIONS.CARD_H,
+                    contentVisibility: "auto",
+                    containIntrinsicSize: `${CARD_DIMENSIONS.CARD_W}px ${CARD_DIMENSIONS.CARD_H}px`,
+                  }}
+                  className="hover:z-10 hover:scale-[1.02] hover:shadow-md transition-transform"
+                >
                   <PersonCard
                     person={person}
-                    x={n.x}
-                    y={n.y}
                     focused={n.id === currentFocusId}
                     inLineage={inLineage}
                     dimmed={dimmed && n.id !== focusedId}
@@ -1018,7 +1130,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
         {!drawerOpen && focusedPerson ? (
           <button
             type="button"
-            onClick={() => setDrawerOpen(true)}
+            onClick={() => startViewTransition(() => setDrawerOpen(true))}
             className="absolute right-3 top-3 rounded border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 shadow-sm hover:bg-neutral-50"
           >
             {t("showDetails")}
@@ -1043,7 +1155,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
           relations={drawerRelations}
           allPersons={localPayload.persons}
           onFocus={onFocus}
-          onClose={() => setDrawerOpen(false)}
+          onClose={() => startViewTransition(() => setDrawerOpen(false))}
           onPatchPerson={patchPerson}
           onPatchRelations={patchRelations}
         />

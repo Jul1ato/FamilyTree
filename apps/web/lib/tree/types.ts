@@ -20,6 +20,11 @@ export interface TreePerson {
   notes: string | null;
   isPlaceholder: boolean;
   avatarPath: string | null; // storage path in person-avatars bucket
+  // Public URL, precomputed server-side at normalize time so cards
+  // don't rebuild the string on every render. Optional for backward
+  // compat with IDB entries cached before this field existed — the
+  // render path falls back to avatarPath.
+  avatarUrl?: string | null;
   updatedAt: string;        // ISO — used as optimistic-lock token by editor
 }
 

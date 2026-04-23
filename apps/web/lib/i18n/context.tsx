@@ -2,7 +2,9 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -32,15 +34,17 @@ export function LocaleProvider({
 }) {
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
 
-  function setLocale(next: Locale) {
+  const setLocale = useCallback((next: Locale) => {
     document.cookie = `locale=${next};path=/;max-age=31536000;samesite=lax`;
     setLocaleState(next);
-  }
+  }, []);
+
+  // Stable value reference — a fresh object literal on every render
+  // would re-render every useT() consumer unnecessarily.
+  const value = useMemo(() => ({ locale, setLocale }), [locale, setLocale]);
 
   return (
-    <LocaleContext.Provider value={{ locale, setLocale }}>
-      {children}
-    </LocaleContext.Provider>
+    <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>
   );
 }
 

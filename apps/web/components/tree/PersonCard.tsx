@@ -2,28 +2,23 @@
 
 import { memo, useState } from "react";
 import type { TreePerson } from "@/lib/tree/types";
-import { CARD_DIMENSIONS } from "@/lib/tree/layout";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { avatarPublicUrl } from "@/lib/tree/avatar-url";
 
-const { CARD_W, CARD_H } = CARD_DIMENSIONS;
-
-function avatarPublicUrl(path: string): string {
-  return createSupabaseBrowserClient()
-    .storage.from("person-avatars")
-    .getPublicUrl(path).data.publicUrl;
-}
+// Positioning and hover effects live on the wrapper div in
+// FamilyTreeViewer so each card has a real layout box that
+// `content-visibility: auto` can cull on. Scale-on-hover must also be
+// on the wrapper because content-visibility implies paint containment
+// at the card level.
 
 interface Props {
   person: TreePerson;
-  x: number;
-  y: number;
   focused: boolean;
   inLineage: boolean;
   dimmed: boolean;
   onFocus: (id: string) => void;
 }
 
-function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: Props) {
+function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) {
   // Track the specific avatarPath that failed to load, not a boolean.
   // When the path changes (e.g. after an avatar upload), brokenPath is
   // stale and imgBroken naturally becomes false — no effect needed.
@@ -37,9 +32,13 @@ function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: P
         ? "border-l-pink-400"
         : "border-l-neutral-300";
 
-  const avatarUrl = person.avatarPath && !imgBroken
-    ? avatarPublicUrl(person.avatarPath)
-    : null;
+  // Prefer the precomputed URL from normalizeTreePayload; fall back to
+  // building it on the fly for stale IDB entries cached before the
+  // avatarUrl field existed, or for optimistic patches that only set
+  // avatarPath locally.
+  const avatarUrl = imgBroken
+    ? null
+    : person.avatarUrl ?? avatarPublicUrl(person.avatarPath);
 
   const initial = person.name?.[0]?.toUpperCase() ?? "?";
 
@@ -48,11 +47,8 @@ function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: P
       type="button"
       onClick={() => onFocus(person.id)}
       style={{
-        position: "absolute",
-        left: x,
-        top: y,
-        width: CARD_W,
-        height: CARD_H,
+        width: "100%",
+        height: "100%",
         opacity: dimmed ? 0.25 : 1,
         transition: "opacity 120ms ease",
       }}
@@ -61,7 +57,6 @@ function PersonCardImpl({ person, x, y, focused, inLineage, dimmed, onFocus }: P
         "border border-neutral-200 border-l-4",
         borderColor,
         focused ? "ring-2 ring-neutral-900" : inLineage ? "ring-1 ring-amber-400" : "",
-        "hover:z-10 hover:scale-[1.02] hover:shadow-md",
       ].join(" ")}
     >
       <div className="shrink-0 h-9 w-9 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center border border-neutral-200">

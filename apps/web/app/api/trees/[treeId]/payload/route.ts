@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { fetchTreePayloadIfChanged } from "@/lib/tree/fetch";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -30,6 +31,10 @@ export async function GET(
   }
 
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  // Middleware skips updateSession() for this route; refresh in-route
+  // only if the token is actually near-expiry so tree pages open for
+  // hours don't fall off a cliff when the access token expires.
+  await ensureFreshSession(db);
 
   try {
     const { version, payload } = await fetchTreePayloadIfChanged(db, treeId, since);

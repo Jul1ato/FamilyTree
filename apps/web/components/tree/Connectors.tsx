@@ -20,11 +20,14 @@ function ConnectorsImpl({ connectors, width, height }: Props) {
       style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}
       aria-hidden
     >
-      {connectors.map((c, i) => {
+      {connectors.map((c) => {
         const [x1, y1, x2, y2] = c;
+        // Stable tuple key — relying on array index would recycle the
+        // wrong <line> nodes if the layout reorders connectors between
+        // focus changes (breaks future View Transitions too).
         return (
           <line
-            key={i}
+            key={`${x1},${y1}-${x2},${y2}`}
             x1={x1 * HALF_W}
             y1={y1 * HALF_H}
             x2={x2 * HALF_W}
