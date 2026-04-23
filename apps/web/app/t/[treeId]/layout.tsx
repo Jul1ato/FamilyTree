@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { RequestAccessButton } from "./RequestAccessButton";
 
 // Tree row + trash count rarely change per tab click but were re-queried
 // on every intra-tree navigation. Both are cached through the Next.js
@@ -86,6 +87,21 @@ export default async function TreeLayout({
 
   if (!membership) notFound();
 
+  // Drives the "Request edit access" button in the header. Only queried
+  // for viewers — owners/editors don't see the button and don't pay for
+  // the lookup. Not cached: state must flip immediately after the action.
+  let hasPendingAccessRequest = false;
+  if (membership.role === "viewer") {
+    const { data: pendingReq } = await db
+      .from("access_requests")
+      .select("id")
+      .eq("tree_id", treeId)
+      .eq("requester_id", user.id)
+      .eq("status", "pending")
+      .maybeSingle();
+    hasPendingAccessRequest = !!pendingReq;
+  }
+
   // Tree row + trash count come from the Next.js data cache. Both are
   // scoped to the tree, tagged, and invalidated by the relevant
   // mutation paths (rename → tree:{id}, delete/restore → trash:{id}).
@@ -116,6 +132,12 @@ export default async function TreeLayout({
             <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">
               {roleLabel}
             </span>
+          ) : null}
+          {membership.role === "viewer" ? (
+            <RequestAccessButton
+              treeId={treeId}
+              initialPending={hasPendingAccessRequest}
+            />
           ) : null}
         </div>
         <div className="flex items-center gap-3 text-xs text-neutral-500">

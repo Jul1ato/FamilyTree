@@ -34,3 +34,7 @@ export const inviteRateLimit = {
 export const importRateLimit = {
   limit: (userId: string) => ({ success: check(`import:${userId}`, 3, 3_600_000) }),
 };
+
+export const accessRequestRateLimit = {
+  limit: (userId: string) => ({ success: check(`access-req:${userId}`, 3, 3_600_000) }),
+};

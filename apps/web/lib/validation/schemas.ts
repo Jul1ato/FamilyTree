@@ -36,3 +36,7 @@ export const ChangeMemberRoleSchema = z.object({
 export const TreeImportSchema = z.object({
   name: z.string().min(1).max(200),
 });
+
+export const RequestAccessSchema = z.object({
+  treeId: z.string().uuid(),
+});
