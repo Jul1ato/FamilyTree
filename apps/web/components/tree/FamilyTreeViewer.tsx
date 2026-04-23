@@ -173,7 +173,14 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
   // skeleton until the worker returns the first layout. Request IDs
   // discard stale responses from rapid focus clicks.
   const [asyncLayout, setAsyncLayout] = useState<TreeLayout | null>(null);
-  const [lineage, setLineage] = useState<Set<string> | null>(null);
+  // Lineage stored with its focusedId so a stale reply for a previous
+  // focus isn't applied after the user moved on. Off-case (highlight
+  // disabled) is handled purely in render derivation — no setState in
+  // effect body, per react-hooks/set-state-in-effect.
+  const [lineageResult, setLineageResult] = useState<{
+    focusedId: string;
+    ids: Set<string>;
+  } | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
   const lineageReqIdRef = useRef(0);
@@ -202,7 +209,10 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
         if (ev.data.id !== lineageReqIdRef.current) return;
         // Reconstruct Set from array — worker postMessage can't send
         // a Set directly through structured clone without extra cost.
-        setLineage(new Set(ev.data.ids));
+        setLineageResult({
+          focusedId: ev.data.focusedId,
+          ids: new Set(ev.data.ids),
+        });
       }
     });
     return () => {
@@ -257,22 +267,32 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
   const layout: TreeLayout | null = asyncLayout;
 
   // Lineage BFS (5-15ms on deep ancestries) runs in the worker
-  // alongside layout. When highlighting is off, clear immediately —
-  // otherwise request from worker, or fall back to main-thread compute
-  // for the very-old-browser case where the worker couldn't boot.
+  // alongside layout. When highlighting is off, no message is posted;
+  // the render derivation below simply returns null. Main-thread
+  // fallback covers the very-old-browser case where the worker
+  // couldn't boot — explicit eslint-disable because that one-shot
+  // setState is the correct fallback, not a cascading anti-pattern.
   useEffect(() => {
-    if (!highlightLineage || !localPayload) {
-      setLineage(null);
-      return;
-    }
+    if (!highlightLineage || !localPayload) return;
     const w = workerRef.current;
     if (w) {
       const id = ++lineageReqIdRef.current;
       w.postMessage({ type: "lineage", id, focusedId: currentFocusId });
     } else {
-      setLineage(computeLineage(indexes, currentFocusId));
+      setLineageResult({
+        focusedId: currentFocusId,
+        ids: computeLineage(indexes, currentFocusId),
+      });
     }
   }, [highlightLineage, currentFocusId, indexes, localPayload]);
+
+  // Derive current lineage in render — no state write needed when the
+  // user toggles highlight off, and stale worker replies for a prior
+  // focus are naturally discarded by the focusedId guard.
+  const lineage =
+    highlightLineage && lineageResult?.focusedId === currentFocusId
+      ? lineageResult.ids
+      : null;
 
   // Optimistic patch callbacks — mutate local state so mutations are
   // instant without a server round-trip. We also write the mutated
