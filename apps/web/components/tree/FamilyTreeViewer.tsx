@@ -384,6 +384,41 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
     [treeId]
   );
 
+  // Applied after a successful "Hide this person and their family"
+  // bulk action. The behavior splits on the current showHidden toggle:
+  //   * toggle OFF → strip those persons (and their edges) from the
+  //     local payload entirely, matching what the server would now
+  //     return on a re-fetch.
+  //   * toggle ON  → keep them, flip hidden=true so the card renders
+  //     with the "hidden" badge. The admin stays in place and can
+  //     undo individually.
+  const onBulkHide = useCallback(
+    (personIds: string[]) => {
+      if (personIds.length === 0) return;
+      const idSet = new Set(personIds);
+      setLocalPayload((prev) => {
+        if (!prev) return prev;
+        const next: TreePayload = showHidden
+          ? {
+              ...prev,
+              persons: prev.persons.map((p) =>
+                idSet.has(p.id) ? { ...p, hidden: true } : p
+              ),
+            }
+          : {
+              ...prev,
+              persons: prev.persons.filter((p) => !idSet.has(p.id)),
+              relations: prev.relations.filter(
+                ([p1, p2]) => !idSet.has(p1) && !idSet.has(p2)
+              ),
+            };
+        schedulePayloadWrite(treeId, next);
+        return next;
+      });
+    },
+    [treeId, showHidden]
+  );
+
   // Prefetch neighbor details on focus. Users typically click a parent,
   // partner, or child next — priming their notes/raw dates means the
   // drawer opens with content already populated. All fetches batch into
@@ -1391,11 +1426,13 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
           person={focusedPerson ?? null}
           relations={drawerRelations}
           allPersons={localPayload.persons}
+          indexes={indexes}
           canManagePrivacy={canManagePrivacy}
           onFocus={onFocus}
           onClose={() => startViewTransition(() => setDrawerOpen(false))}
           onPatchPerson={patchPerson}
           onPatchRelations={patchRelations}
+          onBulkHide={onBulkHide}
         />
       ) : null}
     </div>

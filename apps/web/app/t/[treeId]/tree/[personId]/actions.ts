@@ -137,6 +137,79 @@ export async function updatePerson(
   return { ok: true, updatedAt: updated.updated_at as string };
 }
 
+// ─── Bulk hide ────────────────────────────────────────────────────────
+//
+// Used by the "Hide this person and their family" drawer action. The
+// client computes the family set locally (see lib/tree/hide-family.ts)
+// and posts the ids here. The BEFORE UPDATE trigger on persons
+// enforces can_manage_privacy() per row, so a forged editor call fails
+// at the DB. Defense in depth: we also short-circuit on the helper
+// directly so we can return a friendly message instead of a 500.
+
+export type BulkHideResult =
+  | { ok: true; count: number }
+  | {
+      ok: false;
+      error: "forbidden" | "validation" | "unknown";
+      message: string;
+    };
+
+export async function bulkHidePersons(
+  treeId: string,
+  personIds: string[]
+): Promise<BulkHideResult> {
+  if (!Array.isArray(personIds) || personIds.length === 0) {
+    return { ok: true, count: 0 };
+  }
+  // Guard against ballooning — the family-compute helper caps at the
+  // connected component anyway, but a bad call shouldn't be able to
+  // wipe an entire tree in one request.
+  if (personIds.length > 5000) {
+    return {
+      ok: false,
+      error: "validation",
+      message: "Too many persons selected.",
+    };
+  }
+
+  const db = await createSupabaseServerClient();
+
+  const { data: canManage } = await (db as unknown as {
+    rpc: (
+      fn: string,
+      args: Record<string, unknown>
+    ) => Promise<{ data: unknown; error: unknown }>;
+  }).rpc("can_manage_privacy", { t: treeId });
+  if (canManage !== true) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "Only owners and admins can hide persons.",
+    };
+  }
+
+  const { error, count } = await db
+    .from("persons")
+    .update({ hidden: true }, { count: "exact" })
+    .eq("tree_id", treeId)
+    .in("id", personIds)
+    .eq("hidden", false);
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "Only owners and admins can hide persons.",
+      };
+    }
+    logger.error({ err: error, treeId }, "bulkHidePersons failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  return { ok: true, count: count ?? 0 };
+}
+
 // ─── Delete a person ──────────────────────────────────────────────────
 //
 // Removes a person from a tree. The relations table has `ON DELETE

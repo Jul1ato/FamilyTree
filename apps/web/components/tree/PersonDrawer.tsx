@@ -3,8 +3,11 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { TreePerson, TreeRelation } from "@/lib/tree/types";
+import type { TreeIndexes } from "@/lib/tree/indexes";
+import { computeFamilyToHide } from "@/lib/tree/hide-family";
 import {
   addRelation,
+  bulkHidePersons,
   createPersonAndLink,
   deletePerson,
   deletePersonAvatar,
@@ -31,13 +34,22 @@ interface Props {
   person: TreePerson | null;
   relations: PersonRelations;
   allPersons: TreePerson[];
+  // Tree graph indexes, passed through so the "Hide family" action can
+  // compute the set of relatives to hide without rebuilding them.
+  indexes: TreeIndexes;
   // True when the current viewer has owner or admin role. Controls
-  // whether the edit form renders the "Hide this person" checkbox.
+  // whether the edit form renders privacy controls (single-person
+  // "Hide" checkbox + the "Hide family" button).
   canManagePrivacy: boolean;
   onFocus: (id: string) => void;
   onClose: () => void;
   onPatchPerson: (updated: TreePerson) => void;
   onPatchRelations: (add: TreeRelation[], remove: TreeRelation[]) => void;
+  // Removes the given person ids from the local payload after a bulk
+  // hide succeeds, so the tree updates without a full reload. FamilyTreeViewer
+  // chooses between "filter out" (when showHidden is off) and "mark hidden"
+  // (when the admin has it on) based on current state.
+  onBulkHide: (personIds: string[]) => void;
 }
 
 export function PersonDrawer({
@@ -45,11 +57,13 @@ export function PersonDrawer({
   person,
   relations,
   allPersons,
+  indexes,
   canManagePrivacy,
   onFocus,
   onClose,
   onPatchPerson,
   onPatchRelations,
+  onBulkHide,
 }: Props) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -141,10 +155,12 @@ export function PersonDrawer({
           <EditForm
             treeId={treeId}
             person={person}
+            indexes={indexes}
             canManagePrivacy={canManagePrivacy}
             onCancel={() => setEditing(false)}
             onSaved={() => setEditing(false)}
             onPatchPerson={onPatchPerson}
+            onBulkHide={onBulkHide}
           />
         ) : (
           <ReadView
@@ -266,17 +282,21 @@ function Row({
 function EditForm({
   treeId,
   person,
+  indexes,
   canManagePrivacy,
   onCancel,
   onSaved,
   onPatchPerson,
+  onBulkHide,
 }: {
   treeId: string;
   person: TreePerson;
+  indexes: TreeIndexes;
   canManagePrivacy: boolean;
   onCancel: () => void;
   onSaved: () => void;
   onPatchPerson: (updated: TreePerson) => void;
+  onBulkHide: (personIds: string[]) => void;
 }) {
   const t = useT();
   const [pending, startTransition] = useTransition();
@@ -511,6 +531,15 @@ function EditForm({
         </label>
       ) : null}
 
+      {canManagePrivacy ? (
+        <HideFamilySection
+          treeId={treeId}
+          person={person}
+          indexes={indexes}
+          onBulkHide={onBulkHide}
+        />
+      ) : null}
+
       {error ? (
         <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
           {error}
@@ -685,6 +714,131 @@ function Field({
       </span>
       {children}
     </label>
+  );
+}
+
+// Admin/owner-only action that hides a person and everyone on their
+// side of the tree (ancestors + siblings + their families). Shows a
+// preview list before committing because the set is computed by BFS
+// and can sweep in more people than the admin expects — cousin
+// marriages / pedigree collapse can reach back into our bloodline.
+function HideFamilySection({
+  treeId,
+  person,
+  indexes,
+  onBulkHide,
+}: {
+  treeId: string;
+  person: TreePerson;
+  indexes: TreeIndexes;
+  onBulkHide: (personIds: string[]) => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  // Recompute only when the modal is open or the anchor changes —
+  // computing once up-front on every drawer render would burn cycles
+  // for admins who never click the button.
+  const family = useMemo(() => {
+    if (!open) return [];
+    const ids = computeFamilyToHide(indexes, person.id);
+    // Skip already-hidden persons — no-op writes, and confusing in
+    // the preview count.
+    return ids.filter((id) => !indexes.personById.get(id)?.hidden);
+  }, [open, indexes, person.id]);
+
+  const familyCount = family.length;
+  const previewLimit = 30;
+
+  function runHide() {
+    setError(null);
+    startTransition(async () => {
+      const result = await bulkHidePersons(treeId, family);
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      onBulkHide(family);
+      setOpen(false);
+    });
+  }
+
+  return (
+    <div className="rounded border border-neutral-200 bg-neutral-50 p-2 text-xs">
+      <div className="font-medium">{t("hideFamilyTitle")}</div>
+      <div className="mt-1 text-neutral-500">{t("hideFamilyHelp")}</div>
+      <button
+        type="button"
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+        className="mt-2 rounded border border-neutral-300 bg-white px-3 py-1 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+      >
+        {t("hideFamilyButton")}
+      </button>
+
+      {open ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4">
+          <div className="w-full max-w-md rounded bg-white p-4 text-sm shadow-xl">
+            <div className="mb-2 text-base font-semibold">
+              {t("hideFamilyModalTitle")}
+            </div>
+            {familyCount === 0 ? (
+              <div className="text-neutral-600">{t("hideFamilyEmpty")}</div>
+            ) : (
+              <>
+                <div className="mb-2 text-neutral-700">
+                  {t("hideFamilyConfirm", { count: familyCount })}
+                </div>
+                <ul className="mb-3 max-h-56 overflow-y-auto rounded border border-neutral-200 bg-neutral-50 p-2 text-xs">
+                  {family.slice(0, previewLimit).map((id) => {
+                    const p = indexes.personById.get(id);
+                    return (
+                      <li key={id} className="truncate py-0.5">
+                        {p?.name?.trim() || t("unnamed")}
+                      </li>
+                    );
+                  })}
+                  {familyCount > previewLimit ? (
+                    <li className="py-0.5 italic text-neutral-500">
+                      {t("hideFamilyAndMore", { count: familyCount - previewLimit })}
+                    </li>
+                  ) : null}
+                </ul>
+              </>
+            )}
+            {error ? (
+              <div className="mb-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+                {error}
+              </div>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                disabled={pending}
+                className="rounded border border-neutral-300 px-3 py-1 text-xs"
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={runHide}
+                disabled={pending || familyCount === 0}
+                className="rounded bg-neutral-900 px-3 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
+              >
+                {pending
+                  ? t("working")
+                  : t("hideFamilyConfirmButton", { count: familyCount })}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

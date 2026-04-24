@@ -176,6 +176,17 @@ const en = {
   hidePersonCheckbox: "Hide this person from the tree",
   hidePersonHelp:
     "Data is kept. Only owners and admins with “Show hidden” enabled will still see this person.",
+  hideFamilyTitle: "Hide this person's whole family",
+  hideFamilyHelp:
+    "Walks up through their parents and hides everyone on that side — siblings, grandparents, cousins, and their partners and descendants. This person's own children and partners are kept.",
+  hideFamilyButton: "Hide their family…",
+  hideFamilyModalTitle: "Hide family",
+  hideFamilyEmpty:
+    "No one to hide — this person has no family on record (or everyone on their side is already hidden).",
+  hideFamilyConfirm:
+    "The following {count} persons will be hidden. Double-check the list — this sweeps up anyone reachable through their parents' side.",
+  hideFamilyAndMore: "…and {count} more",
+  hideFamilyConfirmButton: "Hide {count} persons",
   deleteThisPerson: "Delete this person",
   permanentlyDelete: "Permanently delete {name}?",
   deleteWarning:
@@ -410,6 +421,17 @@ const nl: TranslationDict = {
   hidePersonCheckbox: "Verberg deze persoon in de boom",
   hidePersonHelp:
     "De gegevens blijven bewaard. Alleen eigenaren en beheerders met “Toon verborgen” zien deze persoon nog.",
+  hideFamilyTitle: "Verberg de hele familie van deze persoon",
+  hideFamilyHelp:
+    "Klimt langs de ouders omhoog en verbergt iedereen aan die kant — broers/zussen, grootouders, neven/nichten, en hun partners en afstammelingen. De eigen kinderen en partners van deze persoon blijven zichtbaar.",
+  hideFamilyButton: "Verberg hun familie…",
+  hideFamilyModalTitle: "Familie verbergen",
+  hideFamilyEmpty:
+    "Niemand om te verbergen — deze persoon heeft geen familie geregistreerd (of alle familieleden zijn al verborgen).",
+  hideFamilyConfirm:
+    "De volgende {count} personen worden verborgen. Controleer de lijst — dit omvat iedereen die bereikbaar is via de ouderlijke kant.",
+  hideFamilyAndMore: "…en nog {count}",
+  hideFamilyConfirmButton: "Verberg {count} personen",
   deleteThisPerson: "Verwijder deze persoon",
   permanentlyDelete: "Permanent verwijderen {name}?",
   deleteWarning:
