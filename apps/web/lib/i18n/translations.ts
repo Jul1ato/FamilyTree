@@ -192,6 +192,7 @@ const en = {
   deleteWarning:
     "Their edges in the tree are removed (links to their parents, partner, and children). The connected people themselves are kept. Relatives whose only link was this person may become unreachable — find them via search and reconnect if needed. This cannot be undone.",
   yesDelete: "Yes, delete",
+  typeNameToConfirm: "Type “{name}” to confirm:",
   deleting: "Deleting…",
   updatedAt: "updated {datetime} UTC",
 
@@ -437,6 +438,7 @@ const nl: TranslationDict = {
   deleteWarning:
     "Hun verbindingen in de boom worden verwijderd (links naar ouders, partner en kinderen). De verbonden personen zelf blijven behouden. Verwanten waarvan de enige verbinding via deze persoon liep, zijn mogelijk niet meer bereikbaar — zoek ze op via de zoekfunctie en herstel de verbindingen indien nodig. Dit kan niet ongedaan worden gemaakt.",
   yesDelete: "Ja, verwijderen",
+  typeNameToConfirm: "Typ “{name}” om te bevestigen:",
   deleting: "Verwijderen…",
   updatedAt: "bijgewerkt {datetime} UTC",
 

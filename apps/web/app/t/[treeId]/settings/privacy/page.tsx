@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
+import { yearOf } from "@/lib/date";
 import { HiddenPersonsList } from "./HiddenPersonsList";
 
 export default async function PrivacySettingsPage({
@@ -59,8 +60,8 @@ export default async function PrivacySettingsPage({
           name: (p.name as string) ?? "",
           firstName: (p.first_name as string) ?? "",
           surname: (p.surname as string) ?? "",
-          birthDate: (p.birth_date as string | null) ?? null,
-          deathDate: (p.death_date as string | null) ?? null,
+          birthDate: yearOf(p.birth_date as string | null),
+          deathDate: yearOf(p.death_date as string | null),
           updatedAt: (p.updated_at as string) ?? "",
         }))}
       />

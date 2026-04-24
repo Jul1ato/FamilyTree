@@ -854,9 +854,40 @@ function DeletePersonButton({
   const t = useT();
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const confirmInputRef = useRef<HTMLInputElement>(null);
+
+  // The deletion is permanent (save for the deletion_audit trash bin),
+  // so we gate the button on a name-typing challenge. The comparison
+  // is case-insensitive + whitespace-trimmed so capitalization and
+  // incidental spacing don't trip the admin up. Unnamed placeholders
+  // fall back to the localized "(unnamed)" string.
+  const requiredName = (personName || t("unnamed")).trim();
+  const namesMatch =
+    requiredName.length > 0 &&
+    typed.trim().toLowerCase() === requiredName.toLowerCase();
+
+  // Focus the input when the dialog opens, and wire Escape to close
+  // it (while a request is in flight we ignore Escape — cancelling
+  // mid-delete would leave the UI out of sync). The typed/error
+  // resets happen synchronously in the open/close click handlers,
+  // not here, so we don't setState inside an effect.
+  useEffect(() => {
+    if (!confirming) return;
+    const id = window.setTimeout(() => confirmInputRef.current?.focus(), 0);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !pending) setConfirming(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [confirming, pending]);
 
   function doDelete() {
+    if (!namesMatch || pending) return;
     startTransition(async () => {
       setError(null);
       const result = await deletePerson(treeId, personId);
@@ -873,47 +904,90 @@ function DeletePersonButton({
 
   return (
     <div className="mt-6 border-t border-dashed border-red-200 pt-3">
-      {!confirming ? (
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          className="text-xs font-medium text-red-600 underline hover:text-red-700"
+      <button
+        type="button"
+        onClick={() => {
+          setTyped("");
+          setError(null);
+          setConfirming(true);
+        }}
+        className="text-xs font-medium text-red-600 underline hover:text-red-700"
+      >
+        {t("deleteThisPerson")}
+      </button>
+
+      {confirming ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-person-title"
         >
-          {t("deleteThisPerson")}
-        </button>
-      ) : (
-        <div className="space-y-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-900">
-          <div>
-            {t("permanentlyDelete", { name: personName || t("unnamed") })}
-            <br />
-            <br />
-            {t("deleteWarning")}
-          </div>
-          {error ? <div className="text-red-700">{error}</div> : null}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={doDelete}
-              disabled={pending}
-              className="rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300 flex items-center gap-1"
+          <div className="w-full max-w-md rounded bg-white p-4 text-sm shadow-xl">
+            <div
+              id="delete-person-title"
+              className="mb-2 flex items-center gap-2 text-base font-semibold text-red-700"
             >
-              {pending && <Spinner size="xs" tone="white" label={t("deleting")} />}
-              {pending ? t("deleting") : t("yesDelete")}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConfirming(false);
-                setError(null);
-              }}
-              disabled={pending}
-              className="rounded border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 hover:bg-neutral-50"
-            >
-              {t("cancel")}
-            </button>
+              <span aria-hidden>⚠</span>
+              {t("permanentlyDelete", { name: requiredName })}
+            </div>
+            <div className="mb-3 whitespace-pre-line text-neutral-700">
+              {t("deleteWarning")}
+            </div>
+            <label className="block text-xs font-medium text-neutral-700">
+              {t("typeNameToConfirm", { name: requiredName })}
+              <input
+                ref={confirmInputRef}
+                type="text"
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && namesMatch && !pending) {
+                    e.preventDefault();
+                    doDelete();
+                  }
+                }}
+                disabled={pending}
+                className={[
+                  "mt-1 w-full rounded border px-2 py-1.5 text-sm font-normal outline-none",
+                  namesMatch
+                    ? "border-red-400 bg-red-50 focus:border-red-500"
+                    : "border-neutral-300 bg-white focus:border-neutral-600",
+                ].join(" ")}
+                placeholder={requiredName}
+              />
+            </label>
+            {error ? (
+              <div className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+                {error}
+              </div>
+            ) : null}
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirming(false)}
+                disabled={pending}
+                className="rounded border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={doDelete}
+                disabled={!namesMatch || pending}
+                className="rounded bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300 flex items-center gap-1"
+              >
+                {pending && <Spinner size="xs" tone="white" label={t("deleting")} />}
+                {pending ? t("deleting") : t("yesDelete")}
+              </button>
+            </div>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

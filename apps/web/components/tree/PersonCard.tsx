@@ -3,6 +3,7 @@
 import { memo, useState } from "react";
 import type { TreePerson } from "@/lib/tree/types";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
+import { yearOf } from "@/lib/date";
 
 // Positioning and hover effects live on the wrapper div in
 // FamilyTreeViewer so each card has a real layout box that
@@ -43,6 +44,9 @@ function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) 
   const initial = person.name?.[0]?.toUpperCase() ?? "?";
 
   const hidden = !!person.hidden;
+
+  const birthYear = yearOf(person.birth);
+  const deathYear = yearOf(person.death);
 
   return (
     <button
@@ -88,9 +92,9 @@ function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) 
         </div>
         <div className="flex w-full items-center justify-between gap-2 text-xs text-neutral-500">
           <span className="truncate">
-            {person.birth ? `b. ${person.birth}` : null}
-            {person.birth && person.death ? " · " : null}
-            {person.death ? `d. ${person.death}` : null}
+            {birthYear ? `b. ${birthYear}` : null}
+            {birthYear && deathYear ? " · " : null}
+            {deathYear ? `d. ${deathYear}` : null}
           </span>
           <span className="uppercase tracking-wide">{person.gender === "X" ? "" : person.gender}</span>
         </div>

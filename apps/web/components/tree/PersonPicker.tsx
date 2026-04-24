@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { TreePerson } from "@/lib/tree/types";
 import { useT } from "@/lib/i18n/context";
+import { yearOf } from "@/lib/date";
 
 // Type-ahead picker over an in-memory list of persons. We already load
 // the full payload for the viewer, so search stays client-side and
@@ -90,8 +91,8 @@ export function PersonPicker({
                     className="block w-full truncate px-2 py-1 text-left text-sm hover:bg-neutral-100"
                   >
                     {p.name || t("unnamed")}
-                    {p.birth ? (
-                      <span className="ml-2 text-xs text-neutral-500">{p.birth}</span>
+                    {yearOf(p.birth) ? (
+                      <span className="ml-2 text-xs text-neutral-500">{yearOf(p.birth)}</span>
                     ) : null}
                   </button>
                 </li>
