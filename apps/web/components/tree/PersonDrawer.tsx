@@ -187,16 +187,22 @@ export function PersonDrawer({
 }
 
 // Shape returned by GET /api/persons/[id]/events — mirrors the object
-// emitted by get_person_events in migration 0022.
+// emitted by get_person_events. Fields added in migration 0024 are
+// optional for back-compat with pre-0024 deployments.
 interface DrawerLifeEvent {
   id: string;
   kind: string;
   eventDate: string | null;
+  eventDateEnd?: string | null;
   placeName: string | null;
   placeText: string | null;
+  area?: string | null;
+  houseNumber?: string | null;
   profession: string | null;
   residence: string | null;
+  specification?: string | null;
   ageAtEvent: number | null;
+  isPrimary?: boolean | null;
   info: string | null;
 }
 
@@ -246,12 +252,17 @@ function TimelineSection({ personId }: { personId: string }) {
             className="flex items-start gap-2 text-xs text-neutral-700"
           >
             <span className="w-20 shrink-0 text-right font-mono text-neutral-500">
-              {yearOf(e.eventDate) ?? "—"}
+              {timelineDateCell(e)}
             </span>
             <div className="min-w-0 flex-1">
               <span className="font-medium text-neutral-800">
                 {eventKindLabel(e.kind, t)}
               </span>
+              {e.isPrimary ? (
+                <span className="ml-1 rounded bg-neutral-200 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
+                  {t("primaryBadge")}
+                </span>
+              ) : null}
               {timelineDetails(e) ? (
                 <span className="ml-1 text-neutral-600">
                   {timelineDetails(e)}
@@ -287,6 +298,16 @@ function eventKindLabel(
   }
 }
 
+// Year column content. Renders as a single year for point-in-time
+// events and as "YYYY–YYYY" for ranges (DATUM_2 diverges from DATUM).
+// Falls back to an em-dash when neither is known.
+function timelineDateCell(e: DrawerLifeEvent): string {
+  const y1 = yearOf(e.eventDate);
+  const y2 = yearOf(e.eventDateEnd ?? null);
+  if (y1 && y2 && y1 !== y2) return `${y1}–${y2}`;
+  return y1 ?? y2 ?? "—";
+}
+
 // Free-text detail composed from the event's rich fields. Different
 // event kinds lean on different fields, but rather than branching per
 // kind we just concatenate what's there — matches how Haza itself
@@ -294,9 +315,14 @@ function eventKindLabel(
 function timelineDetails(e: DrawerLifeEvent): string | null {
   const parts: string[] = [];
   if (e.profession) parts.push(e.profession);
+  // Address: when both area (OMGEVING) and house number are present
+  // combine them; otherwise use whichever is there.
+  const address = [e.area, e.houseNumber].filter(Boolean).join(" ");
+  if (address && address !== e.residence) parts.push(address);
   if (e.residence) parts.push(e.residence);
   const place = e.placeName ?? e.placeText;
   if (place && place !== e.residence) parts.push(place);
+  if (e.specification) parts.push(e.specification);
   if (e.info) parts.push(e.info);
   return parts.length ? `· ${parts.join(" · ")}` : null;
 }

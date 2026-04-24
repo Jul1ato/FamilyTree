@@ -378,11 +378,17 @@ export async function upsertLifeEvents(
       kind: e.kind,
       event_date: e.date.decoded,
       event_date_raw: e.date.raw || null,
+      event_date_end: e.dateEnd.decoded,
+      event_date_end_raw: e.dateEnd.raw || null,
       place_id: e.placeText ? placeMap.get(e.placeText) ?? null : null,
       place_text: e.placeText,
+      area: e.area,
+      house_number: e.houseNumber,
       profession: e.profession,
       residence: e.residence,
+      specification: e.specification,
       age_at_event: e.ageAtEvent,
+      is_primary: e.isPrimary,
       info: e.info,
     });
   }

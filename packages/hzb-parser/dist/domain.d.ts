@@ -61,10 +61,15 @@ export interface LifeEvent {
     relationId: number | null;
     kind: EventKind;
     date: HazaDate;
+    dateEnd: HazaDate;
     placeText: string;
+    area: string;
+    houseNumber: string;
     profession: string;
     residence: string;
+    specification: string;
     ageAtEvent: number | null;
+    isPrimary: boolean;
     info: string;
 }
 export interface ParseResult {

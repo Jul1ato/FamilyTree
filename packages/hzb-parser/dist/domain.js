@@ -406,16 +406,28 @@ function mapVermelding(table, validPersonIds, validRelationIds) {
             continue;
         const ageRaw = cell(row, col.LEEFTIJD).trim();
         const age = ageRaw ? Number(ageRaw) : NaN;
+        // Primary flag: HOOFD_BEROEP marks profession as the primary one,
+        // HOOFD_WOONPLAATS marks residence as primary. Both columns carry
+        // "J" when set. Track a single bool keyed off the event's kind.
+        const hoofdBeroep = cell(row, col.HOOFD_BEROEP).trim() === "J";
+        const hoofdWoon = cell(row, col.HOOFD_WOONPLAATS).trim() === "J";
+        const isPrimary = (kind === "profession" && hoofdBeroep) ||
+            (kind === "residence" && hoofdWoon);
         out.push({
             id,
             personId: personMatch,
             relationId: relationMatch,
             kind,
             date: parseHazaDate(cell(row, col.DATUM)),
+            dateEnd: parseHazaDate(cell(row, col.DATUM_2)),
             placeText: cell(row, col.PLAATS).trim(),
+            area: cell(row, col.OMGEVING).trim(),
+            houseNumber: cell(row, col.NUMMER).trim(),
             profession: cell(row, col.BEROEP).trim(),
             residence: cell(row, col.WOONPLAATS).trim(),
+            specification: cell(row, col.SPECIFICATIE_1).trim(),
             ageAtEvent: Number.isFinite(age) ? age : null,
+            isPrimary,
             info: cell(row, col.INFO).trim(),
         });
     }
