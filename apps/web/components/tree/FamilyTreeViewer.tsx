@@ -270,8 +270,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
   // alongside layout. When highlighting is off, no message is posted;
   // the render derivation below simply returns null. Main-thread
   // fallback covers the very-old-browser case where the worker
-  // couldn't boot — explicit eslint-disable because that one-shot
-  // setState is the correct fallback, not a cascading anti-pattern.
+  // couldn't boot — a legitimate one-shot setState path.
   useEffect(() => {
     if (!highlightLineage || !localPayload) return;
     const w = workerRef.current;

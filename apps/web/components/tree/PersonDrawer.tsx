@@ -276,20 +276,25 @@ function EditForm({
   const [error, setError] = useState<string | null>(null);
 
   // The drawer only mounts EditForm when person.notes !== null (see
-  // PersonDrawer), so `notes` is safe to coerce here.
-  const initial: PersonEdits = {
-    name: person.name,
-    firstName: person.firstName,
-    middleName: person.middleName,
-    surname: person.surname,
-    nickname: person.nickname,
-    gender: person.gender,
-    birthDateRaw: person.birthRaw ?? "",
-    deathDateRaw: person.deathRaw ?? "",
-    alive: person.alive,
-    notes: person.notes ?? "",
-    isPlaceholder: person.isPlaceholder,
-  };
+  // PersonDrawer), so `notes` is safe to coerce here. Wrapped in
+  // useMemo so the dirty-check memo below sees a stable dep reference
+  // across renders (fresh object per render → re-runs on every render).
+  const initial = useMemo<PersonEdits>(
+    () => ({
+      name: person.name,
+      firstName: person.firstName,
+      middleName: person.middleName,
+      surname: person.surname,
+      nickname: person.nickname,
+      gender: person.gender,
+      birthDateRaw: person.birthRaw ?? "",
+      deathDateRaw: person.deathRaw ?? "",
+      alive: person.alive,
+      notes: person.notes ?? "",
+      isPlaceholder: person.isPlaceholder,
+    }),
+    [person]
+  );
   const [form, setForm] = useState<PersonEdits>(initial);
   // Shallow field-by-field compare — cheaper than JSON.stringify on every
   // keystroke (notes can be kilobytes). All PersonEdits fields are

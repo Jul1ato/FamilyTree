@@ -28,7 +28,7 @@ type InMsg =
 
 export type OutMsg =
   | { type: "layout"; id: number; layout: TreeLayout }
-  | { type: "lineage"; id: number; ids: string[] };
+  | { type: "lineage"; id: number; focusedId: string; ids: string[] };
 
 let indexes: TreeIndexes | null = null;
 
@@ -67,7 +67,9 @@ self.addEventListener("message", (ev: MessageEvent<InMsg>) => {
   if (msg.type === "lineage") {
     if (!indexes) return;
     const ids = lineageIds(indexes, msg.focusedId);
-    const out: OutMsg = { type: "lineage", id: msg.id, ids };
+    // Echo focusedId so the main thread can match the response to the
+    // currently-focused person and ignore stale replies for older focus.
+    const out: OutMsg = { type: "lineage", id: msg.id, focusedId: msg.focusedId, ids };
     (self as unknown as Worker).postMessage(out);
   }
 });
