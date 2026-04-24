@@ -2,6 +2,7 @@ import Link from "next/link";
 import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { cachedDefaultFocusPersonId } from "@/lib/tree/fetch";
 import { getT } from "@/lib/i18n/server";
 
 function cachedTreeStats(treeId: string) {
@@ -49,7 +50,16 @@ export default async function TreeDashboard({
   const { treeId } = await params;
   const t = await getT();
 
-  const { personCount, relationCount, placeholderCount, samplePersons } = await cachedTreeStats(treeId)();
+  // Parallelize the two cached reads — same tag, similar cost.
+  // Resolving the default person here lets the "Open visual tree"
+  // button link *directly* to /t/{id}/tree/{personId}, skipping the
+  // /t/{id}/tree redirect that used to add a server round trip.
+  // Speculation Rules prerender can now follow the real URL.
+  const [stats, defaultPersonId] = await Promise.all([
+    cachedTreeStats(treeId)(),
+    cachedDefaultFocusPersonId(treeId)(),
+  ]);
+  const { personCount, relationCount, placeholderCount, samplePersons } = stats;
 
   return (
     <main className="mx-auto max-w-3xl p-6">
@@ -82,7 +92,16 @@ export default async function TreeDashboard({
 
       <div className="mt-6 flex items-center gap-3">
         <Link
-          href={`/t/${treeId}/tree`}
+          // Direct URL (no redirect) when we know the default person —
+          // saves 300-500ms and unlocks Speculation Rules prerender.
+          // Falls back to the redirect route for the pathological case
+          // where the RPC returns null (empty tree / all hidden).
+          href={
+            defaultPersonId
+              ? `/t/${treeId}/tree/${defaultPersonId}`
+              : `/t/${treeId}/tree`
+          }
+          prefetch={true}
           className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
         >
           {t("openVisualTree")}

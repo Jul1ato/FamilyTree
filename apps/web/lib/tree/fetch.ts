@@ -1,4 +1,6 @@
+import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TreePayload, TreePerson, TreeRelation } from "./types";
 import { avatarPublicUrl } from "./avatar-url";
@@ -117,11 +119,12 @@ type RawPersonRow = {
   updated_at: string | null;
 };
 
-// The Haza `PERIODE` / `PERIODETOT` columns store dates as an opaque
-// packed integer (e.g. "31919586", "4687:2225") that we haven't decoded
-// yet. Until we do, show a date string only if it looks like a real
-// date — a year, ISO YYYY-MM-DD, or DD-MM-YYYY. Otherwise return null
-// so the UI just omits the field instead of printing gibberish.
+// birth_date / death_date are populated by decode_haza_date (migration
+// 0018), which produces YYYY, YYYY-MM, or YYYY-MM-DD depending on the
+// precision available in the source. DD-MM-YYYY is still accepted in
+// case a raw value arrives pre-formatted. Anything else — undecoded
+// packed integers, partial ISO strings — is suppressed so the UI never
+// prints gibberish.
 function displayableDate(
   decoded: string | null | undefined,
   raw: string | null | undefined
@@ -131,6 +134,7 @@ function displayableDate(
   const s = candidate.trim();
   if (!s) return null;
   if (/^\d{4}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}$/.test(s)) return s;
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   if (/^\d{2}-\d{2}-\d{4}$/.test(s)) return s;
   return null;
@@ -143,4 +147,29 @@ export async function defaultFocusPersonId(treeId: string): Promise<string | nul
   const { data, error } = await (db as any).rpc("get_default_focus_person", { p_tree_id: treeId });
   if (error) throw error;
   return (data as string | null) ?? null;
+}
+
+// Cached, service-role variant used by the dashboard so the "Open
+// visual tree" button can point directly at /t/{id}/tree/{personId}
+// without paying the /t/{id}/tree redirect round trip on every click.
+// Tagged `dashboard:{id}` — mutations that add/remove persons already
+// invalidate that tag, so the cached ID stays accurate. The result is
+// tree-wide (not user-scoped), so bypassing RLS via serviceSupabase is
+// safe: access to the tree is already gated at the layout.
+export function cachedDefaultFocusPersonId(treeId: string) {
+  return unstable_cache(
+    async () => {
+      const sv = serviceSupabase();
+      const { data, error } = await (sv as unknown as {
+        rpc: (
+          fn: string,
+          args: Record<string, unknown>
+        ) => Promise<{ data: unknown; error: unknown }>;
+      }).rpc("get_default_focus_person", { p_tree_id: treeId });
+      if (error) throw error;
+      return (data as string | null) ?? null;
+    },
+    [`default-focus:${treeId}`],
+    { tags: [`dashboard:${treeId}`] }
+  );
 }
