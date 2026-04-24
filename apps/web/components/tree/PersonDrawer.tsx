@@ -180,9 +180,125 @@ export function PersonDrawer({
           onFocus={onFocus}
           onPatchRelations={onPatchRelations}
         />
+        <TimelineSection personId={person.id} />
       </div>
     </aside>
   );
+}
+
+// Shape returned by GET /api/persons/[id]/events — mirrors the object
+// emitted by get_person_events in migration 0022.
+interface DrawerLifeEvent {
+  id: string;
+  kind: string;
+  eventDate: string | null;
+  placeName: string | null;
+  placeText: string | null;
+  profession: string | null;
+  residence: string | null;
+  ageAtEvent: number | null;
+  info: string | null;
+}
+
+// Lazy-loaded life-events timeline. Fetches once per distinct person
+// id when the drawer is open. Events stay in local state keyed on the
+// current person id so clicking a different person re-fetches rather
+// than showing stale data.
+function TimelineSection({ personId }: { personId: string }) {
+  const t = useT();
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [events, setEvents] = useState<DrawerLifeEvent[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    (async () => {
+      try {
+        const res = await fetch(`/api/persons/${personId}/events`, { cache: "no-store" });
+        if (cancelled || !res.ok) return;
+        const body = (await res.json()) as { events: DrawerLifeEvent[] };
+        if (cancelled) return;
+        setEvents(body.events ?? []);
+        setLoadedFor(personId);
+      } catch {
+        // Silent — timeline just won't render. The drawer is still usable.
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [personId]);
+
+  if (loadedFor !== personId || events.length === 0) return null;
+
+  return (
+    <section className="border-t border-neutral-200 p-4">
+      <div className="mb-2 text-xs font-medium uppercase tracking-wide text-neutral-500">
+        {t("timelineSection")}
+      </div>
+      <ol className="space-y-1.5">
+        {events.map((e) => (
+          <li
+            key={e.id}
+            className="flex items-start gap-2 text-xs text-neutral-700"
+          >
+            <span className="w-20 shrink-0 text-right font-mono text-neutral-500">
+              {yearOf(e.eventDate) ?? "—"}
+            </span>
+            <div className="min-w-0 flex-1">
+              <span className="font-medium text-neutral-800">
+                {eventKindLabel(e.kind, t)}
+              </span>
+              {timelineDetails(e) ? (
+                <span className="ml-1 text-neutral-600">
+                  {timelineDetails(e)}
+                </span>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {loading ? (
+        <div className="mt-2 text-xs text-neutral-400">{t("loading")}</div>
+      ) : null}
+    </section>
+  );
+}
+
+function eventKindLabel(
+  kind: string,
+  t: ReturnType<typeof useT>
+): string {
+  switch (kind) {
+    case "baptism": return t("eventBaptism");
+    case "burial": return t("eventBurial");
+    case "cremation": return t("eventCremation");
+    case "profession": return t("eventProfession");
+    case "residence": return t("eventResidence");
+    case "marriage_banns": return t("eventMarriageBanns");
+    case "divorce": return t("eventDivorce");
+    case "witness_baptism": return t("eventWitnessBaptism");
+    case "alias": return t("eventAlias");
+    case "origin": return t("eventOrigin");
+    default: return t("eventOther");
+  }
+}
+
+// Free-text detail composed from the event's rich fields. Different
+// event kinds lean on different fields, but rather than branching per
+// kind we just concatenate what's there — matches how Haza itself
+// renders these rows.
+function timelineDetails(e: DrawerLifeEvent): string | null {
+  const parts: string[] = [];
+  if (e.profession) parts.push(e.profession);
+  if (e.residence) parts.push(e.residence);
+  const place = e.placeName ?? e.placeText;
+  if (place && place !== e.residence) parts.push(place);
+  if (e.info) parts.push(e.info);
+  return parts.length ? `· ${parts.join(" · ")}` : null;
 }
 
 function ReadView({

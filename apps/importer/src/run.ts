@@ -4,6 +4,7 @@ import { parseHzbFile } from "@familytree/hzb-parser";
 import { loadEnv, requireEnv } from "./env.js";
 import { serviceClient } from "./supabase.js";
 import {
+  upsertLifeEvents,
   upsertPersons,
   upsertPlaces,
   upsertRelations,
@@ -38,7 +39,7 @@ async function main() {
   const result = parseHzbFile(file);
   console.log(`   parsed in ${Date.now() - t0} ms`);
   console.log(
-    `   persons=${result.persons.length} relations=${result.relations.length} places=${result.places.length}`
+    `   persons=${result.persons.length} relations=${result.relations.length} places=${result.places.length} events=${result.events.length}`
   );
   console.log(
     `   placeholders=${result.report.placeholders} >2-parents=${result.report.personsWithManyParents.length} relation-dupes=${result.report.duplicateRelationRows}`
@@ -69,7 +70,14 @@ async function main() {
     `   inserted=${rel.inserted} orphans-skipped=${rel.skipped} in ${Date.now() - tRel} ms`
   );
 
-  console.log("\n6) sanity check: counts in DB");
+  console.log("\n6) upserting life events");
+  const tEvt = Date.now();
+  const evt = await upsertLifeEvents(db, treeId, result.events, personMap, placeMap);
+  console.log(
+    `   inserted=${evt.inserted} orphans-skipped=${evt.skipped} in ${Date.now() - tEvt} ms`
+  );
+
+  console.log("\n7) sanity check: counts in DB");
   const { count: personCount } = await db
     .from("persons")
     .select("*", { count: "exact", head: true })
@@ -78,8 +86,13 @@ async function main() {
     .from("relations")
     .select("*", { count: "exact", head: true })
     .eq("tree_id", treeId);
+  const { count: evtCount } = await db
+    .from("life_events")
+    .select("*", { count: "exact", head: true })
+    .eq("tree_id", treeId);
   console.log(`   persons in tree: ${personCount}`);
   console.log(`   relations in tree: ${relCount}`);
+  console.log(`   life_events in tree: ${evtCount}`);
 
   console.log("\ndone.");
 }

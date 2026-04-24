@@ -54,11 +54,36 @@ export interface QualityReport {
     placeholders: number;
     unknownRelationTypes: Record<string, number>;
 }
+export type EventKind = "baptism" | "burial" | "cremation" | "profession" | "residence" | "marriage_banns" | "divorce" | "witness_baptism" | "alias" | "origin" | "other";
+export interface LifeEvent {
+    id: number;
+    personId: number | null;
+    relationId: number | null;
+    kind: EventKind;
+    date: HazaDate;
+    placeText: string;
+    profession: string;
+    residence: string;
+    ageAtEvent: number | null;
+    info: string;
+}
 export interface ParseResult {
     persons: Person[];
     relations: Relation[];
     places: Place[];
+    events: LifeEvent[];
     report: QualityReport;
     tables: HzbTable[];
 }
+export declare function normalizeSurname(raw: string): {
+    surname: string;
+    changed: boolean;
+};
+export declare function extractNickname(name: string, firstName: string, middleName: string, existingNickname: string): {
+    name: string;
+    firstName: string;
+    middleName: string;
+    nickname: string;
+    changed: boolean;
+};
 export declare function buildDomain(tables: HzbTable[]): ParseResult;

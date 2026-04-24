@@ -9,6 +9,105 @@ function isPlaceholderName(name) {
         return true;
     return PLACEHOLDER_RE.test(n);
 }
+// Surname particle alternation, longest-first so "van der" wins over "van".
+// Applied case-insensitively; the canonical form is lowercase. Covers Dutch
+// tussenvoegsels plus the French/German particles observed in the real
+// dataset (du, le, de la, von).
+const SURNAME_PARTICLE_RE = /^(.+),\s*(van der|van den|van 't|van de|in 't|in de|bij de|de la|'t|den|der|ten|ter|van|de|du|le|von)$/i;
+export function normalizeSurname(raw) {
+    const m = raw.match(SURNAME_PARTICLE_RE);
+    if (!m)
+        return { surname: raw, changed: false };
+    const base = m[1].trim();
+    const particle = m[2].toLowerCase();
+    return { surname: `${particle} ${base}`, changed: true };
+}
+function rewriteNameSurname(name, oldSurname, newSurname) {
+    if (!name || !oldSurname)
+        return name;
+    // Primary: the raw "inverted" form (e.g. "Groot, de") appears in the
+    // full name — swap in the canonical.
+    if (name.includes(oldSurname)) {
+        return name.replace(oldSurname, newSurname);
+    }
+    // Fallback: the name already has the particle in canonical position but
+    // with non-canonical capitalization (e.g. `name = "Jan Du Boy"` when the
+    // raw surname was "Boy, Du"). Normalize to the lowercase particle form.
+    const iRe = new RegExp(escapeRegex(newSurname), "i");
+    if (iRe.test(name))
+        return name.replace(iRe, newSurname);
+    return name;
+}
+// Strict nickname extractor. Parenthesized tokens are only promoted to the
+// nickname column when they look unambiguously like a personal first name:
+// single capitalized word, letters/apostrophe/hyphen only, 2-31 chars, not
+// a known non-name noun, and not already recorded as first/middle. We err
+// on the side of leaving data alone — a missed cleanup is a minor UI blemish,
+// but a mis-promoted "(Academisch Ziekenhuis)" would pollute the nickname.
+const NICKNAME_RE = /\(([A-ZÀ-Ÿ][A-Za-zÀ-ÿ'\-]{1,30})\)/;
+const NICKNAME_DENYLIST = new Set([
+    "amsterdam",
+    "kerk",
+    "begraafplaats",
+    "ziekenhuis",
+    "unie",
+    "bureau",
+    "aannemerij",
+    "school",
+    "hof",
+    "straat",
+    "laan",
+    "plein",
+    "huis",
+    "ambon",
+    "ameland",
+]);
+function findNicknameCandidate(s) {
+    if (!s)
+        return null;
+    const m = s.match(NICKNAME_RE);
+    if (!m)
+        return null;
+    const candidate = m[1];
+    if (/\d/.test(candidate))
+        return null;
+    if (NICKNAME_DENYLIST.has(candidate.toLowerCase()))
+        return null;
+    return candidate;
+}
+function escapeRegex(s) {
+    return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+export function extractNickname(name, firstName, middleName, existingNickname) {
+    if (existingNickname !== "") {
+        return {
+            name,
+            firstName,
+            middleName,
+            nickname: existingNickname,
+            changed: false,
+        };
+    }
+    const candidate = findNicknameCandidate(name) ??
+        findNicknameCandidate(firstName) ??
+        findNicknameCandidate(middleName);
+    if (!candidate) {
+        return { name, firstName, middleName, nickname: "", changed: false };
+    }
+    const lc = candidate.toLowerCase();
+    if (lc === firstName.toLowerCase() || lc === middleName.toLowerCase()) {
+        return { name, firstName, middleName, nickname: "", changed: false };
+    }
+    const targeted = new RegExp(`\\s*\\(${escapeRegex(candidate)}\\)\\s*`, "g");
+    const strip = (s) => s.replace(targeted, " ").replace(/\s+/g, " ").trim();
+    return {
+        name: strip(name),
+        firstName: strip(firstName),
+        middleName: strip(middleName),
+        nickname: candidate,
+        changed: true,
+    };
+}
 function mapPersoon(table) {
     const col = indexColumns(table.columns);
     const byId = new Map();
@@ -21,20 +120,31 @@ function mapPersoon(table) {
         const id = Number(idStr);
         if (!Number.isFinite(id))
             continue;
-        const name = cell(row, col.NAAM).trim();
-        const firstName = cell(row, col.NAAM_F).trim();
-        const middleName = cell(row, col.NAAM_M).trim();
-        const surname = cell(row, col.NAAM_L).trim();
-        const nickname = cell(row, col.ROEPNAAM).trim();
+        const rawName = cell(row, col.NAAM).trim();
+        const rawFirst = cell(row, col.NAAM_F).trim();
+        const rawMiddle = cell(row, col.NAAM_M).trim();
+        const rawSurname = cell(row, col.NAAM_L).trim();
+        const rawNickname = cell(row, col.ROEPNAAM).trim();
         const genderRaw = cell(row, col.GESLACHT).trim().toUpperCase();
         const gender = genderRaw === "M" || genderRaw === "V" ? genderRaw : "";
+        // Normalize Dutch surname particles: "Groot, de" → "de Groot". Rewrite
+        // the full `name` column in lockstep only if it contains the raw surname
+        // verbatim — otherwise we don't know where to splice the particle and
+        // prefer leaving `name` alone over corrupting it.
+        const surnameFix = normalizeSurname(rawSurname);
+        const nameAfterSurname = surnameFix.changed
+            ? rewriteNameSurname(rawName, rawSurname, surnameFix.surname)
+            : rawName;
+        // Move bracketed nicknames out of the name fields into `nickname`.
+        // Strict matcher — see extractNickname.
+        const nickFix = extractNickname(nameAfterSurname, rawFirst, rawMiddle, rawNickname);
         const person = {
             id,
-            name,
-            firstName,
-            middleName,
-            surname,
-            nickname,
+            name: nickFix.name,
+            firstName: nickFix.firstName,
+            middleName: nickFix.middleName,
+            surname: surnameFix.surname,
+            nickname: nickFix.nickname,
             gender,
             birthPlace: cell(row, col.GEBOORTEPLAATS).trim(),
             deathPlace: cell(row, col.OVERLIJDENSPLAATS).trim(),
@@ -48,7 +158,7 @@ function mapPersoon(table) {
             death: parseHazaDate(cell(row, col.PERIODETOT)),
             alive: cell(row, col.INLEVEN).trim() || "",
             notes: cell(row, col.NOTITIES),
-            isPlaceholder: isPlaceholderName(name),
+            isPlaceholder: isPlaceholderName(nickFix.name),
             rawRow: row,
         };
         const existing = byId.get(id);
@@ -206,10 +316,116 @@ function mapPlaatsen(table) {
     }
     return out;
 }
+// Maps Haza SOORT.ID (event-type code) → our EventKind enum. Ids are
+// taken from the SOORT table observed in the sample file; values
+// outside this map land in "other". Types that duplicate PERSOON /
+// RELATIE fields are mapped to `null` so the caller drops them.
+//
+//   1 geboorte / 3 overlijden / 5 vermelding / 7 in leven /
+//   11 doodgeboren / 13-23 various deaths / 26 huwelijk / 28-30
+//   relatie begin/scheiding/einde — covered elsewhere or redundant.
+//
+// Everything else maps into a clean enum value.
+function eventKindForSoort(soortId) {
+    switch (soortId) {
+        case 2: // doop
+            return "baptism";
+        case 4: // begraven
+            return "burial";
+        case 12: // crematie
+            return "cremation";
+        case 6: // doopgetuige
+            return "witness_baptism";
+        case 10: // herkomst
+            return "origin";
+        case 24: // ondertrouw
+        case 25: // ondertrouw kerk
+            return "marriage_banns";
+        case 27: // huwelijk kerk — captured separately from civil marriage
+            return "marriage_banns";
+        case 29: // scheiding
+            return "divorce";
+        case 43: // vermelding alias
+            return "alias";
+        case 44: // vermelding beroep
+            return "profession";
+        case 45: // vermelding woonplaats
+            return "residence";
+        // Redundant with PERSOON/RELATIE — drop.
+        case 1: // geboorte
+        case 3: // overlijden
+        case 5: // vermelding (generic)
+        case 7: // in leven
+        case 8: // legitimatie — edge case, skip
+        case 11: // doodgeboren
+        case 13:
+        case 14:
+        case 15:
+        case 16:
+        case 17:
+        case 18:
+        case 19:
+        case 20:
+        case 21:
+        case 22:
+        case 23: // various deaths
+        case 26: // huwelijk
+        case 28:
+        case 30: // relatie begin/einde
+            return null;
+        default:
+            return "other";
+    }
+}
+function mapVermelding(table, validPersonIds, validRelationIds) {
+    const col = indexColumns(table.columns);
+    const out = [];
+    for (const row of table.rows) {
+        const id = Number(cell(row, col.ID));
+        if (!Number.isFinite(id))
+            continue;
+        const soortId = Number(cell(row, col.SOORT));
+        if (!Number.isFinite(soortId))
+            continue;
+        const kind = eventKindForSoort(soortId);
+        if (kind === null)
+            continue; // redundant or uninteresting — drop
+        const personRaw = cell(row, col.PERSOON).trim();
+        const relationRaw = cell(row, col.RELATIE).trim();
+        const personId = personRaw ? Number(personRaw) : NaN;
+        const relationId = relationRaw ? Number(relationRaw) : NaN;
+        const personMatch = Number.isFinite(personId) && validPersonIds.has(personId)
+            ? personId
+            : null;
+        const relationMatch = Number.isFinite(relationId) && validRelationIds.has(relationId)
+            ? relationId
+            : null;
+        // At least one endpoint must resolve; orphaned events get dropped
+        // (matches how orphan relations are handled upstream).
+        if (personMatch === null && relationMatch === null)
+            continue;
+        const ageRaw = cell(row, col.LEEFTIJD).trim();
+        const age = ageRaw ? Number(ageRaw) : NaN;
+        out.push({
+            id,
+            personId: personMatch,
+            relationId: relationMatch,
+            kind,
+            date: parseHazaDate(cell(row, col.DATUM)),
+            placeText: cell(row, col.PLAATS).trim(),
+            profession: cell(row, col.BEROEP).trim(),
+            residence: cell(row, col.WOONPLAATS).trim(),
+            ageAtEvent: Number.isFinite(age) ? age : null,
+            info: cell(row, col.INFO).trim(),
+        });
+    }
+    return out;
+}
 export function buildDomain(tables) {
     const persoonTable = tables.find((t) => t.name === "PERSOON");
     const relatieTable = tables.find((t) => t.name === "RELATIE");
     const plaatsenTable = tables.find((t) => t.name === "PLAATSEN");
+    const vermeldingTable = tables.find((t) => t.name === "VERMELDING");
     if (!persoonTable)
         throw new Error("Missing PERSOON table");
     if (!relatieTable)
@@ -218,6 +434,12 @@ export function buildDomain(tables) {
     const validPersonIds = new Set(persons.map((p) => p.id));
     const { relations, duplicateRowCount, orphans, unknownTypes, } = mapRelatie(relatieTable, validPersonIds);
     const places = plaatsenTable ? mapPlaatsen(plaatsenTable) : [];
+    // Life events — the VERMELDING table. Filtered to non-redundant kinds
+    // and to rows that resolve to a valid person or relation.
+    const validRelationIds = new Set(relations.map((r) => r.id));
+    const events = vermeldingTable
+        ? mapVermelding(vermeldingTable, validPersonIds, validRelationIds)
+        : [];
     // Flag persons with >2 biological/child-of parents. These are real in
     // the source (unfinished merges) — we preserve them all, but downstream
     // renderers must cap at 2 before feeding relatives-tree.
@@ -245,5 +467,5 @@ export function buildDomain(tables) {
         placeholders,
         unknownRelationTypes: unknownTypes,
     };
-    return { persons, relations, places, report, tables };
+    return { persons, relations, places, events, report, tables };
 }

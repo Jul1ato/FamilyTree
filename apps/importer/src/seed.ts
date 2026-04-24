@@ -1,5 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import {
+  LifeEvent,
   ParseResult,
   Person,
   Relation,
@@ -311,4 +312,90 @@ export async function upsertRelations(
   });
 
   return { inserted: finalRows.length, skipped };
+}
+
+// ─── Life events (VERMELDING) ─────────────────────────────────────────
+//
+// Writes one row per life event. Maps Haza integer FKs (PERSOON,
+// RELATIE) to uuids via the person / relation source-id maps built
+// during the earlier upsert phases. Place strings get resolved
+// through the same placeMap used for persons, with a name-only
+// fallback row created earlier if the string wasn't in PLAATSEN.
+//
+// Upsert on (tree_id, source_id) — idempotent, safe to re-run.
+
+async function fetchRelationIdMap(
+  db: SupabaseClient,
+  treeId: string
+): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  const pageSize = 1000;
+  let from = 0;
+  while (true) {
+    const { data, error } = await db
+      .from("relations")
+      .select("id, source_id")
+      .eq("tree_id", treeId)
+      .not("source_id", "is", null)
+      .order("source_id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    for (const row of data) out.set(row.source_id as number, row.id as string);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+  return out;
+}
+
+export async function upsertLifeEvents(
+  db: SupabaseClient,
+  treeId: string,
+  events: LifeEvent[],
+  personMap: Map<number, string>,
+  placeMap: Map<string, string>
+): Promise<{ inserted: number; skipped: number }> {
+  const relationMap = await fetchRelationIdMap(db, treeId);
+  const rows: Array<Record<string, unknown>> = [];
+  let skipped = 0;
+  for (const e of events) {
+    const personUuid = e.personId !== null ? personMap.get(e.personId) ?? null : null;
+    const relationUuid =
+      e.relationId !== null ? relationMap.get(e.relationId) ?? null : null;
+    // The life_events CHECK constraint requires at least one endpoint
+    // to resolve. An event orphaned to both sides (person / relation
+    // dropped during earlier dedup) can't be attached to anything, so
+    // drop it rather than trip the constraint.
+    if (!personUuid && !relationUuid) {
+      skipped++;
+      continue;
+    }
+    rows.push({
+      tree_id: treeId,
+      source_id: e.id,
+      person_id: personUuid,
+      relation_id: relationUuid,
+      kind: e.kind,
+      event_date: e.date.decoded,
+      event_date_raw: e.date.raw || null,
+      place_id: e.placeText ? placeMap.get(e.placeText) ?? null : null,
+      place_text: e.placeText,
+      profession: e.profession,
+      residence: e.residence,
+      age_at_event: e.ageAtEvent,
+      info: e.info,
+    });
+  }
+
+  console.log(
+    `life_events: upserting ${rows.length} (skipped ${skipped} orphans)...`
+  );
+  await batched(rows, BATCH, async (chunk) => {
+    const { error } = await db
+      .from("life_events")
+      .upsert(chunk, { onConflict: "tree_id,source_id" });
+    if (error) throw error;
+  });
+
+  return { inserted: rows.length, skipped };
 }
