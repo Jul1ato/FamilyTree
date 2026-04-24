@@ -29,8 +29,10 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
       surname,
       birth: displayableDate(row.birth_date, null),
       birthRaw: null,
+      birthPlace: row.birth_place_name ?? null,
       death: displayableDate(row.death_date, null),
       deathRaw: null,
+      deathPlace: row.death_place_name ?? null,
       alive: (row.alive as boolean | null) ?? null,
       notes: null,
       isPlaceholder: !!row.is_placeholder,
@@ -111,7 +113,9 @@ type RawPersonRow = {
   middle_name: string | null;
   surname: string | null;
   birth_date: string | null;
+  birth_place_name: string | null;
   death_date: string | null;
+  death_place_name: string | null;
   alive: boolean | null;
   is_placeholder: boolean | null;
   hidden: boolean | null;

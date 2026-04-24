@@ -80,20 +80,27 @@ export async function upsertTree(
 
 // ─── Places ───────────────────────────────────────────────────────────
 
-// The parser's Place list is the PLAATSEN table. Person birth/death place
-// strings in the data are already names, not FKs, so we don't actually
-// need to link persons → places by ID for the initial import — storing
-// birth/death as a name string is good enough for M3. We still seed the
-// places table for later use by the editor autocomplete.
+// The parser yields two places-shaped things:
+//   1. PLAATSEN master rows with a source_id. These go in first, keyed
+//      on (tree_id, source_id), so a re-run is idempotent.
+//   2. Free-text birth/death/marriage place strings on persons and
+//      relations. Many of these are identical to a PLAATSEN name — we
+//      resolve them via a name lookup. Names that don't exist in
+//      PLAATSEN (happens occasionally — user added freeform locales
+//      like "Gorcumplein 8") get inserted with a null source_id so
+//      FK columns on persons/relations can still point somewhere.
+//
+// Returns a name→uuid map used by upsertPersons / upsertRelations to
+// populate the *_place_id columns.
 
 export async function upsertPlaces(
   db: SupabaseClient,
   treeId: string,
   result: ParseResult
-): Promise<void> {
-  // The PLAATSEN table can contain duplicate IDs in the source. Postgres
-  // upsert refuses to touch the same conflict key twice in one statement,
-  // so we dedupe by source_id and keep the first occurrence with a name.
+): Promise<Map<string, string>> {
+  // 1. PLAATSEN master rows. The source can contain duplicate IDs;
+  // Postgres upsert refuses to touch the same conflict key twice in
+  // one statement, so dedupe by source_id first.
   const bySource = new Map<number, { tree_id: string; source_id: number; name: string }>();
   for (const p of result.places) {
     if (!p.name) continue;
@@ -101,14 +108,71 @@ export async function upsertPlaces(
       bySource.set(p.id, { tree_id: treeId, source_id: p.id, name: p.name });
     }
   }
-  const rows = Array.from(bySource.values());
-  console.log(`places: upserting ${rows.length}...`);
-  await batched(rows, BATCH, async (chunk) => {
+  const masterRows = Array.from(bySource.values());
+  console.log(`places: upserting ${masterRows.length} master rows...`);
+  await batched(masterRows, BATCH, async (chunk) => {
     const { error } = await db
       .from("places")
       .upsert(chunk, { onConflict: "tree_id,source_id" });
     if (error) throw error;
   });
+
+  // 2. Fetch name→id for everything currently in the places table.
+  let nameMap = await fetchPlaceIdsByName(db, treeId);
+
+  // 3. Collect names referenced by persons / relations that aren't
+  // represented yet. Insert them with null source_id.
+  const referenced = new Set<string>();
+  for (const p of result.persons) {
+    if (p.birthPlace) referenced.add(p.birthPlace);
+    if (p.deathPlace) referenced.add(p.deathPlace);
+  }
+  for (const r of result.relations) {
+    if (r.marriagePlace) referenced.add(r.marriagePlace);
+  }
+  const missing: Array<{ tree_id: string; name: string }> = [];
+  for (const name of referenced) {
+    if (!nameMap.has(name)) missing.push({ tree_id: treeId, name });
+  }
+  if (missing.length > 0) {
+    console.log(`places: inserting ${missing.length} name-only rows (no PLAATSEN source)...`);
+    await batched(missing, BATCH, async (chunk) => {
+      const { error } = await db.from("places").insert(chunk);
+      if (error) throw error;
+    });
+    nameMap = await fetchPlaceIdsByName(db, treeId);
+  }
+
+  return nameMap;
+}
+
+async function fetchPlaceIdsByName(
+  db: SupabaseClient,
+  treeId: string
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const pageSize = 1000;
+  let from = 0;
+  while (true) {
+    const { data, error } = await db
+      .from("places")
+      .select("id, name")
+      .eq("tree_id", treeId)
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    for (const row of data) {
+      const name = (row.name as string) || "";
+      if (!name) continue;
+      // Several master rows can share a name (different source_ids).
+      // First-write-wins gives a deterministic pick — the lowest uuid.
+      if (!out.has(name)) out.set(name, row.id as string);
+    }
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+  return out;
 }
 
 // ─── Persons ──────────────────────────────────────────────────────────
@@ -116,7 +180,8 @@ export async function upsertPlaces(
 export async function upsertPersons(
   db: SupabaseClient,
   treeId: string,
-  persons: Person[]
+  persons: Person[],
+  placeMap: Map<string, string>
 ): Promise<Map<number, string>> {
   console.log(`persons: upserting ${persons.length}...`);
   const rows = persons.map((p) => ({
@@ -130,8 +195,10 @@ export async function upsertPersons(
     gender: genderFor(p),
     birth_date: p.birth.decoded,
     birth_date_raw: p.birth.raw || null,
+    birth_place_id: p.birthPlace ? placeMap.get(p.birthPlace) ?? null : null,
     death_date: p.death.decoded,
     death_date_raw: p.death.raw || null,
+    death_place_id: p.deathPlace ? placeMap.get(p.deathPlace) ?? null : null,
     alive: aliveFor(p),
     notes: p.notes,
     is_placeholder: p.isPlaceholder,
@@ -179,7 +246,8 @@ export async function upsertRelations(
   db: SupabaseClient,
   treeId: string,
   relations: Relation[],
-  personMap: Map<number, string>
+  personMap: Map<number, string>,
+  placeMap: Map<string, string>
 ): Promise<{ inserted: number; skipped: number }> {
   const rows: Array<Record<string, unknown>> = [];
   let skipped = 0;
@@ -211,6 +279,7 @@ export async function upsertRelations(
       kind,
       marriage_flag: r.marriage === "H",
       marriage_date: r.period.decoded,
+      marriage_place_id: r.marriagePlace ? placeMap.get(r.marriagePlace) ?? null : null,
       notes: "",
     });
   }

@@ -12,8 +12,10 @@ export interface TreePerson {
   surname: string;
   birth: string | null;     // decoded, best-effort
   birthRaw: string | null;  // original Haza encoding — null until drawer loads details
+  birthPlace: string | null; // resolved from persons.birth_place_id → places.name
   death: string | null;
   deathRaw: string | null;  // same — null until drawer loads details
+  deathPlace: string | null;
   alive: boolean | null;
   // null = not yet loaded from the server; "" or a real string = loaded.
   // The slim tree payload omits notes; the drawer fetches them lazily.

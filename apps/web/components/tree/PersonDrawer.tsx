@@ -233,6 +233,12 @@ function ReadView({
         <Row label={t("birth")} value={formatDateEuropean(person.birth) ?? ""} small />
         <Row label={t("death")} value={formatDateEuropean(person.death) ?? ""} small />
       </div>
+      {person.birthPlace || person.deathPlace ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Row label={t("birthPlace")} value={person.birthPlace ?? ""} small />
+          <Row label={t("deathPlace")} value={person.deathPlace ?? ""} small />
+        </div>
+      ) : null}
       <Row label={t("status")} value={statusLabel()} />
       <Row label={t("notes")} value={person.notes ?? ""} multiline />
       {person.isPlaceholder ? (

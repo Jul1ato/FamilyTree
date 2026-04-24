@@ -52,19 +52,19 @@ async function main() {
 
   console.log("\n3) upserting places");
   const tPlaces = Date.now();
-  await upsertPlaces(db, treeId, result);
-  console.log(`   done in ${Date.now() - tPlaces} ms`);
+  const placeMap = await upsertPlaces(db, treeId, result);
+  console.log(`   done in ${Date.now() - tPlaces} ms — ${placeMap.size} distinct names`);
 
   console.log("\n4) upserting persons");
   const tPersons = Date.now();
-  const personMap = await upsertPersons(db, treeId, result.persons);
+  const personMap = await upsertPersons(db, treeId, result.persons, placeMap);
   console.log(
     `   upserted ${result.persons.length} / mapped ${personMap.size} back from DB in ${Date.now() - tPersons} ms`
   );
 
   console.log("\n5) upserting relations");
   const tRel = Date.now();
-  const rel = await upsertRelations(db, treeId, result.relations, personMap);
+  const rel = await upsertRelations(db, treeId, result.relations, personMap, placeMap);
   console.log(
     `   inserted=${rel.inserted} orphans-skipped=${rel.skipped} in ${Date.now() - tRel} ms`
   );
