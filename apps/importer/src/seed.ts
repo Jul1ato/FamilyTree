@@ -278,7 +278,13 @@ export async function upsertRelations(
       person2_id,
       kind,
       marriage_flag: r.marriage === "H",
+      // The _raw column is the source of truth; the relations trigger
+      // from 0021 re-computes marriage_date from it on every write.
+      // We still set marriage_date explicitly so that a DB without the
+      // trigger (e.g. fresh local dev before 0021 applied) has a
+      // reasonable value instead of always-null.
       marriage_date: r.period.decoded,
+      marriage_date_raw: r.period.raw || null,
       marriage_place_id: r.marriagePlace ? placeMap.get(r.marriagePlace) ?? null : null,
       notes: "",
     });

@@ -23,6 +23,7 @@ import {
 import { startViewTransition } from "@/lib/view-transition";
 import { PersonCard } from "./PersonCard";
 import { Connectors } from "./Connectors";
+import { PartnerEdgeLabels } from "./PartnerEdgeLabels";
 import { InfoTip } from "./InfoTip";
 import { Spinner } from "@/components/ui/Spinner";
 import { useT } from "@/lib/i18n/context";
@@ -90,6 +91,7 @@ const EMPTY_INDEXES: TreeIndexes = {
   childrenOf: new Map(),
   parentsOf: new Map(),
   partnersOf: new Map(),
+  partnerMarriage: new Map(),
 };
 
 function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
@@ -370,11 +372,17 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
     (add: TreeRelation[], remove: TreeRelation[]) => {
       setLocalPayload((prev) => {
         if (!prev) return prev;
-        const removeSet = new Set(remove.map((r) => r.join(",")));
+        // Identity of a relation is (p1, p2, kind) — the trailing
+        // marriage metadata is just associated data and shouldn't
+        // factor into removal matching. Joining the whole tuple would
+        // make a removal keyed "p1,p2,1,," fail to match a stored
+        // entry keyed "p1,p2,1,2020-06-15,Rotterdam".
+        const relKey = (r: TreeRelation) => `${r[0]},${r[1]},${r[2]}`;
+        const removeSet = new Set(remove.map(relKey));
         const next = {
           ...prev,
           relations: [
-            ...prev.relations.filter((r) => !removeSet.has(r.join(","))),
+            ...prev.relations.filter((r) => !removeSet.has(relKey(r))),
             ...add,
           ],
         };
@@ -1348,6 +1356,12 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
           >
             <Connectors
               connectors={layout.connectors}
+              width={layout.canvasWidth}
+              height={layout.canvasHeight}
+            />
+            <PartnerEdgeLabels
+              nodes={layout.nodes}
+              relations={localPayload?.relations ?? []}
               width={layout.canvasWidth}
               height={layout.canvasHeight}
             />

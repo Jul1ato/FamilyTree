@@ -8,6 +8,14 @@ export interface TreeIndexes {
   childrenOf: Map<string, string[]>; // parent_id → child_ids
   parentsOf: Map<string, string[]>;  // child_id  → parent_ids
   partnersOf: Map<string, string[]>;
+  // Marriage metadata per partner edge, keyed by the sorted id pair
+  // "<minId>|<maxId>" so lookup from either side hits the same entry.
+  // Only populated for partner (kind=1) edges that have marriage data.
+  partnerMarriage: Map<string, { date: string | null; place: string | null }>;
+}
+
+export function partnerEdgeKey(a: string, b: string): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
 export function buildIndexes(payload: TreePayload): TreeIndexes {
@@ -25,18 +33,26 @@ export function buildIndexes(payload: TreePayload): TreeIndexes {
   const childrenOf = new Map<string, string[]>();
   const parentsOf = new Map<string, string[]>();
   const partnersOf = new Map<string, string[]>();
+  const partnerMarriage = new Map<string, { date: string | null; place: string | null }>();
 
-  for (const [p1, p2, kind] of payload.relations) {
+  for (const rel of payload.relations) {
+    const [p1, p2, kind, marriageDate, marriagePlace] = rel;
     if (kind === 3) {
       push(parentsOf, p1, p2);
       push(childrenOf, p2, p1);
     } else if (kind === 1 || kind === 9) {
       push(partnersOf, p1, p2);
       push(partnersOf, p2, p1);
+      if (kind === 1 && (marriageDate || marriagePlace)) {
+        partnerMarriage.set(partnerEdgeKey(p1, p2), {
+          date: marriageDate ?? null,
+          place: marriagePlace ?? null,
+        });
+      }
     }
   }
 
-  return { personById, childrenOf, parentsOf, partnersOf };
+  return { personById, childrenOf, parentsOf, partnersOf, partnerMarriage };
 }
 
 function push<K, V>(m: Map<K, V[]>, k: K, v: V): void {

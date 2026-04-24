@@ -8,9 +8,16 @@ import { avatarPublicUrl } from "./avatar-url";
 // Shape the (slim) RPC returns, and the shape we normalize it into.
 // The slim variant omits notes / birth_date_raw / death_date_raw — those
 // are loaded lazily via get_person_details when the drawer opens.
+// Relations ship as 5-tuples since migration 0021:
+//   [person1_id, person2_id, kind, marriage_date, marriage_place_name]
+// with the last two always null for non-partner rows. Old DB functions
+// may still return 3-tuples; the normalizer handles both via spread.
+type RawRelationTuple =
+  | [string, string, string]
+  | [string, string, string, string | null, string | null];
 type RawRpcResult = {
   persons: RawPersonRow[] | null;
-  relations: [string, string, string][] | null;
+  relations: RawRelationTuple[] | null;
 };
 
 export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
@@ -48,13 +55,20 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
   });
 
   const relations: TreeRelation[] = [];
-  for (const [p1, p2, kindStr] of raw.relations ?? []) {
+  for (const tuple of raw.relations ?? []) {
+    const [p1, p2, kindStr, marriageDate, marriagePlace] = tuple;
     let code: 1 | 3 | 9;
     if (kindStr === "partner") code = 1;
     else if (kindStr === "parent_child") code = 3;
     else if (kindStr === "lives_with") code = 9;
     else continue;
-    relations.push([p1, p2, code]);
+    relations.push([
+      p1,
+      p2,
+      code,
+      displayableDate(marriageDate ?? null, null),
+      marriagePlace ?? null,
+    ]);
   }
 
   return { persons, relations };

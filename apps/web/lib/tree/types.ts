@@ -42,11 +42,25 @@ export interface TreePerson {
   updatedAt: string;        // ISO — used as optimistic-lock token by editor
 }
 
-// Relation encoded as [person1_uuid, person2_uuid, kind]
+// Relation encoded as a 5-tuple:
+//   [person1_uuid, person2_uuid, kind, marriageDate, marriagePlace]
 // kind: 1=partner, 3=parent_child (p1 is child of p2), 9=lives_with
-// We collapse "partner" into a single code (1) on the wire — the UI
+// marriageDate / marriagePlace are non-null only for kind=1 (partner)
+// and only when present in the Haza source.
+//
+// We collapse "partner" into a single code on the wire — the UI
 // doesn't care about married vs unmarried at layout time.
-export type TreeRelation = [string, string, 1 | 3 | 9];
+//
+// The tuple grew from 3 to 5 slots in migration 0021. Consumers that
+// read slots [3] and [4] must handle `undefined` (legacy IDB-cached
+// payloads) as equivalent to `null`.
+export type TreeRelation = [
+  string,
+  string,
+  1 | 3 | 9,
+  string | null,
+  string | null,
+];
 
 export interface TreePayload {
   persons: TreePerson[];

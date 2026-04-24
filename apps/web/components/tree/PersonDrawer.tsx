@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { TreePerson, TreeRelation } from "@/lib/tree/types";
-import type { TreeIndexes } from "@/lib/tree/indexes";
+import { partnerEdgeKey, type TreeIndexes } from "@/lib/tree/indexes";
 import { computeFamilyToHide } from "@/lib/tree/hide-family";
 import { formatDateEuropean, yearOf } from "@/lib/date";
 import {
@@ -176,6 +176,7 @@ export function PersonDrawer({
           person={person}
           relations={relations}
           allPersons={allPersons}
+          indexes={indexes}
           onFocus={onFocus}
           onPatchRelations={onPatchRelations}
         />
@@ -1004,6 +1005,7 @@ function RelationsSection({
   person,
   relations,
   allPersons,
+  indexes,
   onFocus,
   onPatchRelations,
 }: {
@@ -1011,6 +1013,7 @@ function RelationsSection({
   person: TreePerson;
   relations: PersonRelations;
   allPersons: TreePerson[];
+  indexes: TreeIndexes;
   onFocus: (id: string) => void;
   onPatchRelations: (add: TreeRelation[], remove: TreeRelation[]) => void;
 }) {
@@ -1038,7 +1041,10 @@ function RelationsSection({
       // partner is symmetric — canonicalize the same way the server does.
       let p1 = person.id, p2 = otherId;
       if (kind === "partner" && p1 > p2) [p1, p2] = [p2, p1];
-      onPatchRelations([[p1, p2, kindCode(kind)]], []);
+      // Null marriage date/place on locally-added relations — the next
+      // payload refresh will fill them in if the user edits them via
+      // the drawer, or leave them null for now.
+      onPatchRelations([[p1, p2, kindCode(kind), null, null]], []);
     });
   }
 
@@ -1047,7 +1053,7 @@ function RelationsSection({
       setError(null);
       const result = await addRelation(treeId, person.id, otherId, "parent_child");
       if (!result.ok) { setError(result.message); return; }
-      onPatchRelations([[person.id, otherId, 3]], []);
+      onPatchRelations([[person.id, otherId, 3, null, null]], []);
     });
   }
 
@@ -1056,7 +1062,7 @@ function RelationsSection({
       setError(null);
       const result = await addRelation(treeId, otherId, person.id, "parent_child");
       if (!result.ok) { setError(result.message); return; }
-      onPatchRelations([[otherId, person.id, 3]], []);
+      onPatchRelations([[otherId, person.id, 3, null, null]], []);
     });
   }
 
@@ -1084,7 +1090,7 @@ function RelationsSection({
       if ((kind === "partner" || kind === "lives_with") && p1 > p2) [p1, p2] = [p2, p1];
       const result = await removeRelation(treeId, p1, p2, kind);
       if (!result.ok) { setError(result.message); return; }
-      onPatchRelations([], [[p1, p2, kindCode(kind)]]);
+      onPatchRelations([], [[p1, p2, kindCode(kind), null, null]]);
     });
   }
 
@@ -1137,6 +1143,9 @@ function RelationsSection({
         onFocus={onFocus}
         onRemove={editing ? (id) => handleRemove(id, "partner", "partner") : null}
         disabled={pending}
+        marriageByPartnerId={(partnerId) =>
+          indexes.partnerMarriage.get(partnerEdgeKey(person.id, partnerId)) ?? null
+        }
       />
       {editing ? (
         <div className="mt-2">
@@ -1181,12 +1190,18 @@ function RelationList({
   onFocus,
   onRemove,
   disabled,
+  marriageByPartnerId,
 }: {
   title: string;
   people: TreePerson[];
   onFocus: (id: string) => void;
   onRemove: ((id: string) => void) | null;
   disabled?: boolean;
+  // Only set for the partners list. Given a partner id, returns the
+  // marriage edge metadata (date/place) between the focused person and
+  // that partner, or null. A function (not a Map) so the partners list
+  // doesn't need to know about edge-key internals.
+  marriageByPartnerId?: (id: string) => { date: string | null; place: string | null } | null;
 }) {
   const t = useT();
   return (
@@ -1198,7 +1213,11 @@ function RelationList({
         <div className="text-xs text-neutral-400">{t("noRelations")}</div>
       ) : (
         <ul className="space-y-1">
-          {people.map((p) => (
+          {people.map((p) => {
+            const marriage = marriageByPartnerId?.(p.id) ?? null;
+            const marriageDate = marriage ? formatDateEuropean(marriage.date) : null;
+            const marriagePlace = marriage?.place ?? null;
+            return (
             <li
               key={p.id}
               className="group flex items-center justify-between rounded border border-neutral-200 px-2 py-1 text-sm hover:bg-neutral-50"
@@ -1208,9 +1227,15 @@ function RelationList({
                 onClick={() => onFocus(p.id)}
                 className="flex-1 truncate text-left"
               >
-                {p.name || t("unnamed")}
+                <span>{p.name || t("unnamed")}</span>
                 {yearOf(p.birth) ? (
                   <span className="ml-2 text-xs text-neutral-500">{yearOf(p.birth)}</span>
+                ) : null}
+                {marriageDate || marriagePlace ? (
+                  <span className="ml-2 text-xs text-neutral-500">
+                    {marriageDate ? `${t("marriedAbbr")} ${marriageDate}` : t("marriedAbbr")}
+                    {marriagePlace ? ` · ${marriagePlace}` : null}
+                  </span>
                 ) : null}
               </button>
               {onRemove ? (
@@ -1225,7 +1250,8 @@ function RelationList({
                 </button>
               ) : null}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>
