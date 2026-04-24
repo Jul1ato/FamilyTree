@@ -24,6 +24,7 @@ import { startViewTransition } from "@/lib/view-transition";
 import { PersonCard } from "./PersonCard";
 import { Connectors } from "./Connectors";
 import { InfoTip } from "./InfoTip";
+import { Spinner } from "@/components/ui/Spinner";
 import { useT } from "@/lib/i18n/context";
 
 const PersonDrawer = dynamic(
@@ -31,7 +32,7 @@ const PersonDrawer = dynamic(
   {
     ssr: false,
     loading: () => (
-      <aside className="flex h-full w-[360px] shrink-0 border-l border-neutral-200 bg-white animate-pulse" />
+      <aside className="flex h-full w-[360px] shrink-0 border-l border-neutral-200 bg-white" />
     ),
   }
 );
@@ -1147,11 +1148,9 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
             </div>
           ) : (
             <div className="absolute inset-0 flex items-center justify-center bg-neutral-50">
-              <div className="flex flex-col items-center gap-3">
-                <div className="relative h-8 w-8">
-                  <div className="absolute inset-0 rounded-full border-2 border-neutral-300 border-t-amber-500 animate-spin" />
-                </div>
-                <p className="text-sm text-neutral-500 animate-pulse">{t("loadingTree")}</p>
+              <div className="ft-fade-in flex flex-col items-center gap-3">
+                <Spinner size="lg" />
+                <p className="text-sm text-neutral-500">{t("loadingTree")}</p>
               </div>
             </div>
           )}
@@ -1385,11 +1384,9 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
           </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-neutral-50">
-            <div className="flex flex-col items-center gap-3">
-              <div className="relative h-10 w-10">
-                <div className="absolute inset-0 rounded-full border-3 border-neutral-200 border-t-amber-500 animate-spin" />
-              </div>
-              <p className="text-sm text-neutral-500 animate-pulse">{t("computingLayout")}</p>
+            <div className="ft-fade-in flex flex-col items-center gap-3">
+              <Spinner size="lg" />
+              <p className="text-sm text-neutral-500">{t("computingLayout")}</p>
             </div>
           </div>
         )}

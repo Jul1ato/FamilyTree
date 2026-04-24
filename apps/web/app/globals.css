@@ -1,1 +1,70 @@
 @import "tailwindcss";
+
+/* ─── Loading animations ──────────────────────────────────────────────
+ * Custom keyframes for the Spinner + Skeleton components. Kept small
+ * and quiet — slow soft-pulse on dots, gentle shimmer sweep on skeleton
+ * blocks. Easier on the eye than Tailwind's animate-pulse/spin defaults,
+ * and visually consistent across the app.
+ */
+
+@keyframes ft-soft-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ft-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes ft-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ft-dot {
+  animation: ft-soft-pulse 1.2s ease-in-out infinite;
+}
+
+.ft-fade-in {
+  animation: ft-fade-in 0.35s ease-out both;
+}
+
+/* Skeleton block: neutral-200 base with a white-ish sheen sweeping
+ * across. Use `.ft-skeleton` directly or via the <Skeleton/> component.
+ */
+.ft-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: rgb(229 229 229);
+}
+
+.ft-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: ft-shimmer 1.6s ease-in-out infinite;
+}

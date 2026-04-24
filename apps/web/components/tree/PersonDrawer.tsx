@@ -22,6 +22,7 @@ import { PersonPicker } from "./PersonPicker";
 import { useT } from "@/lib/i18n/context";
 import { compressImageForUpload } from "@/lib/image";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
+import { Spinner } from "@/components/ui/Spinner";
 
 export interface PersonRelations {
   parents: TreePerson[];
@@ -552,9 +553,7 @@ function EditForm({
           disabled={!dirty || pending}
           className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300 flex items-center gap-2"
         >
-          {pending && (
-            <div className="h-3 w-3 rounded-full border-2 border-white border-t-transparent animate-spin" />
-          )}
+          {pending && <Spinner size="xs" tone="white" label={t("updating")} />}
           {pending ? t("updating") : t("update")}
         </button>
         <button
@@ -898,9 +897,7 @@ function DeletePersonButton({
               disabled={pending}
               className="rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300 flex items-center gap-1"
             >
-              {pending && (
-                <div className="h-2.5 w-2.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
-              )}
+              {pending && <Spinner size="xs" tone="white" label={t("deleting")} />}
               {pending ? t("deleting") : t("yesDelete")}
             </button>
             <button
@@ -1143,11 +1140,7 @@ function RelationList({
                   aria-label={`Remove ${p.name}`}
                   className="ml-2 rounded px-1 text-xs text-neutral-400 opacity-0 hover:text-red-600 group-hover:opacity-100 disabled:cursor-not-allowed flex items-center justify-center w-5 h-5"
                 >
-                  {disabled ? (
-                    <div className="h-2 w-2 rounded-full border border-neutral-400 border-t-red-600 animate-spin" />
-                  ) : (
-                    "✕"
-                  )}
+                  {disabled ? <Spinner size="xs" tone="red" /> : "✕"}
                 </button>
               ) : null}
             </li>
