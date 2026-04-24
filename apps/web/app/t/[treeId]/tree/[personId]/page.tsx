@@ -34,8 +34,19 @@ export default async function TreeCanvas({
   const canManagePrivacy =
     membership?.role === "owner" || membership?.role === "admin";
 
+  // Preload the tree payload in parallel with the JS bundle. React 19
+  // hoists <link> to <head>, so the browser starts the fetch as soon
+  // as it parses the HTML — the FamilyTreeViewer useEffect then finds
+  // the response already in the preload cache and resolves instantly.
+  // URL must match what the client fetches on a cold load: "since="
+  // (empty version string from an empty IDB). Warm loads send a real
+  // `since=V` that won't match the preload URL — that's fine, they're
+  // already fast via IDB. Omitting `crossOrigin` keeps the preload's
+  // credentials mode aligned with the same-origin credentialed fetch.
+  const payloadUrl = `/api/trees/${treeId}/payload?since=`;
   return (
     <div className="fixed inset-x-0 bottom-0 top-[50px]">
+      <link rel="preload" as="fetch" href={payloadUrl} fetchPriority="high" />
       <FamilyTreeViewer
         treeId={treeId}
         focusedId={personId}

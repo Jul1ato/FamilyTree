@@ -9,7 +9,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // RLS on persons (is_tree_member) gates visibility — calling the RPC
 // under the user's session returns null for non-members and the
 // handler maps that to 404.
+//
+// Edge runtime matches the payload route — both are tight RPC calls
+// behind session cookies, and edge gives ~10-50ms cold-start vs Node's
+// ~200-500ms. Response is a single person's details (<1KB), well under
+// any edge limits.
 
+export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
 export async function GET(

@@ -16,7 +16,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 //
 // RLS is enforced by the user's session cookie — a non-member gets
 // empty arrays from the RPC.
+//
+// Edge runtime: the 99% cache-hit path is a single get_tree_version
+// RPC call and a 204 reply. Edge runtime has ~10-50ms cold starts vs
+// Node's ~200-500ms, and runs at the POP nearest the user. The full
+// payload (~90KB gzipped) stays comfortably under the 4MB edge
+// response-body limit, so we use edge for the whole route rather than
+// splitting it into two handlers.
 
+export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
 export async function GET(

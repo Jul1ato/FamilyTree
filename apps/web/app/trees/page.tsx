@@ -49,6 +49,7 @@ export default async function TreesPage() {
             <li key={t_.id}>
               <Link
                 href={`/t/${t_.id}`}
+                prefetch={true}
                 className="flex items-center justify-between px-4 py-3 hover:bg-neutral-50"
               >
                 <span className="font-medium">{t_.name}</span>

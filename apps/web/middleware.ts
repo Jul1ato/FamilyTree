@@ -18,15 +18,23 @@ const CSP = [
   "form-action 'self'",
 ].join("; ");
 
-// Authenticated JSON endpoints that handle their own auth via RLS on
-// the session cookie. Skipping updateSession() for these saves the
-// supabase.auth.getUser() network round-trip (~50-100ms). Tokens still
-// refresh on the preceding page navigation, which DOES run through
-// updateSession — the tree viewer revalidation/drawer lazy-load both
-// happen after the page is already mounted with fresh cookies.
+// Paths that handle their own auth freshness via ensureFreshSession()
+// inside the route/layout. Skipping updateSession() here saves the
+// supabase.auth.getUser() network round-trip (~50-150ms) on every
+// matching request — a major win for /trees → /t/{id} navigation and
+// intra-tree tab switches, where the layout re-runs per click.
+//
+// The route/layout is responsible for calling ensureFreshSession(db)
+// right after createSupabaseServerClient(); it only hits the network
+// when the token is actually near-expiry.
+//
+// Also covered:
+//   * /api/trees/{id}/payload and /api/persons/{id}  (RLS-backed APIs)
+//   * /t/{id} and every sub-path                     (tree layout refresh)
 const AUTH_REFRESH_SKIP = [
   /^\/api\/trees\/[0-9a-f-]{36}\/payload\b/,
   /^\/api\/persons\/[0-9a-f-]{36}\b/,
+  /^\/t\/[0-9a-f-]{36}(\/|$)/,
 ];
 
 export async function middleware(request: NextRequest) {
