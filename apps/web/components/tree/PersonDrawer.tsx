@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { TreePerson, TreeRelation } from "@/lib/tree/types";
 import type { TreeIndexes } from "@/lib/tree/indexes";
 import { computeFamilyToHide } from "@/lib/tree/hide-family";
+import { formatDateEuropean, yearOf } from "@/lib/date";
 import {
   addRelation,
   bulkHidePersons,
@@ -229,8 +230,8 @@ function ReadView({
       </div>
       <Row label={t("nickname")} value={person.nickname} />
       <div className="grid grid-cols-2 gap-2">
-        <Row label={t("birth")} value={person.birth ?? ""} small />
-        <Row label={t("death")} value={person.death ?? ""} small />
+        <Row label={t("birth")} value={formatDateEuropean(person.birth) ?? ""} small />
+        <Row label={t("death")} value={formatDateEuropean(person.death) ?? ""} small />
       </div>
       <Row label={t("status")} value={statusLabel()} />
       <Row label={t("notes")} value={person.notes ?? ""} multiline />
@@ -1202,8 +1203,8 @@ function RelationList({
                 className="flex-1 truncate text-left"
               >
                 {p.name || t("unnamed")}
-                {p.birth ? (
-                  <span className="ml-2 text-xs text-neutral-500">{p.birth}</span>
+                {yearOf(p.birth) ? (
+                  <span className="ml-2 text-xs text-neutral-500">{yearOf(p.birth)}</span>
                 ) : null}
               </button>
               {onRemove ? (
