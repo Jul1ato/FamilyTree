@@ -131,7 +131,11 @@ export default async function TreeLayout({
     <div className="flex min-h-screen flex-col">
       <header className="flex items-center justify-between border-b border-neutral-200 bg-white px-4 py-3">
         <div className="flex items-center gap-3">
-          <Link href="/trees" className="text-sm text-neutral-500 hover:text-neutral-900">
+          <Link
+            href="/trees"
+            prefetch={true}
+            className="text-sm text-neutral-500 hover:text-neutral-900"
+          >
             {t("navBackToTrees")}
           </Link>
           <h1 className="text-base font-semibold">{tree.name}</h1>

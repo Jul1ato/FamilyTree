@@ -1,17 +1,25 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 
 export default async function TreesPage() {
   const db = await createSupabaseServerClient();
+  // getSession() reads the cookie locally (no network). Middleware
+  // skips updateSession() for /trees, so we own freshness here:
+  // ensureFreshSession only hits the auth server when the token is
+  // within 60s of expiry. Normal path: <5ms vs the old ~50-100ms.
   const {
-    data: { user },
-  } = await db.auth.getUser();
+    data: { session },
+  } = await db.auth.getSession();
+  const user = session?.user ?? null;
   if (!user) redirect("/login?next=/trees");
+  await ensureFreshSession(db as unknown as SupabaseClient);
 
   const t = await getT();
 

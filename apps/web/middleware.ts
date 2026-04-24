@@ -35,6 +35,10 @@ const AUTH_REFRESH_SKIP = [
   /^\/api\/trees\/[0-9a-f-]{36}\/payload\b/,
   /^\/api\/persons\/[0-9a-f-]{36}\b/,
   /^\/t\/[0-9a-f-]{36}(\/|$)/,
+  // /trees (list) and its sub-routes: the page handler owns its own
+  // freshness via ensureFreshSession(). Skipping updateSession() here
+  // makes "Back to trees" feel immediate when the router cache is cold.
+  /^\/trees(\/|$)/,
 ];
 
 export async function middleware(request: NextRequest) {
