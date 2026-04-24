@@ -171,6 +171,7 @@ export function PersonDrawer({
             detailsLoaded={person.notes !== null}
           />
         )}
+        <TimelineSection personId={person.id} />
         <RelationsSection
           treeId={treeId}
           person={person}
@@ -180,7 +181,6 @@ export function PersonDrawer({
           onFocus={onFocus}
           onPatchRelations={onPatchRelations}
         />
-        <TimelineSection personId={person.id} />
       </div>
     </aside>
   );
