@@ -72,7 +72,7 @@ export function MembersManager({
     });
   }
 
-  function doChangeRole(userId: string, newRole: "viewer" | "editor") {
+  function doChangeRole(userId: string, newRole: "viewer" | "editor" | "admin") {
     setError(null);
     startTransition(async () => {
       const result = await changeMemberRole(treeId, userId, newRole);
@@ -122,12 +122,16 @@ export function MembersManager({
                         value={m.role}
                         disabled={pending}
                         onChange={(e) =>
-                          doChangeRole(m.userId, e.target.value as "viewer" | "editor")
+                          doChangeRole(
+                            m.userId,
+                            e.target.value as "viewer" | "editor" | "admin"
+                          )
                         }
                         className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs disabled:cursor-not-allowed"
                       >
                         <option value="viewer">{t("roleViewer")}</option>
                         <option value="editor">{t("roleEditor")}</option>
+                        <option value="admin">{t("roleAdmin")}</option>
                       </select>
                       {!isSelf && (
                         <button
@@ -161,6 +165,7 @@ export function MembersManager({
             >
               <option value="viewer">{t("viewerDescription")}</option>
               <option value="editor">{t("editorDescription")}</option>
+              <option value="admin">{t("adminDescription")}</option>
             </select>
           </label>
           <button
@@ -216,6 +221,8 @@ export function MembersManager({
               const inviteRole =
                 i.role === "owner"
                   ? t("roleOwner")
+                  : i.role === "admin"
+                  ? t("roleAdmin")
                   : i.role === "editor"
                   ? t("roleEditor")
                   : t("roleViewer");
@@ -271,6 +278,8 @@ export function MembersManager({
               const inviteRole =
                 i.role === "owner"
                   ? t("roleOwner")
+                  : i.role === "admin"
+                  ? t("roleAdmin")
                   : i.role === "editor"
                   ? t("roleEditor")
                   : t("roleViewer");

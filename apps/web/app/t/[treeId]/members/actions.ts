@@ -8,7 +8,7 @@ import { CreateInviteSchema, ChangeMemberRoleSchema } from "@/lib/validation/sch
 import { inviteRateLimit } from "@/lib/ratelimit";
 import logger from "@/lib/logger";
 
-export type InviteRole = "viewer" | "editor";
+export type InviteRole = "viewer" | "editor" | "admin";
 
 export type CreateInviteResult =
   | { ok: true; code: string; url: string }
@@ -187,7 +187,7 @@ export async function acceptInvite(code: string): Promise<AcceptInviteResult> {
 export interface Member {
   userId: string;
   email: string;
-  role: "owner" | "editor" | "viewer";
+  role: "owner" | "admin" | "editor" | "viewer";
   addedAt: string;
 }
 
@@ -267,7 +267,7 @@ export async function removeMember(
 export async function changeMemberRole(
   treeId: string,
   userId: string,
-  newRole: "viewer" | "editor"
+  newRole: "viewer" | "editor" | "admin"
 ): Promise<MemberActionResult> {
   const validated = ChangeMemberRoleSchema.safeParse({ treeId, userId, newRole });
   if (!validated.success) {

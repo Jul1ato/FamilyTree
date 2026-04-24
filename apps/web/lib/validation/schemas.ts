@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const ROLE_ENUM = z.enum(["viewer", "editor"]);
+export const ROLE_ENUM = z.enum(["viewer", "editor", "admin"]);
 export type ValidRole = z.infer<typeof ROLE_ENUM>;
 
 export const PersonEditsSchema = z.object({
@@ -15,6 +15,9 @@ export const PersonEditsSchema = z.object({
   alive:         z.boolean().nullable(),
   notes:         z.string().max(10_000),
   isPlaceholder: z.boolean(),
+  // Optional because editors don't send it. Server-side we additionally
+  // gate the write on can_manage_privacy (owner/admin only).
+  hidden:        z.boolean().optional(),
 });
 
 export const CreatePersonSchema = z.object({

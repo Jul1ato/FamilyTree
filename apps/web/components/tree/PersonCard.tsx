@@ -42,6 +42,8 @@ function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) 
 
   const initial = person.name?.[0]?.toUpperCase() ?? "?";
 
+  const hidden = !!person.hidden;
+
   return (
     <button
       type="button"
@@ -49,7 +51,9 @@ function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) 
       style={{
         width: "100%",
         height: "100%",
-        opacity: dimmed ? 0.25 : 1,
+        // Hidden persons render further desaturated so they're
+        // visually distinct from a merely dimmed (out-of-lineage) card.
+        opacity: dimmed ? 0.25 : hidden ? 0.5 : 1,
         transition: "opacity 120ms ease",
       }}
       className={[
@@ -57,6 +61,7 @@ function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) 
         "border border-neutral-200 border-l-4",
         borderColor,
         focused ? "ring-2 ring-neutral-900" : inLineage ? "ring-1 ring-amber-400" : "",
+        hidden ? "border-dashed bg-neutral-50" : "",
       ].join(" ")}
     >
       <div className="shrink-0 h-9 w-9 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center border border-neutral-200">
@@ -73,8 +78,13 @@ function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) 
         )}
       </div>
       <div className="flex flex-col min-w-0 flex-1 gap-0.5">
-        <div className="w-full truncate text-sm font-medium leading-tight">
-          {person.name || "(unnamed)"}
+        <div className="flex w-full items-center gap-1 truncate text-sm font-medium leading-tight">
+          <span className="truncate">{person.name || "(unnamed)"}</span>
+          {hidden ? (
+            <span className="shrink-0 rounded bg-neutral-200 px-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
+              hidden
+            </span>
+          ) : null}
         </div>
         <div className="flex w-full items-center justify-between gap-2 text-xs text-neutral-500">
           <span className="truncate">

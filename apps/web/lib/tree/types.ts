@@ -19,6 +19,12 @@ export interface TreePerson {
   // The slim tree payload omits notes; the drawer fetches them lazily.
   notes: string | null;
   isPlaceholder: boolean;
+  // True when the person has been hidden via the privacy controls.
+  // Only owners/admins ever see `true` — for viewers/editors the
+  // person is filtered out of the payload server-side, so the default
+  // is `false`. Optional for backward compat with IDB entries cached
+  // before this field existed.
+  hidden?: boolean;
   avatarPath: string | null; // storage path in person-avatars bucket
   // Public URL, precomputed server-side at normalize time so cards
   // don't rebuild the string on every render. Optional for backward

@@ -36,6 +36,11 @@ export interface PersonEdits {
   alive: boolean | null;
   notes: string;
   isPlaceholder: boolean;
+  // Present only when the caller has admin/owner role and the form
+  // rendered the privacy toggle. Server-side we verify permission
+  // again before including it in the UPDATE — editor forms never even
+  // set this field, so it's optional on the wire.
+  hidden?: boolean;
 }
 
 export type UpdatePersonResult =
@@ -58,24 +63,42 @@ export async function updatePerson(
 
   const db = await createSupabaseServerClient();
 
-  // The RLS write policy requires the caller to be owner/editor. An
-  // unauthorized user's update silently affects 0 rows — we distinguish
-  // that from a genuine conflict by re-fetching after.
+  // Build the update payload. `hidden` only flows through when the
+  // caller is owner/admin on this tree — an editor who POSTs hidden=true
+  // has the field silently dropped here. Defense-in-depth: a BEFORE
+  // UPDATE trigger on persons also raises if hidden changes without
+  // can_manage_privacy, so a direct DB write can't bypass this.
+  const updatePayload: Record<string, unknown> = {
+    name: edits.name.trim(),
+    first_name: edits.firstName.trim(),
+    middle_name: edits.middleName.trim(),
+    surname: edits.surname.trim(),
+    nickname: edits.nickname.trim(),
+    gender: edits.gender,
+    birth_date_raw: edits.birthDateRaw.trim() || null,
+    death_date_raw: edits.deathDateRaw.trim() || null,
+    alive: edits.alive,
+    notes: edits.notes,
+    is_placeholder: edits.isPlaceholder,
+  };
+  if (edits.hidden !== undefined) {
+    const { data: canManage } = await (db as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>
+      ) => Promise<{ data: unknown; error: unknown }>;
+    }).rpc("can_manage_privacy", { t: treeId });
+    if (canManage === true) {
+      updatePayload.hidden = edits.hidden;
+    }
+  }
+
+  // The RLS write policy requires the caller to be owner/admin/editor.
+  // An unauthorized user's update silently affects 0 rows — we
+  // distinguish that from a genuine conflict by re-fetching after.
   const { data: updated, error } = await db
     .from("persons")
-    .update({
-      name: edits.name.trim(),
-      first_name: edits.firstName.trim(),
-      middle_name: edits.middleName.trim(),
-      surname: edits.surname.trim(),
-      nickname: edits.nickname.trim(),
-      gender: edits.gender,
-      birth_date_raw: edits.birthDateRaw.trim() || null,
-      death_date_raw: edits.deathDateRaw.trim() || null,
-      alive: edits.alive,
-      notes: edits.notes,
-      is_placeholder: edits.isPlaceholder,
-    })
+    .update(updatePayload)
     .eq("id", personId)
     .eq("tree_id", treeId)
     .eq("updated_at", expectedUpdatedAt)

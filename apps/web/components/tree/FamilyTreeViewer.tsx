@@ -76,6 +76,12 @@ function easeOutCubic(t: number): number {
 interface Props {
   treeId: string;
   focusedId: string;
+  // True when the current user is owner or admin. Unlocks:
+  //   * the "Show hidden persons" toolbar toggle
+  //   * the "Hide this person" checkbox inside the drawer's edit form
+  // When false, both controls are omitted entirely — the server RPC
+  // already filters hidden persons out of the payload for these users.
+  canManagePrivacy: boolean;
 }
 
 const EMPTY_INDEXES: TreeIndexes = {
@@ -85,7 +91,7 @@ const EMPTY_INDEXES: TreeIndexes = {
   partnersOf: new Map(),
 };
 
-function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
+function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
   const t = useT();
 
   // Payload is loaded entirely client-side: IDB first (warm loads paint
@@ -100,17 +106,28 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
     setCurrentFocusId(focusedId);
   }
 
+  // Admin/owner-only toolbar toggle. When on, the viewer re-fetches
+  // the payload with includeHidden=1 so hidden persons reappear (with
+  // a "Hidden" badge). Unprivileged users never see the toggle; the
+  // server RPC still gates the flag on can_manage_privacy().
+  const [showHidden, setShowHidden] = useState(false);
+
   // Single effect that owns the data-loading state machine:
   //   1. Read IDB — if hit, paint immediately with cached data.
   //   2. Always fire a revalidation fetch with `?since=<cachedVersion>`.
   //      Empty `since` on a cache miss → API returns the full payload.
   //      Matching `since` → 204 (IDB is canonical).
   //      Otherwise → fresh payload, swap it in and re-cache.
+  //
+  // showHidden re-runs this effect. The IDB cache is treated as the
+  // non-hidden payload only: when showHidden flips on we skip the
+  // cache and fetch fresh with includeHidden=1. When it flips back we
+  // rehydrate from IDB then revalidate as usual.
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
-      const cached = await loadTreePayload(treeId);
+      const cached = showHidden ? null : await loadTreePayload(treeId);
       if (cancelled) return;
       let sinceVersion = "";
       if (cached) {
@@ -119,8 +136,11 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
       }
 
       try {
+        const qs = new URLSearchParams();
+        qs.set("since", sinceVersion);
+        if (showHidden) qs.set("includeHidden", "1");
         const res = await fetch(
-          `/api/trees/${treeId}/payload?since=${encodeURIComponent(sinceVersion)}`,
+          `/api/trees/${treeId}/payload?${qs.toString()}`,
           // priority: "high" races the payload against the worker chunk
           // on the network — without it the browser scheduler can park
           // the payload behind other low-priority fetches.
@@ -135,7 +155,11 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
         const body = (await res.json()) as { payload: TreePayload; version: string };
         if (cancelled) return;
         setLocalPayload(body.payload);
-        saveTreePayload(treeId, body.payload, body.version);
+        // Only cache the non-hidden view — IDB represents "what a
+        // regular viewer would see." An admin toggling show-hidden
+        // shouldn't poison the shared cache with hidden-bearing rows
+        // the next viewer/editor isn't allowed to see.
+        if (!showHidden) saveTreePayload(treeId, body.payload, body.version);
       } catch {
         // Offline / network error — if IDB had something, keep it;
         // otherwise surface a load error.
@@ -146,7 +170,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [treeId]);
+  }, [treeId, showHidden]);
 
   // Indexes built once per payload (13k persons + 22k relations ~2MB).
   // When the payload hasn't arrived yet, use empty indexes so hooks
@@ -1184,6 +1208,17 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
           {t("highlightLineage")}
         </label>
 
+        {canManagePrivacy ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={showHidden}
+              onChange={(e) => setShowHidden(e.target.checked)}
+            />
+            {t("showHiddenPersons")}
+          </label>
+        ) : null}
+
         <div className="flex flex-col gap-2">
           <button
             type="button"
@@ -1332,6 +1367,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId }: Props) {
           person={focusedPerson ?? null}
           relations={drawerRelations}
           allPersons={localPayload.persons}
+          canManagePrivacy={canManagePrivacy}
           onFocus={onFocus}
           onClose={() => startViewTransition(() => setDrawerOpen(false))}
           onPatchPerson={patchPerson}

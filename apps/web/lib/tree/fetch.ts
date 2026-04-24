@@ -32,6 +32,7 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
       alive: (row.alive as boolean | null) ?? null,
       notes: null,
       isPlaceholder: !!row.is_placeholder,
+      hidden: !!row.hidden,
       avatarPath: row.avatar_path ?? null,
       avatarUrl: avatarPublicUrl(row.avatar_path ?? null),
       // Precompute for the search hot path — one toLowerCase per person
@@ -55,10 +56,17 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
   return { persons, relations };
 }
 
-async function fetchRawPayload(db: SupabaseClient, treeId: string): Promise<TreePayload> {
+async function fetchRawPayload(
+  db: SupabaseClient,
+  treeId: string,
+  includeHidden: boolean
+): Promise<TreePayload> {
   const { data, error } = await (db as unknown as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
-  }).rpc("get_tree_payload_slim", { p_tree_id: treeId });
+  }).rpc("get_tree_payload_slim", {
+    p_tree_id: treeId,
+    p_include_hidden: includeHidden,
+  });
   if (error) throw error;
   return normalizeTreePayload(data as RawRpcResult | null);
 }
@@ -66,20 +74,29 @@ async function fetchRawPayload(db: SupabaseClient, treeId: string): Promise<Tree
 // Server-side variant of the revalidation endpoint: the caller already
 // has a Supabase client (e.g. the API route reusing the session cookie).
 // Returns the current version, and the payload only if it has changed.
+//
+// includeHidden is routed straight through to the RPC; the RPC itself
+// verifies can_manage_privacy() before honoring it, so passing `true`
+// from an unprivileged caller is a no-op (returns the filtered payload).
+// The `sinceVersion` short-circuit is skipped when includeHidden is set
+// because the same tree version represents different content in the two
+// modes — we never want a 204 to leave the caller staring at a stale
+// filtered payload after they toggled "show hidden" on.
 export async function fetchTreePayloadIfChanged(
   db: SupabaseClient,
   treeId: string,
-  sinceVersion: string
+  sinceVersion: string,
+  includeHidden = false
 ): Promise<{ version: string; payload: TreePayload | null }> {
   const { data: versionData, error: versionErr } = await (db as unknown as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   }).rpc("get_tree_version", { p_tree_id: treeId });
   if (versionErr) throw versionErr;
   const version = (versionData as string | null) ?? "";
-  if (version && version === sinceVersion) {
+  if (!includeHidden && version && version === sinceVersion) {
     return { version, payload: null };
   }
-  const payload = await fetchRawPayload(db, treeId);
+  const payload = await fetchRawPayload(db, treeId, includeHidden);
   return { version, payload };
 }
 
@@ -95,6 +112,7 @@ type RawPersonRow = {
   death_date: string | null;
   alive: boolean | null;
   is_placeholder: boolean | null;
+  hidden: boolean | null;
   avatar_path: string | null;
   updated_at: string | null;
 };

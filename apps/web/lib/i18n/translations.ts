@@ -13,6 +13,7 @@ const en = {
   navBackToTrees: "← trees",
   navMembers: "Members",
   navTrash: "Trash",
+  navPrivacy: "Privacy",
 
   // Trees list page
   yourTrees: "Your trees",
@@ -70,6 +71,7 @@ const en = {
   roleOwner: "owner",
   roleViewer: "viewer",
   roleEditor: "editor",
+  roleAdmin: "admin",
   requestEditAccess: "Request edit access",
   accessRequested: "Access requested",
   accessRequestSent: "Request sent — the owner has been notified.",
@@ -81,6 +83,7 @@ const en = {
   roleLabel: "Role",
   viewerDescription: "Viewer — can see the tree",
   editorDescription: "Editor — can see and edit",
+  adminDescription: "Admin — can edit and manage privacy",
   creating: "Creating…",
   createLink: "Create link",
   shareLinkExpires: "Share this link — it expires in 14 days.",
@@ -93,6 +96,15 @@ const en = {
   expired: "expired",
   acceptedInvites: "Accepted ({count})",
   acceptedAt: "accepted {date}",
+
+  // Privacy settings page
+  privacySettingsTitle: "Privacy — hidden persons",
+  privacySettingsIntro:
+    "People on this list are hidden from everyone who opens the tree, except owners and admins who turn on “Show hidden” in the tree view. Unhiding brings them back for everyone.",
+  noHiddenPersons: "No hidden persons yet. Use the checkbox in a person's edit drawer to hide them.",
+  hiddenPersonsCount: "Hidden persons ({count})",
+  unhide: "Unhide",
+  working: "Working…",
 
   // Invite landing page
   familyTreeInvite: "Family tree invite",
@@ -121,6 +133,8 @@ const en = {
   passwordsDontMatch: "Passwords don't match.",
   createAccount: "Create account",
   signIn: "Sign in",
+  continueWithGoogle: "Continue with Google",
+  orDivider: "or",
   alreadyHaveAccount: "Already have an account? Sign in",
   needAnAccount: "Need an account? Sign up",
 
@@ -159,6 +173,9 @@ const en = {
   statusLivingOption: "Living",
   statusDeceasedOption: "Deceased",
   placeholderCheckbox: "Placeholder (N.N.) — hidden from the visual tree",
+  hidePersonCheckbox: "Hide this person from the tree",
+  hidePersonHelp:
+    "Data is kept. Only owners and admins with “Show hidden” enabled will still see this person.",
   deleteThisPerson: "Delete this person",
   permanentlyDelete: "Permanently delete {name}?",
   deleteWarning:
@@ -198,6 +215,7 @@ const en = {
   descendantsTooltip:
     "How many generations of children, grandchildren, great-grandchildren… to draw below the focused person.",
   highlightLineage: "Highlight lineage",
+  showHiddenPersons: "Show hidden persons",
   centerOn: "Center on {name}",
   fitAll: "Fit all",
   zoomIn: "Zoom in (+)",
@@ -226,6 +244,7 @@ const nl: TranslationDict = {
   navBackToTrees: "← bomen",
   navMembers: "Leden",
   navTrash: "Prullenbak",
+  navPrivacy: "Privacy",
 
   // Trees list page
   yourTrees: "Uw bomen",
@@ -285,6 +304,7 @@ const nl: TranslationDict = {
   roleOwner: "eigenaar",
   roleViewer: "bekijker",
   roleEditor: "redacteur",
+  roleAdmin: "beheerder",
   requestEditAccess: "Vraag bewerkrechten aan",
   accessRequested: "Aanvraag verstuurd",
   accessRequestSent: "Aanvraag verstuurd — de eigenaar is geïnformeerd.",
@@ -296,6 +316,7 @@ const nl: TranslationDict = {
   roleLabel: "Rol",
   viewerDescription: "Bekijker — kan de boom zien",
   editorDescription: "Redacteur — kan de boom zien en bewerken",
+  adminDescription: "Beheerder — kan bewerken en privacy beheren",
   creating: "Aanmaken…",
   createLink: "Maak link",
   shareLinkExpires: "Deel deze link — verloopt over 14 dagen.",
@@ -308,6 +329,16 @@ const nl: TranslationDict = {
   expired: "verlopen",
   acceptedInvites: "Geaccepteerd ({count})",
   acceptedAt: "geaccepteerd {date}",
+
+  // Privacy settings page
+  privacySettingsTitle: "Privacy — verborgen personen",
+  privacySettingsIntro:
+    "Personen op deze lijst zijn verborgen voor iedereen die de boom opent, behalve eigenaren en beheerders die “Toon verborgen” aanzetten in het boomvenster. Zichtbaar maken toont ze weer voor iedereen.",
+  noHiddenPersons:
+    "Nog geen verborgen personen. Gebruik het vinkje in het bewerkingspaneel van een persoon om ze te verbergen.",
+  hiddenPersonsCount: "Verborgen personen ({count})",
+  unhide: "Zichtbaar maken",
+  working: "Bezig…",
 
   // Invite landing page
   familyTreeInvite: "Stamboom uitnodiging",
@@ -336,6 +367,8 @@ const nl: TranslationDict = {
   passwordsDontMatch: "Wachtwoorden komen niet overeen.",
   createAccount: "Account aanmaken",
   signIn: "Inloggen",
+  continueWithGoogle: "Doorgaan met Google",
+  orDivider: "of",
   alreadyHaveAccount: "Heb je al een account? Inloggen",
   needAnAccount: "Geen account? Registreren",
 
@@ -374,6 +407,9 @@ const nl: TranslationDict = {
   statusLivingOption: "Levend",
   statusDeceasedOption: "Overleden",
   placeholderCheckbox: "Plaatshouder (N.N.) — verborgen in de visuele boom",
+  hidePersonCheckbox: "Verberg deze persoon in de boom",
+  hidePersonHelp:
+    "De gegevens blijven bewaard. Alleen eigenaren en beheerders met “Toon verborgen” zien deze persoon nog.",
   deleteThisPerson: "Verwijder deze persoon",
   permanentlyDelete: "Permanent verwijderen {name}?",
   deleteWarning:
@@ -413,6 +449,7 @@ const nl: TranslationDict = {
   descendantsTooltip:
     "Hoeveel generaties kinderen, kleinkinderen, achterkleinkinderen… onder de gefocuste persoon worden getoond.",
   highlightLineage: "Markeer afkomstlijn",
+  showHiddenPersons: "Toon verborgen personen",
   centerOn: "Centreer op {name}",
   fitAll: "Alles passen",
   zoomIn: "Inzoomen (+)",

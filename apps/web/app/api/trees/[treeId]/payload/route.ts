@@ -25,6 +25,8 @@ export async function GET(
 ) {
   const { treeId } = await params;
   const since = req.nextUrl.searchParams.get("since") ?? "";
+  const includeHiddenReq =
+    req.nextUrl.searchParams.get("includeHidden") === "1";
 
   if (!/^[0-9a-f-]{36}$/i.test(treeId)) {
     return NextResponse.json({ error: "invalid tree id" }, { status: 400 });
@@ -36,8 +38,28 @@ export async function GET(
   // hours don't fall off a cliff when the access token expires.
   await ensureFreshSession(db);
 
+  // Only forward includeHidden to the RPC when the caller is actually
+  // owner or admin. The RPC does the same check server-side, so this
+  // is defense-in-depth; doing it here also lets us skip the version
+  // short-circuit correctly.
+  let includeHidden = false;
+  if (includeHiddenReq) {
+    const { data: canManage } = await (db as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>
+      ) => Promise<{ data: unknown; error: unknown }>;
+    }).rpc("can_manage_privacy", { t: treeId });
+    includeHidden = canManage === true;
+  }
+
   try {
-    const { version, payload } = await fetchTreePayloadIfChanged(db, treeId, since);
+    const { version, payload } = await fetchTreePayloadIfChanged(
+      db,
+      treeId,
+      since,
+      includeHidden
+    );
     if (payload === null) {
       return new NextResponse(null, { status: 204 });
     }

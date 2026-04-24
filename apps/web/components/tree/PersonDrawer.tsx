@@ -31,6 +31,9 @@ interface Props {
   person: TreePerson | null;
   relations: PersonRelations;
   allPersons: TreePerson[];
+  // True when the current viewer has owner or admin role. Controls
+  // whether the edit form renders the "Hide this person" checkbox.
+  canManagePrivacy: boolean;
   onFocus: (id: string) => void;
   onClose: () => void;
   onPatchPerson: (updated: TreePerson) => void;
@@ -42,6 +45,7 @@ export function PersonDrawer({
   person,
   relations,
   allPersons,
+  canManagePrivacy,
   onFocus,
   onClose,
   onPatchPerson,
@@ -137,6 +141,7 @@ export function PersonDrawer({
           <EditForm
             treeId={treeId}
             person={person}
+            canManagePrivacy={canManagePrivacy}
             onCancel={() => setEditing(false)}
             onSaved={() => setEditing(false)}
             onPatchPerson={onPatchPerson}
@@ -261,12 +266,14 @@ function Row({
 function EditForm({
   treeId,
   person,
+  canManagePrivacy,
   onCancel,
   onSaved,
   onPatchPerson,
 }: {
   treeId: string;
   person: TreePerson;
+  canManagePrivacy: boolean;
   onCancel: () => void;
   onSaved: () => void;
   onPatchPerson: (updated: TreePerson) => void;
@@ -279,6 +286,9 @@ function EditForm({
   // PersonDrawer), so `notes` is safe to coerce here. Wrapped in
   // useMemo so the dirty-check memo below sees a stable dep reference
   // across renders (fresh object per render → re-runs on every render).
+  // `hidden` is only present when the caller can manage privacy —
+  // an editor's form has no way to flip it, and the server action
+  // ignores a forged value regardless.
   const initial = useMemo<PersonEdits>(
     () => ({
       name: person.name,
@@ -292,8 +302,9 @@ function EditForm({
       alive: person.alive,
       notes: person.notes ?? "",
       isPlaceholder: person.isPlaceholder,
+      ...(canManagePrivacy ? { hidden: !!person.hidden } : {}),
     }),
-    [person]
+    [person, canManagePrivacy]
   );
   const [form, setForm] = useState<PersonEdits>(initial);
   // Shallow field-by-field compare — cheaper than JSON.stringify on every
@@ -311,7 +322,8 @@ function EditForm({
       form.deathDateRaw !== initial.deathDateRaw ||
       form.alive !== initial.alive ||
       form.notes !== initial.notes ||
-      form.isPlaceholder !== initial.isPlaceholder,
+      form.isPlaceholder !== initial.isPlaceholder ||
+      form.hidden !== initial.hidden,
     [form, initial]
   );
 
@@ -341,6 +353,7 @@ function EditForm({
           alive: form.alive,
           notes: form.notes,
           isPlaceholder: form.isPlaceholder,
+          hidden: form.hidden ?? person.hidden ?? false,
           updatedAt: result.updatedAt,
         });
         onSaved();
@@ -481,6 +494,22 @@ function EditForm({
         />
         {t("placeholderCheckbox")}
       </label>
+
+      {canManagePrivacy ? (
+        <label className="flex items-start gap-2 rounded border border-neutral-200 bg-neutral-50 p-2 text-xs">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={!!form.hidden}
+            onChange={(e) => setForm({ ...form, hidden: e.target.checked })}
+          />
+          <span>
+            <span className="font-medium">{t("hidePersonCheckbox")}</span>
+            <br />
+            <span className="text-neutral-500">{t("hidePersonHelp")}</span>
+          </span>
+        </label>
+      ) : null}
 
       {error ? (
         <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">

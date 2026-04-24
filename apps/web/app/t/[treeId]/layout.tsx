@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { ensureFreshSession } from "@/lib/supabase/ensure-session";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -63,16 +65,19 @@ export default async function TreeLayout({
   const t = await getT();
 
   const db = await createSupabaseServerClient();
-  // getSession() reads the cookie without a network round-trip; the
-  // middleware (lib/supabase/middleware.ts) already calls getUser() on
-  // every request to validate and refresh the JWT, so relying on the
-  // cookie here is safe for /t/[treeId]/* paths. Saves ~100-200ms per
-  // tab click since this layout re-runs on every intra-tree navigation.
+  // Middleware skips updateSession() for /t/* paths (see
+  // lib/supabase/middleware.ts AUTH_REFRESH_SKIP). We own session
+  // freshness here: getSession() reads the cookie locally (no network),
+  // then ensureFreshSession() triggers a refresh only when the token
+  // is within 60s of expiry. Happy path: <5ms. Expired path: one
+  // auth.getUser() round-trip — the same cost we used to pay per click
+  // via middleware, but now amortized to near-zero on fresh tokens.
   const {
     data: { session },
   } = await db.auth.getSession();
   const user = session?.user ?? null;
   if (!user) redirect(`/login?next=/t/${treeId}`);
+  await ensureFreshSession(db as unknown as SupabaseClient);
 
   // Membership is the only per-user query and also our tenant gate:
   // if the user isn't a member, RLS returns no row and we 404. We do
@@ -115,6 +120,8 @@ export default async function TreeLayout({
   const roleLabel = membership?.role
     ? (membership.role === "owner"
         ? t("roleOwner")
+        : membership.role === "admin"
+        ? t("roleAdmin")
         : membership.role === "editor"
         ? t("roleEditor")
         : t("roleViewer"))
@@ -148,6 +155,15 @@ export default async function TreeLayout({
               prefetch={true}
             >
               {t("navMembers")}
+            </Link>
+          ) : null}
+          {membership?.role === "owner" || membership?.role === "admin" ? (
+            <Link
+              href={`/t/${treeId}/settings/privacy`}
+              className="hover:text-neutral-900"
+              prefetch={true}
+            >
+              {t("navPrivacy")}
             </Link>
           ) : null}
           <Link
