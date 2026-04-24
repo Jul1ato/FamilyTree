@@ -58,6 +58,15 @@ export function computeLayout(
   if (!indexes.personById.has(focusedId)) return empty;
 
   // ── Phase 1: BFS window ───────────────────────────────────────────
+  // Cap on how many persons end up in a single layout. The underlying
+  // relatives-tree library starts throwing internal errors at a few
+  // hundred persons, and beyond that the canvas is too dense to read
+  // anyway. BFS from a "bridge" person — someone whose in-laws connect
+  // two otherwise independent family clusters — would otherwise snowball
+  // through both clusters and produce a 4k-person layout that calcTree
+  // can't handle. BFS-nearest wins: the initial person's closest ties
+  // land first, distant sideways links get clipped when the cap hits.
+  const WINDOW_CAP = 500;
   const allowed = new Set<string>();
   const bfsOrder = new Map<string, number>();
   let order = 0;
@@ -65,28 +74,30 @@ export function computeLayout(
   allowed.add(focusedId);
   bfsOrder.set(focusedId, order++);
 
-  while (queue.length > 0) {
+  const tryAdd = (id: string, col: number): boolean => {
+    if (allowed.size >= WINDOW_CAP) return false;
+    allowed.add(id);
+    bfsOrder.set(id, order++);
+    queue.push([id, col]);
+    return true;
+  };
+
+  bfs: while (queue.length > 0) {
     const [id, col] = queue.shift()!;
     for (const pid of indexes.partnersOf.get(id) ?? []) {
       if (allowed.has(pid) || isPlaceholder(indexes, pid)) continue;
-      allowed.add(pid);
-      bfsOrder.set(pid, order++);
-      queue.push([pid, col]);
+      if (!tryAdd(pid, col)) break bfs;
     }
     if (col + 1 <= gensDown) {
       for (const cid of indexes.childrenOf.get(id) ?? []) {
         if (allowed.has(cid) || isPlaceholder(indexes, cid)) continue;
-        allowed.add(cid);
-        bfsOrder.set(cid, order++);
-        queue.push([cid, col + 1]);
+        if (!tryAdd(cid, col + 1)) break bfs;
       }
     }
     if (col - 1 >= -gensUp) {
       for (const pid of indexes.parentsOf.get(id) ?? []) {
         if (allowed.has(pid) || isPlaceholder(indexes, pid)) continue;
-        allowed.add(pid);
-        bfsOrder.set(pid, order++);
-        queue.push([pid, col - 1]);
+        if (!tryAdd(pid, col - 1)) break bfs;
       }
     }
   }
