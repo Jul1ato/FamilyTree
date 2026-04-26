@@ -582,6 +582,10 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
   const wheelPanVelRef = useRef<{ vx: number; vy: number }>({ vx: 0, vy: 0 });
   // Mark the first fit-to-screen so we skip the tween on mount.
   const firstFitRef = useRef(true);
+  // Last canvas dims we auto-fit to. Used to skip the auto-fit when the
+  // layout reference changes but the tree shape didn't — e.g. a stale
+  // worker recompute resolves while the user is mid-`centerOnFocused`.
+  const lastFitDimsRef = useRef<{ w: number; h: number } | null>(null);
 
   const setViewport = useCallback((s: number, x: number, y: number) => {
     scaleRef.current = s;
@@ -820,14 +824,23 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
   // looks like the page is loading). Subsequent: tweened. We gate on
   // layout being non-null so the first "real" fit is the one that
   // consumes the no-tween slot, not a no-op before the worker returned.
+  // Skip the fit when the canvas dims haven't changed since the last
+  // fit, otherwise a stale worker recompute that lands mid-`centerOnFocused`
+  // would yank the user's centered view back to fit-all.
   useEffect(() => {
     if (!layout) return;
+    const w = layout.canvasWidth;
+    const h = layout.canvasHeight;
     if (firstFitRef.current) {
       firstFitRef.current = false;
+      lastFitDimsRef.current = { w, h };
       fitToScreen(false);
-    } else {
-      fitToScreen(true);
+      return;
     }
+    const last = lastFitDimsRef.current;
+    if (last && last.w === w && last.h === h) return;
+    lastFitDimsRef.current = { w, h };
+    fitToScreen(true);
   }, [fitToScreen, layout]);
 
   // Attach wheel / gesture listeners as NATIVE non-passive handlers.
