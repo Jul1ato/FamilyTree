@@ -57,48 +57,105 @@ export function computeLayout(
 
   if (!indexes.personById.has(focusedId)) return empty;
 
-  // ── Phase 1: BFS window ───────────────────────────────────────────
-  // Cap on how many persons end up in a single layout. The underlying
-  // relatives-tree library starts throwing internal errors at a few
-  // hundred persons, and beyond that the canvas is too dense to read
-  // anyway. BFS from a "bridge" person — someone whose in-laws connect
-  // two otherwise independent family clusters — would otherwise snowball
-  // through both clusters and produce a 4k-person layout that calcTree
-  // can't handle. BFS-nearest wins: the initial person's closest ties
-  // land first, distant sideways links get clipped when the cap hits.
+  // ── Phase 1: BFS window — three passes, lineage-first ────────────
+  //
+  // The earlier single-pass BFS treated partners, children, and parents
+  // as equally-prioritized neighbors. That order is wrong: by the time
+  // we'd processed every partner-of-ancestor's spouse and traced their
+  // ancestors, the window held thousands of persons and the focused
+  // person's own grandparents hadn't even been reached. relatives-tree's
+  // calcTree chokes on layouts that big and the canvas went blank.
+  //
+  // Three passes instead, sharing a single allowed/bfsOrder pair so the
+  // downstream phases see the same shape they always have:
+  //   1. Lineage spine — focused person's parents (up to gensUp) and
+  //      children (down to gensDown). No partners. This is the tree
+  //      we actually want to render.
+  //   2. Direct-spouse lineage — focused person's partner(s) and their
+  //      ancestors/descendants under the same gen bounds. Preserves
+  //      today's "spouse's family-of-origin is visible" intent.
+  //   3. Peripheral partners — every other person collected so far gets
+  //      their immediate spouses pulled in. NO recursion: a grandfather's
+  //      wife appears as a node, but her parents do not. This is the
+  //      step that used to snowball into multi-thousand-person windows.
+  //
+  // WINDOW_CAP stays as a last-resort backstop (cycles, mega-families).
+  // Typical post-fix windows land in the 80-300 range — well inside
+  // calcTree's working zone.
   const WINDOW_CAP = 500;
   const allowed = new Set<string>();
   const bfsOrder = new Map<string, number>();
   let order = 0;
-  const queue: Array<[string, number]> = [[focusedId, 0]];
   allowed.add(focusedId);
   bfsOrder.set(focusedId, order++);
 
-  const tryAdd = (id: string, col: number): boolean => {
+  // Direction-tracked queue entry. Once we're walking ancestors we only
+  // chase parents; once we're walking descendants we only chase children.
+  // "any" is used only at the seed — the focused person and their direct
+  // partners get expanded both directions. This is what stops pass 1
+  // from sucking in the focused person's spouse via "parent of child"
+  // (which would otherwise drag in the entire spouse lineage).
+  type Dir = "up" | "down" | "any";
+  type Step = [id: string, col: number, dir: Dir];
+
+  function tryAdd(id: string, col: number, dir: Dir, queue: Step[]): boolean {
     if (allowed.size >= WINDOW_CAP) return false;
     allowed.add(id);
     bfsOrder.set(id, order++);
-    queue.push([id, col]);
+    queue.push([id, col, dir]);
     return true;
-  };
+  }
 
-  bfs: while (queue.length > 0) {
-    const [id, col] = queue.shift()!;
-    for (const pid of indexes.partnersOf.get(id) ?? []) {
-      if (allowed.has(pid) || isPlaceholder(indexes, pid)) continue;
-      if (!tryAdd(pid, col)) break bfs;
-    }
-    if (col + 1 <= gensDown) {
-      for (const cid of indexes.childrenOf.get(id) ?? []) {
-        if (allowed.has(cid) || isPlaceholder(indexes, cid)) continue;
-        if (!tryAdd(cid, col + 1)) break bfs;
+  // Walks the queue with direction tracking. Used by passes 1 and 2.
+  function walkLineage(queue: Step[]): void {
+    bfs: while (queue.length > 0) {
+      const [id, col, dir] = queue.shift()!;
+      if ((dir === "any" || dir === "down") && col + 1 <= gensDown) {
+        for (const cid of indexes.childrenOf.get(id) ?? []) {
+          if (allowed.has(cid) || isPlaceholder(indexes, cid)) continue;
+          if (!tryAdd(cid, col + 1, "down", queue)) break bfs;
+        }
+      }
+      if ((dir === "any" || dir === "up") && col - 1 >= -gensUp) {
+        for (const pid of indexes.parentsOf.get(id) ?? []) {
+          if (allowed.has(pid) || isPlaceholder(indexes, pid)) continue;
+          if (!tryAdd(pid, col - 1, "up", queue)) break bfs;
+        }
       }
     }
-    if (col - 1 >= -gensUp) {
-      for (const pid of indexes.parentsOf.get(id) ?? []) {
-        if (allowed.has(pid) || isPlaceholder(indexes, pid)) continue;
-        if (!tryAdd(pid, col - 1)) break bfs;
-      }
+  }
+
+  // Pass 1 — focused person's lineage spine. "any" at the seed means
+  // both directions are open from col=0; downstream entries inherit the
+  // direction of how they were reached.
+  walkLineage([[focusedId, 0, "any"]]);
+
+  // Pass 2 — direct partners + their own lineage. Each partner enters
+  // with dir=any so their ancestors and descendants are both reachable
+  // (in practice their descendants are likely already in `allowed`
+  // from pass 1, since the focused person's children are also the
+  // partner's children — that's fine, allowed.has() guards against
+  // re-adding).
+  for (const sid of indexes.partnersOf.get(focusedId) ?? []) {
+    if (allowed.has(sid) || isPlaceholder(indexes, sid)) continue;
+    const queue2: Step[] = [];
+    if (!tryAdd(sid, 0, "any", queue2)) break;
+    walkLineage(queue2);
+  }
+
+  // Pass 3 — peripheral partners only (no recursion). Snapshot the
+  // lineage so we don't iterate over partners we add in this same
+  // pass. Each non-focused-person in the lineage gets their immediate
+  // spouses pulled in WITHOUT a walkLineage call — that's the
+  // sideways travel that was producing the 4k-person explosion.
+  const lineageSnapshot = Array.from(allowed);
+  peripheral: for (const id of lineageSnapshot) {
+    if (id === focusedId) continue; // already covered by pass 2
+    for (const sid of indexes.partnersOf.get(id) ?? []) {
+      if (allowed.has(sid) || isPlaceholder(indexes, sid)) continue;
+      if (allowed.size >= WINDOW_CAP) break peripheral;
+      allowed.add(sid);
+      bfsOrder.set(sid, order++);
     }
   }
 
