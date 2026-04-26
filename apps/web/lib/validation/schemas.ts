@@ -25,6 +25,42 @@ export const CreatePersonSchema = z.object({
   gender: z.enum(["M", "V", "X"]),
 });
 
+// Mirrors the `event_kind` Postgres enum from migration 0023. Keep these
+// in lockstep — the server cast to event_kind will reject anything else.
+export const LIFE_EVENT_KIND_ENUM = z.enum([
+  "baptism",
+  "burial",
+  "cremation",
+  "profession",
+  "residence",
+  "marriage_banns",
+  "divorce",
+  "witness_baptism",
+  "alias",
+  "origin",
+  "other",
+]);
+export type LifeEventKind = z.infer<typeof LIFE_EVENT_KIND_ENUM>;
+
+export const LifeEventEditsSchema = z.object({
+  kind:            LIFE_EVENT_KIND_ENUM,
+  eventDateRaw:    z.string().max(50),
+  eventDateEndRaw: z.string().max(50),
+  // Single freetext input. The server resolves it against `places` —
+  // an exact (case-insensitive) name match within the tree sets place_id
+  // and clears place_text; otherwise place_id is cleared and place_text
+  // is stored as-is.
+  placeText:       z.string().max(200),
+  profession:      z.string().max(200),
+  residence:       z.string().max(200),
+  area:            z.string().max(200),
+  houseNumber:     z.string().max(50),
+  specification:   z.string().max(200),
+  ageAtEvent:      z.number().int().min(0).max(150).nullable(),
+  isPrimary:       z.boolean(),
+  info:            z.string().max(2000),
+});
+
 export const CreateInviteSchema = z.object({
   treeId: z.string().uuid(),
   role:   ROLE_ENUM,

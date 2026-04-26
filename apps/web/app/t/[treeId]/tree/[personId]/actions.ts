@@ -2,8 +2,13 @@
 
 import { revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { PersonEditsSchema, CreatePersonSchema } from "@/lib/validation/schemas";
+import {
+  PersonEditsSchema,
+  CreatePersonSchema,
+  LifeEventEditsSchema,
+} from "@/lib/validation/schemas";
 import logger from "@/lib/logger";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Tag invalidation policy:
 //   - `tree:{id}` (tree payload RPC): NOT invalidated on person mutations.
@@ -815,5 +820,357 @@ export async function deletePersonAvatar(
     return { ok: false, error: "unknown", message: updateErr.message };
   }
 
+  return { ok: true };
+}
+
+// ─── Life events (CRUD) ───────────────────────────────────────────────
+//
+// Edits attach to the person whose drawer is open. The form has one
+// freetext "place" field — resolvePlace() converts it into either a
+// `place_id` (when an existing tree-scoped places row matches by name)
+// or a `place_text` fallback. Date inputs are the raw Haza-encoded
+// strings; the BEFORE INSERT/UPDATE trigger from migration 0023 decodes
+// them on write, so we never compute event_date client-side.
+//
+// No revalidateTag — life events aren't cached in any of the existing
+// tags. The drawer fetches via /api/persons/[id]/events with cache:
+// "no-store" and patches its local array on a successful mutation.
+
+export interface LifeEventEdits {
+  kind:
+    | "baptism"
+    | "burial"
+    | "cremation"
+    | "profession"
+    | "residence"
+    | "marriage_banns"
+    | "divorce"
+    | "witness_baptism"
+    | "alias"
+    | "origin"
+    | "other";
+  eventDateRaw: string;
+  eventDateEndRaw: string;
+  // Single freetext place input from the form. Server resolves it
+  // to (place_id, place_text) at write time — see resolvePlace below.
+  placeText: string;
+  profession: string;
+  residence: string;
+  area: string;
+  houseNumber: string;
+  specification: string;
+  ageAtEvent: number | null;
+  isPrimary: boolean;
+  info: string;
+}
+
+// Shape returned to the client for a freshly-created or freshly-updated
+// row. Mirrors the get_person_events RPC payload so the drawer can
+// patch its local events array without a re-fetch.
+export interface LifeEventRow {
+  id: string;
+  personId: string | null;
+  kind: string;
+  eventDate: string | null;
+  eventDateRaw: string | null;
+  eventDateEnd: string | null;
+  eventDateEndRaw: string | null;
+  placeId: string | null;
+  placeName: string | null;
+  placeText: string | null;
+  area: string | null;
+  houseNumber: string | null;
+  profession: string | null;
+  residence: string | null;
+  specification: string | null;
+  ageAtEvent: number | null;
+  isPrimary: boolean | null;
+  info: string | null;
+  updatedAt: string;
+}
+
+type DbWritablePayload = {
+  kind: LifeEventEdits["kind"];
+  event_date_raw: string | null;
+  event_date_end_raw: string | null;
+  place_id: string | null;
+  place_text: string;
+  profession: string;
+  residence: string;
+  area: string;
+  house_number: string;
+  specification: string;
+  age_at_event: number | null;
+  is_primary: boolean;
+  info: string;
+};
+
+// Resolve the form's freetext place into either a real FK or text
+// fallback. Case-insensitive name match scoped to the tree. If multiple
+// places share the name we take the oldest — the data model doesn't
+// distinguish them and matching consistently is more useful than
+// throwing.
+async function resolvePlace(
+  db: SupabaseClient,
+  treeId: string,
+  text: string
+): Promise<{ place_id: string | null; place_text: string }> {
+  const trimmed = text.trim();
+  if (!trimmed) return { place_id: null, place_text: "" };
+  const { data } = await db
+    .from("places")
+    .select("id, name")
+    .eq("tree_id", treeId)
+    .ilike("name", trimmed)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (data && (data as { id: string }).id) {
+    return { place_id: (data as { id: string }).id, place_text: "" };
+  }
+  return { place_id: null, place_text: trimmed };
+}
+
+async function buildWritePayload(
+  db: SupabaseClient,
+  treeId: string,
+  edits: LifeEventEdits
+): Promise<DbWritablePayload> {
+  const { place_id, place_text } = await resolvePlace(db, treeId, edits.placeText);
+  return {
+    kind: edits.kind,
+    event_date_raw: edits.eventDateRaw.trim() || null,
+    event_date_end_raw: edits.eventDateEndRaw.trim() || null,
+    place_id,
+    place_text,
+    profession: edits.profession.trim(),
+    residence: edits.residence.trim(),
+    area: edits.area.trim(),
+    house_number: edits.houseNumber.trim(),
+    specification: edits.specification.trim(),
+    age_at_event: edits.ageAtEvent,
+    is_primary: edits.isPrimary,
+    info: edits.info.trim(),
+  };
+}
+
+// After every write we re-read the row through the same join the read
+// path uses, so the client gets a payload identical in shape to
+// get_person_events. Keeps the drawer's local patch logic simple.
+async function readLifeEventRow(
+  db: SupabaseClient,
+  eventId: string
+): Promise<LifeEventRow | null> {
+  const { data } = await db
+    .from("life_events")
+    .select(
+      `id, person_id, kind, event_date, event_date_raw, event_date_end,
+       event_date_end_raw, place_id, place_text, area, house_number,
+       profession, residence, specification, age_at_event, is_primary,
+       info, updated_at, places:place_id ( name )`
+    )
+    .eq("id", eventId)
+    .maybeSingle();
+  if (!data) return null;
+  const row = data as Record<string, unknown> & {
+    places: { name: string } | { name: string }[] | null;
+  };
+  const placesField = row.places;
+  const placeName = Array.isArray(placesField)
+    ? placesField[0]?.name ?? null
+    : placesField?.name ?? null;
+  const nullIfEmpty = (v: unknown): string | null => {
+    const s = typeof v === "string" ? v : "";
+    return s === "" ? null : s;
+  };
+  return {
+    id: row.id as string,
+    personId: (row.person_id as string | null) ?? null,
+    kind: row.kind as string,
+    eventDate: (row.event_date as string | null) ?? null,
+    eventDateRaw: (row.event_date_raw as string | null) ?? null,
+    eventDateEnd: (row.event_date_end as string | null) ?? null,
+    eventDateEndRaw: (row.event_date_end_raw as string | null) ?? null,
+    placeId: (row.place_id as string | null) ?? null,
+    placeName,
+    placeText: nullIfEmpty(row.place_text),
+    area: nullIfEmpty(row.area),
+    houseNumber: nullIfEmpty(row.house_number),
+    profession: nullIfEmpty(row.profession),
+    residence: nullIfEmpty(row.residence),
+    specification: nullIfEmpty(row.specification),
+    ageAtEvent: (row.age_at_event as number | null) ?? null,
+    isPrimary: (row.is_primary as boolean | null) ?? null,
+    info: nullIfEmpty(row.info),
+    updatedAt: row.updated_at as string,
+  };
+}
+
+export type CreateLifeEventResult =
+  | { ok: true; event: LifeEventRow }
+  | {
+      ok: false;
+      error: "validation" | "forbidden" | "unknown";
+      message: string;
+    };
+
+export async function createLifeEvent(
+  treeId: string,
+  personId: string,
+  edits: LifeEventEdits
+): Promise<CreateLifeEventResult> {
+  const parsed = LifeEventEditsSchema.safeParse(edits);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "validation",
+      message: parsed.error.issues[0].message,
+    };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  const writable = await buildWritePayload(db, treeId, edits);
+
+  const { data, error } = await db
+    .from("life_events")
+    .insert({ ...writable, tree_id: treeId, person_id: personId })
+    .select("id")
+    .single();
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to edit this tree.",
+      };
+    }
+    logger.error({ err: error, treeId, personId }, "createLifeEvent failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  const row = await readLifeEventRow(db, (data as { id: string }).id);
+  if (!row) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Created event but couldn't read it back.",
+    };
+  }
+  return { ok: true, event: row };
+}
+
+export type UpdateLifeEventResult =
+  | { ok: true; event: LifeEventRow }
+  | {
+      ok: false;
+      error: "validation" | "conflict" | "forbidden" | "unknown";
+      message: string;
+    };
+
+export async function updateLifeEvent(
+  treeId: string,
+  eventId: string,
+  expectedUpdatedAt: string,
+  edits: LifeEventEdits
+): Promise<UpdateLifeEventResult> {
+  const parsed = LifeEventEditsSchema.safeParse(edits);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "validation",
+      message: parsed.error.issues[0].message,
+    };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  const writable = await buildWritePayload(db, treeId, edits);
+
+  const { data: updated, error } = await db
+    .from("life_events")
+    .update(writable)
+    .eq("id", eventId)
+    .eq("tree_id", treeId)
+    .eq("updated_at", expectedUpdatedAt)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    logger.error({ err: error, treeId, eventId }, "updateLifeEvent failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  if (!updated) {
+    // Either the row changed under us or RLS hid it. Distinguish via a
+    // direct select — same idiom as updatePerson.
+    const { data: exists } = await db
+      .from("life_events")
+      .select("updated_at")
+      .eq("id", eventId)
+      .eq("tree_id", treeId)
+      .maybeSingle();
+    if (!exists) {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to edit this event.",
+      };
+    }
+    return {
+      ok: false,
+      error: "conflict",
+      message:
+        "Someone else saved changes while you were editing. Reload to see the latest version.",
+    };
+  }
+
+  const row = await readLifeEventRow(db, eventId);
+  if (!row) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Updated event but couldn't read it back.",
+    };
+  }
+  return { ok: true, event: row };
+}
+
+export type DeleteLifeEventResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: "forbidden" | "not_found" | "unknown";
+      message: string;
+    };
+
+export async function deleteLifeEvent(
+  treeId: string,
+  eventId: string
+): Promise<DeleteLifeEventResult> {
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const { error, count } = await db
+    .from("life_events")
+    .delete({ count: "exact" })
+    .eq("id", eventId)
+    .eq("tree_id", treeId);
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to delete this event.",
+      };
+    }
+    return { ok: false, error: "unknown", message: error.message };
+  }
+  if ((count ?? 0) === 0) {
+    return {
+      ok: false,
+      error: "not_found",
+      message: "That event no longer exists. Reload to see the latest.",
+    };
+  }
   return { ok: true };
 }

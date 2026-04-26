@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { TreePerson, TreeRelation } from "@/lib/tree/types";
 import { partnerEdgeKey, type TreeIndexes } from "@/lib/tree/indexes";
@@ -9,12 +9,17 @@ import { formatDateEuropean, yearOf } from "@/lib/date";
 import {
   addRelation,
   bulkHidePersons,
+  createLifeEvent,
   createPersonAndLink,
+  deleteLifeEvent,
   deletePerson,
   deletePersonAvatar,
   removeRelation,
+  updateLifeEvent,
   updatePerson,
   uploadPersonAvatar,
+  type LifeEventEdits,
+  type LifeEventRow,
   type PersonEdits,
   type RelationKind,
   type UpdatePersonResult,
@@ -171,7 +176,7 @@ export function PersonDrawer({
             detailsLoaded={person.notes !== null}
           />
         )}
-        <TimelineSection personId={person.id} />
+        <TimelineSection treeId={treeId} personId={person.id} />
         <RelationsSection
           treeId={treeId}
           person={person}
@@ -187,13 +192,20 @@ export function PersonDrawer({
 }
 
 // Shape returned by GET /api/persons/[id]/events — mirrors the object
-// emitted by get_person_events. Fields added in migration 0024 are
-// optional for back-compat with pre-0024 deployments.
+// emitted by get_person_events. After migration 0025 the RPC also
+// returns updatedAt + the raw date strings + place_id so the edit form
+// can round-trip cleanly. Older fields are tolerated as nullable for
+// back-compat with pre-0025 deployments that haven't applied the
+// migration yet.
 interface DrawerLifeEvent {
   id: string;
+  personId?: string | null;
   kind: string;
   eventDate: string | null;
+  eventDateRaw?: string | null;
   eventDateEnd?: string | null;
+  eventDateEndRaw?: string | null;
+  placeId?: string | null;
   placeName: string | null;
   placeText: string | null;
   area?: string | null;
@@ -204,21 +216,61 @@ interface DrawerLifeEvent {
   ageAtEvent: number | null;
   isPrimary?: boolean | null;
   info: string | null;
+  // Always present after 0025; left optional so a stale fetch from a
+  // pre-0025 deployment doesn't blow up the type. The form falls back
+  // to "" which makes any update fail the compare-and-set with a
+  // graceful conflict message — preferable to a runtime crash.
+  updatedAt?: string;
+}
+
+// Sort key used by the RPC: event_date asc nulls last, then source_id.
+// We mirror that here so optimistic insert/update lands at the same
+// position the RPC would have returned.
+function compareEvents(a: DrawerLifeEvent, b: DrawerLifeEvent): number {
+  const ad = a.eventDate;
+  const bd = b.eventDate;
+  if (ad === bd) return 0;
+  if (ad === null) return 1;
+  if (bd === null) return -1;
+  return ad < bd ? -1 : 1;
 }
 
 // Lazy-loaded life-events timeline. Fetches once per distinct person
 // id when the drawer is open. Events stay in local state keyed on the
 // current person id so clicking a different person re-fetches rather
 // than showing stale data.
-function TimelineSection({ personId }: { personId: string }) {
+function TimelineSection({
+  treeId,
+  personId,
+}: {
+  treeId: string;
+  personId: string;
+}) {
   const t = useT();
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [events, setEvents] = useState<DrawerLifeEvent[]>([]);
   const [loading, setLoading] = useState(false);
+  // id of the row currently in edit mode, or "__new__" for the add form.
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const refetch = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/persons/${personId}/events`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const body = (await res.json()) as { events: DrawerLifeEvent[] };
+      setEvents(body.events ?? []);
+    } catch {
+      // Swallow — silent refetch.
+    }
+  }, [personId]);
 
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
+    setEditingId(null);
     (async () => {
       try {
         const res = await fetch(`/api/persons/${personId}/events`, { cache: "no-store" });
@@ -238,44 +290,463 @@ function TimelineSection({ personId }: { personId: string }) {
     };
   }, [personId]);
 
-  if (loadedFor !== personId || events.length === 0) return null;
+  if (loadedFor !== personId) return null;
+
+  function handleSaved(row: LifeEventRow, replacingId: string | null) {
+    setEvents((prev) => {
+      const next = prev.filter((x) => x.id !== row.id && x.id !== replacingId);
+      next.push(rowToDrawerEvent(row));
+      next.sort(compareEvents);
+      return next;
+    });
+    setEditingId(null);
+  }
+
+  function handleDeleted(id: string) {
+    setEvents((prev) => prev.filter((x) => x.id !== id));
+    setEditingId(null);
+  }
 
   return (
     <section className="border-t border-neutral-200 p-4">
       <div className="mb-2 text-xs font-medium uppercase tracking-wide text-neutral-500">
         {t("timelineSection")}
       </div>
+      {events.length === 0 && editingId !== "__new__" ? (
+        <div className="mb-2 text-xs text-neutral-400">{t("noEventsYet")}</div>
+      ) : null}
       <ol className="space-y-1.5">
-        {events.map((e) => (
-          <li
-            key={e.id}
-            className="flex items-start gap-2 text-xs text-neutral-700"
-          >
-            <span className="w-20 shrink-0 text-right font-mono text-neutral-500">
-              {timelineDateCell(e)}
-            </span>
-            <div className="min-w-0 flex-1">
-              <span className="font-medium text-neutral-800">
-                {eventKindLabel(e.kind, t)}
-              </span>
-              {e.isPrimary ? (
-                <span className="ml-1 rounded bg-neutral-200 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
-                  {t("primaryBadge")}
-                </span>
-              ) : null}
-              {timelineDetails(e) ? (
-                <span className="ml-1 text-neutral-600">
-                  {timelineDetails(e)}
-                </span>
-              ) : null}
-            </div>
+        {events.map((e) =>
+          editingId === e.id ? (
+            <li key={e.id}>
+              <LifeEventForm
+                treeId={treeId}
+                personId={personId}
+                event={e}
+                onCancel={() => setEditingId(null)}
+                onSaved={(row) => handleSaved(row, e.id)}
+                onDeleted={() => handleDeleted(e.id)}
+                onConflict={async () => {
+                  await refetch();
+                  setEditingId(null);
+                }}
+              />
+            </li>
+          ) : (
+            <TimelineRow
+              key={e.id}
+              event={e}
+              onEdit={() => setEditingId(e.id)}
+            />
+          )
+        )}
+        {editingId === "__new__" ? (
+          <li>
+            <LifeEventForm
+              treeId={treeId}
+              personId={personId}
+              event={null}
+              onCancel={() => setEditingId(null)}
+              onSaved={(row) => handleSaved(row, null)}
+              onDeleted={() => setEditingId(null)}
+              onConflict={async () => {
+                await refetch();
+                setEditingId(null);
+              }}
+            />
           </li>
-        ))}
+        ) : null}
       </ol>
+      {editingId !== "__new__" ? (
+        <button
+          type="button"
+          onClick={() => setEditingId("__new__")}
+          className="mt-3 text-xs font-medium text-neutral-600 hover:text-neutral-900"
+        >
+          {t("addEvent")}
+        </button>
+      ) : null}
       {loading ? (
         <div className="mt-2 text-xs text-neutral-400">{t("loading")}</div>
       ) : null}
     </section>
+  );
+}
+
+function TimelineRow({
+  event: e,
+  onEdit,
+}: {
+  event: DrawerLifeEvent;
+  onEdit: () => void;
+}) {
+  const t = useT();
+  return (
+    <li className="group flex items-start gap-2 text-xs text-neutral-700">
+      <span className="w-20 shrink-0 text-right font-mono text-neutral-500">
+        {timelineDateCell(e)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <span className="font-medium text-neutral-800">
+          {eventKindLabel(e.kind, t)}
+        </span>
+        {e.isPrimary ? (
+          <span className="ml-1 rounded bg-neutral-200 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
+            {t("primaryBadge")}
+          </span>
+        ) : null}
+        {timelineDetails(e) ? (
+          <span className="ml-1 text-neutral-600">
+            {timelineDetails(e)}
+          </span>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={onEdit}
+        title={t("editEventTitle")}
+        aria-label={t("editEventTitle")}
+        className="shrink-0 rounded px-1 text-neutral-400 opacity-0 transition-opacity hover:bg-neutral-100 hover:text-neutral-700 group-hover:opacity-100 focus:opacity-100"
+      >
+        ✎
+      </button>
+    </li>
+  );
+}
+
+// Convert a server-shaped LifeEventRow into the drawer's view shape.
+// They are nearly identical — kept as a separate fn so changes to the
+// wire shape stay localized.
+function rowToDrawerEvent(row: LifeEventRow): DrawerLifeEvent {
+  return {
+    id: row.id,
+    personId: row.personId,
+    kind: row.kind,
+    eventDate: row.eventDate,
+    eventDateRaw: row.eventDateRaw,
+    eventDateEnd: row.eventDateEnd,
+    eventDateEndRaw: row.eventDateEndRaw,
+    placeId: row.placeId,
+    placeName: row.placeName,
+    placeText: row.placeText,
+    area: row.area,
+    houseNumber: row.houseNumber,
+    profession: row.profession,
+    residence: row.residence,
+    specification: row.specification,
+    ageAtEvent: row.ageAtEvent,
+    isPrimary: row.isPrimary,
+    info: row.info,
+    updatedAt: row.updatedAt,
+  };
+}
+
+const LIFE_EVENT_KINDS: LifeEventEdits["kind"][] = [
+  "baptism",
+  "burial",
+  "cremation",
+  "profession",
+  "residence",
+  "marriage_banns",
+  "divorce",
+  "witness_baptism",
+  "alias",
+  "origin",
+  "other",
+];
+
+function emptyLifeEventEdits(): LifeEventEdits {
+  return {
+    kind: "other",
+    eventDateRaw: "",
+    eventDateEndRaw: "",
+    placeText: "",
+    profession: "",
+    residence: "",
+    area: "",
+    houseNumber: "",
+    specification: "",
+    ageAtEvent: null,
+    isPrimary: false,
+    info: "",
+  };
+}
+
+function eventToEdits(e: DrawerLifeEvent): LifeEventEdits {
+  // The kind enum is mirrored client-side; if the server ever returns
+  // something we don't know about, fall back to "other" so the form
+  // doesn't refuse to render.
+  const kind = (LIFE_EVENT_KINDS as string[]).includes(e.kind)
+    ? (e.kind as LifeEventEdits["kind"])
+    : "other";
+  return {
+    kind,
+    eventDateRaw: e.eventDateRaw ?? "",
+    eventDateEndRaw: e.eventDateEndRaw ?? "",
+    // Prefer the resolved place name (when there's a real FK) so editing
+    // can keep the link by leaving the input untouched.
+    placeText: e.placeName ?? e.placeText ?? "",
+    profession: e.profession ?? "",
+    residence: e.residence ?? "",
+    area: e.area ?? "",
+    houseNumber: e.houseNumber ?? "",
+    specification: e.specification ?? "",
+    ageAtEvent: e.ageAtEvent ?? null,
+    isPrimary: !!e.isPrimary,
+    info: e.info ?? "",
+  };
+}
+
+function LifeEventForm({
+  treeId,
+  personId,
+  event,
+  onCancel,
+  onSaved,
+  onDeleted,
+  onConflict,
+}: {
+  treeId: string;
+  personId: string;
+  event: DrawerLifeEvent | null;
+  onCancel: () => void;
+  onSaved: (row: LifeEventRow) => void;
+  onDeleted: () => void;
+  onConflict: () => void;
+}) {
+  const t = useT();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [form, setForm] = useState<LifeEventEdits>(
+    event ? eventToEdits(event) : emptyLifeEventEdits()
+  );
+  const isCreate = event === null;
+
+  function save() {
+    setError(null);
+    startTransition(async () => {
+      if (isCreate) {
+        const result = await createLifeEvent(treeId, personId, form);
+        if (result.ok) {
+          onSaved(result.event);
+        } else {
+          setError(result.message);
+        }
+        return;
+      }
+      const result = await updateLifeEvent(
+        treeId,
+        event!.id,
+        event!.updatedAt ?? "",
+        form
+      );
+      if (result.ok) {
+        onSaved(result.event);
+      } else if (result.error === "conflict") {
+        setError(result.message);
+        onConflict();
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  function doDelete() {
+    if (isCreate || !event) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await deleteLifeEvent(treeId, event.id);
+      if (result.ok || result.error === "not_found") {
+        onDeleted();
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+      className="space-y-2 rounded border border-neutral-200 bg-neutral-50 p-3 text-xs"
+    >
+      <Field label={t("eventKindLabel")}>
+        <select
+          value={form.kind}
+          onChange={(e) =>
+            setForm({ ...form, kind: e.target.value as LifeEventEdits["kind"] })
+          }
+          className={inputCls}
+        >
+          {LIFE_EVENT_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {eventKindLabel(k, t)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label={t("eventDateStart")}>
+          <input
+            value={form.eventDateRaw}
+            onChange={(e) => setForm({ ...form, eventDateRaw: e.target.value })}
+            placeholder={t("datePlaceholder")}
+            className={inputCls}
+          />
+        </Field>
+        <Field label={t("eventDateEnd")}>
+          <input
+            value={form.eventDateEndRaw}
+            onChange={(e) =>
+              setForm({ ...form, eventDateEndRaw: e.target.value })
+            }
+            placeholder={t("datePlaceholder")}
+            className={inputCls}
+          />
+        </Field>
+      </div>
+      <Field label={t("eventPlaceLabel")}>
+        <input
+          value={form.placeText}
+          onChange={(e) => setForm({ ...form, placeText: e.target.value })}
+          className={inputCls}
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label={t("eventProfessionLabel")}>
+          <input
+            value={form.profession}
+            onChange={(e) => setForm({ ...form, profession: e.target.value })}
+            className={inputCls}
+          />
+        </Field>
+        <Field label={t("eventResidenceLabel")}>
+          <input
+            value={form.residence}
+            onChange={(e) => setForm({ ...form, residence: e.target.value })}
+            className={inputCls}
+          />
+        </Field>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label={t("eventAreaLabel")}>
+          <input
+            value={form.area}
+            onChange={(e) => setForm({ ...form, area: e.target.value })}
+            className={inputCls}
+          />
+        </Field>
+        <Field label={t("eventHouseNumberLabel")}>
+          <input
+            value={form.houseNumber}
+            onChange={(e) => setForm({ ...form, houseNumber: e.target.value })}
+            className={inputCls}
+          />
+        </Field>
+      </div>
+      <Field label={t("eventSpecificationLabel")}>
+        <input
+          value={form.specification}
+          onChange={(e) => setForm({ ...form, specification: e.target.value })}
+          className={inputCls}
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-2 items-end">
+        <Field label={t("eventAgeLabel")}>
+          <input
+            type="number"
+            min={0}
+            max={150}
+            value={form.ageAtEvent ?? ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              setForm({
+                ...form,
+                ageAtEvent: v === "" ? null : Number(v),
+              });
+            }}
+            className={inputCls}
+          />
+        </Field>
+        <label className="flex items-center gap-2 pb-1.5">
+          <input
+            type="checkbox"
+            checked={form.isPrimary}
+            onChange={(e) => setForm({ ...form, isPrimary: e.target.checked })}
+          />
+          <span>{t("eventIsPrimaryLabel")}</span>
+        </label>
+      </div>
+      <Field label={t("eventInfoLabel")}>
+        <textarea
+          value={form.info}
+          onChange={(e) => setForm({ ...form, info: e.target.value })}
+          rows={2}
+          className={inputCls}
+        />
+      </Field>
+
+      {error ? (
+        <div className="rounded border border-red-200 bg-red-50 p-2 text-[11px] text-red-800">
+          {error}
+        </div>
+      ) : null}
+
+      <div className="flex items-center gap-2 pt-1">
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
+        >
+          {pending ? t("updating") : t("update")}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={pending}
+          className="rounded border border-neutral-300 px-3 py-1.5 text-xs text-neutral-700 hover:bg-neutral-50"
+        >
+          {t("cancel")}
+        </button>
+        {!isCreate ? (
+          confirmingDelete ? (
+            <div className="ml-auto flex items-center gap-1">
+              <span className="text-[11px] text-neutral-600">
+                {t("confirmDeleteEvent")}
+              </span>
+              <button
+                type="button"
+                onClick={doDelete}
+                disabled={pending}
+                className="rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700"
+              >
+                {t("yesDelete")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                disabled={pending}
+                className="rounded border border-neutral-300 px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-50"
+              >
+                {t("cancel")}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              disabled={pending}
+              className="ml-auto rounded border border-red-200 px-3 py-1.5 text-xs text-red-700 hover:bg-red-50"
+            >
+              {t("deleteEventTitle")}
+            </button>
+          )
+        ) : null}
+      </div>
+    </form>
   );
 }
 
