@@ -1,0 +1,189 @@
+import type { TreeIndexes } from "../../indexes";
+import type { TreePerson } from "../../types";
+
+// Synthetic test graphs for pedigree-v3 algorithm phases. Each
+// fixture builds a TreeIndexes-shaped object with just the fields
+// the algorithm reads (personById, parentsOf, childrenOf, partnersOf,
+// partnerMarriage). Person records are minimal stubs.
+
+function person(id: string, name: string): TreePerson {
+  return {
+    id,
+    name,
+    gender: "X",
+    nickname: "",
+    firstName: name,
+    middleName: "",
+    surname: "",
+    birth: null,
+    birthRaw: null,
+    birthPlace: null,
+    death: null,
+    deathRaw: null,
+    deathPlace: null,
+    alive: null,
+    notes: null,
+    isPlaceholder: false,
+    avatarPath: null,
+    updatedAt: "2026-01-01T00:00:00Z",
+  };
+}
+
+interface Builder {
+  add(id: string, name?: string): Builder;
+  parent(child: string, parent: string): Builder;
+  partner(a: string, b: string): Builder;
+  build(): TreeIndexes;
+}
+
+function builder(): Builder {
+  const personById = new Map<string, TreePerson>();
+  const parentsOf = new Map<string, string[]>();
+  const childrenOf = new Map<string, string[]>();
+  const partnersOf = new Map<string, string[]>();
+  const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => {
+    const arr = m.get(k);
+    if (arr) arr.push(v);
+    else m.set(k, [v]);
+  };
+  return {
+    add(id, name = id) {
+      personById.set(id, person(id, name));
+      return this;
+    },
+    parent(child, parent) {
+      push(parentsOf, child, parent);
+      push(childrenOf, parent, child);
+      return this;
+    },
+    partner(a, b) {
+      push(partnersOf, a, b);
+      push(partnersOf, b, a);
+      return this;
+    },
+    build() {
+      return {
+        personById,
+        parentsOf,
+        childrenOf,
+        partnersOf,
+        partnerMarriage: new Map(),
+      };
+    },
+  };
+}
+
+// Fixture 1 — Nuclear family.
+//   parents: P1, P2 (couple)
+//   children: focal (F), sibling (S)
+export function nuclearFamily(): { indexes: TreeIndexes; focal: string } {
+  const ix = builder()
+    .add("P1").add("P2").add("F").add("S")
+    .partner("P1", "P2")
+    .parent("F", "P1").parent("F", "P2")
+    .parent("S", "P1").parent("S", "P2")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Fixture 2 — 3-generation pedigree.
+//   gen 0: 4 grandparents (GP1+GP2 paired, GM1+GM2 paired)
+//   gen 1: father (child of GP1+GP2), mother (child of GM1+GM2), partnered
+//   gen 2: focal F
+export function threeGenPedigree(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("GP1").add("GP2").add("GM1").add("GM2").add("Dad").add("Mom").add("F")
+    .partner("GP1", "GP2")
+    .partner("GM1", "GM2")
+    .partner("Dad", "Mom")
+    .parent("Dad", "GP1").parent("Dad", "GP2")
+    .parent("Mom", "GM1").parent("Mom", "GM2")
+    .parent("F", "Dad").parent("F", "Mom")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Fixture 3 — Cousins.
+//   3-gen pedigree as above, plus:
+//   each grandparent couple has a 2nd child (uncle/aunt)
+//   each uncle/aunt has 2 children (cousins)
+export function cousins(): { indexes: TreeIndexes; focal: string } {
+  const ix = builder()
+    // gen 0
+    .add("GP1").add("GP2").add("GM1").add("GM2")
+    .partner("GP1", "GP2").partner("GM1", "GM2")
+    // gen 1
+    .add("Dad").add("Mom").add("PUncle").add("MAunt")
+    .parent("Dad", "GP1").parent("Dad", "GP2")
+    .parent("PUncle", "GP1").parent("PUncle", "GP2")
+    .parent("Mom", "GM1").parent("Mom", "GM2")
+    .parent("MAunt", "GM1").parent("MAunt", "GM2")
+    .partner("Dad", "Mom")
+    // gen 2
+    .add("F").add("PCousin1").add("PCousin2").add("MCousin1").add("MCousin2")
+    .parent("F", "Dad").parent("F", "Mom")
+    .parent("PCousin1", "PUncle").parent("PCousin2", "PUncle")
+    .parent("MCousin1", "MAunt").parent("MCousin2", "MAunt")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Fixture 4 — Convergence stress: focal has parents whose ancestors
+// only share at depth 4. (No actual shared ancestor in this fixture
+// — it's meant to verify that V2's bug doesn't recur, i.e. both
+// lineages render symmetrically.)
+export function deepPedigree(): { indexes: TreeIndexes; focal: string } {
+  const b = builder();
+  // gen 0 (great-great-grandparents): 2 sets per side
+  b.add("LL1").add("LL2").add("LL3").add("LL4")
+   .add("RR1").add("RR2").add("RR3").add("RR4")
+   .partner("LL1", "LL2").partner("LL3", "LL4")
+   .partner("RR1", "RR2").partner("RR3", "RR4");
+  // gen 1 (great-grandparents): 2 per side
+  b.add("LP1").add("LP2").add("RP1").add("RP2")
+   .partner("LP1", "LP2").partner("RP1", "RP2")
+   .parent("LP1", "LL1").parent("LP1", "LL2")
+   .parent("LP2", "LL3").parent("LP2", "LL4")
+   .parent("RP1", "RR1").parent("RP1", "RR2")
+   .parent("RP2", "RR3").parent("RP2", "RR4");
+  // gen 2 (grandparents): 2 per side, each with their own ancestor pair
+  b.add("LG1").add("LG2").add("RG1").add("RG2")
+   .partner("LG1", "LG2").partner("RG1", "RG2")
+   .parent("LG1", "LP1").parent("LG1", "LP2")
+   .parent("RG1", "RP1").parent("RG1", "RP2");
+  // LG2 and RG2 also need parents for the symmetric width fixture.
+  // Add another LP-like couple for each.
+  b.add("LP3").add("LP4").add("RP3").add("RP4")
+   .partner("LP3", "LP4").partner("RP3", "RP4")
+   .parent("LG2", "LP3").parent("LG2", "LP4")
+   .parent("RG2", "RP3").parent("RG2", "RP4");
+  // And great-greats for those:
+  b.add("LL5").add("LL6").add("LL7").add("LL8")
+   .add("RR5").add("RR6").add("RR7").add("RR8")
+   .partner("LL5", "LL6").partner("LL7", "LL8")
+   .partner("RR5", "RR6").partner("RR7", "RR8")
+   .parent("LP3", "LL5").parent("LP3", "LL6")
+   .parent("LP4", "LL7").parent("LP4", "LL8")
+   .parent("RP3", "RR5").parent("RP3", "RR6")
+   .parent("RP4", "RR7").parent("RP4", "RR8");
+  // gen 3 (parents)
+  b.add("Dad").add("Mom").partner("Dad", "Mom")
+   .parent("Dad", "LG1").parent("Dad", "LG2")
+   .parent("Mom", "RG1").parent("Mom", "RG2");
+  // gen 4 (focal)
+  b.add("F").parent("F", "Dad").parent("F", "Mom");
+  return { indexes: b.build(), focal: "F" };
+}
+
+// Fixture 5 — Cycle (adversarial bad data).
+//   A is parent of B; B is parent of A.
+export function cycle(): { indexes: TreeIndexes; focal: string } {
+  const ix = builder()
+    .add("A").add("B")
+    .parent("A", "B").parent("B", "A")
+    .build();
+  return { indexes: ix, focal: "A" };
+}
