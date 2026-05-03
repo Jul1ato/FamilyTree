@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import {
   computePedigreeLayoutV3 as computePedigreeLayout,
@@ -40,6 +40,12 @@ const MAX_SCALE = 2;
 
 export default function PedigreeV2DebugPage() {
   const { treeId } = useParams<{ treeId: string }>();
+  // V6 Step 3.5: ?debug=1 enables a per-bus overlay showing the lane,
+  // first 6 chars of the parents-key hash, and bus length in px. The
+  // overlay turns "this area looks wrong" into "families X and Y
+  // collided on lane N" — load-bearing for Step 5 spike triage.
+  const searchParams = useSearchParams();
+  const debugOverlay = searchParams?.get("debug") === "1";
   const [base, setBase] = useState<BaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Default to extended-family view so the focal-anchored algorithm has
@@ -639,6 +645,30 @@ export default function PedigreeV2DebugPage() {
                 vectorEffect="non-scaling-stroke"
               />
             )}
+            {/* V6 Step 3.5: ?debug=1 overlay. One small text label per
+                bus with lane, parents-key hash prefix, bus length. */}
+            {debugOverlay
+              ? layoutState.layout.edges
+                  .filter((e) => e.kind === "bus" && e.meta)
+                  .map((e, i) => {
+                    const meta = e.meta!;
+                    const midX = (e.points[0] + e.points[2]) / 2;
+                    const labelY = e.points[1] - 2; // 2 px above the bus
+                    return (
+                      <text
+                        key={`bus-label-${i}`}
+                        x={midX}
+                        y={labelY}
+                        fontSize={8}
+                        fill="#6b7280"
+                        textAnchor="middle"
+                        style={{ pointerEvents: "none" }}
+                      >
+                        L{meta.lane} {meta.parentsKeyHash} {meta.busLength}px
+                      </text>
+                    );
+                  })
+              : null}
           </svg>
 
           {(() => {

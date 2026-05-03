@@ -59,6 +59,15 @@ export interface RoutedEdge {
   //   points = [parentBottomX, parentBottomY-STITCH, childCx, childTop+STITCH].
   //   The renderer derives cp1/cp2 from these endpoints per spec 1.4.
   points: number[];
+  // V6 Step 3.5: debug overlay metadata. Populated on `bus` edges only;
+  // consumed by debug-v2 page when `?debug=1` is set in the URL.
+  meta?: BusMeta;
+}
+
+export interface BusMeta {
+  lane: number;            // 0..31 (post-claimLane)
+  parentsKeyHash: string;  // first 6 hex chars of fnv1aHash(parentsKeyOf(parents))
+  busLength: number;       // busRight - busLeft, px
 }
 
 const HALF_CARD = SLOT.SLOT_W / 2;
@@ -87,14 +96,21 @@ export function routeEdges(
     busLeft,
     busRight
   ) => {
-    const laneRaw = fnv1aHash(parentsKeyOf(parents)) % LANE_COUNT;
+    const hash = fnv1aHash(parentsKeyOf(parents));
+    const laneRaw = hash % LANE_COUNT;
     const lane = claimLane(
       laneRaw,
       [busLeft, busRight],
       occupiedByParentBottomY,
       parentBottom
     );
-    return roundPx(parentBottom + LANE_BASE_OFFSET + lane * LANE_STEP);
+    const busY = roundPx(parentBottom + LANE_BASE_OFFSET + lane * LANE_STEP);
+    const meta: BusMeta = {
+      lane,
+      parentsKeyHash: hash.toString(16).padStart(8, "0").slice(0, 6),
+      busLength: busRight - busLeft,
+    };
+    return { busY, meta };
   };
   return routeEdgesCore(indexes, positions, computeBusY);
 }
@@ -153,8 +169,11 @@ export function routeEdgesV4Reference(
   return routeEdgesCore(indexes, positions, midYBus);
 }
 
-function midYBus(parentBottom: number, childTop: number): number {
-  return roundPx((parentBottom + childTop) / 2);
+function midYBus(
+  parentBottom: number,
+  childTop: number
+): { busY: number; meta?: BusMeta } {
+  return { busY: roundPx((parentBottom + childTop) / 2) };
 }
 
 // Build the SVG path string for a long-bus-curve edge per spec 1.4.
@@ -187,7 +206,7 @@ type ComputeBusY = (
   parents: string[],
   busLeft: number,
   busRight: number
-) => number;
+) => { busY: number; meta?: BusMeta };
 
 function routeEdgesCore(
   indexes: TreeIndexes,
@@ -267,7 +286,13 @@ function routeEdgesCore(
       continue;
     }
 
-    const busY = computeBusY(parentBottomY, childTopY, parents, busLeft, busRight);
+    const { busY, meta } = computeBusY(
+      parentBottomY,
+      childTopY,
+      parents,
+      busLeft,
+      busRight
+    );
 
     edges.push({
       kind: "trunk",
@@ -279,6 +304,7 @@ function routeEdgesCore(
       edges.push({
         kind: "bus",
         points: [busLeft, busY, busRight, busY],
+        meta,
       });
     }
 
