@@ -2,14 +2,20 @@ import { test, expect } from "vitest";
 import { assignGenerations } from "../layering";
 import { classifyLineage } from "../lineage-roles";
 import { placeV4 } from "../placement-v4";
-import { routeEdges } from "../edge-routing";
+import { routeEdges, claimLane } from "../edge-routing";
 import {
   SLOT,
   LANE_COUNT,
   LANE_STEP,
   LANE_BASE_OFFSET,
 } from "../types";
-import { nuclearFamily, threeGenPedigree, cousins, deepPedigree } from "./fixtures";
+import {
+  nuclearFamily,
+  threeGenPedigree,
+  cousins,
+  deepPedigree,
+  eightFamiliesOneGen,
+} from "./fixtures";
 import type { TreeIndexes } from "../../indexes";
 
 const HALF = SLOT.SLOT_W / 2;
@@ -174,6 +180,57 @@ test("deep: bus y lands on a valid lane (INV-6)", () => {
   const { edges } = pipeline(deepPedigree());
   checkLaneInvariant(edges);
 });
+
+// V6 Step 2.5: claimLane bumps colliding lane assignments. Constructed
+// scenario: 4 buses all want laneRaw=5 with overlapping x-ranges. After
+// claimLane, each must occupy a distinct lane (5, 6, 7, 8).
+test("claimLane: 4 colliding buses get bumped to distinct lanes", () => {
+  const occupied = new Map<number, Map<number, Array<[number, number]>>>();
+  const parentBottomY = 1000;
+  const a = claimLane(5, [100, 500], occupied, parentBottomY);
+  const b = claimLane(5, [200, 600], occupied, parentBottomY);
+  const c = claimLane(5, [300, 700], occupied, parentBottomY);
+  const d = claimLane(5, [400, 800], occupied, parentBottomY);
+  expect(a).toBe(5);
+  expect(b).toBe(6);
+  expect(c).toBe(7);
+  expect(d).toBe(8);
+});
+
+test("claimLane: non-overlapping x ranges share a lane", () => {
+  const occupied = new Map<number, Map<number, Array<[number, number]>>>();
+  const parentBottomY = 1000;
+  const a = claimLane(5, [100, 200], occupied, parentBottomY);
+  const b = claimLane(5, [300, 400], occupied, parentBottomY);
+  expect(a).toBe(5);
+  expect(b).toBe(5); // no overlap → no bump
+});
+
+test("claimLane: different parentBottomY values are independent", () => {
+  const occupied = new Map<number, Map<number, Array<[number, number]>>>();
+  const a = claimLane(5, [100, 500], occupied, 1000);
+  const b = claimLane(5, [100, 500], occupied, 2000);
+  // Different parentBottomY → both get the raw lane
+  expect(a).toBe(5);
+  expect(b).toBe(5);
+});
+
+test("claimLane: 32 fully-overlapping families saturate, return laneRaw on 33rd", () => {
+  const occupied = new Map<number, Map<number, Array<[number, number]>>>();
+  const lanes: number[] = [];
+  for (let i = 0; i < 32; i++) {
+    lanes.push(claimLane(0, [100, 500], occupied, 1000));
+  }
+  // First 32 all fit at lanes 0..31 (deterministic bump)
+  expect(lanes).toEqual(Array.from({ length: 32 }, (_, i) => i));
+  // 33rd: every lane is occupied with overlap → fall back to laneRaw=0
+  expect(claimLane(0, [100, 500], occupied, 1000)).toBe(0);
+});
+
+// (The eight-families collision test lives in bus-stripe-regression.test.ts
+// where positions are synthesized manually — placeV4 only emits one
+// family for that fixture because the 8 are mutually disconnected.)
+void eightFamiliesOneGen;
 
 test("deep: same-gen families with different parent-keys stagger across lanes (no global midY collapse)", () => {
   // V4's bug: every family at the same gen had busY = (parentBottom +

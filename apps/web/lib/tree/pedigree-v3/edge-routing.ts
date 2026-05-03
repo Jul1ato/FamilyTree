@@ -10,12 +10,13 @@ import { fnv1aHash, parentsKeyOf } from "./hash";
 
 // V6 — Edge routing.
 //
-// Step 2: Lane-staggering active in routeEdges. busY for each family
-// group sits at parentBottom + LANE_BASE_OFFSET + lane * LANE_STEP, where
-// lane = fnv1aHash(parentsKeyOf(parents)) % LANE_COUNT. This is the
-// LANE-RAW formula — no collision resolution yet, so two families that
-// hash to the same lane AND overlap in x will still produce visually
-// merged buses. Step 2.5 wires `claimLane` to bump those collisions.
+// Step 2.5: Lane-staggering with collision resolution. busY for each
+// family group sits at parentBottom + LANE_BASE_OFFSET + lane * LANE_STEP,
+// where lane is the laneRaw (= fnv1aHash(parentsKeyOf(parents)) %
+// LANE_COUNT) BUMPED via `claimLane` if a previously-emitted bus at the
+// same parentBottomY occupies the same lane AND overlaps in x. Bumping
+// is deterministic (lane+1, modulo LANE_COUNT) — same input always
+// yields the same output, no randomness.
 //
 // `routeEdgesV4Reference` retains the original V4 midY formula so the
 // bus-stripe regression test (Section 4.1a) can use it as a control
@@ -52,14 +53,81 @@ export interface RoutedEdge {
 const HALF_CARD = SLOT.SLOT_W / 2;
 const STITCH = 1;
 
-// V6 production routing entry-point. Step 2: lane-raw busY (no collision
-// resolution yet). Step 2.5 wires claimLane to bump x-overlapping buses
-// to a free lane.
+// V6 production routing entry-point. Step 2.5: lane-staggered busY with
+// claimLane collision resolution. The state map is created per
+// `routeEdges` call so consecutive layouts don't bleed lane-occupancy
+// state into each other.
 export function routeEdges(
   indexes: TreeIndexes,
   positions: Map<string, { x: number; y: number }>
 ): RoutedEdge[] {
-  return routeEdgesCore(indexes, positions, laneRawBus);
+  // Map<parentBottomY, Map<lane, Array<[busLeft, busRight]>>>.
+  // Keying by parentBottomY (not gen) so cross-gen couples whose
+  // parentBottomY = max(p1.bottom, p2.bottom) collide-detect correctly
+  // against same-y families from a different gen.
+  const occupiedByParentBottomY = new Map<
+    number,
+    Map<number, Array<[number, number]>>
+  >();
+  const computeBusY: ComputeBusY = (
+    parentBottom,
+    _childTop,
+    parents,
+    busLeft,
+    busRight
+  ) => {
+    const laneRaw = fnv1aHash(parentsKeyOf(parents)) % LANE_COUNT;
+    const lane = claimLane(
+      laneRaw,
+      [busLeft, busRight],
+      occupiedByParentBottomY,
+      parentBottom
+    );
+    return roundPx(parentBottom + LANE_BASE_OFFSET + lane * LANE_STEP);
+  };
+  return routeEdgesCore(indexes, positions, computeBusY);
+}
+
+// Mutates `occupiedByParentBottomY` by claiming a lane for the given
+// bus. Starts at `laneRaw` and bumps (lane+1, modulo LANE_COUNT) until
+// it finds a lane whose existing buses (at the same parentBottomY) do
+// not overlap in x. Returns the claimed lane.
+//
+// After LANE_COUNT bumps every lane is full at this parentBottomY with
+// overlap (extreme density, ≥32 same-y x-overlapping families). Returns
+// laneRaw and accepts the visual collision; the cross-family-collision
+// lint added in Step 4 will surface it.
+//
+// Exported for direct unit tests; production callers go through
+// `routeEdges`.
+export function claimLane(
+  laneRaw: number,
+  newBusXRange: [number, number],
+  occupiedByParentBottomY: Map<number, Map<number, Array<[number, number]>>>,
+  parentBottomY: number
+): number {
+  let occupiedAtLane = occupiedByParentBottomY.get(parentBottomY);
+  if (!occupiedAtLane) {
+    occupiedAtLane = new Map<number, Array<[number, number]>>();
+    occupiedByParentBottomY.set(parentBottomY, occupiedAtLane);
+  }
+
+  let lane = laneRaw;
+  for (let attempt = 0; attempt < LANE_COUNT; attempt++) {
+    const ranges = occupiedAtLane.get(lane) ?? [];
+    const overlaps = ranges.some(
+      ([l, r]) => !(newBusXRange[1] < l || newBusXRange[0] > r)
+    );
+    if (!overlaps) {
+      const next = occupiedAtLane.get(lane) ?? [];
+      next.push(newBusXRange);
+      occupiedAtLane.set(lane, next);
+      return lane;
+    }
+    lane = (lane + 1) % LANE_COUNT;
+  }
+  // Fully saturated at this parentBottomY — accept collision.
+  return laneRaw;
 }
 
 // V4 reference routing — preserved verbatim for the bus-stripe regression
@@ -76,18 +144,6 @@ export function routeEdgesV4Reference(
 
 function midYBus(parentBottom: number, childTop: number): number {
   return roundPx((parentBottom + childTop) / 2);
-}
-
-// V6 Step 2: lane-raw busY (Section 1.2). Same lane for the same
-// parents-key across re-renders. NO collision resolution — Step 2.5
-// adds claimLane to bump x-overlapping buses out of each other's lane.
-function laneRawBus(
-  parentBottom: number,
-  _childTop: number,
-  parents: string[]
-): number {
-  const lane = fnv1aHash(parentsKeyOf(parents)) % LANE_COUNT;
-  return roundPx(parentBottom + LANE_BASE_OFFSET + lane * LANE_STEP);
 }
 
 type ComputeBusY = (
