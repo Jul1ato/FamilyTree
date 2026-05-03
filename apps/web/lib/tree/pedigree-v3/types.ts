@@ -64,3 +64,18 @@ export const SLOT = {
   SIB_GAP: 30,
   GROUP_GAP: 70,
 } as const;
+
+// V6 lane-staggering constants (Section 1.2). The bus for a family group
+// sits 60 px below parentBottom + lane * LANE_STEP px, where lane is
+// derived from a deterministic hash of the parents-key. 32 lanes × 4 px =
+// 128 px band; ROW_H above reserves 140 px for it (12 px slack).
+//
+// LONG_BUS_THRESHOLD (Section 1.3): if a family's bus would span more than
+// 360 px, edge routing falls back to per-child asymmetric Bezier curves
+// instead of a single horizontal bus. This avoids visual confusion on
+// wide-spread sibling rows. Lands in Step 3.
+export const LANE_COUNT = 32;
+export const LANE_STEP = 4;
+export const BAND_HEIGHT = LANE_COUNT * LANE_STEP; // 128
+export const LANE_BASE_OFFSET = 60; // px below parentBottom where lane 0 sits
+export const LONG_BUS_THRESHOLD = SLOT.SLOT_W * 1.5; // 360

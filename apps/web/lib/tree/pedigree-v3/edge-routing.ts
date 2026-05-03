@@ -1,18 +1,33 @@
 import type { TreeIndexes } from "../indexes";
-import { SLOT, roundPx } from "./types";
+import {
+  SLOT,
+  roundPx,
+  LANE_COUNT,
+  LANE_STEP,
+  LANE_BASE_OFFSET,
+} from "./types";
+import { fnv1aHash, parentsKeyOf } from "./hash";
 
 // V6 — Edge routing.
 //
-// Step 1 baseline: V4 trunk-and-bus restored.
+// Step 2: Lane-staggering active in routeEdges. busY for each family
+// group sits at parentBottom + LANE_BASE_OFFSET + lane * LANE_STEP, where
+// lane = fnv1aHash(parentsKeyOf(parents)) % LANE_COUNT. This is the
+// LANE-RAW formula — no collision resolution yet, so two families that
+// hash to the same lane AND overlap in x will still produce visually
+// merged buses. Step 2.5 wires `claimLane` to bump those collisions.
+//
+// `routeEdgesV4Reference` retains the original V4 midY formula so the
+// bus-stripe regression test (Section 4.1a) can use it as a control
+// proving the fixture exercises the bug.
+//
 // Per family group (parents-set → children-set), emit:
 //   • trunk: vertical from couple-midpoint (or single parent) to busY
 //   • bus:   horizontal at busY, spanning trunkX and all child centers
 //   • drop:  vertical from busY down to each child's top
 //
-// busY in this baseline = midY between parentBottom and childTop —
-// the original V4 formula. Step 2 will replace this with hash-based
-// lane-staggering (32 lanes × 4 px) inside a band starting 60 px below
-// parentBottom. Step 3 adds a long-bus curve fallback for wide families.
+// Step 3 adds a long-bus curve fallback for families wider than
+// LONG_BUS_THRESHOLD.
 //
 // Plus partner connectors (V4 unchanged):
 //   • COUPLE        — partners with shared kids; horizontal between inner edges
@@ -37,13 +52,14 @@ export interface RoutedEdge {
 const HALF_CARD = SLOT.SLOT_W / 2;
 const STITCH = 1;
 
-// V6 production routing entry-point. Step 1: identical to V4 (busY = midY).
-// Step 2 swaps in lane-staggered busY computation.
+// V6 production routing entry-point. Step 2: lane-raw busY (no collision
+// resolution yet). Step 2.5 wires claimLane to bump x-overlapping buses
+// to a free lane.
 export function routeEdges(
   indexes: TreeIndexes,
   positions: Map<string, { x: number; y: number }>
 ): RoutedEdge[] {
-  return routeEdgesCore(indexes, positions, midYBus);
+  return routeEdgesCore(indexes, positions, laneRawBus);
 }
 
 // V4 reference routing — preserved verbatim for the bus-stripe regression
@@ -60,6 +76,18 @@ export function routeEdgesV4Reference(
 
 function midYBus(parentBottom: number, childTop: number): number {
   return roundPx((parentBottom + childTop) / 2);
+}
+
+// V6 Step 2: lane-raw busY (Section 1.2). Same lane for the same
+// parents-key across re-renders. NO collision resolution — Step 2.5
+// adds claimLane to bump x-overlapping buses out of each other's lane.
+function laneRawBus(
+  parentBottom: number,
+  _childTop: number,
+  parents: string[]
+): number {
+  const lane = fnv1aHash(parentsKeyOf(parents)) % LANE_COUNT;
+  return roundPx(parentBottom + LANE_BASE_OFFSET + lane * LANE_STEP);
 }
 
 type ComputeBusY = (

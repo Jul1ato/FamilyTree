@@ -3,7 +3,12 @@ import { assignGenerations } from "../layering";
 import { classifyLineage } from "../lineage-roles";
 import { placeV4 } from "../placement-v4";
 import { routeEdges } from "../edge-routing";
-import { SLOT } from "../types";
+import {
+  SLOT,
+  LANE_COUNT,
+  LANE_STEP,
+  LANE_BASE_OFFSET,
+} from "../types";
 import { nuclearFamily, threeGenPedigree, cousins, deepPedigree } from "./fixtures";
 import type { TreeIndexes } from "../../indexes";
 
@@ -122,4 +127,87 @@ test("deep: every edge has finite integer coords", () => {
       expect(Number.isInteger(v)).toBe(true);
     }
   }
+});
+
+// V6 Step 2: lane-staggering. busY = parentBottom + 60 + lane * 4 where
+// lane ∈ [0, 31]. INV-6 (Section 2): the bus y must hit one of the
+// 32 reachable lane values exactly — no in-between values, no values
+// outside the band. Walk every (trunk, bus) pair: each trunk's start y
+// = parentBottom - STITCH, so parentBottom = trunk.points[1] + 1.
+// Trunk's end y == bus's y == busY.
+const STITCH_PX = 1;
+function checkLaneInvariant(edges: ReturnType<typeof routeEdges>): void {
+  for (const t of edges) {
+    if (t.kind !== "trunk") continue;
+    const parentBottom = t.points[1] + STITCH_PX;
+    const busY = t.points[3];
+    const offsetFromBase = busY - parentBottom - LANE_BASE_OFFSET;
+    expect(
+      offsetFromBase % LANE_STEP,
+      `trunk busY=${busY} not aligned to LANE_STEP=${LANE_STEP} from parentBottom=${parentBottom}`
+    ).toBe(0);
+    const lane = offsetFromBase / LANE_STEP;
+    expect(
+      lane,
+      `trunk lane=${lane} out of [0, ${LANE_COUNT - 1}]`
+    ).toBeGreaterThanOrEqual(0);
+    expect(lane).toBeLessThanOrEqual(LANE_COUNT - 1);
+  }
+}
+
+test("nuclear: bus y lands on a valid lane (INV-6)", () => {
+  const { edges } = pipeline(nuclearFamily());
+  checkLaneInvariant(edges);
+});
+
+test("3-gen: bus y lands on a valid lane (INV-6)", () => {
+  const { edges } = pipeline(threeGenPedigree());
+  checkLaneInvariant(edges);
+});
+
+test("cousins: bus y lands on a valid lane (INV-6)", () => {
+  const { edges } = pipeline(cousins());
+  checkLaneInvariant(edges);
+});
+
+test("deep: bus y lands on a valid lane (INV-6)", () => {
+  const { edges } = pipeline(deepPedigree());
+  checkLaneInvariant(edges);
+});
+
+test("deep: same-gen families with different parent-keys stagger across lanes (no global midY collapse)", () => {
+  // V4's bug: every family at the same gen had busY = (parentBottom +
+  // childTop)/2, so all buses sat at one y per gen. V6's lane-raw
+  // staggering should produce ≥2 distinct busY values per gen for any
+  // gen with ≥4 distinct families. This test verifies the staggering
+  // is actually happening, not just that the lane formula is being
+  // called.
+  const { edges } = pipeline(deepPedigree());
+  // Group bus edges by parentBottom (proxy for gen).
+  const busesByParentBottom = new Map<number, Set<number>>();
+  for (const t of edges) {
+    if (t.kind !== "trunk") continue;
+    const parentBottom = t.points[1] + STITCH_PX;
+    const busY = t.points[3];
+    const set = busesByParentBottom.get(parentBottom);
+    if (set) set.add(busY);
+    else busesByParentBottom.set(parentBottom, new Set([busY]));
+  }
+  // For any parentBottom with ≥4 families, expect ≥2 distinct busY values.
+  // (Stronger statistical claim — chi-square — is in hash.test.ts.)
+  let testedGroups = 0;
+  for (const [, busYs] of busesByParentBottom) {
+    if (busYs.size < 4) continue;
+    testedGroups++;
+    expect(
+      busYs.size,
+      `gen at parentBottom should have ≥2 distinct busY but got ${busYs.size}`
+    ).toBeGreaterThanOrEqual(2);
+  }
+  // Sanity: the deep fixture should exercise at least one such group,
+  // otherwise the test is vacuous.
+  expect(
+    testedGroups,
+    "deep fixture should produce at least one gen with ≥4 families"
+  ).toBeGreaterThanOrEqual(1);
 });
