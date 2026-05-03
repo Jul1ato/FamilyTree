@@ -5,6 +5,7 @@ import {
   LANE_COUNT,
   LANE_STEP,
   LANE_BASE_OFFSET,
+  LONG_BUS_THRESHOLD,
 } from "./types";
 import { fnv1aHash, parentsKeyOf } from "./hash";
 
@@ -37,16 +38,26 @@ import { fnv1aHash, parentsKeyOf } from "./hash";
 // Long-distance partner edges (>2*SLOT_W or >1.5*ROW_H) are skipped.
 
 export type EdgeKind =
+  // Tight families (busLength ≤ LONG_BUS_THRESHOLD): one trunk + one bus
+  // (skipped if zero-length) + one drop per child.
   | "trunk"
   | "bus"
   | "drop"
+  // Wide families (busLength > LONG_BUS_THRESHOLD): one asymmetric Bezier
+  // per child instead of trunk-and-bus. Spec 1.4.
+  | "long-bus-curve"
+  // Partner connectors.
   | "couple"
   | "partner-thin"
   | "cross-gen";
 
 export interface RoutedEdge {
   kind: EdgeKind;
-  // Straight edges: [x1, y1, x2, y2]
+  // For straight edges (trunk, bus, drop, couple, partner-thin, cross-gen):
+  //   points = [x1, y1, x2, y2].
+  // For long-bus-curve:
+  //   points = [parentBottomX, parentBottomY-STITCH, childCx, childTop+STITCH].
+  //   The renderer derives cp1/cp2 from these endpoints per spec 1.4.
   points: number[];
 }
 
@@ -146,6 +157,30 @@ function midYBus(parentBottom: number, childTop: number): number {
   return roundPx((parentBottom + childTop) / 2);
 }
 
+// Build the SVG path string for a long-bus-curve edge per spec 1.4.
+// The curve starts at the parent's bottom-stitched (trunkX, parentBottomY-STITCH)
+// and ends at the child's top-stitched (childCx, childTopY+STITCH).
+// Control points are asymmetric: cp1 at 70% of the dy at trunkX; cp2 at
+// 85% of the dy at childCx. This pushes the horizontal swing near the
+// child end, away from midY, avoiding the V5 stripe failure mode.
+//
+// Step 6 will consume this from the debug page renderer.
+export function longBusCurvePath(
+  trunkX: number,
+  startY: number,
+  childCx: number,
+  endY: number
+): string {
+  // startY = parentBottomY - STITCH; endY = childTopY + STITCH.
+  // Recover parentBottom and childTop:
+  const parentBottom = startY + STITCH;
+  const childTop = endY - STITCH;
+  const dy = childTop - parentBottom;
+  const cp1y = roundPx(parentBottom + dy * 0.7);
+  const cp2y = roundPx(parentBottom + dy * 0.85);
+  return `M${trunkX} ${startY} C${trunkX} ${cp1y} ${childCx} ${cp2y} ${childCx} ${endY}`;
+}
+
 type ComputeBusY = (
   parentBottom: number,
   childTop: number,
@@ -212,6 +247,26 @@ function routeEdgesCore(
 
     const busLeft = Math.min(trunkX, ...childCenters);
     const busRight = Math.max(trunkX, ...childCenters);
+    const busLength = busRight - busLeft;
+
+    if (busLength > LONG_BUS_THRESHOLD) {
+      // Wide family: emit one asymmetric Bezier per child instead of
+      // trunk + bus + drops. Spec 1.4. The horizontal portion of each
+      // curve sits near the child end (cp1 at 70%, cp2 at 85% down)
+      // so curves don't pile up into a horizontal stripe near midY.
+      // No trunk/bus emitted for this family — INV-8 requires children
+      // to terminate in EITHER drops OR long-bus-curves, never both.
+      const startY = parentBottomY - STITCH;
+      const endY = childTopY + STITCH;
+      for (const cx of childCenters) {
+        edges.push({
+          kind: "long-bus-curve",
+          points: [trunkX, startY, cx, endY],
+        });
+      }
+      continue;
+    }
+
     const busY = computeBusY(parentBottomY, childTopY, parents, busLeft, busRight);
 
     edges.push({

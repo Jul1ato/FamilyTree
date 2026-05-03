@@ -47,15 +47,83 @@ export function lintLayout(
   for (const edge of edges) {
     const p = edge.points;
     if (p.length < 4) continue;
-    const [x1, , x2] = p;
+    const [x1, y1, x2, y2] = p;
 
-    // V6 Step 1: minimal shim — the retired "parent-child" branch is
-    // gone; trunk/bus/drop edge-kind validation is added in Step 3
-    // alongside the long-bus-curve INVs (INV-3..INV-8 per Section 2).
-    if (edge.kind === "couple") {
+    if (edge.kind === "trunk") {
+      // INV-3: trunk start = (someCardCenterX-or-couple-midX, card-bottom-stitched).
+      // We don't constrain x to cardCenters because couples produce a midpoint x.
+      if (!has(cardBottomsStitched, y1)) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `trunk start y=${y1} is not (card-bottom - ${STITCH})`,
+          points: p,
+        });
+      }
+      if (x1 !== x2) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `trunk is not vertical (x1=${x1}, x2=${x2})`,
+          points: p,
+        });
+      }
+    } else if (edge.kind === "drop") {
+      // INV-4: drop end = (cardCenter, card-top-stitched).
+      if (!has(cardCenters, x2)) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `drop end x=${x2} is not a card center`,
+          points: p,
+        });
+      }
+      if (!has(cardTopsStitched, y2)) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `drop end y=${y2} is not (card-top + ${STITCH})`,
+          points: p,
+        });
+      }
+      if (x1 !== x2) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `drop is not vertical (x1=${x1}, x2=${x2})`,
+          points: p,
+        });
+      }
+    } else if (edge.kind === "bus") {
+      // INV-5: bus is horizontal.
+      if (y1 !== y2) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `bus is not horizontal (y1=${y1}, y2=${y2})`,
+          points: p,
+        });
+      }
+    } else if (edge.kind === "long-bus-curve") {
+      // INV-7: start = parent-bottom-stitched, end = child-top-stitched.
+      if (!has(cardBottomsStitched, y1)) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `long-bus-curve start y=${y1} is not (card-bottom - ${STITCH})`,
+          points: p,
+        });
+      }
+      if (!has(cardCenters, x2)) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `long-bus-curve end x=${x2} is not a card center`,
+          points: p,
+        });
+      }
+      if (!has(cardTopsStitched, y2)) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `long-bus-curve end y=${y2} is not (card-top + ${STITCH})`,
+          points: p,
+        });
+      }
+    } else if (edge.kind === "couple") {
       // Endpoints should be card-edge xs at same y.
     } else if (edge.kind === "cross-gen" || edge.kind === "partner-thin") {
-      // Endpoints should each be a card center
       if (!has(cardCenters, x1)) {
         brokenEdges.push({
           kind: edge.kind,
@@ -70,6 +138,50 @@ export function lintLayout(
           points: p,
         });
       }
+    }
+
+    // INV-10: no NaN/Infinity in any coord.
+    for (let k = 0; k < p.length; k++) {
+      if (!Number.isFinite(p[k])) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `coord index ${k} is not finite (${p[k]})`,
+          points: p,
+        });
+      }
+    }
+  }
+
+  // INV-8: every placed child with at least one placed parent must
+  // terminate in EITHER exactly one drop OR ≥1 long-bus-curve, never
+  // both, never neither. Walks each child's top-stitch endpoint and
+  // counts inbound edges by kind.
+  for (const [id, pos] of positions) {
+    const childTopX = pos.x + HALF_CARD;
+    const childTopY = pos.y + STITCH;
+    let drops = 0;
+    let curves = 0;
+    for (const edge of edges) {
+      if (edge.kind !== "drop" && edge.kind !== "long-bus-curve") continue;
+      if (edge.points[2] === childTopX && edge.points[3] === childTopY) {
+        if (edge.kind === "drop") drops++;
+        else curves++;
+      }
+    }
+    if (drops === 0 && curves === 0) continue; // child has no placed parents
+    if (drops > 0 && curves > 0) {
+      brokenEdges.push({
+        kind: "long-bus-curve",
+        reason: `INV-8: child ${id} has both drops (${drops}) and long-bus-curves (${curves}) terminating at its top-stitch`,
+        points: [childTopX, childTopY, drops, curves],
+      });
+    }
+    if (drops > 1) {
+      brokenEdges.push({
+        kind: "drop",
+        reason: `INV-8: child ${id} has ${drops} drops terminating at its top-stitch (must be exactly 1)`,
+        points: [childTopX, childTopY, drops, 0],
+      });
     }
   }
 

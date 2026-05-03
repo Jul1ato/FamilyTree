@@ -2,12 +2,13 @@ import { test, expect } from "vitest";
 import { assignGenerations } from "../layering";
 import { classifyLineage } from "../lineage-roles";
 import { placeV4 } from "../placement-v4";
-import { routeEdges, claimLane } from "../edge-routing";
+import { routeEdges, claimLane, longBusCurvePath } from "../edge-routing";
 import {
   SLOT,
   LANE_COUNT,
   LANE_STEP,
   LANE_BASE_OFFSET,
+  LONG_BUS_THRESHOLD,
 } from "../types";
 import {
   nuclearFamily,
@@ -232,39 +233,124 @@ test("claimLane: 32 fully-overlapping families saturate, return laneRaw on 33rd"
 // family for that fixture because the 8 are mutually disconnected.)
 void eightFamiliesOneGen;
 
-test("deep: same-gen families with different parent-keys stagger across lanes (no global midY collapse)", () => {
-  // V4's bug: every family at the same gen had busY = (parentBottom +
-  // childTop)/2, so all buses sat at one y per gen. V6's lane-raw
-  // staggering should produce ≥2 distinct busY values per gen for any
-  // gen with ≥4 distinct families. This test verifies the staggering
-  // is actually happening, not just that the lane formula is being
-  // called.
-  const { edges } = pipeline(deepPedigree());
-  // Group bus edges by parentBottom (proxy for gen).
-  const busesByParentBottom = new Map<number, Set<number>>();
-  for (const t of edges) {
-    if (t.kind !== "trunk") continue;
-    const parentBottom = t.points[1] + STITCH_PX;
-    const busY = t.points[3];
-    const set = busesByParentBottom.get(parentBottom);
-    if (set) set.add(busY);
-    else busesByParentBottom.set(parentBottom, new Set([busY]));
+// V6 Step 3: long-bus curve fallback. busLength > LONG_BUS_THRESHOLD
+// (= 360 px) → emit one asymmetric Bezier per child instead of trunk +
+// bus + drops. Tested with synthetic positions because no fixture
+// reliably produces a wide bus through placeV4.
+function syntheticIndexes(parentIds: string[], childIds: string[]): {
+  indexes: TreeIndexes;
+  positions: Map<string, { x: number; y: number }>;
+} {
+  // Build a TreeIndexes shape with one family: parents → children.
+  const personById = new Map<string, never>();
+  const parentsOf = new Map<string, string[]>();
+  const childrenOf = new Map<string, string[]>();
+  const partnersOf = new Map<string, string[]>();
+  for (const id of [...parentIds, ...childIds]) {
+    personById.set(id, {} as never);
   }
-  // For any parentBottom with ≥4 families, expect ≥2 distinct busY values.
-  // (Stronger statistical claim — chi-square — is in hash.test.ts.)
-  let testedGroups = 0;
-  for (const [, busYs] of busesByParentBottom) {
-    if (busYs.size < 4) continue;
-    testedGroups++;
-    expect(
-      busYs.size,
-      `gen at parentBottom should have ≥2 distinct busY but got ${busYs.size}`
-    ).toBeGreaterThanOrEqual(2);
+  for (const cid of childIds) {
+    parentsOf.set(cid, parentIds.slice());
   }
-  // Sanity: the deep fixture should exercise at least one such group,
-  // otherwise the test is vacuous.
-  expect(
-    testedGroups,
-    "deep fixture should produce at least one gen with ≥4 families"
-  ).toBeGreaterThanOrEqual(1);
+  for (const pid of parentIds) {
+    childrenOf.set(pid, childIds.slice());
+  }
+  if (parentIds.length === 2) {
+    partnersOf.set(parentIds[0], [parentIds[1]]);
+    partnersOf.set(parentIds[1], [parentIds[0]]);
+  }
+  const indexes = {
+    personById,
+    parentsOf,
+    childrenOf,
+    partnersOf,
+    partnerMarriage: new Map(),
+  } as unknown as TreeIndexes;
+  return { indexes, positions: new Map() };
+}
+
+test("Step 3: tight family (busLength ≤ 360) emits trunk+bus+drops, no long-bus-curves", () => {
+  const { indexes, positions } = syntheticIndexes(["P"], ["C0", "C1", "C2"]);
+  // 3 kids tight: kid centers at 0, 270, 540 → bus span = 540 (over threshold)
+  // Make them tighter: centers at 0, 100, 200 → bus span = 200 (under threshold)
+  positions.set("P", { x: 0, y: 0 });
+  positions.set("C0", { x: -120, y: SLOT.ROW_H }); // center=0
+  positions.set("C1", { x: -20, y: SLOT.ROW_H }); // center=100
+  positions.set("C2", { x: 80, y: SLOT.ROW_H }); // center=200
+  const edges = routeEdges(indexes, positions);
+  const trunks = edges.filter((e) => e.kind === "trunk");
+  const buses = edges.filter((e) => e.kind === "bus");
+  const drops = edges.filter((e) => e.kind === "drop");
+  const curves = edges.filter((e) => e.kind === "long-bus-curve");
+  expect(trunks.length).toBe(1);
+  expect(buses.length).toBe(1);
+  expect(drops.length).toBe(3);
+  expect(curves.length).toBe(0);
 });
+
+test("Step 3: wide family (busLength > 360) emits per-child curves, no trunk/bus/drops", () => {
+  const { indexes, positions } = syntheticIndexes(["P"], ["C0", "C1", "C2"]);
+  positions.set("P", { x: 0, y: 0 });
+  // 3 kids spread very wide: centers at -1000, 0, +1000 → bus span = 2000
+  positions.set("C0", { x: -1120, y: SLOT.ROW_H });
+  positions.set("C1", { x: -120, y: SLOT.ROW_H });
+  positions.set("C2", { x: 880, y: SLOT.ROW_H });
+  const edges = routeEdges(indexes, positions);
+  const trunks = edges.filter((e) => e.kind === "trunk");
+  const buses = edges.filter((e) => e.kind === "bus");
+  const drops = edges.filter((e) => e.kind === "drop");
+  const curves = edges.filter((e) => e.kind === "long-bus-curve");
+  expect(trunks.length).toBe(0);
+  expect(buses.length).toBe(0);
+  expect(drops.length).toBe(0);
+  expect(curves.length).toBe(3);
+  // Each curve start = parent-bottom-stitched, end = child-top-stitched.
+  for (const c of curves) {
+    expect(c.points[1]).toBe(SLOT.CARD_H - 1); // 0 + 70 - 1 = 69
+    expect(c.points[3]).toBe(SLOT.ROW_H + 1);
+  }
+});
+
+test("Step 3: long-bus-curve threshold is exactly LONG_BUS_THRESHOLD (360)", () => {
+  // busLength === 360 → still trunk+bus+drops; 361 → curves.
+  const tight = syntheticIndexes(["P"], ["C0", "C1"]);
+  tight.positions.set("P", { x: 0, y: 0 });
+  // trunkX = 120 (P center). Want bus span = 360 → kids at center 120-180=−60 and 120+180=300.
+  tight.positions.set("C0", { x: -180, y: SLOT.ROW_H }); // center=-60
+  tight.positions.set("C1", { x: 180, y: SLOT.ROW_H }); // center=300
+  // Bus from min(120,-60,300)=-60 to max(120,-60,300)=300 → span 360
+  const tightEdges = routeEdges(tight.indexes, tight.positions);
+  expect(tightEdges.filter((e) => e.kind === "long-bus-curve").length).toBe(0);
+  expect(tightEdges.filter((e) => e.kind === "trunk").length).toBe(1);
+
+  // Push C1 right by 1px → bus span 361 → curves.
+  const wide = syntheticIndexes(["P"], ["C0", "C1"]);
+  wide.positions.set("P", { x: 0, y: 0 });
+  wide.positions.set("C0", { x: -180, y: SLOT.ROW_H });
+  wide.positions.set("C1", { x: 181, y: SLOT.ROW_H });
+  const wideEdges = routeEdges(wide.indexes, wide.positions);
+  expect(wideEdges.filter((e) => e.kind === "long-bus-curve").length).toBe(2);
+  expect(wideEdges.filter((e) => e.kind === "trunk").length).toBe(0);
+});
+
+test("Step 3: longBusCurvePath produces valid SVG with M and C tokens", () => {
+  // Spec 1.4: cp1 at trunkX, parentBottom + dy*0.7; cp2 at childCx, parentBottom + dy*0.85.
+  // start = (trunkX, parentBottom-STITCH); end = (childCx, childTop+STITCH).
+  // For trunkX=100, parentBottom=70, childCx=500, childTop=400:
+  //   start = (100, 69); end = (500, 401); dy = 330
+  //   cp1y = round(70 + 330*0.7) = round(301) = 301
+  //   cp2y = round(70 + 330*0.85) = round(350.5) = 351
+  const path = longBusCurvePath(100, 69, 500, 401);
+  expect(path).toBe("M100 69 C100 301 500 351 500 401");
+  expect(path.startsWith("M")).toBe(true);
+  expect(path.includes(" C")).toBe(true);
+});
+
+void LONG_BUS_THRESHOLD; // re-exported in spec; consumed by routing internally
+
+// (The "deep stagger" test was redundant with INV-6 + bus-stripe-regression
+// once Step 3's curve fallback shipped — many of deep's family groups now
+// route as long-bus-curves rather than buses, so a count-trunks-by-gen
+// assertion is not the right shape. Lane-staggering correctness is now
+// covered by the INV-6 lane-band tests above and the bus-stripe regression
+// test in bus-stripe-regression.test.ts.)

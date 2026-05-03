@@ -19,21 +19,24 @@ import type { TreeIndexes } from "../../indexes";
 // only emits one of them. For this test we need ALL 8 simultaneously
 // laid out at the same y — so we synthesize positions directly.
 function placeEightFamiliesManually(indexes: TreeIndexes): Map<string, { x: number; y: number }> {
+  // Synthesize 8 single-parent families on one row whose buses span ≤
+  // LONG_BUS_THRESHOLD (so V6 emits buses, not curves) AND adjacent
+  // families' bus x-ranges overlap (so V4 reference fails the same-y
+  // x-overlap condition we're testing). The second partner P_i_B is
+  // intentionally NOT placed so each family routes as single-parent and
+  // every parent-key stays unique.
+  //
+  // Layout:
+  //   P_i_A at x = i*240   → cx = 120 + i*240
+  //   K_i_0 at x = i*240+300 → cx = 420 + i*240
+  //   Bus span per family = 300 (≤ 360 threshold ✓)
+  //   Adjacent bus overlap = 60 px (V4 reference's same-midY buses
+  //   collide horizontally; V6's lane-staggered buses do not).
   const positions = new Map<string, { x: number; y: number }>();
-  // Per-family stride deliberately less than the bus span so adjacent
-  // families' buses overlap in x. With 4 kids per family and SIB_GAP
-  // spacing, each family's bus spans 3 * (SLOT_W + SIB_GAP) = 810 px.
-  // A familyStride of 720 → ~90 px overlap between adjacent buses, which
-  // is what makes V4 reference fail and V6 staggering pass.
-  const familyStride = SLOT.SLOT_W * 3;
+  const stride = SLOT.SLOT_W; // 240
   for (let i = 0; i < 8; i++) {
-    const baseX = i * familyStride;
-    positions.set(`P${i}A`, { x: baseX, y: 0 });
-    positions.set(`P${i}B`, { x: baseX + SLOT.SLOT_W + SLOT.COUPLE_GAP, y: 0 });
-    for (let k = 0; k < 4; k++) {
-      const kidX = baseX + k * (SLOT.SLOT_W + SLOT.SIB_GAP);
-      positions.set(`K${i}_${k}`, { x: kidX, y: SLOT.ROW_H });
-    }
+    positions.set(`P${i}A`, { x: i * stride, y: 0 });
+    positions.set(`K${i}_0`, { x: i * stride + 300, y: SLOT.ROW_H });
   }
   void indexes;
   return positions;
