@@ -10,6 +10,15 @@ import type { RoutedEdge } from "./edge-routing";
 export interface LintReport {
   brokenEdges: Array<{ kind: string; reason: string; points: number[] }>;
   overlappingCards: Array<{ a: string; b: string; y: number }>;
+  // V6 Step 4: any pair of `bus` edges that sit at the same y AND overlap
+  // in x. Visually they merge into one continuous horizontal line — the
+  // S7/S8 bug. Should be empty post claimLane; if not, a gen has ≥32
+  // x-overlapping families saturating the lane band per spec Section 1.2.
+  crossFamilyBusCollisions: Array<{
+    y: number;
+    aRange: [number, number];
+    bRange: [number, number];
+  }>;
   totalEdges: number;
   totalCards: number;
 }
@@ -185,7 +194,7 @@ export function lintLayout(
     }
   }
 
-  // Overlap check
+  // Card overlap check
   const overlappingCards: LintReport["overlappingCards"] = [];
   for (const [y, arr] of byY) {
     arr.sort((a, b) => a.x - b.x);
@@ -198,9 +207,37 @@ export function lintLayout(
     }
   }
 
+  // V6 Step 4: cross-family bus collision check. INV-6 already enforces
+  // bus y values land on lane-step-aligned offsets, so "same y" is the
+  // exact condition for two buses to share a lane. We then check x-range
+  // overlap. Any reported pair is the visible bus-stripe bug from S7/S8.
+  const buses: Array<{ y: number; left: number; right: number }> = [];
+  for (const edge of edges) {
+    if (edge.kind !== "bus") continue;
+    const left = Math.min(edge.points[0], edge.points[2]);
+    const right = Math.max(edge.points[0], edge.points[2]);
+    buses.push({ y: edge.points[1], left, right });
+  }
+  const crossFamilyBusCollisions: LintReport["crossFamilyBusCollisions"] = [];
+  for (let i = 0; i < buses.length; i++) {
+    for (let j = i + 1; j < buses.length; j++) {
+      if (buses[i].y !== buses[j].y) continue;
+      const a = buses[i];
+      const b = buses[j];
+      if (!(a.right < b.left || b.right < a.left)) {
+        crossFamilyBusCollisions.push({
+          y: a.y,
+          aRange: [a.left, a.right],
+          bRange: [b.left, b.right],
+        });
+      }
+    }
+  }
+
   return {
     brokenEdges,
     overlappingCards,
+    crossFamilyBusCollisions,
     totalEdges: edges.length,
     totalCards: positions.size,
   };
