@@ -19,34 +19,23 @@ function pipeline(fx: { indexes: TreeIndexes; focal: string }) {
   return { positions, edges };
 }
 
-test("nuclear: per-child Bezier curves connect parents to children", () => {
+test("nuclear: one trunk + one bus + N drops per family group + one couple connector", () => {
   const fx = nuclearFamily();
-  const { edges, positions } = pipeline(fx);
-  const parentChildEdges = edges.filter((e) => e.kind === "parent-child");
-  const coupleEdges = edges.filter((e) => e.kind === "couple");
+  const { edges } = pipeline(fx);
+  const trunks = edges.filter((e) => e.kind === "trunk");
+  const buses = edges.filter((e) => e.kind === "bus");
+  const drops = edges.filter((e) => e.kind === "drop");
+  const couples = edges.filter((e) => e.kind === "couple");
 
-  // F has 2 parents, S has 2 parents → 4 curves
-  expect(parentChildEdges.length).toBe(4);
-  expect(coupleEdges.length).toBe(1); // P1-P2 partner connector
-
-  // Each curve start is at parent-bottom-stitched, end at child-top-stitched
-  const cardBottomsStitched = new Set<number>();
-  const cardTopsStitched = new Set<number>();
-  const cardCenters = new Set<number>();
-  for (const [, pos] of positions) {
-    cardBottomsStitched.add(pos.y + SLOT.CARD_H - STITCH);
-    cardTopsStitched.add(pos.y + STITCH);
-    cardCenters.add(pos.x + HALF);
-  }
-  for (const e of parentChildEdges) {
-    expect(cardBottomsStitched.has(e.points[1])).toBe(true);
-    expect(cardTopsStitched.has(e.points[3])).toBe(true);
-    expect(cardCenters.has(e.points[0])).toBe(true);
-    expect(cardCenters.has(e.points[2])).toBe(true);
-  }
+  // P1+P2 → {F, S}: 1 family group → 1 trunk + 1 bus + 2 drops
+  expect(trunks.length).toBe(1);
+  expect(buses.length).toBe(1);
+  expect(drops.length).toBe(2);
+  // P1-P2 partnered with shared kids → 1 couple connector
+  expect(couples.length).toBe(1);
 });
 
-test("EVERY edge connects to placed cards on cousins fixture", () => {
+test("EVERY edge endpoint stitches to a placed card on cousins fixture", () => {
   const fx = cousins();
   const { edges, positions } = pipeline(fx);
 
@@ -64,32 +53,63 @@ test("EVERY edge connects to placed cards on cousins fixture", () => {
   }
 
   for (const e of edges) {
-    if (e.kind === "parent-child") {
-      expect(cardCenters.has(e.points[0])).toBe(true);
-      expect(cardBottomsStitched.has(e.points[1])).toBe(true);
-      expect(cardCenters.has(e.points[2])).toBe(true);
-      expect(cardTopsStitched.has(e.points[3])).toBe(true);
+    const [x1, y1, x2, y2] = e.points;
+    if (e.kind === "trunk") {
+      // Vertical from card-bottom-stitched DOWN to busY at the same x.
+      // x1 is either a card center (single parent) or the midpoint of
+      // two card centers (couple), so we don't require cardCenters.has.
+      expect(x1).toBe(x2);
+      expect(cardBottomsStitched.has(y1)).toBe(true);
+      expect(y2).toBeGreaterThan(y1);
+    } else if (e.kind === "drop") {
+      // Vertical from busY DOWN to card-top-stitched at the same x.
+      expect(x1).toBe(x2);
+      expect(cardCenters.has(x1)).toBe(true);
+      expect(cardTopsStitched.has(y2)).toBe(true);
+      expect(y2).toBeGreaterThan(y1);
+    } else if (e.kind === "bus") {
+      // Horizontal at busY. y1 === y2.
+      expect(y1).toBe(y2);
+      expect(x2).toBeGreaterThanOrEqual(x1);
     } else if (e.kind === "couple") {
-      expect(cardRightsStitched.has(e.points[0])).toBe(true);
-      expect(cardLeftsStitched.has(e.points[2])).toBe(true);
+      expect(cardRightsStitched.has(x1)).toBe(true);
+      expect(cardLeftsStitched.has(x2)).toBe(true);
+    } else if (e.kind === "cross-gen" || e.kind === "partner-thin") {
+      expect(cardCenters.has(x1)).toBe(true);
+      expect(cardCenters.has(x2)).toBe(true);
     }
   }
 });
 
-test("3-gen: every parent-child relationship in the data has a curve", () => {
+test("3-gen: one trunk per family group, one drop per child-with-placed-parents", () => {
   const fx = threeGenPedigree();
   const { edges, positions } = pipeline(fx);
-  const parentChildEdges = edges.filter((e) => e.kind === "parent-child");
+  const trunks = edges.filter((e) => e.kind === "trunk");
+  const drops = edges.filter((e) => e.kind === "drop");
 
-  // Count expected curves: each child has N parents in the data → N curves
-  let expected = 0;
+  // Group children by parent-set to compute expected trunk + drop count.
+  const groupKey = new Map<string, string[]>();
   for (const [childId] of positions) {
-    const parents = (fx.indexes.parentsOf.get(childId) ?? []).filter((p) =>
-      positions.has(p)
-    );
-    expected += parents.length;
+    const ps = (fx.indexes.parentsOf.get(childId) ?? [])
+      .filter((p) => positions.has(p))
+      .slice()
+      .sort();
+    if (ps.length === 0) continue;
+    const key = ps.join("|");
+    const arr = groupKey.get(key);
+    if (arr) arr.push(childId);
+    else groupKey.set(key, [childId]);
   }
-  expect(parentChildEdges.length).toBe(expected);
+
+  // Expected: 1 trunk per group, 1 drop per child in that group.
+  let expectedTrunks = 0;
+  let expectedDrops = 0;
+  for (const [, children] of groupKey) {
+    expectedTrunks += 1;
+    expectedDrops += children.length;
+  }
+  expect(trunks.length).toBe(expectedTrunks);
+  expect(drops.length).toBe(expectedDrops);
 });
 
 test("deep: every edge has finite integer coords", () => {

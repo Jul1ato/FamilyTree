@@ -51,7 +51,7 @@ for (const { name, build } of FIXTURES) {
     }
   });
 
-  test(`${name}: every parent-child curve start at parent-bottom-stitched and end at child-top-stitched`, () => {
+  test(`${name}: every trunk starts at card-bottom-stitched and every drop ends at card-top-stitched`, () => {
     const { positions, edges } = pipeline(build());
     const stitchedTops = new Set<number>();
     const stitchedBottoms = new Set<number>();
@@ -60,15 +60,17 @@ for (const { name, build } of FIXTURES) {
       stitchedBottoms.add(pos.y + SLOT.CARD_H - STITCH);
     }
     for (const e of edges) {
-      if (e.kind !== "parent-child") continue;
-      expect(
-        stitchedBottoms.has(e.points[1]),
-        `parent-child start y=${e.points[1]} doesn't match any (cardBottom - ${STITCH})`
-      ).toBe(true);
-      expect(
-        stitchedTops.has(e.points[3]),
-        `parent-child end y=${e.points[3]} doesn't match any (cardTop + ${STITCH})`
-      ).toBe(true);
+      if (e.kind === "trunk") {
+        expect(
+          stitchedBottoms.has(e.points[1]),
+          `trunk start y=${e.points[1]} doesn't match any (cardBottom - ${STITCH})`
+        ).toBe(true);
+      } else if (e.kind === "drop") {
+        expect(
+          stitchedTops.has(e.points[3]),
+          `drop end y=${e.points[3]} doesn't match any (cardTop + ${STITCH})`
+        ).toBe(true);
+      }
     }
   });
 

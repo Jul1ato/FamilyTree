@@ -47,39 +47,12 @@ export function lintLayout(
   for (const edge of edges) {
     const p = edge.points;
     if (p.length < 4) continue;
-    const [x1, y1, x2, y2] = p;
+    const [x1, , x2] = p;
 
-    if (edge.kind === "parent-child") {
-      // start: parent-bottom-stitched; end: child-top-stitched
-      if (!has(cardBottomsStitched, y1)) {
-        brokenEdges.push({
-          kind: "parent-child",
-          reason: `start y=${y1} is not (card-bottom - ${STITCH})`,
-          points: p,
-        });
-      }
-      if (!has(cardTopsStitched, y2)) {
-        brokenEdges.push({
-          kind: "parent-child",
-          reason: `end y=${y2} is not (card-top + ${STITCH})`,
-          points: p,
-        });
-      }
-      if (!has(cardCenters, x1)) {
-        brokenEdges.push({
-          kind: "parent-child",
-          reason: `start x=${x1} is not a card center`,
-          points: p,
-        });
-      }
-      if (!has(cardCenters, x2)) {
-        brokenEdges.push({
-          kind: "parent-child",
-          reason: `end x=${x2} is not a card center`,
-          points: p,
-        });
-      }
-    } else if (edge.kind === "couple") {
+    // V6 Step 1: minimal shim — the retired "parent-child" branch is
+    // gone; trunk/bus/drop edge-kind validation is added in Step 3
+    // alongside the long-bus-curve INVs (INV-3..INV-8 per Section 2).
+    if (edge.kind === "couple") {
       // Endpoints should be card-edge xs at same y.
     } else if (edge.kind === "cross-gen" || edge.kind === "partner-thin") {
       // Endpoints should each be a card center

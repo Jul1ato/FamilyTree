@@ -52,12 +52,14 @@ export interface FocalGraph {
 // the user zooms in. Every position write should pass through this.
 export const roundPx = (v: number): number => Math.round(v);
 
-// Card / slot dimensions — same as V2 so visual matches existing tree.
+// Card / slot dimensions. ROW_H = 330 derives from V6 spec Section 1.1:
+// 260 px gen-gap = 60 (top reserve) + 128 (32×4 lane band) + 60
+// (bottom reserve) + 12 slack. ROW_H = CARD_H + gen-gap = 70 + 260.
 export const SLOT = {
   CARD_W: 210,
   CARD_H: 70,
   SLOT_W: 240,
-  ROW_H: 180,
+  ROW_H: 330,
   COUPLE_GAP: 30,
   SIB_GAP: 30,
   GROUP_GAP: 70,
