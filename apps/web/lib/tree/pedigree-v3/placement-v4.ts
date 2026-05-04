@@ -1,0 +1,478 @@
+import type { TreeIndexes } from "../indexes";
+import { SLOT, roundPx } from "./types";
+import type { LineageRole } from "./types";
+
+// ─────────────────────────────────────────────────────────────────────
+// V4 — Bottom-up Reingold-Tilford for focal-anchored pedigrees.
+//
+// V3's bug: it pre-allocated each person a "subtree width" slot and
+// then placed the person inside that slot. When the slot was wider
+// than the actual content, siblings ended up far apart (S5/S6).
+// Compression couldn't recover because both siblings had over-sized
+// slots.
+//
+// V4 reverses the dependency. Children are placed FIRST at their
+// natural width (just `SLOT_W` for leaves, recursive bbox for
+// subtrees). Parents are then positioned over their children's
+// ACTUAL placed bbox. Slot widths emerge from real content; nothing
+// is pre-allocated.
+//
+// Architecture:
+//   1. Place all DESCENDANTS of focal bottom-up (deepest first).
+//      Each subtree returns its (leftEdge, rightEdge, rootCenter).
+//   2. Place focal at (0, focalY) — but we also need to know the
+//      width of focal's own descendant subtree first. So in fact the
+//      whole descendant subgraph is laid out starting at leftX=0 and
+//      focal's center then becomes the anchor for ancestors.
+//   3. For each gen above focal, bottom-up:
+//      a. The gen-below-focal-gen row (immediate children) is
+//         already placed by step 1.
+//      b. For each parent at this gen, find their already-placed
+//         children. Compute the parent's center as bbox-center of
+//         their children. Resolve collisions in this gen left-to-right.
+//   4. Cousins (subtrees of ancestor-siblings) are placed bottom-up
+//      as their own subtree, then anchored adjacent to their main-
+//      lineage cousin in the same gen.
+// ─────────────────────────────────────────────────────────────────────
+
+const HALF_CARD = SLOT.SLOT_W / 2;
+
+export interface SubtreeRange {
+  left: number;
+  right: number;
+  rootCenter: number;
+}
+
+export function placeV4(
+  indexes: TreeIndexes,
+  allowed: Set<string>,
+  gen: Map<string, number>,
+  roles: Map<string, LineageRole>,
+  focalId: string
+): Map<string, { x: number; y: number }> {
+  const positions = new Map<string, { x: number; y: number }>();
+
+  if (!allowed.has(focalId)) return positions;
+
+  const focalY = roundPx((gen.get(focalId) ?? 0) * SLOT.ROW_H);
+
+  // ── Step 1: place focal's descendants (recursive R-T) ────────────
+  // We place focal's descendant subtree starting at x=0. The subtree
+  // returns its bbox; we'll then offset everything so focal lands at x=0.
+  const tmpPositions = new Map<string, { x: number; y: number }>();
+  const visited = new Set<string>();
+
+  // Place focal's descendants: recurse into each child first, then
+  // position the parent over the children. The parent itself has no
+  // "self" placement — it's done at this level by the caller of the
+  // recursion. For focal itself, we handle the anchoring below.
+  const focalDescendantRange = placeDescendantOf(
+    focalId,
+    /* leftX */ 0,
+    tmpPositions,
+    visited,
+    indexes,
+    allowed,
+    gen
+  );
+
+  // Translate so focal sits at x=0 (its center, that is)
+  const focalPos = tmpPositions.get(focalId);
+  const focalDx = focalPos ? -focalPos.x : 0;
+  for (const [id, p] of tmpPositions) {
+    positions.set(id, {
+      x: roundPx(p.x + focalDx),
+      y: roundPx(p.y),
+    });
+  }
+
+  // ── Step 2: place ancestors gen-by-gen, bottom-up ────────────────
+  // For each gen above focal (in descending order of structural depth,
+  // i.e. focalGen-1, focalGen-2, ...), find every placed child's
+  // parent at this gen and place that parent over the child's bbox.
+  const focalGen = gen.get(focalId) ?? 0;
+  const maxAncestorGen = focalGen - 1;
+  let minPlacedGen = maxAncestorGen;
+  for (const [id, role] of roles) {
+    if (role.kind === "ancestor" || role.kind === "ancestor-sibling") {
+      const g = gen.get(id) ?? 0;
+      if (g < minPlacedGen) minPlacedGen = g;
+    }
+  }
+
+  // Also include focal's own gen — focal's siblings (depth-0
+  // ancestor-siblings) are at the focal row and need placing adjacent
+  // to focal.
+  placeFocalGenSiblings(focalGen, indexes, allowed, gen, roles, positions);
+
+  for (let g = maxAncestorGen; g >= minPlacedGen; g--) {
+    placeAncestorRow(g, indexes, allowed, gen, roles, positions);
+  }
+
+  // ── Step 3: cousins ──────────────────────────────────────────────
+  // For each ancestor-sibling (uncle/aunt), place their descendant
+  // subtree adjacent to the spine. Done after ancestor rows so we know
+  // where the ancestor-sibling card itself lies.
+  placeCousinSubtrees(indexes, allowed, gen, roles, positions);
+
+  // Final integer rounding pass (defensive)
+  for (const [id, p] of positions) {
+    positions.set(id, { x: roundPx(p.x), y: roundPx(p.y) });
+  }
+
+  void focalY;
+  return positions;
+}
+
+// Recursively place a person and their descendants. Returns the
+// subtree's [left, right] bounds in canvas-x coords.
+function placeDescendantOf(
+  personId: string,
+  leftX: number,
+  positions: Map<string, { x: number; y: number }>,
+  visited: Set<string>,
+  indexes: TreeIndexes,
+  allowed: Set<string>,
+  gen: Map<string, number>
+): SubtreeRange {
+  if (visited.has(personId) || !allowed.has(personId)) {
+    // Already placed, or filtered out — return zero range
+    if (positions.has(personId)) {
+      const p = positions.get(personId)!;
+      return {
+        left: p.x,
+        right: p.x + SLOT.SLOT_W,
+        rootCenter: p.x + HALF_CARD,
+      };
+    }
+    return { left: leftX, right: leftX, rootCenter: leftX };
+  }
+  visited.add(personId);
+
+  const personY = (gen.get(personId) ?? 0) * SLOT.ROW_H;
+  const children = (indexes.childrenOf.get(personId) ?? []).filter(
+    (c) => allowed.has(c) && !visited.has(c)
+  );
+
+  if (children.length === 0) {
+    // Leaf — place at leftX
+    positions.set(personId, { x: leftX, y: personY });
+    return {
+      left: leftX,
+      right: leftX + SLOT.SLOT_W,
+      rootCenter: leftX + HALF_CARD,
+    };
+  }
+
+  // Place children left-to-right
+  let cursor = leftX;
+  let firstChildLeft = leftX;
+  let lastChildRight = leftX;
+  let firstChildCenter = leftX + HALF_CARD;
+  let lastChildCenter = leftX + HALF_CARD;
+
+  for (let i = 0; i < children.length; i++) {
+    const cid = children[i];
+    const range = placeDescendantOf(
+      cid,
+      cursor,
+      positions,
+      visited,
+      indexes,
+      allowed,
+      gen
+    );
+    if (i === 0) {
+      firstChildLeft = range.left;
+      firstChildCenter = range.rootCenter;
+    }
+    lastChildRight = range.right;
+    lastChildCenter = range.rootCenter;
+    cursor = range.right + SLOT.SIB_GAP;
+  }
+
+  // Position person centered over children's *root centers* (not
+  // bbox edges) so single-child trees stay vertically aligned.
+  const personCenter = (firstChildCenter + lastChildCenter) / 2;
+  const personLeft = personCenter - HALF_CARD;
+  positions.set(personId, { x: personLeft, y: personY });
+
+  return {
+    left: Math.min(firstChildLeft, personLeft),
+    right: Math.max(lastChildRight, personLeft + SLOT.SLOT_W),
+    rootCenter: personCenter,
+  };
+}
+
+// A row "unit" is either a single person or a couple (two persons
+// who share at least one already-placed child and are partners in the
+// data). Couples get placed as one unit centered over their kids;
+// singles centered over theirs.
+interface RowUnit {
+  ids: string[];           // 1 or 2, sorted
+  desiredCenter: number;   // bbox-center of their placed children
+  width: number;           // total visual width of the unit
+}
+
+// Place every person at gen `g` who's not yet placed, by computing
+// their center as the mean center of their already-placed children.
+// Couples-with-shared-children are placed as a single unit centered
+// over their shared children's bbox.
+function placeAncestorRow(
+  g: number,
+  indexes: TreeIndexes,
+  allowed: Set<string>,
+  gen: Map<string, number>,
+  roles: Map<string, LineageRole>,
+  positions: Map<string, { x: number; y: number }>
+): void {
+  const y = g * SLOT.ROW_H;
+
+  const idsInGen: string[] = [];
+  for (const [id, role] of roles) {
+    if (positions.has(id)) continue;
+    if ((gen.get(id) ?? 0) !== g) continue;
+    if (role.kind !== "ancestor" && role.kind !== "ancestor-sibling")
+      continue;
+    idsInGen.push(id);
+  }
+
+  // Build unit set: couples first (pairs of unplaced persons in this
+  // gen who are partnered AND share a placed child), then singles.
+  const consumed = new Set<string>();
+  const units: RowUnit[] = [];
+  const inGenSet = new Set(idsInGen);
+
+  // Iterate sorted so couple formation is deterministic
+  const sorted = idsInGen.slice().sort();
+  for (const id of sorted) {
+    if (consumed.has(id)) continue;
+    // Find a partner in this gen who shares a placed child
+    let partner: string | undefined;
+    const partners = (indexes.partnersOf.get(id) ?? []).filter(
+      (p) =>
+        inGenSet.has(p) &&
+        !consumed.has(p) &&
+        allowed.has(p) &&
+        partnersShareAPlacedChild(id, p, indexes, positions)
+    );
+    if (partners.length > 0) partner = partners.sort()[0];
+
+    if (partner !== undefined) {
+      const ids = id < partner ? [id, partner] : [partner, id];
+      consumed.add(ids[0]);
+      consumed.add(ids[1]);
+      // Children's bbox = union of both partners' placed children's centers
+      const sharedChildren = unionPlacedChildren(ids, indexes, positions);
+      const center = bboxCenter(sharedChildren, positions);
+      units.push({
+        ids,
+        desiredCenter: center,
+        width: SLOT.SLOT_W * 2 + SLOT.COUPLE_GAP,
+      });
+    } else {
+      consumed.add(id);
+      const children = (indexes.childrenOf.get(id) ?? []).filter((c) =>
+        positions.has(c)
+      );
+      const center = bboxCenter(children, positions);
+      units.push({
+        ids: [id],
+        desiredCenter: center,
+        width: SLOT.SLOT_W,
+      });
+    }
+  }
+
+  // Sort by desired-x then id-asc
+  units.sort(
+    (a, b) =>
+      a.desiredCenter - b.desiredCenter ||
+      (a.ids[0] < b.ids[0] ? -1 : 1)
+  );
+
+  // Walk left-to-right, place each unit at desired-x with collision sweep
+  let cursorMinLeft = -Infinity;
+  for (const u of units) {
+    const desiredLeft = u.desiredCenter - u.width / 2;
+    const placedLeft = Math.max(desiredLeft, cursorMinLeft);
+    if (u.ids.length === 1) {
+      positions.set(u.ids[0], { x: placedLeft, y });
+    } else {
+      // Couple: partner 0 left, partner 1 right with COUPLE_GAP
+      positions.set(u.ids[0], { x: placedLeft, y });
+      positions.set(u.ids[1], {
+        x: placedLeft + SLOT.SLOT_W + SLOT.COUPLE_GAP,
+        y,
+      });
+    }
+    cursorMinLeft = placedLeft + u.width + SLOT.SIB_GAP;
+  }
+}
+
+// Place focal-gen ancestor-siblings (focal's siblings) adjacent to
+// already-placed cards in the focal row. Uses the same collision-
+// cascade approach as placeAncestorRow.
+function placeFocalGenSiblings(
+  focalGen: number,
+  indexes: TreeIndexes,
+  allowed: Set<string>,
+  gen: Map<string, number>,
+  roles: Map<string, LineageRole>,
+  positions: Map<string, { x: number; y: number }>
+): void {
+  const y = focalGen * SLOT.ROW_H;
+  const idsToPlace: string[] = [];
+  for (const [id, role] of roles) {
+    if (positions.has(id)) continue;
+    if (role.kind !== "ancestor-sibling") continue;
+    if ((gen.get(id) ?? 0) !== focalGen) continue;
+    idsToPlace.push(id);
+  }
+  if (idsToPlace.length === 0) return;
+
+  // Find existing cards in this row to determine where to place
+  const existing: { id: string; x: number }[] = [];
+  for (const [id, pos] of positions) {
+    if (pos.y === y) existing.push({ id, x: pos.x });
+  }
+  existing.sort((a, b) => a.x - b.x);
+
+  // Place new siblings to the right of the rightmost existing card.
+  let cursorX =
+    existing.length === 0
+      ? 0
+      : existing[existing.length - 1].x + SLOT.SLOT_W + SLOT.SIB_GAP;
+
+  for (const id of idsToPlace.sort()) {
+    positions.set(id, { x: cursorX, y });
+    cursorX += SLOT.SLOT_W + SLOT.SIB_GAP;
+  }
+  void allowed;
+  void indexes;
+}
+
+function partnersShareAPlacedChild(
+  a: string,
+  b: string,
+  indexes: TreeIndexes,
+  positions: Map<string, { x: number; y: number }>
+): boolean {
+  const aKids = indexes.childrenOf.get(a) ?? [];
+  const bKidSet = new Set(indexes.childrenOf.get(b) ?? []);
+  for (const k of aKids) {
+    if (bKidSet.has(k) && positions.has(k)) return true;
+  }
+  return false;
+}
+
+function unionPlacedChildren(
+  parentIds: string[],
+  indexes: TreeIndexes,
+  positions: Map<string, { x: number; y: number }>
+): string[] {
+  const seen = new Set<string>();
+  for (const pid of parentIds) {
+    for (const c of indexes.childrenOf.get(pid) ?? []) {
+      if (positions.has(c)) seen.add(c);
+    }
+  }
+  return Array.from(seen);
+}
+
+function bboxCenter(
+  ids: string[],
+  positions: Map<string, { x: number; y: number }>
+): number {
+  if (ids.length === 0) return 0;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const id of ids) {
+    const p = positions.get(id);
+    if (!p) continue;
+    const c = p.x + HALF_CARD;
+    if (c < min) min = c;
+    if (c > max) max = c;
+  }
+  if (min === Infinity) return 0;
+  return (min + max) / 2;
+}
+
+// Place cousins (descendants of ancestor-siblings). Each cousin's
+// subtree was already placed if they're descendants reachable via
+// placeDescendantOf. But for cousins under an ancestor-sibling, the
+// ancestor-sibling itself wasn't a focal-descendant target — so their
+// subtree wasn't placed by Step 1. Place them now.
+function placeCousinSubtrees(
+  indexes: TreeIndexes,
+  allowed: Set<string>,
+  gen: Map<string, number>,
+  roles: Map<string, LineageRole>,
+  positions: Map<string, { x: number; y: number }>
+): void {
+  // For each ancestor-sibling already placed in Step 2, recurse into
+  // their descendant subtree. The ancestor-sibling's x is fixed (set
+  // by placeAncestorRow); we anchor their kids' subtree under them.
+  for (const [id, role] of roles) {
+    if (role.kind !== "ancestor-sibling") continue;
+    if (!positions.has(id)) continue;
+    const personPos = positions.get(id)!;
+    const children = (indexes.childrenOf.get(id) ?? []).filter(
+      (c) => allowed.has(c) && !positions.has(c)
+    );
+    if (children.length === 0) continue;
+
+    // Recursively place children (which may themselves have
+    // descendants — cousins-once-removed etc).
+    const visited = new Set<string>();
+    // Anchor leftX at the ancestor-sibling's center - half subtree
+    // width. We don't know subtree width upfront; place starting at
+    // x=0 then translate.
+    const tmpPos = new Map<string, { x: number; y: number }>();
+    let cursor = 0;
+    let firstCenter = 0;
+    let lastCenter = 0;
+    for (let i = 0; i < children.length; i++) {
+      const r = placeDescendantOf(
+        children[i],
+        cursor,
+        tmpPos,
+        visited,
+        indexes,
+        allowed,
+        gen
+      );
+      if (i === 0) firstCenter = r.rootCenter;
+      lastCenter = r.rootCenter;
+      cursor = r.right + SLOT.SIB_GAP;
+    }
+    const childrenCenter = (firstCenter + lastCenter) / 2;
+    const personCenter = personPos.x + HALF_CARD;
+    let dx = personCenter - childrenCenter;
+
+    // Compute the translated subtree's leftmost x at each y; shift dx
+    // right if it would overlap any already-placed card.
+    let collisionShift = 0;
+    for (const [cid, p] of tmpPos) {
+      const targetX = p.x + dx;
+      // Find any existing card at the same y whose right edge would
+      // intrude on `targetX`. We scan all positions at p.y.
+      for (const [otherId, otherPos] of positions) {
+        if (otherId === cid) continue;
+        if (otherPos.y !== p.y) continue;
+        // Already-placed card occupies [otherPos.x, otherPos.x+SLOT_W]
+        // We need targetX >= otherPos.x + SLOT_W + SIB_GAP
+        const minLeft = otherPos.x + SLOT.SLOT_W + SLOT.SIB_GAP;
+        if (targetX < minLeft) {
+          const need = minLeft - targetX;
+          if (need > collisionShift) collisionShift = need;
+        }
+      }
+    }
+    dx += collisionShift;
+
+    for (const [cid, p] of tmpPos) {
+      positions.set(cid, { x: roundPx(p.x + dx), y: roundPx(p.y) });
+    }
+  }
+}
