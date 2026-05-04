@@ -187,3 +187,27 @@ export function cycle(): { indexes: TreeIndexes; focal: string } {
     .build();
   return { indexes: ix, focal: "A" };
 }
+
+// Fixture 6 — 8 sibling families in one generation, 4 kids each.
+// All parents at the same y. Pre-V6: every family's busY =
+// (parentBottom + childTop) / 2, identical for all 8 → all buses overlap
+// into one stripe. Post-V6: busY fans across distinct lanes (modulo
+// claimLane bumps for hash collisions).
+//
+// Used by:
+//   • bus-stripe-regression.test.ts (Section 4.1a): proves V6
+//     lane-staggering eliminates the same-y x-overlapping-bus pair, and
+//     proves V4 reference still produces it (control).
+export function eightFamiliesOneGen(): { indexes: TreeIndexes; focal: string } {
+  const b = builder();
+  for (let i = 0; i < 8; i++) {
+    b.add(`P${i}A`).add(`P${i}B`).partner(`P${i}A`, `P${i}B`);
+  }
+  for (let i = 0; i < 8; i++) {
+    for (let k = 0; k < 4; k++) {
+      const kid = `K${i}_${k}`;
+      b.add(kid).parent(kid, `P${i}A`).parent(kid, `P${i}B`);
+    }
+  }
+  return { indexes: b.build(), focal: "K0_0" };
+}

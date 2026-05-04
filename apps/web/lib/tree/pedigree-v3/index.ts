@@ -110,7 +110,13 @@ const EMPTY: PedigreeV3Layout = {
   edges: [],
   bbox: { x: 0, y: 0, w: 0, h: 0 },
   counts: { everyone: 0, extended: 0, strictLineage: 0 },
-  lint: { brokenEdges: [], overlappingCards: [], totalEdges: 0, totalCards: 0 },
+  lint: {
+    brokenEdges: [],
+    overlappingCards: [],
+    crossFamilyBusCollisions: [],
+    totalEdges: 0,
+    totalCards: 0,
+  },
 };
 
 export function computePedigreeLayoutV3(
