@@ -1,5 +1,14 @@
 "use client";
 
+// V6 Step 6 TODO: this debug-only page reads pan/zoom refs during render
+// to compute viewport culling and the cursor style, and calls
+// performance.now() during render to measure layout time. The
+// react-hooks/refs and react-hooks/purity rules disallow both.
+// Refactoring (drive culling from state, move timing into a useEffect)
+// is part of Step 6's debug-page wire-up; until then we silence the
+// rules file-wide.
+/* eslint-disable react-hooks/refs, react-hooks/purity */
+
 import {
   useCallback,
   useEffect,
