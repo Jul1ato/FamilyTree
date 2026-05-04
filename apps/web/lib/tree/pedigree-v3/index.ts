@@ -1,6 +1,5 @@
 import type { TreeIndexes } from "../indexes";
 import { assignGenerations } from "./layering";
-import { computeWidths } from "./widths";
 import { classifyLineage } from "./lineage-roles";
 import { placeV4 } from "./placement-v4";
 import { routeEdges, type RoutedEdge } from "./edge-routing";
