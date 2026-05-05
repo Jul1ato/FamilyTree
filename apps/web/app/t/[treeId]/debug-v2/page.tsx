@@ -26,6 +26,7 @@ import {
   type FilterMode,
   type PedigreeV3Layout as PedigreeLayout,
 } from "@/lib/tree/pedigree-v3";
+import { buildEdgePaths } from "@/lib/tree/pedigree-v3/edge-paths";
 import { PersonCard } from "@/components/tree/PersonCard";
 import type { TreePayload } from "@/lib/tree/types";
 
@@ -318,32 +319,20 @@ export default function PedigreeV2DebugPage() {
     [applyTransform]
   );
 
+  // Hovered family for the highlight overlay. `null` when nothing is
+  // hovered; otherwise the parents-key string of the family whose
+  // connectors should be highlighted while the rest dim.
+  const [hoveredFamily, setHoveredFamily] = useState<string | null>(null);
+
   const edgePaths = useMemo(() => {
     if (!layoutState) return null;
-    // V6 Step 1 stub: the retired "parent-child" Bezier path is gone.
-    // trunk/bus/drop and long-bus-curve rendering land in Step 6.
-    // Until then, only partner-family connectors are drawn; the
-    // parent-child topology is intentionally absent on the debug page.
-    const buckets: Record<string, string[]> = {
-      couple: [],
-      "partner-thin": [],
-      "cross-gen": [],
-    };
-    for (const e of layoutState.layout.edges) {
-      const p = e.points;
-      if (p.length < 4) continue;
-      // TODO V6 Step 6: render trunk / bus / drop / long-bus-curve.
-      // The else-branch silently drops them because no bucket is keyed
-      // for those kinds.
-      const seg = `M${p[0]} ${p[1]} L${p[2]} ${p[3]}`;
-      buckets[e.kind]?.push(seg);
-    }
-    return {
-      parent: "",
-      couple: buckets.couple.join(" "),
-      partnerThin: buckets["partner-thin"].join(" "),
-      crossGen: buckets["cross-gen"].join(" "),
-    };
+    // V6 Step 6: render full topology — trunk + bus + drop + drop-bend +
+    // couple as one <path> per family (so hover-highlight can scope to
+    // a single listener) plus the long-bus-curve / partner-thin /
+    // cross-gen layers. `buildEdgePaths` threads bridge arcs through
+    // verticals at every interior crossing of an unrelated horizontal
+    // so the topology is unambiguous at any zoom level.
+    return buildEdgePaths(layoutState.layout.edges);
   }, [layoutState]);
 
   if (error) return <div className="p-4 text-red-600">Error: {error}</div>;
@@ -606,28 +595,40 @@ export default function PedigreeV2DebugPage() {
               position: "absolute",
               top: 0,
               left: 0,
+              // SVG itself is non-interactive; family-edge paths
+              // selectively re-enable pointer-events on stroke so hover
+              // works without intercepting pan-drag gestures elsewhere.
               pointerEvents: "none",
             }}
             shapeRendering="crispEdges"
-            aria-hidden
           >
-            {edgePaths.parent && (
+            {edgePaths.familyPaths.map((fp) => {
+              const isHovered = hoveredFamily === fp.familyKey;
+              const isOther =
+                hoveredFamily !== null && hoveredFamily !== fp.familyKey;
+              return (
+                <path
+                  key={fp.familyKey}
+                  d={fp.d}
+                  fill="none"
+                  stroke={isHovered ? "#2563eb" : "#94a3b8"}
+                  strokeWidth={isHovered ? 2.5 : 1.5}
+                  strokeOpacity={isOther ? 0.18 : 1}
+                  strokeLinecap="butt"
+                  vectorEffect="non-scaling-stroke"
+                  style={{ pointerEvents: "stroke", transition: "stroke 80ms linear, stroke-width 80ms linear, stroke-opacity 80ms linear" }}
+                  onPointerEnter={() => setHoveredFamily(fp.familyKey)}
+                  onPointerLeave={() => setHoveredFamily(null)}
+                />
+              );
+            })}
+            {edgePaths.longBusCurves && (
               <path
-                d={edgePaths.parent}
+                d={edgePaths.longBusCurves}
                 fill="none"
                 stroke="#94a3b8"
                 strokeWidth={1.5}
-                strokeOpacity={0.7}
-                strokeLinecap="butt"
-                vectorEffect="non-scaling-stroke"
-              />
-            )}
-            {edgePaths.couple && (
-              <path
-                d={edgePaths.couple}
-                fill="none"
-                stroke="#94a3b8"
-                strokeWidth={1.5}
+                strokeOpacity={hoveredFamily ? 0.18 : 1}
                 strokeLinecap="butt"
                 vectorEffect="non-scaling-stroke"
               />
@@ -638,7 +639,7 @@ export default function PedigreeV2DebugPage() {
                 fill="none"
                 stroke="#cbd5e1"
                 strokeWidth={1}
-                strokeOpacity={0.6}
+                strokeOpacity={hoveredFamily ? 0.18 : 0.6}
                 strokeDasharray="3 3"
                 vectorEffect="non-scaling-stroke"
               />
@@ -649,7 +650,7 @@ export default function PedigreeV2DebugPage() {
                 fill="none"
                 stroke="#cbd5e1"
                 strokeWidth={1}
-                strokeOpacity={0.5}
+                strokeOpacity={hoveredFamily ? 0.18 : 0.5}
                 strokeDasharray="2 4"
                 vectorEffect="non-scaling-stroke"
               />

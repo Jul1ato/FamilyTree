@@ -31,7 +31,7 @@ import { performance } from "node:perf_hooks";
 import { buildIndexes } from "../../indexes";
 import type { TreePayload } from "../../types";
 import { computePedigreeLayoutV3 } from "../index";
-import { longBusCurvePath } from "../edge-routing";
+import { buildEdgePaths } from "../edge-paths";
 import { SLOT } from "../types";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -124,50 +124,32 @@ function renderSvg(
   const width = layout.bbox.w + 2 * padding + SLOT.SLOT_W;
   const height = layout.bbox.h + 2 * padding + SLOT.CARD_H;
 
-  const buckets: Record<string, string[]> = {
-    trunk: [],
-    bus: [],
-    drop: [],
-    "drop-bend": [],
-    "long-bus-curve": [],
-    couple: [],
-    "partner-thin": [],
-    "cross-gen": [],
-  };
-  for (const e of layout.edges) {
-    const p = e.points;
-    if (e.kind === "long-bus-curve") {
-      buckets[e.kind].push(longBusCurvePath(p[0], p[1], p[2], p[3]));
-    } else if (e.kind === "drop-bend") {
-      // 5 vertices, 4 segments — render as polyline.
-      buckets[e.kind].push(
-        `M${p[0]} ${p[1]} L${p[2]} ${p[3]} L${p[4]} ${p[5]} L${p[6]} ${p[7]} L${p[8]} ${p[9]}`
-      );
-    } else {
-      buckets[e.kind]?.push(`M${p[0]} ${p[1]} L${p[2]} ${p[3]}`);
-    }
-  }
+  // Build paths via the shared `buildEdgePaths` utility — adds bridge
+  // arcs at every interior crossing of a vertical and an unrelated
+  // horizontal, so the topology is unambiguous at any zoom level. One
+  // <path> per family lets us scope hover highlighting to a single
+  // family with a single listener.
+  const built = buildEdgePaths(layout.edges);
 
-  // Color/style per kind matches the (planned) Step 6 debug-page rendering.
-  const STYLE: Record<string, string> = {
-    trunk: 'stroke="#94a3b8" stroke-width="1.5"',
-    bus: 'stroke="#94a3b8" stroke-width="1.5"',
-    drop: 'stroke="#94a3b8" stroke-width="1.5"',
-    "drop-bend": 'stroke="#94a3b8" stroke-width="1.5"',
-    "long-bus-curve": 'stroke="#94a3b8" stroke-width="1.5"',
-    couple: 'stroke="#94a3b8" stroke-width="1.5"',
-    "partner-thin":
-      'stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3"',
-    "cross-gen":
-      'stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2 4"',
-  };
-
-  const edgePaths = Object.entries(buckets)
-    .filter(([, segs]) => segs.length > 0)
+  const familyPathEls = built.familyPaths
     .map(
-      ([kind, segs]) =>
-        `<path d="${segs.join(" ")}" fill="none" ${STYLE[kind]} />`
+      (fp) =>
+        `<path class="family-edge" data-family-key="${escapeXml(fp.familyKey)}" d="${fp.d}" fill="none" stroke="#94a3b8" stroke-width="1.5" />`
     )
+    .join("\n  ");
+
+  const longBusEl = built.longBusCurves
+    ? `<path d="${built.longBusCurves}" fill="none" stroke="#94a3b8" stroke-width="1.5" />`
+    : "";
+  const partnerThinEl = built.partnerThin
+    ? `<path d="${built.partnerThin}" fill="none" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3" />`
+    : "";
+  const crossGenEl = built.crossGen
+    ? `<path d="${built.crossGen}" fill="none" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2 4" />`
+    : "";
+
+  const edgePaths = [familyPathEls, longBusEl, partnerThinEl, crossGenEl]
+    .filter((s) => s.length > 0)
     .join("\n  ");
 
   const cards: string[] = [];
@@ -256,6 +238,14 @@ function renderHtmlViewer(
     height: ${canvasH}px;
   }
   #canvas svg { display: block; width: 100%; height: 100%; }
+  /* Hover highlight: when the body has data-hover-family set, every
+     family-edge whose data-family-key DOESN'T match dims to faint, and
+     the matching one paints in blue + thicker. Pointer events are kept
+     enabled on family edges so users can hover them; pan still works
+     because the viewport's pointerdown captures globally. */
+  svg path.family-edge { transition: stroke 80ms linear, stroke-width 80ms linear, opacity 80ms linear; pointer-events: stroke; }
+  body[data-hover-family] svg path.family-edge { opacity: 0.18; }
+  body[data-hover-family] svg path.family-edge.is-hovered { opacity: 1; stroke: #2563eb; stroke-width: 2.5; }
 </style>
 </head>
 <body>
@@ -355,6 +345,35 @@ function renderHtmlViewer(
   };
   window.addEventListener('load', fit);
   setTimeout(fit, 0);
+
+  // ── Hover-highlight one family at a time. Listeners are bound on
+  // the SVG container (event delegation) so we don't add per-path
+  // listeners. The pan handler on #viewport runs first and captures
+  // pointer for drag, so hover never interferes with pan.
+  var paths = canvas.querySelectorAll('path.family-edge');
+  var lastHoveredKey = null;
+  function setHovered(key) {
+    if (key === lastHoveredKey) return;
+    lastHoveredKey = key;
+    if (key === null) {
+      document.body.removeAttribute('data-hover-family');
+      paths.forEach(function (p) { p.classList.remove('is-hovered'); });
+      return;
+    }
+    document.body.setAttribute('data-hover-family', key);
+    paths.forEach(function (p) {
+      if (p.getAttribute('data-family-key') === key) p.classList.add('is-hovered');
+      else p.classList.remove('is-hovered');
+    });
+  }
+  paths.forEach(function (p) {
+    p.addEventListener('pointerenter', function () {
+      setHovered(p.getAttribute('data-family-key'));
+    });
+    p.addEventListener('pointerleave', function () {
+      setHovered(null);
+    });
+  });
 })();
 </script>
 </body>

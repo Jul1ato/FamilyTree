@@ -75,6 +75,13 @@ export interface RoutedEdge {
   //             cx, childTop + STITCH]
   //   (5 vertices, 4 segments — renderer draws as polyline).
   points: number[];
+  // Family identity. Set on every edge that belongs to a parents-set
+  // family — trunk, bus, drop, drop-bend, long-bus-curve, and couple
+  // (couples with shared kids). Stable across renders so the renderer
+  // can group same-family edges into a single SVG path (one path per
+  // family) for hover highlighting. partner-thin and cross-gen are
+  // not tied to a parents-set, so they leave this undefined.
+  familyKey?: string;
   // V6 Step 3.5: debug overlay metadata. Populated on `bus` edges only;
   // consumed by debug-v2 page when `?debug=1` is set in the URL.
   meta?: BusMeta;
@@ -271,6 +278,7 @@ function routeEdgesCore(
     busRight: number;
     childCenters: number[];
     meta?: BusMeta;
+    familyKey: string;
   }
   const families: FamilyRouting[] = [];
 
@@ -308,6 +316,8 @@ function routeEdgesCore(
     const busRight = Math.max(trunkX, ...childCenters);
     const busLength = busRight - busLeft;
 
+    const familyKey = parentsKeyOf(parents);
+
     if (busLength > LONG_BUS_THRESHOLD) {
       // Wide family: emit one asymmetric Bezier per child instead of
       // trunk + bus + drops. Spec 1.4. The horizontal portion of each
@@ -321,6 +331,7 @@ function routeEdgesCore(
         edges.push({
           kind: "long-bus-curve",
           points: [trunkX, startY, cx, endY],
+          familyKey,
         });
       }
       continue;
@@ -344,6 +355,7 @@ function routeEdgesCore(
       busRight,
       childCenters,
       meta,
+      familyKey,
     });
   }
 
@@ -390,7 +402,14 @@ function routeEdgesCore(
     if (arr) arr.push(v);
     else verticalsByX.set(v.x, [v]);
   }
-  const collisionDrops = new Set<string>(); // key: `${familyIdx}:${childIdx}`
+  // Map<dropKey, requiredStubLen>. The L-bend's vertical at cx starts
+  // at busY + stub. To clear ALL colliding trunks at this x we need
+  // stub ≥ max(trunk.yMax) − drop.yMin. Default BEND_STUB_Y is the
+  // floor (used when no specific over-shoot is needed, but every
+  // collision computes its own).
+  const collisionDrops = new Map<string, number>();
+  const dropKey = (familyIdx: number, childIdx: number) =>
+    `${familyIdx}:${childIdx}`;
   for (const arr of verticalsByX.values()) {
     if (arr.length < 2) continue;
     for (let i = 0; i < arr.length; i++) {
@@ -401,14 +420,22 @@ function routeEdgesCore(
         const lo = Math.max(a.yMin, b.yMin);
         const hi = Math.min(a.yMax, b.yMax);
         if (hi - lo <= 0) continue;
-        // Mark every drop side of the colliding pair. Trunks stay
-        // straight (visual symmetry with their couple connector or
-        // single parent center).
+        // Each drop in the colliding pair gets its required stub set
+        // to the over-shoot of the OTHER vertical past the drop's top
+        // (drop.yMin === busY). Trunks themselves stay straight.
         if (a.kind === "drop") {
-          collisionDrops.add(`${a.familyIdx}:${a.childIdx}`);
+          const needed = b.yMax - a.yMin + 1; // +1 px margin so endpoints don't touch
+          const cur = collisionDrops.get(dropKey(a.familyIdx, a.childIdx!)) ?? 0;
+          if (needed > cur) {
+            collisionDrops.set(dropKey(a.familyIdx, a.childIdx!), needed);
+          }
         }
         if (b.kind === "drop") {
-          collisionDrops.add(`${b.familyIdx}:${b.childIdx}`);
+          const needed = a.yMax - b.yMin + 1;
+          const cur = collisionDrops.get(dropKey(b.familyIdx, b.childIdx!)) ?? 0;
+          if (needed > cur) {
+            collisionDrops.set(dropKey(b.familyIdx, b.childIdx!), needed);
+          }
         }
       }
     }
@@ -421,6 +448,7 @@ function routeEdgesCore(
     edges.push({
       kind: "trunk",
       points: [f.trunkX, f.parentBottomY - STITCH, f.trunkX, f.busY],
+      familyKey: f.familyKey,
     });
 
     // Skip zero-length bus (single child centered under trunk).
@@ -429,25 +457,31 @@ function routeEdgesCore(
         kind: "bus",
         points: [f.busLeft, f.busY, f.busRight, f.busY],
         meta: f.meta,
+        familyKey: f.familyKey,
       });
     }
 
     for (let j = 0; j < f.childCenters.length; j++) {
       const cx = f.childCenters[j];
-      const colliding = collisionDrops.has(`${i}:${j}`);
-      if (!colliding) {
+      const requiredStub = collisionDrops.get(dropKey(i, j));
+      if (requiredStub === undefined) {
         edges.push({
           kind: "drop",
           points: [cx, f.busY, cx, f.childTopY + STITCH],
+          familyKey: f.familyKey,
         });
         continue;
       }
-      // L-bend: detour through cx + Δ for the top STUB_LEN px, then
+      // L-bend: detour through cx + Δ for the top `stubLen` px, then
       // return to cx and run straight to the child. Δ is +BEND_STUB_X
       // (always rightward) — deterministic and ensures the offset x
       // (slot.x + 130 + 6 = slot.x + 136 mod 260) lies on neither slot
       // boundaries nor slot centers, so the stub itself can't coincide
-      // with another family's trunk or drop.
+      // with another family's trunk or drop. `stubLen` is the larger
+      // of BEND_STUB_Y and the over-shoot of the colliding trunk past
+      // this drop's top — that's enough vertical clearance that the
+      // drop's at-cx vertical no longer overlaps the trunk in y.
+      const stubLen = Math.max(BEND_STUB_Y, requiredStub);
       const offsetX = roundPx(cx + BEND_STUB_X);
       edges.push({
         kind: "drop-bend",
@@ -457,12 +491,13 @@ function routeEdgesCore(
           offsetX,
           f.busY,
           offsetX,
-          f.busY + BEND_STUB_Y,
+          f.busY + stubLen,
           cx,
-          f.busY + BEND_STUB_Y,
+          f.busY + stubLen,
           cx,
           f.childTopY + STITCH,
         ],
+        familyKey: f.familyKey,
       });
     }
   }
@@ -513,6 +548,7 @@ function routeEdgesCore(
         edges.push({
           kind: "couple",
           points: [innerLeft, ay, innerRight, ay],
+          familyKey: parentsKeyOf([a, b]),
         });
       } else {
         if (longDistance) continue;
