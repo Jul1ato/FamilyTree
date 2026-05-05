@@ -402,14 +402,7 @@ function routeEdgesCore(
     if (arr) arr.push(v);
     else verticalsByX.set(v.x, [v]);
   }
-  // Map<dropKey, requiredStubLen>. The L-bend's vertical at cx starts
-  // at busY + stub. To clear ALL colliding trunks at this x we need
-  // stub ≥ max(trunk.yMax) − drop.yMin. Default BEND_STUB_Y is the
-  // floor (used when no specific over-shoot is needed, but every
-  // collision computes its own).
-  const collisionDrops = new Map<string, number>();
-  const dropKey = (familyIdx: number, childIdx: number) =>
-    `${familyIdx}:${childIdx}`;
+  const collisionDrops = new Set<string>(); // key: `${familyIdx}:${childIdx}`
   for (const arr of verticalsByX.values()) {
     if (arr.length < 2) continue;
     for (let i = 0; i < arr.length; i++) {
@@ -420,22 +413,14 @@ function routeEdgesCore(
         const lo = Math.max(a.yMin, b.yMin);
         const hi = Math.min(a.yMax, b.yMax);
         if (hi - lo <= 0) continue;
-        // Each drop in the colliding pair gets its required stub set
-        // to the over-shoot of the OTHER vertical past the drop's top
-        // (drop.yMin === busY). Trunks themselves stay straight.
+        // Mark every drop side of the colliding pair. Trunks stay
+        // straight (visual symmetry with their couple connector or
+        // single parent center).
         if (a.kind === "drop") {
-          const needed = b.yMax - a.yMin + 1; // +1 px margin so endpoints don't touch
-          const cur = collisionDrops.get(dropKey(a.familyIdx, a.childIdx!)) ?? 0;
-          if (needed > cur) {
-            collisionDrops.set(dropKey(a.familyIdx, a.childIdx!), needed);
-          }
+          collisionDrops.add(`${a.familyIdx}:${a.childIdx}`);
         }
         if (b.kind === "drop") {
-          const needed = a.yMax - b.yMin + 1;
-          const cur = collisionDrops.get(dropKey(b.familyIdx, b.childIdx!)) ?? 0;
-          if (needed > cur) {
-            collisionDrops.set(dropKey(b.familyIdx, b.childIdx!), needed);
-          }
+          collisionDrops.add(`${b.familyIdx}:${b.childIdx}`);
         }
       }
     }
@@ -463,8 +448,8 @@ function routeEdgesCore(
 
     for (let j = 0; j < f.childCenters.length; j++) {
       const cx = f.childCenters[j];
-      const requiredStub = collisionDrops.get(dropKey(i, j));
-      if (requiredStub === undefined) {
+      const colliding = collisionDrops.has(`${i}:${j}`);
+      if (!colliding) {
         edges.push({
           kind: "drop",
           points: [cx, f.busY, cx, f.childTopY + STITCH],
@@ -472,16 +457,12 @@ function routeEdgesCore(
         });
         continue;
       }
-      // L-bend: detour through cx + Δ for the top `stubLen` px, then
+      // L-bend: detour through cx + Δ for the top STUB_LEN px, then
       // return to cx and run straight to the child. Δ is +BEND_STUB_X
       // (always rightward) — deterministic and ensures the offset x
       // (slot.x + 130 + 6 = slot.x + 136 mod 260) lies on neither slot
       // boundaries nor slot centers, so the stub itself can't coincide
-      // with another family's trunk or drop. `stubLen` is the larger
-      // of BEND_STUB_Y and the over-shoot of the colliding trunk past
-      // this drop's top — that's enough vertical clearance that the
-      // drop's at-cx vertical no longer overlaps the trunk in y.
-      const stubLen = Math.max(BEND_STUB_Y, requiredStub);
+      // with another family's trunk or drop.
       const offsetX = roundPx(cx + BEND_STUB_X);
       edges.push({
         kind: "drop-bend",
@@ -491,9 +472,9 @@ function routeEdgesCore(
           offsetX,
           f.busY,
           offsetX,
-          f.busY + stubLen,
+          f.busY + BEND_STUB_Y,
           cx,
-          f.busY + stubLen,
+          f.busY + BEND_STUB_Y,
           cx,
           f.childTopY + STITCH,
         ],
