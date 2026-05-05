@@ -37,6 +37,18 @@ import type { LineageRole } from "./types";
 
 const HALF_CARD = SLOT.SLOT_W / 2;
 
+// Cap on the gap between an ancestor-row unit and its left neighbor.
+// Without this cap, each unit anchors strictly over its descendants'
+// bbox-center; when two unrelated couples have descendant subtrees that
+// landed at distant x's during earlier placement passes, the parents
+// inherit that gap. The user flagged the resulting dead space as
+// nonsensical (1.10.png). One slot of breathing room mirrors the
+// framework's same-gen spacing. Trade-off: when this cap fires, the
+// couple's bus to its (still-correct) drop-into-child grows by up to
+// `desiredLeft - (prevRight + MAX_INTER_UNIT_GAP)`. Lane-staggering and
+// the existing claimLane handle the longer buses.
+const MAX_INTER_UNIT_GAP = SLOT.SLOT_W;
+
 export interface SubtreeRange {
   left: number;
   right: number;
@@ -336,7 +348,18 @@ function placeAncestorRow(
 
     let placedLeft: number;
     if (desiredLeft >= minLeftAllowed) {
-      placedLeft = desiredLeft;
+      // No conflict. For all units AFTER the first, cap from above so
+      // the unit doesn't sit more than MAX_INTER_UNIT_GAP past the
+      // previous unit's right edge. The first unit (placed.length === 0)
+      // has no neighbor and skips the cap — it anchors purely at its
+      // desired position. When `desiredLeft` is reasonable the cap is
+      // a no-op; when it's far past the cap (e.g. a couple whose
+      // descendant subtree landed across the canvas), we accept a
+      // longer bus to keep the row visually compact.
+      placedLeft =
+        placed.length === 0
+          ? desiredLeft
+          : Math.min(desiredLeft, prevRight + MAX_INTER_UNIT_GAP);
     } else {
       // Conflict: shift everything already placed LEFT by the overlap.
       // The current unit then sits at its desired position.
