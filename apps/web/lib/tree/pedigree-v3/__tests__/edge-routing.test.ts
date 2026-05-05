@@ -78,8 +78,16 @@ test("EVERY edge endpoint stitches to a placed card on cousins fixture", () => {
       expect(y2).toBeGreaterThan(y1);
     } else if (e.kind === "drop") {
       // Vertical from busY DOWN to card-top-stitched at the same x.
+      // x1 lands within SOME card's body (not strictly at center, since
+      // edge-routing applies a per-family x-jitter to break vertical
+      // coincidences between trunks and drops of unrelated families).
       expect(x1).toBe(x2);
-      expect(cardCenters.has(x1)).toBe(true);
+      const insideCard = [...cardCenters].some(
+        (cx) =>
+          x1 >= cx - SLOT.CARD_W / 2 + STITCH &&
+          x1 <= cx + SLOT.CARD_W / 2 - STITCH
+      );
+      expect(insideCard).toBe(true);
       expect(cardTopsStitched.has(y2)).toBe(true);
       expect(y2).toBeGreaterThan(y1);
     } else if (e.kind === "bus") {

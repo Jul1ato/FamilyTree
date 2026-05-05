@@ -237,28 +237,53 @@ function routeEdgesCore(
   }
 
   for (const { parents, children } of byParents.values()) {
+    // Per-family x-jitter to prevent two unrelated families' verticals
+    // from coinciding at the same x. With cards on a uniform 260-stride
+    // grid, couple midpoints can land on adjacent cards' centers — for
+    // example: family A's trunk at x = couple-midpoint coincides with
+    // family B's drop at x = single-child's card-center. The two
+    // verticals overlap in y, visually merging into one continuous
+    // line. A 0-7 px jitter on the trunk x (derived deterministically
+    // from the family's parents-key hash) offsets the trunk away from
+    // any drop's exact x, keeping each family's vertical visually
+    // distinct. Drops must stay at the child's true cx so they
+    // connect to the card border.
+    const familyHashForJitter = fnv1aHash(parentsKeyOf(parents));
+    // 5-bit jitter (0..31 px) — enough to break the 260-stride coincidence
+    // between trunk midpoints and drop centers, while staying within the
+    // child card's body (CARD_W=210, jitter < CARD_W/2 - STITCH = 104).
+    // 32 distinct values keeps collision probability low (~1/32 per pair)
+    // even on dense gens.
+    const trunkJitter = (familyHashForJitter >> 8) & 0x1f;
+
     let trunkX: number;
     let parentBottomY: number;
     if (parents.length === 1) {
       const p = positions.get(parents[0])!;
-      trunkX = roundPx(p.x + HALF_CARD);
+      trunkX = roundPx(p.x + HALF_CARD + trunkJitter);
       parentBottomY = roundPx(p.y + SLOT.CARD_H);
     } else {
       // 2 parents (already capped). Section 1.4a: trunkX = midpoint of
-      // the two card centers; parentBottomY = lower partner's bottom
-      // (cross-gen-safe).
+      // the two card centers + jitter; parentBottomY = lower partner's
+      // bottom (cross-gen-safe).
       const p1 = positions.get(parents[0])!;
       const p2 = positions.get(parents[1])!;
-      trunkX = roundPx((p1.x + HALF_CARD + p2.x + HALF_CARD) / 2);
+      trunkX = roundPx(
+        (p1.x + HALF_CARD + p2.x + HALF_CARD) / 2 + trunkJitter
+      );
       parentBottomY = roundPx(Math.max(p1.y + SLOT.CARD_H, p2.y + SLOT.CARD_H));
     }
 
     // Children at one gen → all share y; defensively use min for safety.
+    // Apply the same family jitter to every child cx so the whole family's
+    // connector shifts uniformly. Drops still land within the child's
+    // card border (jitter < CARD_W/2) and the trunk-to-drop x alignment
+    // is preserved within the family.
     let minChildY = Infinity;
     const childCenters: number[] = [];
     for (const cid of children) {
       const cp = positions.get(cid)!;
-      const cx = roundPx(cp.x + HALF_CARD);
+      const cx = roundPx(cp.x + HALF_CARD + trunkJitter);
       childCenters.push(cx);
       if (cp.y < minChildY) minChildY = cp.y;
     }

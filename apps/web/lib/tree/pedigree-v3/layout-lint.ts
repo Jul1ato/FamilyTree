@@ -76,11 +76,26 @@ export function lintLayout(
         });
       }
     } else if (edge.kind === "drop") {
-      // INV-4: drop end = (cardCenter, card-top-stitched).
-      if (!has(cardCenters, x2)) {
+      // INV-4 (relaxed for jitter): drop end x must lie within SOME
+      // card's visible width — not strictly at card center. The
+      // edge-routing applies a 0..15 px family-hash x-jitter to avoid
+      // unrelated families' verticals coinciding; drops still land
+      // inside the card border, just not at exact center.
+      const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+      const insideAnyCard = (() => {
+        for (const cx of cardCenters) {
+          // card spans [cx - CARD_W/2, cx + CARD_W/2]
+          if (x2 >= cx - SLOT.CARD_W / 2 + STITCH && x2 <= cx + SLOT.CARD_W / 2 - STITCH) {
+            return true;
+          }
+        }
+        void slotPad;
+        return false;
+      })();
+      if (!insideAnyCard) {
         brokenEdges.push({
           kind: edge.kind,
-          reason: `drop end x=${x2} is not a card center`,
+          reason: `drop end x=${x2} is not within any card's body`,
           points: p,
         });
       }
