@@ -328,3 +328,77 @@ void LONG_BUS_THRESHOLD; // re-exported in spec; consumed by routing internally
 // assertion is not the right shape. Lane-staggering correctness is now
 // covered by the INV-6 lane-band tests above and the bus-stripe regression
 // test in bus-stripe-regression.test.ts.)
+
+// V6 drop-bend (line-symmetry fix). Two single-parent families arranged in a
+// cross pattern share verticals at slot centers x=130 and x=650. After lane
+// claiming (different lanes for different parents-key hashes), exactly one
+// pair has overlapping y-range. The collision detector flags the drop side
+// of that pair, and pass-3 emits it as a `drop-bend` polyline instead of a
+// straight `drop`. Trunks are unchanged. Plan reference:
+// .claude/plans/okay-so-i-went-woolly-pascal.md
+test("colliding drop becomes drop-bend; trunk stays straight", () => {
+  // Two single-parent families forming a cross at gen 0 → gen 1:
+  //   Family A: P_A (slot 0, gen 0) → C_A (slot 2, gen 1)
+  //   Family B: P_B (slot 2, gen 0) → C_B (slot 0, gen 1)
+  // Both families have a vertical at x=130 (one trunk, one drop) AND at
+  // x=650 (one drop, one trunk). One of these x's overlaps in y after
+  // lane assignment.
+  const indexes: TreeIndexes = {
+    personById: new Map(),
+    parentsOf: new Map([
+      ["C_A", ["P_A"]],
+      ["C_B", ["P_B"]],
+    ]),
+    childrenOf: new Map([
+      ["P_A", ["C_A"]],
+      ["P_B", ["C_B"]],
+    ]),
+    partnersOf: new Map(),
+    partnerMarriage: new Map(),
+  };
+  const positions = new Map<string, { x: number; y: number }>();
+  positions.set("P_A", { x: 0, y: 0 });
+  positions.set("P_B", { x: 2 * SLOT.SLOT_W, y: 0 });
+  positions.set("C_A", { x: 2 * SLOT.SLOT_W, y: SLOT.ROW_H });
+  positions.set("C_B", { x: 0, y: SLOT.ROW_H });
+
+  const edges = routeEdges(indexes, positions);
+
+  const dropBends = edges.filter((e) => e.kind === "drop-bend");
+  expect(dropBends.length).toBeGreaterThanOrEqual(1);
+
+  for (const db of dropBends) {
+    // 5 vertices, 4 segments → 10 coords.
+    expect(db.points.length).toBe(10);
+    // Terminal vertex must land at one of the child centers, top-stitched.
+    const lastX = db.points[8];
+    const lastY = db.points[9];
+    expect([HALF, 2 * SLOT.SLOT_W + HALF]).toContain(lastX);
+    expect(lastY).toBe(SLOT.ROW_H + STITCH);
+    // Bottom segment must be vertical at child center.
+    expect(db.points[6]).toBe(lastX); // 4th vertex x === child center
+    expect(db.points[8]).toBe(lastX); // 5th vertex x === child center
+    // First vertex is at child center on the bus.
+    expect(db.points[0]).toBe(lastX);
+  }
+
+  // Trunks must remain straight (4 coords) at slot centers (single parents).
+  const trunks = edges.filter((e) => e.kind === "trunk");
+  for (const t of trunks) {
+    expect(t.points.length).toBe(4);
+    expect([HALF, 2 * SLOT.SLOT_W + HALF]).toContain(t.points[0]);
+    expect(t.points[0]).toBe(t.points[2]); // vertical
+  }
+});
+
+test("non-colliding drops stay straight (no L-bend)", () => {
+  // Single nuclear family — no other family to collide with. Drops must
+  // be straight `drop` edges at exact child centers.
+  const fx = nuclearFamily();
+  const { edges } = pipeline(fx);
+  expect(edges.filter((e) => e.kind === "drop-bend").length).toBe(0);
+  for (const drop of edges.filter((e) => e.kind === "drop")) {
+    expect(drop.points.length).toBe(4);
+    expect(drop.points[0]).toBe(drop.points[2]); // vertical, on-center
+  }
+});

@@ -76,26 +76,16 @@ export function lintLayout(
         });
       }
     } else if (edge.kind === "drop") {
-      // INV-4 (relaxed for jitter): drop end x must lie within SOME
-      // card's visible width — not strictly at card center. The
-      // edge-routing applies a 0..15 px family-hash x-jitter to avoid
-      // unrelated families' verticals coinciding; drops still land
-      // inside the card border, just not at exact center.
-      const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
-      const insideAnyCard = (() => {
-        for (const cx of cardCenters) {
-          // card spans [cx - CARD_W/2, cx + CARD_W/2]
-          if (x2 >= cx - SLOT.CARD_W / 2 + STITCH && x2 <= cx + SLOT.CARD_W / 2 - STITCH) {
-            return true;
-          }
-        }
-        void slotPad;
-        return false;
-      })();
-      if (!insideAnyCard) {
+      // INV-4: drop end x must be exactly a card center, end y at
+      // card-top-stitched, and the segment is vertical. With the
+      // surgical drop-bend (see edge-routing.ts), only colliding drops
+      // detour off-center — those are emitted as `drop-bend`, not
+      // `drop`. Plain `drop` segments are always perfectly straight
+      // and centered.
+      if (!has(cardCenters, x2)) {
         brokenEdges.push({
           kind: edge.kind,
-          reason: `drop end x=${x2} is not within any card's body`,
+          reason: `drop end x=${x2} is not a card center`,
           points: p,
         });
       }
@@ -112,6 +102,36 @@ export function lintLayout(
           reason: `drop is not vertical (x1=${x1}, x2=${x2})`,
           points: p,
         });
+      }
+    } else if (edge.kind === "drop-bend") {
+      // INV-4-bend: a drop-bend has 5 vertices (10 coords) describing a
+      // 4-segment polyline. The TERMINAL vertex must land at the
+      // child's exact card center, exactly at card-top-stitched. The
+      // intermediate vertices are excused — that's the whole point of
+      // the L-bend.
+      if (p.length !== 10) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `drop-bend must have 10 coords (5 vertices); got ${p.length}`,
+          points: p,
+        });
+      } else {
+        const lastX = p[8];
+        const lastY = p[9];
+        if (!has(cardCenters, lastX)) {
+          brokenEdges.push({
+            kind: edge.kind,
+            reason: `drop-bend terminal x=${lastX} is not a card center`,
+            points: p,
+          });
+        }
+        if (!has(cardTopsStitched, lastY)) {
+          brokenEdges.push({
+            kind: edge.kind,
+            reason: `drop-bend terminal y=${lastY} is not (card-top + ${STITCH})`,
+            points: p,
+          });
+        }
       }
     } else if (edge.kind === "bus") {
       // INV-5: bus is horizontal.
@@ -186,9 +206,21 @@ export function lintLayout(
     let drops = 0;
     let curves = 0;
     for (const edge of edges) {
-      if (edge.kind !== "drop" && edge.kind !== "long-bus-curve") continue;
-      if (edge.points[2] === childTopX && edge.points[3] === childTopY) {
-        if (edge.kind === "drop") drops++;
+      if (
+        edge.kind !== "drop" &&
+        edge.kind !== "drop-bend" &&
+        edge.kind !== "long-bus-curve"
+      )
+        continue;
+      // For drop-bend the terminal endpoint is the LAST vertex (coords
+      // 8,9 of the 10-coord polyline). For drop and long-bus-curve it's
+      // the second pair (coords 2,3).
+      const endX =
+        edge.kind === "drop-bend" ? edge.points[8] : edge.points[2];
+      const endY =
+        edge.kind === "drop-bend" ? edge.points[9] : edge.points[3];
+      if (endX === childTopX && endY === childTopY) {
+        if (edge.kind === "drop" || edge.kind === "drop-bend") drops++;
         else curves++;
       }
     }

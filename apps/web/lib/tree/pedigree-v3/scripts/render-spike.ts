@@ -128,6 +128,7 @@ function renderSvg(
     trunk: [],
     bus: [],
     drop: [],
+    "drop-bend": [],
     "long-bus-curve": [],
     couple: [],
     "partner-thin": [],
@@ -137,6 +138,11 @@ function renderSvg(
     const p = e.points;
     if (e.kind === "long-bus-curve") {
       buckets[e.kind].push(longBusCurvePath(p[0], p[1], p[2], p[3]));
+    } else if (e.kind === "drop-bend") {
+      // 5 vertices, 4 segments — render as polyline.
+      buckets[e.kind].push(
+        `M${p[0]} ${p[1]} L${p[2]} ${p[3]} L${p[4]} ${p[5]} L${p[6]} ${p[7]} L${p[8]} ${p[9]}`
+      );
     } else {
       buckets[e.kind]?.push(`M${p[0]} ${p[1]} L${p[2]} ${p[3]}`);
     }
@@ -147,6 +153,7 @@ function renderSvg(
     trunk: 'stroke="#94a3b8" stroke-width="1.5"',
     bus: 'stroke="#94a3b8" stroke-width="1.5"',
     drop: 'stroke="#94a3b8" stroke-width="1.5"',
+    "drop-bend": 'stroke="#94a3b8" stroke-width="1.5"',
     "long-bus-curve": 'stroke="#94a3b8" stroke-width="1.5"',
     couple: 'stroke="#94a3b8" stroke-width="1.5"',
     "partner-thin":
