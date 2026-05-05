@@ -1,5 +1,10 @@
-import calcTree from "relatives-tree";
-import type { Node as RTNode, Connector } from "relatives-tree/lib/types";
+// Vendored relatives-tree fork (./calcTree-vendored/) — same algorithm
+// as the upstream npm package, but with `inChildDirection` modified to
+// seed walks from ALL families (not just FamilyType.root). This unblocks
+// ancestor-siblings / cousins / aunts-uncles which the upstream silently
+// drops. See calcTree-vendored/README.md for rationale.
+import calcTree from "./calcTree-vendored";
+import type { Node as RTNode, Connector } from "./calcTree-vendored/types";
 import type { TreeIndexes } from "./indexes";
 import type { TreePerson } from "./types";
 
@@ -40,22 +45,46 @@ export interface TreeLayout {
 type Gender = "male" | "female";
 type RelType = "blood" | "married" | "divorced" | "adopted" | "half";
 
+// Empirically-determined caps for the graceful-retry ladder. The first
+// value is the optimistic cap — relatives-tree usually handles ~1500
+// nodes on Julian-shape graphs even though the conservative literature
+// says "a few hundred". When calcTree throws, we step down through the
+// ladder rather than returning a blank layout.
+const CAP_LADDER = [1500, 800, 400, 200] as const;
+
 export function computeLayout(
   indexes: TreeIndexes,
   focusedId: string,
   gensUp: number,
   gensDown: number
 ): TreeLayout {
-  const empty: TreeLayout = {
-    nodes: [],
-    connectors: [],
-    width: 0,
-    height: 0,
-    canvasWidth: 0,
-    canvasHeight: 0,
-  };
+  for (const cap of CAP_LADDER) {
+    const result = computeLayoutWithCap(indexes, focusedId, gensUp, gensDown, cap);
+    if (result) return result;
+  }
+  return EMPTY_LAYOUT;
+}
 
-  if (!indexes.personById.has(focusedId)) return empty;
+const EMPTY_LAYOUT: TreeLayout = {
+  nodes: [],
+  connectors: [],
+  width: 0,
+  height: 0,
+  canvasWidth: 0,
+  canvasHeight: 0,
+};
+
+// Exported for the framework-uncap spike (apps/web/lib/tree/scripts/framework-spike.ts).
+// Production callers should keep using `computeLayout` (with cap-ladder).
+// Pass WINDOW_CAP = Number.MAX_SAFE_INTEGER to disable the cap.
+export function computeLayoutWithCap(
+  indexes: TreeIndexes,
+  focusedId: string,
+  gensUp: number,
+  gensDown: number,
+  WINDOW_CAP: number
+): TreeLayout | null {
+  if (!indexes.personById.has(focusedId)) return EMPTY_LAYOUT;
 
   // ── Phase 1: BFS window — three passes, lineage-first ────────────
   //
@@ -80,55 +109,54 @@ export function computeLayout(
   //      step that used to snowball into multi-thousand-person windows.
   //
   // WINDOW_CAP stays as a last-resort backstop (cycles, mega-families).
-  // Typical post-fix windows land in the 80-300 range — well inside
-  // calcTree's working zone.
-  const WINDOW_CAP = 500;
+  // Caller passes it via the CAP_LADDER retry — first try is 1500, and
+  // we step down on calcTree failure.
   const allowed = new Set<string>();
   const bfsOrder = new Map<string, number>();
   let order = 0;
   allowed.add(focusedId);
   bfsOrder.set(focusedId, order++);
 
-  // Direction-tracked queue entry. Once we're walking ancestors we only
-  // chase parents; once we're walking descendants we only chase children.
-  // "any" is used only at the seed — the focused person and their direct
-  // partners get expanded both directions. This is what stops pass 1
-  // from sucking in the focused person's spouse via "parent of child"
-  // (which would otherwise drag in the entire spouse lineage).
-  type Dir = "up" | "down" | "any";
-  type Step = [id: string, col: number, dir: Dir];
+  // BFS walks both directions from any reached node, bounded only by
+  // col ∈ [-gensUp, +gensDown]. This intentionally captures siblings
+  // and cousins (sideways via parent → other-children) — the breadth
+  // that makes a focused-tree feel like a family rather than a thin
+  // vertical line. Partner-chain explosion (which the old `dir`-
+  // tracked walker existed to prevent) is still impossible here:
+  // pass 1's BFS doesn't traverse partner edges. Partners are added
+  // exclusively in passes 2 and 3 with their own bounds.
+  type Step = [id: string, col: number];
 
-  function tryAdd(id: string, col: number, dir: Dir, queue: Step[]): boolean {
+  function tryAdd(id: string, col: number, queue: Step[]): boolean {
     if (allowed.size >= WINDOW_CAP) return false;
     allowed.add(id);
     bfsOrder.set(id, order++);
-    queue.push([id, col, dir]);
+    queue.push([id, col]);
     return true;
   }
 
-  // Walks the queue with direction tracking. Used by passes 1 and 2.
   function walkLineage(queue: Step[]): void {
     bfs: while (queue.length > 0) {
-      const [id, col, dir] = queue.shift()!;
-      if ((dir === "any" || dir === "down") && col + 1 <= gensDown) {
+      const [id, col] = queue.shift()!;
+      if (col + 1 <= gensDown) {
         for (const cid of indexes.childrenOf.get(id) ?? []) {
-          if (allowed.has(cid) || isPlaceholder(indexes, cid)) continue;
-          if (!tryAdd(cid, col + 1, "down", queue)) break bfs;
+          if (allowed.has(cid)) continue;
+          if (!tryAdd(cid, col + 1, queue)) break bfs;
         }
       }
-      if ((dir === "any" || dir === "up") && col - 1 >= -gensUp) {
+      if (col - 1 >= -gensUp) {
         for (const pid of indexes.parentsOf.get(id) ?? []) {
-          if (allowed.has(pid) || isPlaceholder(indexes, pid)) continue;
-          if (!tryAdd(pid, col - 1, "up", queue)) break bfs;
+          if (allowed.has(pid)) continue;
+          if (!tryAdd(pid, col - 1, queue)) break bfs;
         }
       }
     }
   }
 
-  // Pass 1 — focused person's lineage spine. "any" at the seed means
-  // both directions are open from col=0; downstream entries inherit the
-  // direction of how they were reached.
-  walkLineage([[focusedId, 0, "any"]]);
+  // Pass 1 — focused person's lineage. BFS spreads both up and down
+  // from any reached node; siblings (via parent → other-children) and
+  // cousins (via grandparent → uncle → cousin) get visited too.
+  walkLineage([[focusedId, 0]]);
 
   // Pass 2 — direct partners + their own lineage. Each partner enters
   // with dir=any so their ancestors and descendants are both reachable
@@ -137,9 +165,9 @@ export function computeLayout(
   // partner's children — that's fine, allowed.has() guards against
   // re-adding).
   for (const sid of indexes.partnersOf.get(focusedId) ?? []) {
-    if (allowed.has(sid) || isPlaceholder(indexes, sid)) continue;
+    if (allowed.has(sid)) continue;
     const queue2: Step[] = [];
-    if (!tryAdd(sid, 0, "any", queue2)) break;
+    if (!tryAdd(sid, 0, queue2)) break;
     walkLineage(queue2);
   }
 
@@ -152,7 +180,7 @@ export function computeLayout(
   peripheral: for (const id of lineageSnapshot) {
     if (id === focusedId) continue; // already covered by pass 2
     for (const sid of indexes.partnersOf.get(id) ?? []) {
-      if (allowed.has(sid) || isPlaceholder(indexes, sid)) continue;
+      if (allowed.has(sid)) continue;
       if (allowed.size >= WINDOW_CAP) break peripheral;
       allowed.add(sid);
       bfsOrder.set(sid, order++);
@@ -242,7 +270,7 @@ export function computeLayout(
     });
   }
 
-  if (rtNodes.length === 0) return empty;
+  if (rtNodes.length === 0) return EMPTY_LAYOUT;
 
   // ── Phase 4: pick layout root ────────────────────────────────────
   // relatives-tree traces ancestors only upward from the layout root.
@@ -260,7 +288,7 @@ export function computeLayout(
   // isn't internally consistent. We scrub every class of inconsistency
   // it cares about, then try/catch as a final safety net.
   const idsInList = new Set(rtNodes.map((n) => n.id));
-  if (!idsInList.has(layoutRootId)) return empty;
+  if (!idsInList.has(layoutRootId)) return EMPTY_LAYOUT;
 
   // 1) Drop references to ids that aren't in the node list and drop
   //    self-loops (A lists itself as parent/child/spouse/sibling).
@@ -356,10 +384,15 @@ export function computeLayout(
       rootId: layoutRootId,
     });
   } catch (err) {
-    // Using console.warn (not error) so the Next.js dev overlay doesn't
-    // surface this — we're handling it gracefully by returning empty.
-    console.warn("relatives-tree calcTree skipped:", (err as Error)?.message);
-    return empty;
+    if (process.env.DEBUG_CALCTREE) {
+      console.error("calcTree threw:", (err as Error).message);
+      console.error((err as Error).stack?.split("\n").slice(0, 8).join("\n"));
+    }
+    // calcTree failed at this cap. Returning null lets the outer retry
+    // ladder try a smaller window. Final ladder entry returning null
+    // produces an empty layout via the wrapper.
+    void err;
+    return null;
   }
 
   // ── Phase 5: grid → pixels, dedupe by id ─────────────────────────
@@ -381,11 +414,6 @@ export function computeLayout(
     canvasWidth: tree.canvas.width * HALF_W,
     canvasHeight: tree.canvas.height * HALF_H,
   };
-}
-
-function isPlaceholder(indexes: TreeIndexes, id: string): boolean {
-  const p = indexes.personById.get(id);
-  return !p || p.isPlaceholder;
 }
 
 function genderFor(p: TreePerson): Gender {
