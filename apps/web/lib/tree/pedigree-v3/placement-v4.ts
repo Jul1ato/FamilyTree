@@ -42,12 +42,13 @@ const HALF_CARD = SLOT.SLOT_W / 2;
 // bbox-center; when two unrelated couples have descendant subtrees that
 // landed at distant x's during earlier placement passes, the parents
 // inherit that gap. The user flagged the resulting dead space as
-// nonsensical (1.10.png). One slot of breathing room mirrors the
-// framework's same-gen spacing. Trade-off: when this cap fires, the
-// couple's bus to its (still-correct) drop-into-child grows by up to
-// `desiredLeft - (prevRight + MAX_INTER_UNIT_GAP)`. Lane-staggering and
-// the existing claimLane handle the longer buses.
-const MAX_INTER_UNIT_GAP = SLOT.SLOT_W;
+// nonsensical (1.10.png). 0 = adjacent (no dead space) — the user's
+// preferred density. Trade-off: when this cap fires, the couple's bus
+// to its (still-correct) drop-into-child grows by up to
+// `desiredLeft - prevRight`. Lane-staggering and the existing claimLane
+// handle the longer buses; the L-bend safety net handles any residual
+// cross-family vertical coincidence.
+const MAX_INTER_UNIT_GAP = 0;
 
 export interface SubtreeRange {
   left: number;
