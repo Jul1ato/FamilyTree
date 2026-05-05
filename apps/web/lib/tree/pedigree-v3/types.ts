@@ -74,16 +74,16 @@ export const SLOT = {
   GROUP_GAP: 0,
 } as const;
 
-// V6 lane-staggering constants (Section 1.2). Tuned to fit in the
-// gen-gap of ROW_H - CARD_H = 130 px while leaving enough lanes that
-// claimLane doesn't saturate at scale. 24 lanes × 2 px = 48 px band,
-// + 40 px top reserve + 40 px bottom reserve = 128 px ≤ 130 px ✓.
+// V6 lane-staggering constants. LANE_STEP=8 gives visibly distinguishable
+// y separation between bumped buses even at fit-to-screen zoom. 12 lanes
+// × 8 px = 96 px band, + 20 px top reserve + 14 px bottom reserve = 130
+// ≤ ROW_H - CARD_H = 130 ✓. Below 12 lanes, claimLane saturates faster on
+// dense Julian-style trees.
 //
 // LONG_BUS_THRESHOLD = Infinity disables the per-child Bezier fallback —
 // the framework only emits straight trunk-and-bus, so V6 should too.
-// Lane-staggering still prevents bus stripes at scale.
-export const LANE_COUNT = 24;
-export const LANE_STEP = 2;
-export const BAND_HEIGHT = LANE_COUNT * LANE_STEP; // 48
-export const LANE_BASE_OFFSET = 40; // px below parentBottom where lane 0 sits
+export const LANE_COUNT = 12;
+export const LANE_STEP = 8;
+export const BAND_HEIGHT = LANE_COUNT * LANE_STEP; // 96
+export const LANE_BASE_OFFSET = 20; // px below parentBottom where lane 0 sits
 export const LONG_BUS_THRESHOLD = Number.POSITIVE_INFINITY;

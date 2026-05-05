@@ -298,22 +298,64 @@ function placeAncestorRow(
       (a.ids[0] < b.ids[0] ? -1 : 1)
   );
 
-  // Walk left-to-right, place each unit at desired-x with collision sweep
-  let cursorMinLeft = -Infinity;
+  // Anchor-then-shift-everything-left placement.
+  //
+  // Old cursor-cascade pushed conflicting units RIGHT past their desired
+  // position. Result: couple desyncs from children → long bus →
+  // x-overlap → claimLane bumps to 2-px-adjacent lane → visually merged.
+  //
+  // Tried shifting just one unit's subtree, but that breaks couple
+  // partners that bridge subtrees (e.g., Dad's parents shifted but Mom
+  // and her parents didn't, splitting the Dad+Mom couple).
+  //
+  // Final approach: when unit i conflicts with the previous unit, shift
+  // EVERYTHING already placed LEFT by the conflict amount. Couples stay
+  // intact, every unit stays centered over its children, the canvas just
+  // grows leftward. Final translation restores focal's anchor.
+  type PlacedUnit = { ids: string[]; left: number; width: number };
+  const placed: PlacedUnit[] = [];
+
+  function shiftEveryone(dx: number): void {
+    if (dx === 0) return;
+    for (const [id, p] of positions) {
+      positions.set(id, { x: roundPx(p.x + dx), y: p.y });
+    }
+    for (const prev of placed) {
+      prev.left += dx;
+    }
+  }
+
   for (const u of units) {
     const desiredLeft = u.desiredCenter - u.width / 2;
-    const placedLeft = Math.max(desiredLeft, cursorMinLeft);
-    if (u.ids.length === 1) {
-      positions.set(u.ids[0], { x: placedLeft, y });
+
+    const prevRight =
+      placed.length === 0
+        ? -Infinity
+        : placed[placed.length - 1].left + placed[placed.length - 1].width;
+    const minLeftAllowed = prevRight + SLOT.SIB_GAP;
+
+    let placedLeft: number;
+    if (desiredLeft >= minLeftAllowed) {
+      placedLeft = desiredLeft;
     } else {
-      // Couple: partner 0 left, partner 1 right with COUPLE_GAP
-      positions.set(u.ids[0], { x: placedLeft, y });
+      // Conflict: shift everything already placed LEFT by the overlap.
+      // The current unit then sits at its desired position.
+      const shift = desiredLeft - minLeftAllowed; // negative
+      shiftEveryone(shift);
+      placedLeft = desiredLeft;
+    }
+
+    if (u.ids.length === 1) {
+      positions.set(u.ids[0], { x: roundPx(placedLeft), y });
+    } else {
+      positions.set(u.ids[0], { x: roundPx(placedLeft), y });
       positions.set(u.ids[1], {
-        x: placedLeft + SLOT.SLOT_W + SLOT.COUPLE_GAP,
+        x: roundPx(placedLeft + SLOT.SLOT_W + SLOT.COUPLE_GAP),
         y,
       });
     }
-    cursorMinLeft = placedLeft + u.width + SLOT.SIB_GAP;
+
+    placed.push({ ids: u.ids, left: placedLeft, width: u.width });
   }
 }
 
