@@ -12,8 +12,16 @@ export { SLOT } from "./types";
 export type { LineageRole, Side } from "./types";
 export type { RoutedEdge, EdgeKind } from "./edge-routing";
 
-// Filter modes — same shape as V2 had. Reused.
-export type FilterMode = "everyone" | "extended" | "strict-lineage";
+// Filter modes.
+// "production" replicates the framework wrapper's three-pass BFS
+// (apps/web/lib/tree/layout.ts) bounded by gensUp/gensDown — the same
+// shape the production tree page uses, but unconstrained by calcTree's
+// reachability cap.
+export type FilterMode =
+  | "everyone"
+  | "extended"
+  | "strict-lineage"
+  | "production";
 
 export interface PedigreeV3Layout {
   nodes: Map<string, { x: number; y: number; gen: number }>;
@@ -27,19 +35,122 @@ export interface PedigreeV3Layout {
 export interface ComputeOpts {
   focusedId?: string | null;
   mode?: FilterMode;
+  // Only used when mode === "production". Default 6/6, matching the
+  // production tree's slider max.
+  gensUp?: number;
+  gensDown?: number;
 }
 
 export function computeRelatedSet(
   indexes: TreeIndexes,
   focusedId: string | null,
-  mode: FilterMode
+  mode: FilterMode,
+  opts: { gensUp?: number; gensDown?: number } = {}
 ): Set<string> {
   if (mode === "everyone" || focusedId === null) {
     return new Set(indexes.personById.keys());
   }
   if (!indexes.personById.has(focusedId)) return new Set([focusedId]);
   if (mode === "strict-lineage") return strictLineage(indexes, focusedId);
+  if (mode === "production") {
+    return productionEquivalent(
+      indexes,
+      focusedId,
+      opts.gensUp ?? 6,
+      opts.gensDown ?? 6
+    );
+  }
   return extendedFamily(indexes, focusedId);
+}
+
+// "Production" filter — produces what the framework's output looks like
+// (1p.png reference) but uncapped. Strict ahnentafel + immediate family,
+// excluding cousins (descendants of ancestor-siblings) and grand-aunts/uncles
+// (siblings of ancestors above focal's parent generation).
+//
+// Set:
+//   1. Focal.
+//   2. Focal's direct ancestors (transitive parents) up to gensUp.
+//   3. Focal's direct descendants (transitive children) up to gensDown.
+//   4. Focal's siblings (focal's parents' other children — ONE level).
+//   5. Focal's spouse(s) + their direct ancestors up to gensUp.
+//   6. Peripheral partners — for every person added above, their immediate
+//      spouses (NO recursion). This is what brings in Tanja (Dirk's other
+//      partner) and equivalents.
+//
+// Earlier "production" included cousins via BFS-from-ancestors-down to
+// other children's children. The framework drops those silently in calcTree;
+// V6 was producing a sprawled layout because it kept them. Matching the
+// framework's de-facto effective output means dropping them in the filter.
+function productionEquivalent(
+  indexes: TreeIndexes,
+  focusedId: string,
+  gensUp: number,
+  gensDown: number
+): Set<string> {
+  const allowed = new Set<string>([focusedId]);
+
+  // 1+2. Focal's direct ancestors (transitive)
+  const ancestorQueue: Array<[string, number]> = [[focusedId, 0]];
+  while (ancestorQueue.length) {
+    const [id, depth] = ancestorQueue.shift()!;
+    if (depth >= gensUp) continue;
+    for (const pid of indexes.parentsOf.get(id) ?? []) {
+      if (allowed.has(pid) || !indexes.personById.has(pid)) continue;
+      allowed.add(pid);
+      ancestorQueue.push([pid, depth + 1]);
+    }
+  }
+
+  // 3. Focal's direct descendants (transitive)
+  const descQueue: Array<[string, number]> = [[focusedId, 0]];
+  while (descQueue.length) {
+    const [id, depth] = descQueue.shift()!;
+    if (depth >= gensDown) continue;
+    for (const cid of indexes.childrenOf.get(id) ?? []) {
+      if (allowed.has(cid) || !indexes.personById.has(cid)) continue;
+      allowed.add(cid);
+      descQueue.push([cid, depth + 1]);
+    }
+  }
+
+  // 4. Focal's siblings (focal's parents' other children — one level only).
+  // We deliberately do NOT walk other ancestors' children here — that path
+  // produces aunts/uncles, which the framework drops.
+  for (const pid of indexes.parentsOf.get(focusedId) ?? []) {
+    for (const cid of indexes.childrenOf.get(pid) ?? []) {
+      if (allowed.has(cid) || !indexes.personById.has(cid)) continue;
+      allowed.add(cid);
+    }
+  }
+
+  // 5. Focal's spouse(s) + their direct ancestors
+  for (const sid of indexes.partnersOf.get(focusedId) ?? []) {
+    if (allowed.has(sid) || !indexes.personById.has(sid)) continue;
+    allowed.add(sid);
+    const spouseQueue: Array<[string, number]> = [[sid, 0]];
+    while (spouseQueue.length) {
+      const [id, depth] = spouseQueue.shift()!;
+      if (depth >= gensUp) continue;
+      for (const pid of indexes.parentsOf.get(id) ?? []) {
+        if (allowed.has(pid) || !indexes.personById.has(pid)) continue;
+        allowed.add(pid);
+        spouseQueue.push([pid, depth + 1]);
+      }
+    }
+  }
+
+  // 6. Peripheral partners (no recursion).
+  const lineageSnapshot = Array.from(allowed);
+  for (const id of lineageSnapshot) {
+    if (id === focusedId) continue;
+    for (const sid of indexes.partnersOf.get(id) ?? []) {
+      if (allowed.has(sid) || !indexes.personById.has(sid)) continue;
+      allowed.add(sid);
+    }
+  }
+
+  return allowed;
 }
 
 function strictLineage(indexes: TreeIndexes, focusedId: string): Set<string> {
@@ -139,10 +250,13 @@ export function computePedigreeLayoutV3(
   }
   if (!indexes.personById.has(actualFocal)) return EMPTY;
 
-  const allowed = computeRelatedSet(indexes, focusedId, mode);
+  const allowed = computeRelatedSet(indexes, focusedId, mode, {
+    gensUp: opts.gensUp,
+    gensDown: opts.gensDown,
+  });
   if (!allowed.has(actualFocal)) allowed.add(actualFocal);
 
-  const gen = assignGenerations(indexes, allowed);
+  const gen = assignGenerations(indexes, allowed, actualFocal);
   const { roles } = classifyLineage(indexes, actualFocal, allowed);
 
   // V4 — Reingold-Tilford bottom-up placement. Children placed first

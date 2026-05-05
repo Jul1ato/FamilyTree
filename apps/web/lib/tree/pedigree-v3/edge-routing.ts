@@ -353,8 +353,12 @@ function routeEdgesCore(
         edges.push({ kind: "cross-gen", points: [ax, ay, bx, by] });
       } else if (sharedKidPair.has(k)) {
         const [left, right] = ax < bx ? [ap, bp] : [bp, ap];
-        const innerLeft = left.x + SLOT.SLOT_W - STITCH;
-        const innerRight = right.x + STITCH;
+        // Card occupies [slotX + slotPad, slotX + slotPad + CARD_W].
+        // The couple connector spans the GAP between visible card edges,
+        // stitching 1 px into each card's inner edge.
+        const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+        const innerLeft = left.x + slotPad + SLOT.CARD_W - STITCH;
+        const innerRight = right.x + slotPad + STITCH;
         edges.push({
           kind: "couple",
           points: [innerLeft, ay, innerRight, ay],

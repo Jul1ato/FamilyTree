@@ -115,6 +115,13 @@ export function placeV4(
   // where the ancestor-sibling card itself lies.
   placeCousinSubtrees(indexes, allowed, gen, roles, positions);
 
+  // ── Step 4: spouses ──────────────────────────────────────────────
+  // Place each `spouse(of=X)` adjacent to their already-placed partner X.
+  // The classifier (lineage-roles.ts Step 4) classifies peripheral partners
+  // here; without this pass they end up in `allowed` but never positioned,
+  // which is the "Tanja missing" bug visible in v6.png.
+  placeSpouses(indexes, allowed, roles, positions);
+
   // Final integer rounding pass (defensive)
   for (const [id, p] of positions) {
     positions.set(id, { x: roundPx(p.x), y: roundPx(p.y) });
@@ -475,4 +482,90 @@ function placeCousinSubtrees(
       positions.set(cid, { x: roundPx(p.x + dx), y: roundPx(p.y) });
     }
   }
+}
+
+// Place each `spouse(of=X)` adjacent to their already-placed partner X.
+//
+// Algorithm: pick a side (the one opposite any existing partner of X, so
+// peripheral spouses don't end up between X and their main partner), then
+// open a SLOT_W-wide gap in the row by shifting everything beyond X on that
+// side outward by SLOT_W. The partner X never moves. The new spouse goes
+// in the opened slot directly adjacent to X.
+function placeSpouses(
+  indexes: TreeIndexes,
+  allowed: Set<string>,
+  roles: Map<string, LineageRole>,
+  positions: Map<string, { x: number; y: number }>
+): void {
+  // Collect spouse-role people whose partner X is already placed.
+  const toPlace: Array<{ spouseId: string; partnerId: string }> = [];
+  for (const [id, role] of roles) {
+    if (role.kind !== "spouse") continue;
+    if (positions.has(id)) continue;
+    if (!positions.has(role.of)) continue;
+    toPlace.push({ spouseId: id, partnerId: role.of });
+  }
+  toPlace.sort((a, b) => (a.spouseId < b.spouseId ? -1 : 1));
+
+  for (const { spouseId, partnerId } of toPlace) {
+    if (!allowed.has(spouseId)) continue;
+    const partnerPos = positions.get(partnerId)!;
+    const y = partnerPos.y;
+
+    // Side choice: if X already has a partner to its right or left, the
+    // new spouse goes on the OPPOSITE side so the existing couple stays
+    // visually intact.
+    const placedPartners = (indexes.partnersOf.get(partnerId) ?? []).filter(
+      (pid) => pid !== spouseId && positions.has(pid) && positions.get(pid)!.y === y
+    );
+    let placeOnLeft: boolean;
+    if (placedPartners.length === 0) {
+      placeOnLeft = false; // default: right
+    } else {
+      // If ANY existing partner is to the right of X → put new one on the left.
+      // Otherwise → right.
+      const anyRight = placedPartners.some(
+        (pid) => positions.get(pid)!.x > partnerPos.x
+      );
+      placeOnLeft = anyRight;
+    }
+
+    // Open a SLOT_W gap on the chosen side of X. X stays put.
+    if (placeOnLeft) {
+      // Shift every card strictly LEFT of X further left by SLOT_W.
+      for (const [otherId, otherPos] of positions) {
+        if (otherId === partnerId || otherId === spouseId) continue;
+        if (otherPos.y !== y) continue;
+        if (otherPos.x < partnerPos.x) {
+          positions.set(otherId, {
+            x: roundPx(otherPos.x - SLOT.SLOT_W),
+            y: otherPos.y,
+          });
+        }
+      }
+      // Place spouse immediately to the left of X.
+      positions.set(spouseId, {
+        x: roundPx(partnerPos.x - SLOT.SLOT_W),
+        y: roundPx(y),
+      });
+    } else {
+      // Shift every card strictly RIGHT of X further right by SLOT_W.
+      for (const [otherId, otherPos] of positions) {
+        if (otherId === partnerId || otherId === spouseId) continue;
+        if (otherPos.y !== y) continue;
+        if (otherPos.x > partnerPos.x) {
+          positions.set(otherId, {
+            x: roundPx(otherPos.x + SLOT.SLOT_W),
+            y: otherPos.y,
+          });
+        }
+      }
+      positions.set(spouseId, {
+        x: roundPx(partnerPos.x + SLOT.SLOT_W),
+        y: roundPx(y),
+      });
+    }
+  }
+
+  void allowed;
 }
