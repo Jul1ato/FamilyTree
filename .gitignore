@@ -25,3 +25,4 @@ npm-debug.log*
 
 # Testing
 coverage/
+apps/web/lib/tree/pedigree-v3/__tests__/fixtures/julian-payload.json

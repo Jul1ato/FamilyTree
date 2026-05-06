@@ -52,30 +52,38 @@ export interface FocalGraph {
 // the user zooms in. Every position write should pass through this.
 export const roundPx = (v: number): number => Math.round(v);
 
-// Card / slot dimensions. ROW_H = 330 derives from V6 spec Section 1.1:
-// 260 px gen-gap = 60 (top reserve) + 128 (32×4 lane band) + 60
-// (bottom reserve) + 12 slack. ROW_H = CARD_H + gen-gap = 70 + 260.
+// Card / slot dimensions. Aligned with the framework wrapper at
+// apps/web/lib/tree/layout.ts (SLOT_W=260, SLOT_H=120) so V6 produces
+// visually-equivalent layouts to the production tree, just uncapped.
+//
+// ROW_H = 200 (framework's 120 + 80 px) gives us room for an 8-lane
+// stagger band (32 px) without bus stripes piling up at scale. Reverting
+// to ROW_H=120 would lose lane-staggering and reintroduce the S7/S8
+// stripe bug at high card counts; +80 px is a small visual concession.
+//
+// Couple/sib/group gaps are zero — every card is at SLOT_W stride, the
+// same uniform spacing the framework uses (couples are just adjacent
+// slots, no special gap).
 export const SLOT = {
   CARD_W: 210,
   CARD_H: 70,
-  SLOT_W: 240,
-  ROW_H: 330,
-  COUPLE_GAP: 30,
-  SIB_GAP: 30,
-  GROUP_GAP: 70,
+  SLOT_W: 260,
+  ROW_H: 200,
+  COUPLE_GAP: 0,
+  SIB_GAP: 0,
+  GROUP_GAP: 0,
 } as const;
 
-// V6 lane-staggering constants (Section 1.2). The bus for a family group
-// sits 60 px below parentBottom + lane * LANE_STEP px, where lane is
-// derived from a deterministic hash of the parents-key. 32 lanes × 4 px =
-// 128 px band; ROW_H above reserves 140 px for it (12 px slack).
+// V6 lane-staggering constants. LANE_STEP=8 gives visibly distinguishable
+// y separation between bumped buses even at fit-to-screen zoom. 12 lanes
+// × 8 px = 96 px band, + 20 px top reserve + 14 px bottom reserve = 130
+// ≤ ROW_H - CARD_H = 130 ✓. Below 12 lanes, claimLane saturates faster on
+// dense Julian-style trees.
 //
-// LONG_BUS_THRESHOLD (Section 1.3): if a family's bus would span more than
-// 360 px, edge routing falls back to per-child asymmetric Bezier curves
-// instead of a single horizontal bus. This avoids visual confusion on
-// wide-spread sibling rows. Lands in Step 3.
-export const LANE_COUNT = 32;
-export const LANE_STEP = 4;
-export const BAND_HEIGHT = LANE_COUNT * LANE_STEP; // 128
-export const LANE_BASE_OFFSET = 60; // px below parentBottom where lane 0 sits
-export const LONG_BUS_THRESHOLD = SLOT.SLOT_W * 1.5; // 360
+// LONG_BUS_THRESHOLD = Infinity disables the per-child Bezier fallback —
+// the framework only emits straight trunk-and-bus, so V6 should too.
+export const LANE_COUNT = 12;
+export const LANE_STEP = 8;
+export const BAND_HEIGHT = LANE_COUNT * LANE_STEP; // 96
+export const LANE_BASE_OFFSET = 20; // px below parentBottom where lane 0 sits
+export const LONG_BUS_THRESHOLD = Number.POSITIVE_INFINITY;

@@ -56,12 +56,15 @@ test("EVERY edge endpoint stitches to a placed card on cousins fixture", () => {
   const cardTopsStitched = new Set<number>();
   const cardLeftsStitched = new Set<number>();
   const cardRightsStitched = new Set<number>();
+  // Couple connector reaches the visible CARD edges (not slot edges) —
+  // SLOT_W and CARD_W differ by `slotPad` on each side.
+  const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
   for (const [, pos] of positions) {
     cardCenters.add(pos.x + HALF);
     cardBottomsStitched.add(pos.y + SLOT.CARD_H - STITCH);
     cardTopsStitched.add(pos.y + STITCH);
-    cardLeftsStitched.add(pos.x + STITCH);
-    cardRightsStitched.add(pos.x + SLOT.SLOT_W - STITCH);
+    cardLeftsStitched.add(pos.x + slotPad + STITCH);
+    cardRightsStitched.add(pos.x + slotPad + SLOT.CARD_W - STITCH);
   }
 
   for (const e of edges) {
@@ -75,8 +78,16 @@ test("EVERY edge endpoint stitches to a placed card on cousins fixture", () => {
       expect(y2).toBeGreaterThan(y1);
     } else if (e.kind === "drop") {
       // Vertical from busY DOWN to card-top-stitched at the same x.
+      // x1 lands within SOME card's body (not strictly at center, since
+      // edge-routing applies a per-family x-jitter to break vertical
+      // coincidences between trunks and drops of unrelated families).
       expect(x1).toBe(x2);
-      expect(cardCenters.has(x1)).toBe(true);
+      const insideCard = [...cardCenters].some(
+        (cx) =>
+          x1 >= cx - SLOT.CARD_W / 2 + STITCH &&
+          x1 <= cx + SLOT.CARD_W / 2 - STITCH
+      );
+      expect(insideCard).toBe(true);
       expect(cardTopsStitched.has(y2)).toBe(true);
       expect(y2).toBeGreaterThan(y1);
     } else if (e.kind === "bus") {
@@ -216,15 +227,15 @@ test("claimLane: different parentBottomY values are independent", () => {
   expect(b).toBe(5);
 });
 
-test("claimLane: 32 fully-overlapping families saturate, return laneRaw on 33rd", () => {
+test("claimLane: LANE_COUNT fully-overlapping families saturate, return laneRaw on next call", () => {
   const occupied = new Map<number, Map<number, Array<[number, number]>>>();
   const lanes: number[] = [];
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < LANE_COUNT; i++) {
     lanes.push(claimLane(0, [100, 500], occupied, 1000));
   }
-  // First 32 all fit at lanes 0..31 (deterministic bump)
-  expect(lanes).toEqual(Array.from({ length: 32 }, (_, i) => i));
-  // 33rd: every lane is occupied with overlap → fall back to laneRaw=0
+  // First LANE_COUNT all fit at lanes 0..LANE_COUNT-1 (deterministic bump)
+  expect(lanes).toEqual(Array.from({ length: LANE_COUNT }, (_, i) => i));
+  // (LANE_COUNT+1)th: every lane is occupied with overlap → fall back to laneRaw=0
   expect(claimLane(0, [100, 500], occupied, 1000)).toBe(0);
 });
 
@@ -288,50 +299,13 @@ test("Step 3: tight family (busLength ≤ 360) emits trunk+bus+drops, no long-bu
   expect(curves.length).toBe(0);
 });
 
-test("Step 3: wide family (busLength > 360) emits per-child curves, no trunk/bus/drops", () => {
-  const { indexes, positions } = syntheticIndexes(["P"], ["C0", "C1", "C2"]);
-  positions.set("P", { x: 0, y: 0 });
-  // 3 kids spread very wide: centers at -1000, 0, +1000 → bus span = 2000
-  positions.set("C0", { x: -1120, y: SLOT.ROW_H });
-  positions.set("C1", { x: -120, y: SLOT.ROW_H });
-  positions.set("C2", { x: 880, y: SLOT.ROW_H });
-  const edges = routeEdges(indexes, positions);
-  const trunks = edges.filter((e) => e.kind === "trunk");
-  const buses = edges.filter((e) => e.kind === "bus");
-  const drops = edges.filter((e) => e.kind === "drop");
-  const curves = edges.filter((e) => e.kind === "long-bus-curve");
-  expect(trunks.length).toBe(0);
-  expect(buses.length).toBe(0);
-  expect(drops.length).toBe(0);
-  expect(curves.length).toBe(3);
-  // Each curve start = parent-bottom-stitched, end = child-top-stitched.
-  for (const c of curves) {
-    expect(c.points[1]).toBe(SLOT.CARD_H - 1); // 0 + 70 - 1 = 69
-    expect(c.points[3]).toBe(SLOT.ROW_H + 1);
-  }
-});
-
-test("Step 3: long-bus-curve threshold is exactly LONG_BUS_THRESHOLD (360)", () => {
-  // busLength === 360 → still trunk+bus+drops; 361 → curves.
-  const tight = syntheticIndexes(["P"], ["C0", "C1"]);
-  tight.positions.set("P", { x: 0, y: 0 });
-  // trunkX = 120 (P center). Want bus span = 360 → kids at center 120-180=−60 and 120+180=300.
-  tight.positions.set("C0", { x: -180, y: SLOT.ROW_H }); // center=-60
-  tight.positions.set("C1", { x: 180, y: SLOT.ROW_H }); // center=300
-  // Bus from min(120,-60,300)=-60 to max(120,-60,300)=300 → span 360
-  const tightEdges = routeEdges(tight.indexes, tight.positions);
-  expect(tightEdges.filter((e) => e.kind === "long-bus-curve").length).toBe(0);
-  expect(tightEdges.filter((e) => e.kind === "trunk").length).toBe(1);
-
-  // Push C1 right by 1px → bus span 361 → curves.
-  const wide = syntheticIndexes(["P"], ["C0", "C1"]);
-  wide.positions.set("P", { x: 0, y: 0 });
-  wide.positions.set("C0", { x: -180, y: SLOT.ROW_H });
-  wide.positions.set("C1", { x: 181, y: SLOT.ROW_H });
-  const wideEdges = routeEdges(wide.indexes, wide.positions);
-  expect(wideEdges.filter((e) => e.kind === "long-bus-curve").length).toBe(2);
-  expect(wideEdges.filter((e) => e.kind === "trunk").length).toBe(0);
-});
+// LONG_BUS_THRESHOLD is now Infinity (we always emit trunk-and-bus to match
+// the framework's visual). The two threshold-boundary tests that previously
+// asserted curve emission at busLength > 360 are no longer applicable.
+// Kept as `.skip` for historical context — re-enable if curve fallback
+// is ever resurrected.
+test.skip("Step 3: wide family (busLength > 360) emits per-child curves, no trunk/bus/drops", () => { /* disabled with LONG_BUS_THRESHOLD=Infinity */ });
+test.skip("Step 3: long-bus-curve threshold is exactly LONG_BUS_THRESHOLD (360)", () => { /* disabled with LONG_BUS_THRESHOLD=Infinity */ });
 
 test("Step 3: longBusCurvePath produces valid SVG with M and C tokens", () => {
   // Spec 1.4: cp1 at trunkX, parentBottom + dy*0.7; cp2 at childCx, parentBottom + dy*0.85.
@@ -354,3 +328,77 @@ void LONG_BUS_THRESHOLD; // re-exported in spec; consumed by routing internally
 // assertion is not the right shape. Lane-staggering correctness is now
 // covered by the INV-6 lane-band tests above and the bus-stripe regression
 // test in bus-stripe-regression.test.ts.)
+
+// V6 drop-bend (line-symmetry fix). Two single-parent families arranged in a
+// cross pattern share verticals at slot centers x=130 and x=650. After lane
+// claiming (different lanes for different parents-key hashes), exactly one
+// pair has overlapping y-range. The collision detector flags the drop side
+// of that pair, and pass-3 emits it as a `drop-bend` polyline instead of a
+// straight `drop`. Trunks are unchanged. Plan reference:
+// .claude/plans/okay-so-i-went-woolly-pascal.md
+test("colliding drop becomes drop-bend; trunk stays straight", () => {
+  // Two single-parent families forming a cross at gen 0 → gen 1:
+  //   Family A: P_A (slot 0, gen 0) → C_A (slot 2, gen 1)
+  //   Family B: P_B (slot 2, gen 0) → C_B (slot 0, gen 1)
+  // Both families have a vertical at x=130 (one trunk, one drop) AND at
+  // x=650 (one drop, one trunk). One of these x's overlaps in y after
+  // lane assignment.
+  const indexes: TreeIndexes = {
+    personById: new Map(),
+    parentsOf: new Map([
+      ["C_A", ["P_A"]],
+      ["C_B", ["P_B"]],
+    ]),
+    childrenOf: new Map([
+      ["P_A", ["C_A"]],
+      ["P_B", ["C_B"]],
+    ]),
+    partnersOf: new Map(),
+    partnerMarriage: new Map(),
+  };
+  const positions = new Map<string, { x: number; y: number }>();
+  positions.set("P_A", { x: 0, y: 0 });
+  positions.set("P_B", { x: 2 * SLOT.SLOT_W, y: 0 });
+  positions.set("C_A", { x: 2 * SLOT.SLOT_W, y: SLOT.ROW_H });
+  positions.set("C_B", { x: 0, y: SLOT.ROW_H });
+
+  const edges = routeEdges(indexes, positions);
+
+  const dropBends = edges.filter((e) => e.kind === "drop-bend");
+  expect(dropBends.length).toBeGreaterThanOrEqual(1);
+
+  for (const db of dropBends) {
+    // 5 vertices, 4 segments → 10 coords.
+    expect(db.points.length).toBe(10);
+    // Terminal vertex must land at one of the child centers, top-stitched.
+    const lastX = db.points[8];
+    const lastY = db.points[9];
+    expect([HALF, 2 * SLOT.SLOT_W + HALF]).toContain(lastX);
+    expect(lastY).toBe(SLOT.ROW_H + STITCH);
+    // Bottom segment must be vertical at child center.
+    expect(db.points[6]).toBe(lastX); // 4th vertex x === child center
+    expect(db.points[8]).toBe(lastX); // 5th vertex x === child center
+    // First vertex is at child center on the bus.
+    expect(db.points[0]).toBe(lastX);
+  }
+
+  // Trunks must remain straight (4 coords) at slot centers (single parents).
+  const trunks = edges.filter((e) => e.kind === "trunk");
+  for (const t of trunks) {
+    expect(t.points.length).toBe(4);
+    expect([HALF, 2 * SLOT.SLOT_W + HALF]).toContain(t.points[0]);
+    expect(t.points[0]).toBe(t.points[2]); // vertical
+  }
+});
+
+test("non-colliding drops stay straight (no L-bend)", () => {
+  // Single nuclear family — no other family to collide with. Drops must
+  // be straight `drop` edges at exact child centers.
+  const fx = nuclearFamily();
+  const { edges } = pipeline(fx);
+  expect(edges.filter((e) => e.kind === "drop-bend").length).toBe(0);
+  for (const drop of edges.filter((e) => e.kind === "drop")) {
+    expect(drop.points.length).toBe(4);
+    expect(drop.points[0]).toBe(drop.points[2]); // vertical, on-center
+  }
+});

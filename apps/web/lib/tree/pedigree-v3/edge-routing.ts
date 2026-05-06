@@ -43,6 +43,15 @@ export type EdgeKind =
   | "trunk"
   | "bus"
   | "drop"
+  // Surgical L-bend variant of `drop`: emitted only when a drop's natural
+  // x (= child card center) coincides in y with another family's vertical
+  // (typically a single-parent trunk on the 260-stride grid). The drop is
+  // drawn as a 4-segment polyline that detours through (cx + Δ) for the
+  // top STUB_LEN px, then returns to cx and runs straight down to the
+  // child. Visually: a tiny "step" near the bus, but the drop still
+  // terminates at the child's exact center. See plan in
+  // .claude/plans/okay-so-i-went-woolly-pascal.md.
+  | "drop-bend"
   // Wide families (busLength > LONG_BUS_THRESHOLD): one asymmetric Bezier
   // per child instead of trunk-and-bus. Spec 1.4.
   | "long-bus-curve"
@@ -58,7 +67,21 @@ export interface RoutedEdge {
   // For long-bus-curve:
   //   points = [parentBottomX, parentBottomY-STITCH, childCx, childTop+STITCH].
   //   The renderer derives cp1/cp2 from these endpoints per spec 1.4.
+  // For drop-bend:
+  //   points = [cx, busY,
+  //             cx + Δ, busY,
+  //             cx + Δ, busY + STUB_LEN,
+  //             cx, busY + STUB_LEN,
+  //             cx, childTop + STITCH]
+  //   (5 vertices, 4 segments — renderer draws as polyline).
   points: number[];
+  // Family identity. Set on every edge that belongs to a parents-set
+  // family — trunk, bus, drop, drop-bend, long-bus-curve, and couple
+  // (couples with shared kids). Stable across renders so the renderer
+  // can group same-family edges into a single SVG path (one path per
+  // family) for hover highlighting. partner-thin and cross-gen are
+  // not tied to a parents-set, so they leave this undefined.
+  familyKey?: string;
   // V6 Step 3.5: debug overlay metadata. Populated on `bus` edges only;
   // consumed by debug-v2 page when `?debug=1` is set in the URL.
   meta?: BusMeta;
@@ -72,6 +95,10 @@ export interface BusMeta {
 
 const HALF_CARD = SLOT.SLOT_W / 2;
 const STITCH = 1;
+// drop-bend geometry (see EdgeKind comment above). 6 px is enough to be
+// visibly distinct on close zoom while imperceptible at fit-to-screen.
+const BEND_STUB_X = 6;
+const BEND_STUB_Y = 6;
 
 // V6 production routing entry-point. Step 2.5: lane-staggered busY with
 // claimLane collision resolution. The state map is created per
@@ -236,6 +263,25 @@ function routeEdgesCore(
     group.children.push(childId);
   }
 
+  // ── Pass 1 — compute family geometry with NO jitter; trunks at exact
+  // couple-midpoint (or single parent center), drops at exact child
+  // centers. Long-bus families short-circuit straight into edges; tight
+  // families are buffered into `families` for collision-aware emission
+  // in pass 3.
+  interface FamilyRouting {
+    parents: string[];
+    trunkX: number;
+    parentBottomY: number;
+    childTopY: number;
+    busY: number;
+    busLeft: number;
+    busRight: number;
+    childCenters: number[];
+    meta?: BusMeta;
+    familyKey: string;
+  }
+  const families: FamilyRouting[] = [];
+
   for (const { parents, children } of byParents.values()) {
     let trunkX: number;
     let parentBottomY: number;
@@ -246,7 +292,10 @@ function routeEdgesCore(
     } else {
       // 2 parents (already capped). Section 1.4a: trunkX = midpoint of
       // the two card centers; parentBottomY = lower partner's bottom
-      // (cross-gen-safe).
+      // (cross-gen-safe). On the 260-stride grid this midpoint lands on
+      // a slot boundary (multiple of SLOT_W), so it can never coincide
+      // with a drop x (slot center) — only single-parent trunks compete
+      // with drops for slot-center x's.
       const p1 = positions.get(parents[0])!;
       const p2 = positions.get(parents[1])!;
       trunkX = roundPx((p1.x + HALF_CARD + p2.x + HALF_CARD) / 2);
@@ -258,8 +307,7 @@ function routeEdgesCore(
     const childCenters: number[] = [];
     for (const cid of children) {
       const cp = positions.get(cid)!;
-      const cx = roundPx(cp.x + HALF_CARD);
-      childCenters.push(cx);
+      childCenters.push(roundPx(cp.x + HALF_CARD));
       if (cp.y < minChildY) minChildY = cp.y;
     }
     const childTopY = roundPx(minChildY);
@@ -267,6 +315,8 @@ function routeEdgesCore(
     const busLeft = Math.min(trunkX, ...childCenters);
     const busRight = Math.max(trunkX, ...childCenters);
     const busLength = busRight - busLeft;
+
+    const familyKey = parentsKeyOf(parents);
 
     if (busLength > LONG_BUS_THRESHOLD) {
       // Wide family: emit one asymmetric Bezier per child instead of
@@ -281,6 +331,7 @@ function routeEdgesCore(
         edges.push({
           kind: "long-bus-curve",
           points: [trunkX, startY, cx, endY],
+          familyKey,
         });
       }
       continue;
@@ -294,24 +345,140 @@ function routeEdgesCore(
       busRight
     );
 
+    families.push({
+      parents,
+      trunkX,
+      parentBottomY,
+      childTopY,
+      busY,
+      busLeft,
+      busRight,
+      childCenters,
+      meta,
+      familyKey,
+    });
+  }
+
+  // ── Pass 2 — collision detection. Index every vertical (trunks +
+  // drops) by x. Where ≥2 families have a vertical at the same x with
+  // overlapping y-ranges, the drop side(s) of the collision are flagged
+  // for L-bend rewriting in pass 3. Trunk-trunk collisions are
+  // structurally impossible on a uniform 260-stride grid (couple
+  // midpoints land at slot boundaries; single-parent trunks at slot
+  // centers; two of the same kind require two cards at the same slot,
+  // which placement disallows). So only drop-vs-trunk needs L-bend.
+  interface VerticalRef {
+    x: number;
+    yMin: number;
+    yMax: number;
+    familyIdx: number;
+    kind: "trunk" | "drop";
+    childIdx?: number; // only set when kind === "drop"
+  }
+  const verticals: VerticalRef[] = [];
+  for (let i = 0; i < families.length; i++) {
+    const f = families[i];
+    verticals.push({
+      x: f.trunkX,
+      yMin: f.parentBottomY - STITCH,
+      yMax: f.busY,
+      familyIdx: i,
+      kind: "trunk",
+    });
+    for (let j = 0; j < f.childCenters.length; j++) {
+      verticals.push({
+        x: f.childCenters[j],
+        yMin: f.busY,
+        yMax: f.childTopY + STITCH,
+        familyIdx: i,
+        kind: "drop",
+        childIdx: j,
+      });
+    }
+  }
+  const verticalsByX = new Map<number, VerticalRef[]>();
+  for (const v of verticals) {
+    const arr = verticalsByX.get(v.x);
+    if (arr) arr.push(v);
+    else verticalsByX.set(v.x, [v]);
+  }
+  const collisionDrops = new Set<string>(); // key: `${familyIdx}:${childIdx}`
+  for (const arr of verticalsByX.values()) {
+    if (arr.length < 2) continue;
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        const a = arr[i];
+        const b = arr[j];
+        if (a.familyIdx === b.familyIdx) continue;
+        const lo = Math.max(a.yMin, b.yMin);
+        const hi = Math.min(a.yMax, b.yMax);
+        if (hi - lo <= 0) continue;
+        // Mark every drop side of the colliding pair. Trunks stay
+        // straight (visual symmetry with their couple connector or
+        // single parent center).
+        if (a.kind === "drop") {
+          collisionDrops.add(`${a.familyIdx}:${a.childIdx}`);
+        }
+        if (b.kind === "drop") {
+          collisionDrops.add(`${b.familyIdx}:${b.childIdx}`);
+        }
+      }
+    }
+  }
+
+  // ── Pass 3 — emit edges. Trunks and buses unchanged; drops are
+  // straight verticals unless flagged for L-bend rewriting.
+  for (let i = 0; i < families.length; i++) {
+    const f = families[i];
     edges.push({
       kind: "trunk",
-      points: [trunkX, parentBottomY - STITCH, trunkX, busY],
+      points: [f.trunkX, f.parentBottomY - STITCH, f.trunkX, f.busY],
+      familyKey: f.familyKey,
     });
 
     // Skip zero-length bus (single child centered under trunk).
-    if (busRight > busLeft) {
+    if (f.busRight > f.busLeft) {
       edges.push({
         kind: "bus",
-        points: [busLeft, busY, busRight, busY],
-        meta,
+        points: [f.busLeft, f.busY, f.busRight, f.busY],
+        meta: f.meta,
+        familyKey: f.familyKey,
       });
     }
 
-    for (const cx of childCenters) {
+    for (let j = 0; j < f.childCenters.length; j++) {
+      const cx = f.childCenters[j];
+      const colliding = collisionDrops.has(`${i}:${j}`);
+      if (!colliding) {
+        edges.push({
+          kind: "drop",
+          points: [cx, f.busY, cx, f.childTopY + STITCH],
+          familyKey: f.familyKey,
+        });
+        continue;
+      }
+      // L-bend: detour through cx + Δ for the top STUB_LEN px, then
+      // return to cx and run straight to the child. Δ is +BEND_STUB_X
+      // (always rightward) — deterministic and ensures the offset x
+      // (slot.x + 130 + 6 = slot.x + 136 mod 260) lies on neither slot
+      // boundaries nor slot centers, so the stub itself can't coincide
+      // with another family's trunk or drop.
+      const offsetX = roundPx(cx + BEND_STUB_X);
       edges.push({
-        kind: "drop",
-        points: [cx, busY, cx, childTopY + STITCH],
+        kind: "drop-bend",
+        points: [
+          cx,
+          f.busY,
+          offsetX,
+          f.busY,
+          offsetX,
+          f.busY + BEND_STUB_Y,
+          cx,
+          f.busY + BEND_STUB_Y,
+          cx,
+          f.childTopY + STITCH,
+        ],
+        familyKey: f.familyKey,
       });
     }
   }
@@ -353,11 +520,16 @@ function routeEdgesCore(
         edges.push({ kind: "cross-gen", points: [ax, ay, bx, by] });
       } else if (sharedKidPair.has(k)) {
         const [left, right] = ax < bx ? [ap, bp] : [bp, ap];
-        const innerLeft = left.x + SLOT.SLOT_W - STITCH;
-        const innerRight = right.x + STITCH;
+        // Card occupies [slotX + slotPad, slotX + slotPad + CARD_W].
+        // The couple connector spans the GAP between visible card edges,
+        // stitching 1 px into each card's inner edge.
+        const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+        const innerLeft = left.x + slotPad + SLOT.CARD_W - STITCH;
+        const innerRight = right.x + slotPad + STITCH;
         edges.push({
           kind: "couple",
           points: [innerLeft, ay, innerRight, ay],
+          familyKey: parentsKeyOf([a, b]),
         });
       } else {
         if (longDistance) continue;

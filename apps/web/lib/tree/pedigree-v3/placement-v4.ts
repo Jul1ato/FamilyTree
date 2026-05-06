@@ -37,6 +37,19 @@ import type { LineageRole } from "./types";
 
 const HALF_CARD = SLOT.SLOT_W / 2;
 
+// Cap on the gap between an ancestor-row unit and its left neighbor.
+// Without this cap, each unit anchors strictly over its descendants'
+// bbox-center; when two unrelated couples have descendant subtrees that
+// landed at distant x's during earlier placement passes, the parents
+// inherit that gap. The user flagged the resulting dead space as
+// nonsensical (1.10.png). 0 = adjacent (no dead space) — the user's
+// preferred density. Trade-off: when this cap fires, the couple's bus
+// to its (still-correct) drop-into-child grows by up to
+// `desiredLeft - prevRight`. Lane-staggering and the existing claimLane
+// handle the longer buses; the L-bend safety net handles any residual
+// cross-family vertical coincidence.
+const MAX_INTER_UNIT_GAP = 0;
+
 export interface SubtreeRange {
   left: number;
   right: number;
@@ -114,6 +127,13 @@ export function placeV4(
   // subtree adjacent to the spine. Done after ancestor rows so we know
   // where the ancestor-sibling card itself lies.
   placeCousinSubtrees(indexes, allowed, gen, roles, positions);
+
+  // ── Step 4: spouses ──────────────────────────────────────────────
+  // Place each `spouse(of=X)` adjacent to their already-placed partner X.
+  // The classifier (lineage-roles.ts Step 4) classifies peripheral partners
+  // here; without this pass they end up in `allowed` but never positioned,
+  // which is the "Tanja missing" bug visible in v6.png.
+  placeSpouses(indexes, allowed, roles, positions);
 
   // Final integer rounding pass (defensive)
   for (const [id, p] of positions) {
@@ -291,22 +311,75 @@ function placeAncestorRow(
       (a.ids[0] < b.ids[0] ? -1 : 1)
   );
 
-  // Walk left-to-right, place each unit at desired-x with collision sweep
-  let cursorMinLeft = -Infinity;
+  // Anchor-then-shift-everything-left placement.
+  //
+  // Old cursor-cascade pushed conflicting units RIGHT past their desired
+  // position. Result: couple desyncs from children → long bus →
+  // x-overlap → claimLane bumps to 2-px-adjacent lane → visually merged.
+  //
+  // Tried shifting just one unit's subtree, but that breaks couple
+  // partners that bridge subtrees (e.g., Dad's parents shifted but Mom
+  // and her parents didn't, splitting the Dad+Mom couple).
+  //
+  // Final approach: when unit i conflicts with the previous unit, shift
+  // EVERYTHING already placed LEFT by the conflict amount. Couples stay
+  // intact, every unit stays centered over its children, the canvas just
+  // grows leftward. Final translation restores focal's anchor.
+  type PlacedUnit = { ids: string[]; left: number; width: number };
+  const placed: PlacedUnit[] = [];
+
+  function shiftEveryone(dx: number): void {
+    if (dx === 0) return;
+    for (const [id, p] of positions) {
+      positions.set(id, { x: roundPx(p.x + dx), y: p.y });
+    }
+    for (const prev of placed) {
+      prev.left += dx;
+    }
+  }
+
   for (const u of units) {
     const desiredLeft = u.desiredCenter - u.width / 2;
-    const placedLeft = Math.max(desiredLeft, cursorMinLeft);
-    if (u.ids.length === 1) {
-      positions.set(u.ids[0], { x: placedLeft, y });
+
+    const prevRight =
+      placed.length === 0
+        ? -Infinity
+        : placed[placed.length - 1].left + placed[placed.length - 1].width;
+    const minLeftAllowed = prevRight + SLOT.SIB_GAP;
+
+    let placedLeft: number;
+    if (desiredLeft >= minLeftAllowed) {
+      // No conflict. For all units AFTER the first, cap from above so
+      // the unit doesn't sit more than MAX_INTER_UNIT_GAP past the
+      // previous unit's right edge. The first unit (placed.length === 0)
+      // has no neighbor and skips the cap — it anchors purely at its
+      // desired position. When `desiredLeft` is reasonable the cap is
+      // a no-op; when it's far past the cap (e.g. a couple whose
+      // descendant subtree landed across the canvas), we accept a
+      // longer bus to keep the row visually compact.
+      placedLeft =
+        placed.length === 0
+          ? desiredLeft
+          : Math.min(desiredLeft, prevRight + MAX_INTER_UNIT_GAP);
     } else {
-      // Couple: partner 0 left, partner 1 right with COUPLE_GAP
-      positions.set(u.ids[0], { x: placedLeft, y });
+      // Conflict: shift everything already placed LEFT by the overlap.
+      // The current unit then sits at its desired position.
+      const shift = desiredLeft - minLeftAllowed; // negative
+      shiftEveryone(shift);
+      placedLeft = desiredLeft;
+    }
+
+    if (u.ids.length === 1) {
+      positions.set(u.ids[0], { x: roundPx(placedLeft), y });
+    } else {
+      positions.set(u.ids[0], { x: roundPx(placedLeft), y });
       positions.set(u.ids[1], {
-        x: placedLeft + SLOT.SLOT_W + SLOT.COUPLE_GAP,
+        x: roundPx(placedLeft + SLOT.SLOT_W + SLOT.COUPLE_GAP),
         y,
       });
     }
-    cursorMinLeft = placedLeft + u.width + SLOT.SIB_GAP;
+
+    placed.push({ ids: u.ids, left: placedLeft, width: u.width });
   }
 }
 
@@ -475,4 +548,90 @@ function placeCousinSubtrees(
       positions.set(cid, { x: roundPx(p.x + dx), y: roundPx(p.y) });
     }
   }
+}
+
+// Place each `spouse(of=X)` adjacent to their already-placed partner X.
+//
+// Algorithm: pick a side (the one opposite any existing partner of X, so
+// peripheral spouses don't end up between X and their main partner), then
+// open a SLOT_W-wide gap in the row by shifting everything beyond X on that
+// side outward by SLOT_W. The partner X never moves. The new spouse goes
+// in the opened slot directly adjacent to X.
+function placeSpouses(
+  indexes: TreeIndexes,
+  allowed: Set<string>,
+  roles: Map<string, LineageRole>,
+  positions: Map<string, { x: number; y: number }>
+): void {
+  // Collect spouse-role people whose partner X is already placed.
+  const toPlace: Array<{ spouseId: string; partnerId: string }> = [];
+  for (const [id, role] of roles) {
+    if (role.kind !== "spouse") continue;
+    if (positions.has(id)) continue;
+    if (!positions.has(role.of)) continue;
+    toPlace.push({ spouseId: id, partnerId: role.of });
+  }
+  toPlace.sort((a, b) => (a.spouseId < b.spouseId ? -1 : 1));
+
+  for (const { spouseId, partnerId } of toPlace) {
+    if (!allowed.has(spouseId)) continue;
+    const partnerPos = positions.get(partnerId)!;
+    const y = partnerPos.y;
+
+    // Side choice: if X already has a partner to its right or left, the
+    // new spouse goes on the OPPOSITE side so the existing couple stays
+    // visually intact.
+    const placedPartners = (indexes.partnersOf.get(partnerId) ?? []).filter(
+      (pid) => pid !== spouseId && positions.has(pid) && positions.get(pid)!.y === y
+    );
+    let placeOnLeft: boolean;
+    if (placedPartners.length === 0) {
+      placeOnLeft = false; // default: right
+    } else {
+      // If ANY existing partner is to the right of X → put new one on the left.
+      // Otherwise → right.
+      const anyRight = placedPartners.some(
+        (pid) => positions.get(pid)!.x > partnerPos.x
+      );
+      placeOnLeft = anyRight;
+    }
+
+    // Open a SLOT_W gap on the chosen side of X. X stays put.
+    if (placeOnLeft) {
+      // Shift every card strictly LEFT of X further left by SLOT_W.
+      for (const [otherId, otherPos] of positions) {
+        if (otherId === partnerId || otherId === spouseId) continue;
+        if (otherPos.y !== y) continue;
+        if (otherPos.x < partnerPos.x) {
+          positions.set(otherId, {
+            x: roundPx(otherPos.x - SLOT.SLOT_W),
+            y: otherPos.y,
+          });
+        }
+      }
+      // Place spouse immediately to the left of X.
+      positions.set(spouseId, {
+        x: roundPx(partnerPos.x - SLOT.SLOT_W),
+        y: roundPx(y),
+      });
+    } else {
+      // Shift every card strictly RIGHT of X further right by SLOT_W.
+      for (const [otherId, otherPos] of positions) {
+        if (otherId === partnerId || otherId === spouseId) continue;
+        if (otherPos.y !== y) continue;
+        if (otherPos.x > partnerPos.x) {
+          positions.set(otherId, {
+            x: roundPx(otherPos.x + SLOT.SLOT_W),
+            y: otherPos.y,
+          });
+        }
+      }
+      positions.set(spouseId, {
+        x: roundPx(partnerPos.x + SLOT.SLOT_W),
+        y: roundPx(y),
+      });
+    }
+  }
+
+  void allowed;
 }
