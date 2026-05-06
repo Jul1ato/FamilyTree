@@ -59,8 +59,28 @@ interface LayoutState {
   gens: number;
 }
 
-const MIN_SCALE = 0.02;
-const MAX_SCALE = 2;
+// Pan/zoom tuning — ported from FamilyTreeViewer.tsx so the V6 viewer
+// feels the same as the framework tree (rubber-band, inertia, tweens).
+// Pinch range 0.05×–8×: 0.05 lets the user zoom out far enough to see a
+// 13k-person tree; 8× is enough to read a card without squinting. Matches
+// tldraw.
+const MIN_SCALE = 0.05;
+const MAX_SCALE = 8;
+// Tween duration for programmatic viewport changes (buttons, fit).
+// 220 ms is short enough to feel responsive, long enough to communicate
+// direction.
+const TWEEN_MS = 220;
+// Per-frame pan velocity decay during inertia. 0.94^60 ≈ 0.02 so a
+// flick dies in ~1 s.
+const INERTIA_DECAY = 0.94;
+// Minimum |velocity| (px/frame) to keep inertia alive.
+const INERTIA_STOP = 0.25;
+// Idle timeout after the last wheel event to declare the gesture over.
+const WHEEL_IDLE_MS = 140;
+
+function easeOutCubic(t: number): number {
+  return 1 - (1 - t) ** 3;
+}
 
 // Slider bounds. gensUp goes deep because Julian's tree has 19 known
 // generations; gensDown is shallower since user-trees rarely have more
@@ -140,6 +160,25 @@ export function FamilyTreeViewerV6({
   const txRef = useRef(0);
   const tyRef = useRef(0);
   const [scaleDisplay, setScaleDisplay] = useState(100);
+
+  // ── premium-feel pan/zoom state ──────────────────────────────────
+  // Active rAF id for tween OR inertia. Only one runs at a time;
+  // cancelling is the sync point for "user interrupted".
+  const rafRef = useRef<number | null>(null);
+  // Idle timer fired after the last wheel event — when it fires we
+  // assume the trackpad gesture ended and can spring back / start
+  // pan inertia.
+  const wheelIdleRef = useRef<number | null>(null);
+  // Velocity accumulator for trackpad pan (no pointerup, so we track
+  // it during wheel events).
+  const wheelPanVelRef = useRef<{ vx: number; vy: number }>({ vx: 0, vy: 0 });
+  // Cursor position in viewport coords — used by spring-back so the
+  // springed scale anchors near the cursor instead of jumping origin.
+  const cursorRef = useRef<{ x: number; y: number } | null>(null);
+  // Velocity sampling ring for pointer-pan inertia.
+  const velSamplesRef = useRef<Array<{ dx: number; dy: number; t: number }>>(
+    []
+  );
 
   // Viewport version counter — bumped (rAF-throttled) on every
   // pan/zoom. Cards re-derive their visible set when this changes.
@@ -260,6 +299,131 @@ export function FamilyTreeViewerV6({
     };
   }, [base, focusedId, mode, gensUp, gensDown]);
 
+  // ── pan/zoom helpers (premium feel: rubber-band, inertia, tweens) ─
+  // All ported from FamilyTreeViewer.tsx so V6 matches the framework
+  // tree's gesture quality.
+
+  // Cancel any tween or inertia rAF, plus pending wheel-idle timer.
+  // Called from every user input that should "interrupt" — pointerdown,
+  // wheel, button-zoom — so animations never fight the user.
+  const cancelAnimations = useCallback(() => {
+    if (rafRef.current != null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (wheelIdleRef.current != null) {
+      clearTimeout(wheelIdleRef.current);
+      wheelIdleRef.current = null;
+    }
+    velSamplesRef.current.length = 0;
+    wheelPanVelRef.current.vx = 0;
+    wheelPanVelRef.current.vy = 0;
+  }, []);
+
+  // Apply a zoom factor around a specific cursor anchor. Rubber-bands
+  // past MIN_SCALE/MAX_SCALE — past the wall, each subsequent factor
+  // applies less zoom (tanh resistance). On gesture end we spring back.
+  const zoomAt = useCallback(
+    (factor: number, pointX: number, pointY: number) => {
+      const prev = scaleRef.current;
+      let next = prev * factor;
+      if (next > MAX_SCALE) {
+        const over = next / MAX_SCALE - 1;
+        next = MAX_SCALE * (1 + Math.tanh(over * 4) * 0.2);
+      } else if (next < MIN_SCALE) {
+        const under = MIN_SCALE / next - 1;
+        next = MIN_SCALE / (1 + Math.tanh(under * 4) * 0.2);
+      }
+      if (next === prev) return;
+      const r = next / prev;
+      txRef.current = pointX - (pointX - txRef.current) * r;
+      tyRef.current = pointY - (pointY - tyRef.current) * r;
+      scaleRef.current = next;
+      applyTransform();
+    },
+    [applyTransform]
+  );
+
+  // Tween viewport to a target state. Cancels any in-flight animation
+  // first so this is safe to call from any user-input path.
+  const animateTo = useCallback(
+    (
+      targetScale: number,
+      targetTx: number,
+      targetTy: number,
+      duration = TWEEN_MS
+    ) => {
+      cancelAnimations();
+      const start = {
+        s: scaleRef.current,
+        x: txRef.current,
+        y: tyRef.current,
+      };
+      const t0 = performance.now();
+      const step = () => {
+        const t = Math.min(1, (performance.now() - t0) / duration);
+        const e = easeOutCubic(t);
+        scaleRef.current = start.s + (targetScale - start.s) * e;
+        txRef.current = start.x + (targetTx - start.x) * e;
+        tyRef.current = start.y + (targetTy - start.y) * e;
+        applyTransform();
+        if (t < 1) rafRef.current = requestAnimationFrame(step);
+        else rafRef.current = null;
+      };
+      rafRef.current = requestAnimationFrame(step);
+    },
+    [cancelAnimations, applyTransform]
+  );
+
+  // If the rubber-band pushed scale outside [MIN, MAX], spring back to
+  // the nearest limit while preserving the cursor anchor. Returns
+  // whether we sprang (so the wheel-idle handler doesn't double-up
+  // with inertia).
+  const springScaleIntoBounds = useCallback(() => {
+    const s = scaleRef.current;
+    if (s >= MIN_SCALE && s <= MAX_SCALE) return false;
+    const target = Math.max(MIN_SCALE, Math.min(MAX_SCALE, s));
+    const vp = viewportRef.current;
+    let px = 0;
+    let py = 0;
+    if (vp) {
+      const rect = vp.getBoundingClientRect();
+      const c = cursorRef.current;
+      px = c && c.x >= 0 && c.x <= rect.width ? c.x : rect.width / 2;
+      py = c && c.y >= 0 && c.y <= rect.height ? c.y : rect.height / 2;
+    }
+    const r = target / s;
+    animateTo(
+      target,
+      px - (px - txRef.current) * r,
+      py - (py - tyRef.current) * r,
+      180
+    );
+    return true;
+  }, [animateTo]);
+
+  // Drive inertia from a release velocity. Decays exponentially, stops
+  // when slower than INERTIA_STOP, cancels on any user input.
+  const startInertia = useCallback((vx: number, vy: number) => {
+    if (Math.hypot(vx, vy) < INERTIA_STOP) return;
+    const step = () => {
+      vx *= INERTIA_DECAY;
+      vy *= INERTIA_DECAY;
+      if (Math.hypot(vx, vy) < INERTIA_STOP) {
+        rafRef.current = null;
+        return;
+      }
+      txRef.current += vx;
+      tyRef.current += vy;
+      applyTransform();
+      rafRef.current = requestAnimationFrame(step);
+    };
+    rafRef.current = requestAnimationFrame(step);
+  }, [applyTransform]);
+
+  // Tweened fit — first call after mount is instant (skip-tween) so the
+  // user doesn't see the canvas zoom in from origin on page load.
+  const firstFitRef = useRef(true);
   const fitToScreen = useCallback(() => {
     const vp = viewportRef.current;
     if (!vp || !layoutState) return;
@@ -270,11 +434,19 @@ export function FamilyTreeViewerV6({
     const sx = availW / layoutState.canvasW;
     const sy = availH / layoutState.canvasH;
     const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(sx, sy)));
-    scaleRef.current = s;
-    txRef.current = (rect.width - layoutState.canvasW * s) / 2;
-    tyRef.current = (rect.height - layoutState.canvasH * s) / 2;
-    applyTransform();
-  }, [layoutState, applyTransform]);
+    const tx = (rect.width - layoutState.canvasW * s) / 2;
+    const ty = (rect.height - layoutState.canvasH * s) / 2;
+    if (firstFitRef.current) {
+      firstFitRef.current = false;
+      cancelAnimations();
+      scaleRef.current = s;
+      txRef.current = tx;
+      tyRef.current = ty;
+      applyTransform();
+    } else {
+      animateTo(s, tx, ty);
+    }
+  }, [layoutState, applyTransform, animateTo, cancelAnimations]);
 
   const lastFittedDimsRef = useRef<{ w: number; h: number } | null>(null);
   useEffect(() => {
@@ -294,40 +466,37 @@ export function FamilyTreeViewerV6({
     fitToScreen();
   }, [layoutState, fitToScreen]);
 
-  // Zoom helper used by wheel + button handlers. Per-event factor is
-  // capped at 1.5× / (1/1.5)× so a single mouse-wheel tick or a fast
-  // pinch doesn't slam the scale into the wall — same shape as the
-  // framework viewer's `zoomAt`. Anchor (px, py) is in viewport coords.
-  const zoomAt = useCallback(
-    (factor: number, px: number, py: number) => {
-      const prev = scaleRef.current;
-      const cappedFactor = Math.max(1 / 1.5, Math.min(1.5, factor));
-      const next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev * cappedFactor));
-      if (next === prev) return;
-      const r = next / prev;
-      txRef.current = px - (px - txRef.current) * r;
-      tyRef.current = py - (py - tyRef.current) * r;
-      scaleRef.current = next;
-      applyTransform();
-    },
-    [applyTransform]
-  );
-
+  // Wheel handler: classify input, pinch/zoom or trackpad-pan, track
+  // pan velocity, fire spring-back + pan-inertia after WHEEL_IDLE_MS
+  // of silence.
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
-    // Wheel handler — same input classification as the framework
-    // viewer ([apps/web/components/tree/FamilyTreeViewer.tsx]):
-    //   * ctrl/meta wheel → trackpad pinch (or Ctrl+wheel) → zoom
-    //   * large integer dy with no dx → mouse wheel → zoom
-    //   * anything else → 2-finger trackpad pan
-    // Different `k` per branch keeps zoom feeling consistent across
-    // input devices despite their different per-event delta magnitudes.
+    const scheduleWheelIdle = () => {
+      if (wheelIdleRef.current != null) clearTimeout(wheelIdleRef.current);
+      wheelIdleRef.current = window.setTimeout(() => {
+        wheelIdleRef.current = null;
+        const v = wheelPanVelRef.current;
+        const sprang = springScaleIntoBounds();
+        if (!sprang && Math.hypot(v.vx, v.vy) >= INERTIA_STOP) {
+          startInertia(v.vx, v.vy);
+        }
+        wheelPanVelRef.current.vx = 0;
+        wheelPanVelRef.current.vy = 0;
+      }, WHEEL_IDLE_MS);
+    };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      // Any wheel kills in-flight tween/inertia so the user never
+      // fights the animation.
+      if (rafRef.current != null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
       const rect = vp.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
+      cursorRef.current = { x: cx, y: cy };
 
       // Normalize delta across deltaMode (pixel / line / page).
       const modeScale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
@@ -346,70 +515,135 @@ export function FamilyTreeViewerV6({
         (Math.abs(dx) > 0 || Math.abs(dy) > 0);
 
       if (isPinch) {
-        // Trackpad pinch: tiny per-event delta. k=0.01 gives smooth
-        // exponential zoom; the 1.5× cap inside zoomAt keeps stray
-        // big events gentle.
-        zoomAt(Math.exp(-dy * 0.01), cx, cy);
+        const k = 0.01;
+        const raw = Math.exp(-dy * k);
+        // 1.5× cap so a single big event is still gentle.
+        const f = Math.max(1 / 1.5, Math.min(1.5, raw));
+        zoomAt(f, cx, cy);
+        scheduleWheelIdle();
       } else if (isTwoFingerPan) {
-        // Pan instead of zoom — what trackpad two-finger drag should
-        // do. Translates 1:1 with the gesture.
         txRef.current -= dx;
         tyRef.current -= dy;
         applyTransform();
+        // Exponential smoothing so a stray micro-event doesn't wreck
+        // the flick velocity.
+        const v = wheelPanVelRef.current;
+        v.vx = v.vx * 0.5 + -dx * 0.5;
+        v.vy = v.vy * 0.5 + -dy * 0.5;
+        scheduleWheelIdle();
       } else {
-        // Mouse wheel no modifier → zoom at cursor. Smaller k for the
-        // ~100px-per-tick mouse-wheel events.
-        zoomAt(Math.exp(-dy * 0.003), cx, cy);
+        const k = 0.003;
+        const raw = Math.exp(-dy * k);
+        const f = Math.max(1 / 1.5, Math.min(1.5, raw));
+        zoomAt(f, cx, cy);
+        scheduleWheelIdle();
       }
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
     return () => vp.removeEventListener("wheel", onWheel);
-  }, [zoomAt, applyTransform]);
+  }, [zoomAt, applyTransform, springScaleIntoBounds, startInertia]);
 
   const panRef = useRef<{
-    startX: number;
-    startY: number;
-    startTx: number;
-    startTy: number;
+    x: number;
+    y: number;
+    tx: number;
+    ty: number;
+    t: number;
   } | null>(null);
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('[data-node="true"]')) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    panRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      startTx: txRef.current,
-      startTy: tyRef.current,
-    };
-  }, []);
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-node="true"]')) return;
+      cancelAnimations();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      panRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        tx: txRef.current,
+        ty: tyRef.current,
+        t: performance.now(),
+      };
+      velSamplesRef.current.length = 0;
+    },
+    [cancelAnimations]
+  );
   const onPointerMove = useCallback(
     (e: React.PointerEvent) => {
+      const vp = viewportRef.current;
+      if (vp) {
+        const rect = vp.getBoundingClientRect();
+        cursorRef.current = {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        };
+      }
       const p = panRef.current;
       if (!p) return;
-      txRef.current = p.startTx + (e.clientX - p.startX);
-      tyRef.current = p.startTy + (e.clientY - p.startY);
+      const nx = p.tx + (e.clientX - p.x);
+      const ny = p.ty + (e.clientY - p.y);
+      // Cumulative-from-start ring; on release we average the last
+      // ~100 ms by tail-vs-window-start subtraction. Robust to the
+      // user pausing mid-drag before flicking.
+      const samples = velSamplesRef.current;
+      samples.push({ dx: nx - p.tx, dy: ny - p.ty, t: performance.now() });
+      if (samples.length > 8) samples.shift();
+      txRef.current = nx;
+      tyRef.current = ny;
       applyTransform();
     },
     [applyTransform]
   );
-  const onPointerUp = useCallback((e: React.PointerEvent) => {
-    panRef.current = null;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      /* noop */
-    }
-  }, []);
+  const onPointerUp = useCallback(
+    (e: React.PointerEvent) => {
+      const wasPanning = panRef.current != null;
+      panRef.current = null;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        /* noop */
+      }
+      if (!wasPanning) return;
+      const samples = velSamplesRef.current;
+      if (samples.length < 2) return;
+      const now = performance.now();
+      let startIdx = 0;
+      for (let i = samples.length - 1; i >= 0; i--) {
+        if (now - samples[i].t > 100) {
+          startIdx = i;
+          break;
+        }
+      }
+      const a = samples[startIdx];
+      const b = samples[samples.length - 1];
+      const dt = Math.max(1, b.t - a.t);
+      const vx = ((b.dx - a.dx) / dt) * 16.67;
+      const vy = ((b.dy - a.dy) / dt) * 16.67;
+      velSamplesRef.current.length = 0;
+      startInertia(vx, vy);
+    },
+    [startInertia]
+  );
 
+  // Tweened button zoom — anchors at viewport center so buttons feel
+  // calm and predictable.
   const zoomBy = useCallback(
     (factor: number) => {
       const vp = viewportRef.current;
       if (!vp) return;
       const rect = vp.getBoundingClientRect();
-      zoomAt(factor, rect.width / 2, rect.height / 2);
+      const px = rect.width / 2;
+      const py = rect.height / 2;
+      const prev = scaleRef.current;
+      const next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev * factor));
+      if (next === prev) return;
+      const r = next / prev;
+      animateTo(
+        next,
+        px - (px - txRef.current) * r,
+        py - (py - tyRef.current) * r
+      );
     },
-    [zoomAt]
+    [animateTo]
   );
 
   const edgePaths = useMemo(() => {
