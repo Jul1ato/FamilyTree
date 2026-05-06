@@ -30,7 +30,7 @@ export interface BuiltEdgePaths {
 // Convert one edge to its SVG `d` string. drop-bend renders as a
 // 5-vertex polyline; long-bus-curve as a Bezier path; everything else
 // as a straight `M..L..` segment.
-function edgeToPath(edge: RoutedEdge): string {
+export function edgeToPath(edge: RoutedEdge): string {
   const p = edge.points;
 
   if (edge.kind === "long-bus-curve") {
