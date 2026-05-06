@@ -94,6 +94,26 @@ export function FamilyTreeViewerV6({
   const [gensUp, setGensUp] = useState<number>(DEFAULT_GENS_UP);
   const [gensDown, setGensDown] = useState<number>(DEFAULT_GENS_DOWN);
   const [query, setQuery] = useState("");
+  // Hovered family for the highlight overlay. `null` when nothing is
+  // hovered; otherwise the parents-key string of the family whose
+  // connectors should be highlighted while the rest dim to 18%.
+  // Declared up here (rather than next to its only usage) so
+  // `navigateToFocus` below can clear it before route-change.
+  const [hoveredFamily, setHoveredFamily] = useState<string | null>(null);
+
+  // Belt-and-suspenders for the same hover-stuck bug: when `focusedId`
+  // changes from outside the component (browser back/forward, direct
+  // URL, etc.), reset hover. Uses the React docs' "track previous
+  // prop in a ref, conditionally setState during render" pattern —
+  // setState during render is permitted as long as it's gated on a
+  // detected prop change, and it dodges the project's
+  // react-hooks/set-state-in-effect lint rule that the useEffect
+  // version would trip.
+  const lastFocusedRef = useRef(focusedId);
+  if (lastFocusedRef.current !== focusedId) {
+    lastFocusedRef.current = focusedId;
+    setHoveredFamily(null);
+  }
 
   // Focus is URL-driven: clicking a card or picking a search result
   // navigates to /t/<treeId>/tree-v6/<personId>; React re-renders with
@@ -101,6 +121,13 @@ export function FamilyTreeViewerV6({
   // working, and avoids local-state-vs-prop drift.
   const navigateToFocus = useCallback(
     (personId: string) => {
+      // Clear any in-flight hover BEFORE the route change. If the user
+      // was hovering a path while clicking a card, the path unmounts
+      // before pointerLeave can fire, leaving `hoveredFamily` set to a
+      // key that no longer exists in the new layout — every path then
+      // dims to 18% opacity and the tree looks half-erased (the
+      // 1.12.png bug).
+      setHoveredFamily(null);
       router.push(`/t/${treeId}/tree-v6/${personId}`);
     },
     [router, treeId]
@@ -384,8 +411,6 @@ export function FamilyTreeViewerV6({
     },
     [zoomAt]
   );
-
-  const [hoveredFamily, setHoveredFamily] = useState<string | null>(null);
 
   const edgePaths = useMemo(() => {
     if (!layoutState) return null;
