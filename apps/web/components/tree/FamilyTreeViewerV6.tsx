@@ -417,6 +417,25 @@ export function FamilyTreeViewerV6({
     return buildEdgePaths(layoutState.layout.edges);
   }, [layoutState]);
 
+  // Sanity-check the hovered key against the current layout. If hover
+  // state was set against an OLD layout and we re-rendered with a
+  // different one (focal changed, gens slider moved, mode switched)
+  // before pointerLeave could fire, `hoveredFamily` may still hold a
+  // key that doesn't exist in the current `familyPaths`. Without this
+  // check, `isOther` is true for EVERY path and the whole tree dims
+  // to 18% opacity — at low zoom that's effectively invisible (1.14.png).
+  // Resolving the key against the current layout makes that failure
+  // mode impossible: a stale key reads as "not hovered" and the tree
+  // renders normal. Defense-in-depth on top of `navigateToFocus`'s
+  // explicit clear and the focal-prop ref reset.
+  const effectiveHoveredFamily = useMemo<string | null>(() => {
+    if (!edgePaths || hoveredFamily === null) return null;
+    for (const fp of edgePaths.familyPaths) {
+      if (fp.familyKey === hoveredFamily) return hoveredFamily;
+    }
+    return null;
+  }, [hoveredFamily, edgePaths]);
+
   if (error) return <div className="p-4 text-red-600">Error: {error}</div>;
   if (!base || !counts) {
     return <div className="p-4 text-sm text-neutral-500">Loading…</div>;
@@ -630,9 +649,10 @@ export function FamilyTreeViewerV6({
             shapeRendering="crispEdges"
           >
             {edgePaths.familyPaths.map((fp) => {
-              const isHovered = hoveredFamily === fp.familyKey;
+              const isHovered = effectiveHoveredFamily === fp.familyKey;
               const isOther =
-                hoveredFamily !== null && hoveredFamily !== fp.familyKey;
+                effectiveHoveredFamily !== null &&
+                effectiveHoveredFamily !== fp.familyKey;
               return (
                 <path
                   key={fp.familyKey}
@@ -659,7 +679,7 @@ export function FamilyTreeViewerV6({
                 fill="none"
                 stroke="#94a3b8"
                 strokeWidth={1.5}
-                strokeOpacity={hoveredFamily ? 0.18 : 1}
+                strokeOpacity={effectiveHoveredFamily ? 0.18 : 1}
                 strokeLinecap="butt"
                 vectorEffect="non-scaling-stroke"
               />
@@ -670,7 +690,7 @@ export function FamilyTreeViewerV6({
                 fill="none"
                 stroke="#cbd5e1"
                 strokeWidth={1}
-                strokeOpacity={hoveredFamily ? 0.18 : 0.6}
+                strokeOpacity={effectiveHoveredFamily ? 0.18 : 0.6}
                 strokeDasharray="3 3"
                 vectorEffect="non-scaling-stroke"
               />
@@ -681,7 +701,7 @@ export function FamilyTreeViewerV6({
                 fill="none"
                 stroke="#cbd5e1"
                 strokeWidth={1}
-                strokeOpacity={hoveredFamily ? 0.18 : 0.5}
+                strokeOpacity={effectiveHoveredFamily ? 0.18 : 0.5}
                 strokeDasharray="2 4"
                 vectorEffect="non-scaling-stroke"
               />
