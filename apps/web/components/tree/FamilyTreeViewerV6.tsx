@@ -40,7 +40,7 @@ import {
   type FilterMode,
   type PedigreeV3Layout as PedigreeLayout,
 } from "@/lib/tree/pedigree-v3";
-import { buildEdgePaths } from "@/lib/tree/pedigree-v3/edge-paths";
+import { buildEdgePaths, edgeToPath } from "@/lib/tree/pedigree-v3/edge-paths";
 import { PersonCard } from "@/components/tree/PersonCard";
 import type { TreePayload } from "@/lib/tree/types";
 
@@ -120,6 +120,19 @@ export function FamilyTreeViewerV6({
   // Declared up here (rather than next to its only usage) so
   // `navigateToFocus` below can clear it before route-change.
   const [hoveredFamily, setHoveredFamily] = useState<string | null>(null);
+
+  // Diagnostic mode — gated by `?diag=1` in the URL. Switches the SVG
+  // family-path rendering to per-edge mode (one <path> per RoutedEdge
+  // with data-edge-kind/data-family-key/data-points attrs) so we can
+  // inspect WHICH edges are missing in the "some lines invisible"
+  // bug. Also enables a console group + a toolbar bbox/oob strip.
+  // Pure no-op for normal users.
+  const diag = useMemo(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).has("diag"),
+    []
+  );
 
   // Belt-and-suspenders for the same hover-stuck bug: when `focusedId`
   // changes from outside the component (browser back/forward, direct
@@ -469,6 +482,15 @@ export function FamilyTreeViewerV6({
   // Wheel handler: classify input, pinch/zoom or trackpad-pan, track
   // pan velocity, fire spring-back + pan-inertia after WHEEL_IDLE_MS
   // of silence.
+  //
+  // CRITICAL: depend on `layoutState` (and not just the stable
+  // callbacks) so this effect re-runs after the viewport finally
+  // mounts. On first render the component early-returns "Loading…"
+  // because base + layoutState aren't ready yet — `viewportRef.current`
+  // is `null`, the effect's `if (!vp) return` short-circuits, and with
+  // only-stable deps the effect never re-fires. The wheel listener
+  // would be permanently unattached, which is exactly what we hit
+  // ("zoom doesn't work" on the deployed build).
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -541,7 +563,7 @@ export function FamilyTreeViewerV6({
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
     return () => vp.removeEventListener("wheel", onWheel);
-  }, [zoomAt, applyTransform, springScaleIntoBounds, startInertia]);
+  }, [zoomAt, applyTransform, springScaleIntoBounds, startInertia, layoutState]);
 
   const panRef = useRef<{
     x: number;
@@ -669,6 +691,55 @@ export function FamilyTreeViewerV6({
     }
     return null;
   }, [hoveredFamily, edgePaths]);
+
+  // Diagnostic counts — non-finite coords, out-of-bounds edges, by-kind tally.
+  // Computed only when ?diag=1 is set; surfaced via console group on layout
+  // change AND the toolbar strip below. Used to tell whether the
+  // selective "some lines invisible" bug is a producer issue (non-finite
+  // coords poisoning a joined family path) or a clipping issue (edges
+  // beyond the SVG viewport's 0..canvasW/H box).
+  const diagStats = useMemo(() => {
+    if (!diag || !layoutState) return null;
+    const e = layoutState.layout.edges;
+    const nonFinite = e.filter((x) =>
+      x.points.some((p) => !Number.isFinite(p))
+    );
+    const oob = e.filter((x) =>
+      x.points.some((p, i) =>
+        i % 2 === 0
+          ? p < 0 || p > layoutState.canvasW
+          : p < 0 || p > layoutState.canvasH
+      )
+    );
+    const byKind: Record<string, number> = {};
+    for (const x of e) byKind[x.kind] = (byKind[x.kind] ?? 0) + 1;
+    return {
+      total: e.length,
+      nonFinite,
+      oob,
+      byKind,
+    };
+  }, [diag, layoutState]);
+
+  useEffect(() => {
+    if (!diag || !layoutState || !diagStats) return;
+    console.group("[V6 diag] layout", { focusedId, mode, gensUp, gensDown });
+    console.log({
+      totalEdges: diagStats.total,
+      byKind: diagStats.byKind,
+      nonFiniteCount: diagStats.nonFinite.length,
+      oobCount: diagStats.oob.length,
+      bbox: layoutState.layout.bbox,
+      canvas: { w: layoutState.canvasW, h: layoutState.canvasH },
+    });
+    if (diagStats.nonFinite.length) {
+      console.warn("[V6 diag] non-finite edges:", diagStats.nonFinite);
+    }
+    if (diagStats.oob.length > 0 && diagStats.oob.length < 50) {
+      console.warn("[V6 diag] out-of-bounds edges:", diagStats.oob);
+    }
+    console.groupEnd();
+  }, [diag, layoutState, diagStats, focusedId, mode, gensUp, gensDown]);
 
   if (error) return <div className="p-4 text-red-600">Error: {error}</div>;
   if (!base || !counts) {
@@ -823,6 +894,24 @@ export function FamilyTreeViewerV6({
           fetch {base.fetchMs.toFixed(0)}ms · index {base.indexMs.toFixed(0)}ms
           · layout <strong>{layoutState.layoutMs.toFixed(0)}ms</strong>
         </span>
+        {diag && diagStats ? (
+          <>
+            <span className="text-neutral-300">|</span>
+            <span
+              className={
+                diagStats.nonFinite.length > 0 || diagStats.oob.length > 0
+                  ? "font-mono text-red-600"
+                  : "font-mono text-neutral-500"
+              }
+            >
+              diag: bbox(x={layoutState.layout.bbox.x}, y=
+              {layoutState.layout.bbox.y}, w={layoutState.layout.bbox.w}, h=
+              {layoutState.layout.bbox.h}) · canvas({layoutState.canvasW}×
+              {layoutState.canvasH}) · oob={diagStats.oob.length} · nan=
+              {diagStats.nonFinite.length}
+            </span>
+          </>
+        ) : null}
         <span className="text-neutral-300">|</span>
         <span>scale {scaleDisplay}%</span>
         <span className="text-neutral-300">|</span>
@@ -882,31 +971,66 @@ export function FamilyTreeViewerV6({
             }}
             shapeRendering="crispEdges"
           >
-            {edgePaths.familyPaths.map((fp) => {
-              const isHovered = effectiveHoveredFamily === fp.familyKey;
-              const isOther =
-                effectiveHoveredFamily !== null &&
-                effectiveHoveredFamily !== fp.familyKey;
-              return (
-                <path
-                  key={fp.familyKey}
-                  d={fp.d}
-                  fill="none"
-                  stroke={isHovered ? "#2563eb" : "#94a3b8"}
-                  strokeWidth={isHovered ? 2.5 : 1.5}
-                  strokeOpacity={isOther ? 0.18 : 1}
-                  strokeLinecap="butt"
-                  vectorEffect="non-scaling-stroke"
-                  style={{
-                    pointerEvents: "stroke",
-                    transition:
-                      "stroke 80ms linear, stroke-width 80ms linear, stroke-opacity 80ms linear",
-                  }}
-                  onPointerEnter={() => setHoveredFamily(fp.familyKey)}
-                  onPointerLeave={() => setHoveredFamily(null)}
-                />
-              );
-            })}
+            {diag
+              ? // Per-edge diagnostic rendering: one <path> per RoutedEdge
+                // (excluding partner-thin / cross-gen / long-bus-curve, which
+                // are already rendered as their own paths below). Each path
+                // carries data attrs so DevTools "Inspect" reveals exactly
+                // which edge is failing in the "some lines invisible" bug.
+                // No hover highlight in diag mode — keeps the inspection
+                // signal clean.
+                layoutState.layout.edges
+                  .filter(
+                    (edge) =>
+                      edge.kind !== "partner-thin" &&
+                      edge.kind !== "cross-gen" &&
+                      edge.kind !== "long-bus-curve"
+                  )
+                  .map((edge, idx) => {
+                    const finite = edge.points.every((p) => Number.isFinite(p));
+                    return (
+                      <path
+                        key={`diag-edge-${idx}`}
+                        d={edgeToPath(edge)}
+                        data-edge-kind={edge.kind}
+                        data-family-key={edge.familyKey ?? ""}
+                        data-edge-idx={idx}
+                        data-points={edge.points.join(",")}
+                        data-finite={finite ? "1" : "0"}
+                        fill="none"
+                        stroke={finite ? "#94a3b8" : "#dc2626"}
+                        strokeWidth={1.5}
+                        strokeOpacity={1}
+                        strokeLinecap="butt"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    );
+                  })
+              : edgePaths.familyPaths.map((fp) => {
+                  const isHovered = effectiveHoveredFamily === fp.familyKey;
+                  const isOther =
+                    effectiveHoveredFamily !== null &&
+                    effectiveHoveredFamily !== fp.familyKey;
+                  return (
+                    <path
+                      key={fp.familyKey}
+                      d={fp.d}
+                      fill="none"
+                      stroke={isHovered ? "#2563eb" : "#94a3b8"}
+                      strokeWidth={isHovered ? 2.5 : 1.5}
+                      strokeOpacity={isOther ? 0.18 : 1}
+                      strokeLinecap="butt"
+                      vectorEffect="non-scaling-stroke"
+                      style={{
+                        pointerEvents: "stroke",
+                        transition:
+                          "stroke 80ms linear, stroke-width 80ms linear, stroke-opacity 80ms linear",
+                      }}
+                      onPointerEnter={() => setHoveredFamily(fp.familyKey)}
+                      onPointerLeave={() => setHoveredFamily(null)}
+                    />
+                  );
+                })}
             {edgePaths.longBusCurves && (
               <path
                 d={edgePaths.longBusCurves}
