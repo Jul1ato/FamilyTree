@@ -968,6 +968,16 @@ export function FamilyTreeViewerV6({
               top: 0,
               left: 0,
               pointerEvents: "none",
+              // Default overflow on <svg> is `hidden` per SVG spec — paths
+              // drawn at coordinates outside (0,0)-(canvasW, canvasH) get
+              // clipped. V3's focal-anchored placement puts focal at x=0
+              // and pushes ancestors to NEGATIVE x, which clips entire
+              // ancestor families' connectors while leaving the cards
+              // (HTML divs, default overflow visible) intact. The 1.16.png
+              // pattern (lines visible on lower-right, missing on
+              // upper-left) is exactly this. `visible` lets paths render
+              // wherever the layout placed them.
+              overflow: "visible",
             }}
             shapeRendering="crispEdges"
           >
