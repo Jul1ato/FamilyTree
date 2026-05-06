@@ -278,7 +278,7 @@ export function computePedigreeLayoutV3(
 
   const edges = routeEdges(indexes, positions);
 
-  // Build node map with x, y, gen. Compute bbox.
+  // Build node map with x, y, gen. Compute raw bbox.
   const nodes = new Map<string, { x: number; y: number; gen: number }>();
   let minX = Infinity;
   let maxX = -Infinity;
@@ -291,6 +291,36 @@ export function computePedigreeLayoutV3(
     if (p.x > maxX) maxX = p.x;
     if (p.y < minY) minY = p.y;
     if (p.y > maxY) maxY = p.y;
+  }
+
+  // Lint runs against the unshifted positions/edges — pure geometric
+  // checks (do edge endpoints match card boundaries, do cards overlap)
+  // that don't care about absolute coordinates. Capture before we
+  // normalize below or the position/edge offsets stop matching.
+  const lint = lintLayout(positions, edges);
+
+  // Normalize coordinates so the layout starts at (0,0). V3's
+  // focal-anchored placement puts focal at x=0, which means ancestor
+  // generations land at NEGATIVE x and y (focal at bottom of its
+  // ancestor cone, ancestors above). Without normalization, ~half the
+  // edges sit outside the SVG viewport (0..canvasW, 0..canvasH) and
+  // get clipped by the SVG default overflow:hidden — that's the
+  // "ancestor connectors invisible while cards render" bug
+  // (1.15.png / 1.16.png; diag confirmed bbox.x=-1300, bbox.y=-1200,
+  // oob=61). Shifting every node and every edge.point by (-minX, -minY)
+  // makes the entire layout positive-coordinate, so the SVG viewport
+  // contains everything regardless of CSS or browser quirks.
+  const dx = minX === Infinity ? 0 : -minX;
+  const dy = minY === Infinity ? 0 : -minY;
+  if (dx !== 0 || dy !== 0) {
+    for (const [id, n] of nodes) {
+      nodes.set(id, { x: n.x + dx, y: n.y + dy, gen: n.gen });
+    }
+    for (const e of edges) {
+      for (let i = 0; i < e.points.length; i++) {
+        e.points[i] += i % 2 === 0 ? dx : dy;
+      }
+    }
   }
 
   // Counts for the dropdown UI.
@@ -310,12 +340,12 @@ export function computePedigreeLayoutV3(
     nodes,
     edges,
     bbox: {
-      x: minX === Infinity ? 0 : minX,
-      y: minY === Infinity ? 0 : minY,
+      x: 0,
+      y: 0,
       w: maxX === -Infinity ? 0 : maxX - minX,
       h: maxY === -Infinity ? 0 : maxY - minY,
     },
     counts,
-    lint: lintLayout(positions, edges),
+    lint,
   };
 }
