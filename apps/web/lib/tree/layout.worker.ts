@@ -6,28 +6,44 @@
 // the UI frame-rate stable while the new layout is computed in parallel.
 //
 // Protocol
-//   main → worker  { type: "init",    payload }
-//   main → worker  { type: "compute", id, focusedId, gensUp, gensDown }
-//   main → worker  { type: "lineage", id, focusedId }
-//   worker → main  { type: "layout",  id, layout }
-//   worker → main  { type: "lineage", id, ids }
+//   main → worker  { type: "init",       payload }
+//   main → worker  { type: "compute",    id, focusedId, gensUp, gensDown }
+//   main → worker  { type: "compute-v3", id, focusedId, mode, gensUp, gensDown }
+//   main → worker  { type: "lineage",    id, focusedId }
+//   worker → main  { type: "layout",     id, layout }     // framework
+//   worker → main  { type: "layout-v3",  id, layout }     // pedigree-v3
+//   worker → main  { type: "lineage",    id, ids }
 //
-// The worker keeps its own copy of the built indexes so that focus
-// changes don't have to re-serialize ~35k Map entries on every click.
-// Main thread also keeps indexes for person lookups and drawer
-// relations — duplicating them is fine on typical desktop/mobile RAM.
+// Two compute paths share the same worker so the framework viewer and
+// V6 viewer don't each pay the cost of booting a separate worker. The
+// worker keeps its own copy of the built indexes so that focus changes
+// don't have to re-serialize ~35k Map entries on every click.
 
 import { buildIndexes, type TreeIndexes } from "./indexes";
 import { computeLayout, type TreeLayout } from "./layout";
+import {
+  computePedigreeLayoutV3,
+  type FilterMode,
+  type PedigreeV3Layout,
+} from "./pedigree-v3";
 import type { TreePayload } from "./types";
 
 type InMsg =
   | { type: "init"; payload: TreePayload }
   | { type: "compute"; id: number; focusedId: string; gensUp: number; gensDown: number }
+  | {
+      type: "compute-v3";
+      id: number;
+      focusedId: string;
+      mode: FilterMode;
+      gensUp: number;
+      gensDown: number;
+    }
   | { type: "lineage"; id: number; focusedId: string };
 
 export type OutMsg =
   | { type: "layout"; id: number; layout: TreeLayout }
+  | { type: "layout-v3"; id: number; layout: PedigreeV3Layout }
   | { type: "lineage"; id: number; focusedId: string; ids: string[] };
 
 let indexes: TreeIndexes | null = null;
@@ -61,6 +77,18 @@ self.addEventListener("message", (ev: MessageEvent<InMsg>) => {
     if (!indexes) return;
     const layout = computeLayout(indexes, msg.focusedId, msg.gensUp, msg.gensDown);
     const out: OutMsg = { type: "layout", id: msg.id, layout };
+    (self as unknown as Worker).postMessage(out);
+    return;
+  }
+  if (msg.type === "compute-v3") {
+    if (!indexes) return;
+    const layout = computePedigreeLayoutV3(indexes, {
+      focusedId: msg.focusedId,
+      mode: msg.mode,
+      gensUp: msg.gensUp,
+      gensDown: msg.gensDown,
+    });
+    const out: OutMsg = { type: "layout-v3", id: msg.id, layout };
     (self as unknown as Worker).postMessage(out);
     return;
   }

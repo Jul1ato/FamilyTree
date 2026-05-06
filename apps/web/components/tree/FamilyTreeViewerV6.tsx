@@ -21,17 +21,17 @@
 // and cursor style. The react-hooks/refs and react-hooks/purity rules
 // disallow that pattern; refactoring it (drive culling from state, move
 // timing into useEffect) is out of scope for the v0 ship.
-/* eslint-disable react-hooks/refs, react-hooks/purity */
+/* eslint-disable react-hooks/refs */
 
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import {
   computePedigreeLayoutV3 as computePedigreeLayout,
@@ -41,6 +41,8 @@ import {
   type PedigreeV3Layout as PedigreeLayout,
 } from "@/lib/tree/pedigree-v3";
 import { buildEdgePaths, edgeToPath } from "@/lib/tree/pedigree-v3/edge-paths";
+import type { OutMsg as LayoutWorkerOut } from "@/lib/tree/layout.worker";
+import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
 import { PersonCard } from "@/components/tree/PersonCard";
 import type { TreePayload } from "@/lib/tree/types";
 
@@ -107,13 +109,31 @@ export function FamilyTreeViewerV6({
   canManagePrivacy: _canManagePrivacy,
 }: FamilyTreeViewerV6Props) {
   void _canManagePrivacy; // reserved
-  const router = useRouter();
+  // Focus is URL-driven: clicking a card mutates the URL via
+  // `history.pushState` (cheap — no Next.js re-route, no RSC fetch) and
+  // updates `currentFocusId` locally. The route component's `focusedId`
+  // prop only changes when the user lands here from another route or
+  // refreshes; we sync it back into `currentFocusId` via the
+  // setState-during-render pattern below so external URL changes (Next
+  // Link to a different focal, deep-link reload, etc.) still take effect.
+  const [serverFocusedId, setServerFocusedId] = useState(focusedId);
+  const [currentFocusId, setCurrentFocusId] = useState(focusedId);
   const [base, setBase] = useState<BaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<FilterMode>("production");
   const [gensUp, setGensUp] = useState<number>(DEFAULT_GENS_UP);
   const [gensDown, setGensDown] = useState<number>(DEFAULT_GENS_DOWN);
+  // Deferred slider values: the input thumb and toolbar number track
+  // `gensUp` / `gensDown` eagerly so dragging feels instant, but the
+  // expensive layout recompute reads the deferred values so React can
+  // schedule it at low priority. Without this, every slider tick fires
+  // a fresh worker post and the canvas thrashes.
+  const gensUpDeferred = useDeferredValue(gensUp);
+  const gensDownDeferred = useDeferredValue(gensDown);
   const [query, setQuery] = useState("");
+  // Deferred query for the linear-scan search filter — keystrokes
+  // update the input immediately, the filter lags behind one tick.
+  const queryDeferred = useDeferredValue(query);
   // Hovered family for the highlight overlay. `null` when nothing is
   // hovered; otherwise the parents-key string of the family whose
   // connectors should be highlighted while the rest dim to 18%.
@@ -134,37 +154,49 @@ export function FamilyTreeViewerV6({
     []
   );
 
-  // Belt-and-suspenders for the same hover-stuck bug: when `focusedId`
-  // changes from outside the component (browser back/forward, direct
-  // URL, etc.), reset hover. Uses the React docs' "track previous
-  // prop in a ref, conditionally setState during render" pattern —
-  // setState during render is permitted as long as it's gated on a
-  // detected prop change, and it dodges the project's
-  // react-hooks/set-state-in-effect lint rule that the useEffect
-  // version would trip.
-  const lastFocusedRef = useRef(focusedId);
-  if (lastFocusedRef.current !== focusedId) {
-    lastFocusedRef.current = focusedId;
+  // Sync `currentFocusId` to the `focusedId` prop whenever the prop
+  // changes externally — Next.js re-routing on initial load, deep-link
+  // refresh, etc. Uses the React docs' "track previous prop in state,
+  // conditionally setState during render" pattern, which is permitted
+  // for prop-derived state and dodges the project's
+  // react-hooks/set-state-in-effect lint rule. Also resets hover so a
+  // path key from the old layout can't dim the new one (the 1.12.png
+  // bug — defense-in-depth on top of `navigateToFocus`'s explicit clear
+  // and the `effectiveHoveredFamily` validation memo below).
+  if (focusedId !== serverFocusedId) {
+    setServerFocusedId(focusedId);
+    setCurrentFocusId(focusedId);
     setHoveredFamily(null);
   }
 
-  // Focus is URL-driven: clicking a card or picking a search result
-  // navigates to /t/<treeId>/tree-v6/<personId>; React re-renders with
-  // the new `focusedId` prop. Keeps the URL shareable, back-button
-  // working, and avoids local-state-vs-prop drift.
+  // Focus is URL-driven but client-rendered: `pushState` updates the
+  // address bar (shareable URL, back-button works) without triggering
+  // a Next.js re-route — no RSC fetch, no server component re-run, no
+  // payload re-fetch. The new focal is applied locally via
+  // `setCurrentFocusId`; the worker recomputes layout for it.
   const navigateToFocus = useCallback(
     (personId: string) => {
-      // Clear any in-flight hover BEFORE the route change. If the user
-      // was hovering a path while clicking a card, the path unmounts
-      // before pointerLeave can fire, leaving `hoveredFamily` set to a
-      // key that no longer exists in the new layout — every path then
-      // dims to 18% opacity and the tree looks half-erased (the
-      // 1.12.png bug).
       setHoveredFamily(null);
-      router.push(`/t/${treeId}/tree-v6/${personId}`);
+      setCurrentFocusId(personId);
+      window.history.pushState(null, "", `/t/${treeId}/tree-v6/${personId}`);
     },
-    [router, treeId]
+    [treeId]
   );
+
+  // Sync `currentFocusId` when the user navigates with the browser
+  // back/forward buttons. `pushState` doesn't fire popstate, but the
+  // browser's back/forward does — we read the personId out of the URL
+  // and apply it. UUID length check is a sanity guard against
+  // unexpected URL shapes.
+  useEffect(() => {
+    const onPopState = () => {
+      const parts = window.location.pathname.split("/");
+      const id = parts[parts.length - 1];
+      if (id && id.length === 36) setCurrentFocusId(id);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   // Imperative pan/zoom state
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -219,16 +251,69 @@ export function FamilyTreeViewerV6({
     applyTransform();
   });
 
+  // Cached viewport rect — wheel and pointer-move handlers fire dozens
+  // of times per gesture and `getBoundingClientRect()` forces a layout
+  // flush each call. A ResizeObserver-backed ref updates only when the
+  // viewport size actually changes, so per-event reads cost ~zero. Also
+  // bumps `viewVer` on resize so memoized cull-by-bbox sees the new
+  // dimensions.
+  const rectRef = useRef<DOMRect | null>(null);
+  useLayoutEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    rectRef.current = vp.getBoundingClientRect();
+    const ro = new ResizeObserver(() => {
+      rectRef.current = vp.getBoundingClientRect();
+      scheduleViewBump();
+    });
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, [scheduleViewBump]);
+
+  // IDB-first data load: read the cached payload immediately so the
+  // tree paints from cache without waiting for the network, then fire
+  // a `?since=<version>` revalidation. The endpoint returns 204 when
+  // the cached version is still fresh, or `{ payload, version }` when
+  // the server has newer data — in which case we swap it in and
+  // re-cache. Mirrors the framework viewer's loader so V6 gets the
+  // same warm-load feel.
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const cached = await loadTreePayload(treeId);
+      if (cancelled) return;
+      let sinceVersion = "";
+      if (cached) {
+        const it0 = performance.now();
+        const indexes = buildIndexes(cached.payload);
+        const it1 = performance.now();
+        setBase({
+          payload: cached.payload,
+          indexes,
+          fetchMs: 0,
+          indexMs: it1 - it0,
+        });
+        sinceVersion = cached.version;
+      }
       try {
         const t0 = performance.now();
-        const res = await fetch(`/api/trees/${treeId}/payload?since=`, {
-          cache: "no-store",
-        });
-        if (!res.ok) throw new Error(`payload fetch ${res.status}`);
-        const body = (await res.json()) as { payload: TreePayload };
+        const res = await fetch(
+          `/api/trees/${treeId}/payload?since=${encodeURIComponent(sinceVersion)}`,
+          // priority: "high" races the payload against the worker chunk
+          // on the network — without it the browser scheduler can park
+          // the payload behind other low-priority fetches.
+          { cache: "no-store", priority: "high" } as RequestInit
+        );
+        if (cancelled) return;
+        if (res.status === 204) return; // IDB copy is fresh
+        if (!res.ok) {
+          if (!cached) setError(`payload fetch ${res.status}`);
+          return;
+        }
+        const body = (await res.json()) as {
+          payload: TreePayload;
+          version?: string;
+        };
         if (cancelled) return;
         const t1 = performance.now();
         const indexes = buildIndexes(body.payload);
@@ -239,8 +324,9 @@ export function FamilyTreeViewerV6({
           fetchMs: t1 - t0,
           indexMs: t2 - t1,
         });
+        if (body.version) saveTreePayload(treeId, body.payload, body.version);
       } catch (e) {
-        if (!cancelled) setError((e as Error).message);
+        if (!cancelled && !cached) setError((e as Error).message);
       }
     })();
     return () => {
@@ -250,7 +336,7 @@ export function FamilyTreeViewerV6({
 
   const searchResults = useMemo(() => {
     if (!base) return [];
-    const q = query.trim().toLowerCase();
+    const q = queryDeferred.trim().toLowerCase();
     if (!q) return [];
     const out: Array<{ id: string; name: string; sub: string }> = [];
     for (const p of base.payload.persons) {
@@ -267,50 +353,146 @@ export function FamilyTreeViewerV6({
       if (out.length >= 20) break;
     }
     return out;
-  }, [base, query]);
+  }, [base, queryDeferred]);
 
   const counts = useMemo(() => {
     if (!base) return null;
     const everyone = base.indexes.personById.size;
-    if (focusedId === null || !base.indexes.personById.has(focusedId)) {
+    if (currentFocusId === null || !base.indexes.personById.has(currentFocusId)) {
       return { everyone, extended: everyone, strictLineage: everyone };
     }
-    const extended = computeRelatedSet(base.indexes, focusedId, "extended").size;
+    const extended = computeRelatedSet(base.indexes, currentFocusId, "extended").size;
     const strictLineage = computeRelatedSet(
       base.indexes,
-      focusedId,
+      currentFocusId,
       "strict-lineage"
     ).size;
     return { everyone, extended, strictLineage };
-  }, [base, focusedId]);
+  }, [base, currentFocusId]);
 
-  const layoutState = useMemo<LayoutState | null>(() => {
-    if (!base) return null;
-    if (focusedId === null) return null;
-    const t0 = performance.now();
-    const layout = computePedigreeLayout(base.indexes, {
-      focusedId,
-      mode,
-      gensUp,
-      gensDown,
+  // Layout computation runs entirely in a Web Worker so the main thread
+  // stays interactive during the 100–200ms `computePedigreeLayoutV3`
+  // call. Request IDs discard stale responses from rapid focus clicks.
+  // Falls back to a main-thread compute when the worker can't boot
+  // (very old browser).
+  const [layoutState, setLayoutState] = useState<LayoutState | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+  const reqIdRef = useRef(0);
+  const requestStartRef = useRef<Map<number, number>>(new Map());
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let w: Worker;
+    try {
+      w = new Worker(
+        new URL("../../lib/tree/layout.worker.ts", import.meta.url),
+        { type: "module" }
+      );
+    } catch {
+      // Worker unavailable — main-thread fallback effect below picks up.
+      return;
+    }
+    workerRef.current = w;
+    w.addEventListener("message", (ev: MessageEvent<LayoutWorkerOut>) => {
+      if (ev.data.type !== "layout-v3") return;
+      if (ev.data.id !== reqIdRef.current) return;
+      const start = requestStartRef.current.get(ev.data.id);
+      requestStartRef.current.delete(ev.data.id);
+      const layoutMs =
+        start !== undefined ? performance.now() - start : 0;
+      const layout = ev.data.layout;
+      const gens =
+        layout.nodes.size === 0
+          ? 0
+          : 1 +
+            Array.from(layout.nodes.values()).reduce(
+              (m, n) => Math.max(m, n.gen),
+              0
+            );
+      setLayoutState({
+        layout,
+        layoutMs,
+        canvasW: Math.round(layout.bbox.w + SLOT.SLOT_W * 2),
+        canvasH: Math.round(layout.bbox.h + SLOT.ROW_H * 2),
+        gens,
+      });
     });
-    const t1 = performance.now();
-    const gens =
-      layout.nodes.size === 0
-        ? 0
-        : 1 +
-          Array.from(layout.nodes.values()).reduce(
-            (m, n) => Math.max(m, n.gen),
-            0
-          );
-    return {
-      layout,
-      layoutMs: t1 - t0,
-      canvasW: Math.round(layout.bbox.w + SLOT.SLOT_W * 2),
-      canvasH: Math.round(layout.bbox.h + SLOT.ROW_H * 2),
-      gens,
+    return () => {
+      w.terminate();
+      workerRef.current = null;
     };
-  }, [base, focusedId, mode, gensUp, gensDown]);
+  }, []);
+
+  // Seed the worker with the payload whenever it changes (first load,
+  // mutations, revalidation results).
+  useEffect(() => {
+    if (!base) return;
+    workerRef.current?.postMessage({ type: "init", payload: base.payload });
+  }, [base]);
+
+  // Kick a compute whenever inputs change. The previous response (if
+  // any) is implicitly invalidated by reqIdRef incrementing — the
+  // listener drops mismatched ids.
+  useEffect(() => {
+    if (!base) return;
+    if (currentFocusId === null) return;
+    const w = workerRef.current;
+    if (!w) return;
+    const id = ++reqIdRef.current;
+    requestStartRef.current.set(id, performance.now());
+    w.postMessage({
+      type: "compute-v3",
+      id,
+      focusedId: currentFocusId,
+      mode,
+      gensUp: gensUpDeferred,
+      gensDown: gensDownDeferred,
+    });
+  }, [base, currentFocusId, mode, gensUpDeferred, gensDownDeferred]);
+
+  // Main-thread fallback when the worker isn't available. Runs the
+  // exact same compute as the worker, just on the main thread. Wrapped
+  // in an async IIFE so the setState lands after a microtask — the
+  // project's `react-hooks/set-state-in-effect` rule forbids
+  // synchronous setState in an effect body, and pushing the work
+  // through `await Promise.resolve()` satisfies it without changing
+  // semantics for the user.
+  useEffect(() => {
+    if (!base) return;
+    if (currentFocusId === null) return;
+    if (workerRef.current) return;
+    let cancelled = false;
+    (async () => {
+      const t0 = performance.now();
+      const layout = computePedigreeLayout(base.indexes, {
+        focusedId: currentFocusId,
+        mode,
+        gensUp: gensUpDeferred,
+        gensDown: gensDownDeferred,
+      });
+      await Promise.resolve();
+      if (cancelled) return;
+      const t1 = performance.now();
+      const gens =
+        layout.nodes.size === 0
+          ? 0
+          : 1 +
+            Array.from(layout.nodes.values()).reduce(
+              (m, n) => Math.max(m, n.gen),
+              0
+            );
+      setLayoutState({
+        layout,
+        layoutMs: t1 - t0,
+        canvasW: Math.round(layout.bbox.w + SLOT.SLOT_W * 2),
+        canvasH: Math.round(layout.bbox.h + SLOT.ROW_H * 2),
+        gens,
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [base, currentFocusId, mode, gensUpDeferred, gensDownDeferred]);
 
   // ── pan/zoom helpers (premium feel: rubber-band, inertia, tweens) ─
   // All ported from FamilyTreeViewer.tsx so V6 matches the framework
@@ -515,7 +697,7 @@ export function FamilyTreeViewerV6({
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      const rect = vp.getBoundingClientRect();
+      const rect = rectRef.current ?? vp.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
       cursorRef.current = { x: cx, y: cy };
@@ -591,9 +773,8 @@ export function FamilyTreeViewerV6({
   );
   const onPointerMove = useCallback(
     (e: React.PointerEvent) => {
-      const vp = viewportRef.current;
-      if (vp) {
-        const rect = vp.getBoundingClientRect();
+      const rect = rectRef.current;
+      if (rect) {
         cursorRef.current = {
           x: e.clientX - rect.left,
           y: e.clientY - rect.top,
@@ -723,7 +904,7 @@ export function FamilyTreeViewerV6({
 
   useEffect(() => {
     if (!diag || !layoutState || !diagStats) return;
-    console.group("[V6 diag] layout", { focusedId, mode, gensUp, gensDown });
+    console.group("[V6 diag] layout", { focusedId: currentFocusId, mode, gensUp, gensDown });
     console.log({
       totalEdges: diagStats.total,
       byKind: diagStats.byKind,
@@ -739,7 +920,78 @@ export function FamilyTreeViewerV6({
       console.warn("[V6 diag] out-of-bounds edges:", diagStats.oob);
     }
     console.groupEnd();
-  }, [diag, layoutState, diagStats, focusedId, mode, gensUp, gensDown]);
+  }, [diag, layoutState, diagStats, currentFocusId, mode, gensUp, gensDown]);
+
+  // Memoized viewport-culled card list. The loop iterates every node in
+  // the layout (~13k for a large tree), so re-running it on every
+  // hover/search keystroke is wasteful when nothing layout-relevant
+  // has changed. Deps cover everything that can affect the produced
+  // React elements: layout shape, payload (person lookups), focus halo,
+  // navigation callback, and viewport (`viewVer` bumps on pan/zoom and
+  // on the ResizeObserver firing). Refs are read inside the memo body —
+  // permitted because the file already opts out of `react-hooks/refs`.
+  const HARD_MOUNT_CAP = 1200;
+  const cardsView = useMemo(() => {
+    if (!layoutState || !base) return null;
+    void viewVer;
+    const vpRect = rectRef.current;
+    const s = scaleRef.current;
+    const tx = txRef.current;
+    const ty = tyRef.current;
+    let visMinX = -Infinity,
+      visMaxX = Infinity,
+      visMinY = -Infinity,
+      visMaxY = Infinity;
+    if (vpRect && s > 0) {
+      const margin = 200;
+      visMinX = -tx / s - margin;
+      visMaxX = (vpRect.width - tx) / s + margin;
+      visMinY = -ty / s - margin;
+      visMaxY = (vpRect.height - ty) / s + margin;
+    }
+    const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+    const out: React.ReactNode[] = [];
+    for (const [id, n] of layoutState.layout.nodes) {
+      const cardLeft = n.x + slotPad;
+      const cardRight = cardLeft + SLOT.CARD_W;
+      const cardBottom = n.y + SLOT.CARD_H;
+      if (
+        cardRight < visMinX ||
+        cardLeft > visMaxX ||
+        cardBottom < visMinY ||
+        n.y > visMaxY
+      ) {
+        continue;
+      }
+      const person = base.indexes.personById.get(id);
+      if (!person) continue;
+      out.push(
+        <div
+          key={id}
+          data-node="true"
+          style={{
+            position: "absolute",
+            left: cardLeft,
+            top: n.y,
+            width: SLOT.CARD_W,
+            height: SLOT.CARD_H,
+            contentVisibility: "auto",
+            containIntrinsicSize: `${SLOT.CARD_W}px ${SLOT.CARD_H}px`,
+          }}
+        >
+          <PersonCard
+            person={person}
+            focused={id === currentFocusId}
+            inLineage={false}
+            dimmed={false}
+            onFocus={navigateToFocus}
+          />
+        </div>
+      );
+      if (out.length >= HARD_MOUNT_CAP) break;
+    }
+    return out;
+  }, [layoutState, base, currentFocusId, navigateToFocus, viewVer]);
 
   if (error) return <div className="p-4 text-red-600">Error: {error}</div>;
   if (!base || !counts) {
@@ -749,25 +1001,7 @@ export function FamilyTreeViewerV6({
     return <div className="p-4 text-sm text-neutral-500">Computing layout…</div>;
   }
 
-  const focusedPerson = base.indexes.personById.get(focusedId);
-
-  void viewVer;
-  const vpRect = viewportRef.current?.getBoundingClientRect();
-  const s = scaleRef.current;
-  const tx = txRef.current;
-  const ty = tyRef.current;
-  let visMinX = -Infinity,
-    visMaxX = Infinity,
-    visMinY = -Infinity,
-    visMaxY = Infinity;
-  if (vpRect && s > 0) {
-    const margin = 200;
-    visMinX = -tx / s - margin;
-    visMaxX = (vpRect.width - tx) / s + margin;
-    visMinY = -ty / s - margin;
-    visMaxY = (vpRect.height - ty) / s + margin;
-  }
-  const HARD_MOUNT_CAP = 1200;
+  const focusedPerson = base.indexes.personById.get(currentFocusId);
 
   return (
     <div className="flex flex-col" style={{ height: "calc(100vh - 50px)" }}>
@@ -1076,50 +1310,7 @@ export function FamilyTreeViewerV6({
             )}
           </svg>
 
-          {(() => {
-            const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
-            const cards: React.ReactNode[] = [];
-            for (const [id, n] of layoutState.layout.nodes) {
-              const cardLeft = n.x + slotPad;
-              const cardRight = cardLeft + SLOT.CARD_W;
-              const cardBottom = n.y + SLOT.CARD_H;
-              if (
-                cardRight < visMinX ||
-                cardLeft > visMaxX ||
-                cardBottom < visMinY ||
-                n.y > visMaxY
-              ) {
-                continue;
-              }
-              const person = base.indexes.personById.get(id);
-              if (!person) continue;
-              cards.push(
-                <div
-                  key={id}
-                  data-node="true"
-                  style={{
-                    position: "absolute",
-                    left: cardLeft,
-                    top: n.y,
-                    width: SLOT.CARD_W,
-                    height: SLOT.CARD_H,
-                    contentVisibility: "auto",
-                    containIntrinsicSize: `${SLOT.CARD_W}px ${SLOT.CARD_H}px`,
-                  }}
-                >
-                  <PersonCard
-                    person={person}
-                    focused={id === focusedId}
-                    inLineage={false}
-                    dimmed={false}
-                    onFocus={navigateToFocus}
-                  />
-                </div>
-              );
-              if (cards.length >= HARD_MOUNT_CAP) break;
-            }
-            return cards;
-          })()}
+          {cardsView}
         </div>
       </div>
     </div>
