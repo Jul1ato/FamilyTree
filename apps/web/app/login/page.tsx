@@ -5,6 +5,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { loginRateLimit } from "@/lib/ratelimit";
 import { SignInForm } from "./SignInForm";
 import { SignUpForm } from "./SignUpForm";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 // Compute the absolute URL Supabase should embed in the confirmation email.
 // Uses request headers so preview deploys work without reconfiguring the env;
@@ -123,6 +124,15 @@ export default async function LoginPage({
           {error}
         </div>
       ) : null}
+
+      <div className="mb-4 flex flex-col gap-3">
+        <GoogleSignInButton next={next} />
+        <div className="flex items-center gap-3 text-xs uppercase text-neutral-500">
+          <span className="h-px flex-1 bg-neutral-200" />
+          {t("orDivider")}
+          <span className="h-px flex-1 bg-neutral-200" />
+        </div>
+      </div>
 
       {isSignup ? (
         <SignUpForm action={signUp} next={next} defaultEmail={prefilledEmail} />

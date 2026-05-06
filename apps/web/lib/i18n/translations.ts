@@ -267,7 +267,7 @@ const en = {
   fitAll: "Fit all",
   zoomIn: "Zoom in (+)",
   zoomOut: "Zoom out (−)",
-  nodeCount: "{count} nodes",
+  nodeCount: "{count} of {total} persons shown",
 
   // FamilyTreeViewer — canvas
   noNodesFound: "No ancestors or descendants found for this person.",
@@ -548,7 +548,7 @@ const nl: TranslationDict = {
   fitAll: "Alles passen",
   zoomIn: "Inzoomen (+)",
   zoomOut: "Uitzoomen (−)",
-  nodeCount: "{count} knooppunten",
+  nodeCount: "{count} van {total} personen weergegeven",
 
   // FamilyTreeViewer — canvas
   noNodesFound: "Geen voorouders of nakomelingen gevonden voor deze persoon.",

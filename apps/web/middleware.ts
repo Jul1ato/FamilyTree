@@ -8,7 +8,11 @@ const SUPABASE_HOST = process.env.NEXT_PUBLIC_SUPABASE_URL
 const CSP = [
   "default-src 'self'",
   `connect-src 'self' https://${SUPABASE_HOST} wss://${SUPABASE_HOST}`,
-  "script-src 'self' 'unsafe-inline'",
+  // 'unsafe-eval' is required by Next.js dev mode's React Refresh /
+  // HMR runtime. Stripped from production CSP via the dev-only check.
+  process.env.NODE_ENV === "development"
+    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+    : "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: https://${SUPABASE_HOST}`,
   "font-src 'self'",

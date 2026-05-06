@@ -1213,6 +1213,12 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
               {focusedPerson?.death ? `${t("diedAbbr")} ${focusedPerson.death}` : null}
             </p>
           ) : null}
+          <p className="mt-2 rounded bg-neutral-800 px-2 py-1 text-xs font-medium text-amber-300">
+            {t("nodeCount", {
+              count: (layout?.nodes.length ?? 0).toLocaleString(),
+              total: (localPayload?.persons.length ?? 0).toLocaleString(),
+            })}
+          </p>
         </div>
 
         <div>
@@ -1334,9 +1340,6 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
           </div>
         </div>
 
-        <div className="mt-auto text-xs text-neutral-500">
-          {t("nodeCount", { count: layout?.nodes.length ?? 0 })}
-        </div>
       </aside>
 
       {/* Canvas */}

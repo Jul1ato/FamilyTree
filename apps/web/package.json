@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "eslint .",
-    "spike": "tsx lib/tree/pedigree-v3/scripts/render-spike.ts"
+    "spike": "tsx lib/tree/pedigree-v3/scripts/render-spike.ts",
+    "framework-spike": "tsx lib/tree/scripts/framework-spike.ts"
   },
   "dependencies": {
     "@familytree/hzb-parser": "file:../../packages/hzb-parser",
