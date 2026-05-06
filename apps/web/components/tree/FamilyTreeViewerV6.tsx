@@ -267,30 +267,77 @@ export function FamilyTreeViewerV6({
     fitToScreen();
   }, [layoutState, fitToScreen]);
 
+  // Zoom helper used by wheel + button handlers. Per-event factor is
+  // capped at 1.5× / (1/1.5)× so a single mouse-wheel tick or a fast
+  // pinch doesn't slam the scale into the wall — same shape as the
+  // framework viewer's `zoomAt`. Anchor (px, py) is in viewport coords.
+  const zoomAt = useCallback(
+    (factor: number, px: number, py: number) => {
+      const prev = scaleRef.current;
+      const cappedFactor = Math.max(1 / 1.5, Math.min(1.5, factor));
+      const next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev * cappedFactor));
+      if (next === prev) return;
+      const r = next / prev;
+      txRef.current = px - (px - txRef.current) * r;
+      tyRef.current = py - (py - tyRef.current) * r;
+      scaleRef.current = next;
+      applyTransform();
+    },
+    [applyTransform]
+  );
+
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
+    // Wheel handler — same input classification as the framework
+    // viewer ([apps/web/components/tree/FamilyTreeViewer.tsx]):
+    //   * ctrl/meta wheel → trackpad pinch (or Ctrl+wheel) → zoom
+    //   * large integer dy with no dx → mouse wheel → zoom
+    //   * anything else → 2-finger trackpad pan
+    // Different `k` per branch keeps zoom feeling consistent across
+    // input devices despite their different per-event delta magnitudes.
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const rect = vp.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      const factor = e.ctrlKey || e.metaKey
-        ? Math.exp(-e.deltaY * 0.01)
-        : Math.exp(-e.deltaY * 0.0015);
-      const next = Math.max(
-        MIN_SCALE,
-        Math.min(MAX_SCALE, scaleRef.current * factor)
-      );
-      const ratio = next / scaleRef.current;
-      txRef.current = mx - (mx - txRef.current) * ratio;
-      tyRef.current = my - (my - tyRef.current) * ratio;
-      scaleRef.current = next;
-      applyTransform();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+
+      // Normalize delta across deltaMode (pixel / line / page).
+      const modeScale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const dy = e.deltaY * modeScale;
+      const dx = e.deltaX * modeScale;
+
+      const isPinch = e.ctrlKey || e.metaKey;
+      const looksLikeMouseWheel =
+        !isPinch &&
+        Math.abs(dx) < 1 &&
+        Math.abs(dy) >= 40 &&
+        dy === Math.trunc(dy);
+      const isTwoFingerPan =
+        !isPinch &&
+        !looksLikeMouseWheel &&
+        (Math.abs(dx) > 0 || Math.abs(dy) > 0);
+
+      if (isPinch) {
+        // Trackpad pinch: tiny per-event delta. k=0.01 gives smooth
+        // exponential zoom; the 1.5× cap inside zoomAt keeps stray
+        // big events gentle.
+        zoomAt(Math.exp(-dy * 0.01), cx, cy);
+      } else if (isTwoFingerPan) {
+        // Pan instead of zoom — what trackpad two-finger drag should
+        // do. Translates 1:1 with the gesture.
+        txRef.current -= dx;
+        tyRef.current -= dy;
+        applyTransform();
+      } else {
+        // Mouse wheel no modifier → zoom at cursor. Smaller k for the
+        // ~100px-per-tick mouse-wheel events.
+        zoomAt(Math.exp(-dy * 0.003), cx, cy);
+      }
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
     return () => vp.removeEventListener("wheel", onWheel);
-  }, [applyTransform]);
+  }, [zoomAt, applyTransform]);
 
   const panRef = useRef<{
     startX: number;
@@ -333,19 +380,9 @@ export function FamilyTreeViewerV6({
       const vp = viewportRef.current;
       if (!vp) return;
       const rect = vp.getBoundingClientRect();
-      const mx = rect.width / 2;
-      const my = rect.height / 2;
-      const next = Math.max(
-        MIN_SCALE,
-        Math.min(MAX_SCALE, scaleRef.current * factor)
-      );
-      const ratio = next / scaleRef.current;
-      txRef.current = mx - (mx - txRef.current) * ratio;
-      tyRef.current = my - (my - tyRef.current) * ratio;
-      scaleRef.current = next;
-      applyTransform();
+      zoomAt(factor, rect.width / 2, rect.height / 2);
     },
-    [applyTransform]
+    [zoomAt]
   );
 
   const [hoveredFamily, setHoveredFamily] = useState<string | null>(null);
