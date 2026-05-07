@@ -213,6 +213,12 @@ export function FamilyTreeViewerV6({
   const [mode, setMode] = useState<FilterMode>("production");
   const [gensUp, setGensUp] = useState<number>(DEFAULT_GENS_UP);
   const [gensDown, setGensDown] = useState<number>(DEFAULT_GENS_DOWN);
+  // Owner/admin-only "show hidden" toggle — mirrors the framework
+  // viewer. When on, the loader re-fetches with includeHidden=1 so
+  // hidden persons reappear (rendered at 0.45 opacity by the card).
+  // Unprivileged viewers never see the control; the API still gates
+  // the flag server-side via can_manage_privacy().
+  const [showHidden, setShowHidden] = useState(false);
   // Deferred slider values: the input thumb and toolbar number track
   // `gensUp` / `gensDown` eagerly so dragging feels instant, but the
   // expensive layout recompute reads the deferred values so React can
@@ -395,7 +401,10 @@ export function FamilyTreeViewerV6({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const cached = await loadTreePayload(treeId);
+      // IDB cache represents the non-hidden view only — when showHidden
+      // flips on we skip it and fetch fresh with includeHidden=1 so an
+      // admin gets the full set immediately. Mirrors FamilyTreeViewer.
+      const cached = showHidden ? null : await loadTreePayload(treeId);
       if (cancelled) return;
       let sinceVersion = "";
       if (cached) {
@@ -411,9 +420,12 @@ export function FamilyTreeViewerV6({
         sinceVersion = cached.version;
       }
       try {
+        const qs = new URLSearchParams();
+        qs.set("since", sinceVersion);
+        if (showHidden) qs.set("includeHidden", "1");
         const t0 = performance.now();
         const res = await fetch(
-          `/api/trees/${treeId}/payload?since=${encodeURIComponent(sinceVersion)}`,
+          `/api/trees/${treeId}/payload?${qs.toString()}`,
           // priority: "high" races the payload against the worker chunk
           // on the network — without it the browser scheduler can park
           // the payload behind other low-priority fetches.
@@ -439,7 +451,11 @@ export function FamilyTreeViewerV6({
           fetchMs: t1 - t0,
           indexMs: t2 - t1,
         });
-        if (body.version) saveTreePayload(treeId, body.payload, body.version);
+        // Only cache the non-hidden view — IDB is shared across viewers
+        // for this tree and shouldn't carry hidden-bearing rows that a
+        // regular user isn't allowed to see.
+        if (body.version && !showHidden)
+          saveTreePayload(treeId, body.payload, body.version);
       } catch (e) {
         if (!cancelled && !cached) setError((e as Error).message);
       }
@@ -447,7 +463,7 @@ export function FamilyTreeViewerV6({
     return () => {
       cancelled = true;
     };
-  }, [treeId]);
+  }, [treeId, showHidden]);
 
   // Optimistic patch callbacks for the drawer. Mutations apply locally
   // first (instant UI) and write to IndexedDB on a 150ms debounce so the
@@ -1417,6 +1433,25 @@ export function FamilyTreeViewerV6({
           />
         </span>
 
+        {canManagePrivacy ? (
+          <>
+            <span className="text-neutral-300">|</span>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={showHidden}
+                onChange={(e) => setShowHidden(e.target.checked)}
+              />
+              <span>Show hidden</span>
+              <InfoButton
+                ariaLabel="About show hidden persons"
+                text="Owner / admin only. Re-fetches the tree with hidden persons included so they appear in the layout (rendered dim). Off by default — regular viewers don't see this control or those persons."
+                side="bottom"
+              />
+            </label>
+          </>
+        ) : null}
+
         <span className="text-neutral-300">|</span>
         <span>
           Focus:{" "}
@@ -1476,6 +1511,14 @@ export function FamilyTreeViewerV6({
         <span className="text-neutral-300">|</span>
         <span>scale {scaleDisplay}%</span>
         <span className="text-neutral-300">|</span>
+        <button
+          type="button"
+          onClick={centerOnFocus}
+          className="rounded border border-neutral-300 bg-white px-2 py-0.5 hover:bg-neutral-50"
+          title="Recenter the viewport on the focused person without changing zoom"
+        >
+          Center
+        </button>
         <button
           type="button"
           onClick={fitToScreen}
