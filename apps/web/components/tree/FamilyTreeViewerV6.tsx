@@ -1378,30 +1378,44 @@ export function FamilyTreeViewerV6({
         </div>
 
         <span className="text-neutral-300">|</span>
-        <label className="flex items-center gap-1">
-          <span className="text-neutral-500">Up:</span>
-          <input
-            type="range"
-            min={GENS_UP_MIN}
-            max={GENS_UP_MAX}
-            value={gensUp}
-            onChange={(e) => setGensUp(Number(e.target.value))}
-            className="w-24"
+        <span className="flex items-center gap-1">
+          <label className="flex items-center gap-1">
+            <span className="text-neutral-500">Up:</span>
+            <input
+              type="range"
+              min={GENS_UP_MIN}
+              max={GENS_UP_MAX}
+              value={gensUp}
+              onChange={(e) => setGensUp(Number(e.target.value))}
+              className="w-24"
+            />
+            <span className="w-5 tabular-nums">{gensUp}</span>
+          </label>
+          <InfoButton
+            ariaLabel="About the Up slider"
+            text="How many generations of ancestors to show above the focused person. Only takes effect on the Production filter — Extended, Strict lineage, and Everyone always walk the full reachable tree."
+            side="bottom"
           />
-          <span className="w-5 tabular-nums">{gensUp}</span>
-        </label>
-        <label className="flex items-center gap-1">
-          <span className="text-neutral-500">Down:</span>
-          <input
-            type="range"
-            min={GENS_DOWN_MIN}
-            max={GENS_DOWN_MAX}
-            value={gensDown}
-            onChange={(e) => setGensDown(Number(e.target.value))}
-            className="w-24"
+        </span>
+        <span className="flex items-center gap-1">
+          <label className="flex items-center gap-1">
+            <span className="text-neutral-500">Down:</span>
+            <input
+              type="range"
+              min={GENS_DOWN_MIN}
+              max={GENS_DOWN_MAX}
+              value={gensDown}
+              onChange={(e) => setGensDown(Number(e.target.value))}
+              className="w-24"
+            />
+            <span className="w-5 tabular-nums">{gensDown}</span>
+          </label>
+          <InfoButton
+            ariaLabel="About the Down slider"
+            text="How many generations of descendants to show below the focused person. Only takes effect on the Production filter — Extended, Strict lineage, and Everyone always walk the full reachable tree."
+            side="bottom"
           />
-          <span className="w-5 tabular-nums">{gensDown}</span>
-        </label>
+        </span>
 
         <span className="text-neutral-300">|</span>
         <span>
