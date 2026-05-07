@@ -108,6 +108,40 @@ function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
 }
 
+// Filter dropdown choices, in display order. Each option carries a
+// one-paragraph description rendered by the per-row info button so
+// users can tell the four modes apart without leaving the toolbar.
+const FILTER_OPTIONS: ReadonlyArray<{
+  value: FilterMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: "production",
+    label: "Production",
+    description:
+      "Strict ahnentafel + immediate family. Shows the focused person, their direct ancestors (up to the Up slider) and descendants (Down slider), plus siblings, partners, and partners' ancestors. Cousins, aunts, and uncles are dropped — same scope as the framework tree's default view.",
+  },
+  {
+    value: "extended",
+    label: "Extended",
+    description:
+      "Focal plus every blood relative (anyone reachable via parent/child links in either direction) and any partner of those relatives who shares a child with someone in the blood set. Brings in cousins and step-relatives by marriage.",
+  },
+  {
+    value: "strict-lineage",
+    label: "Strict lineage",
+    description:
+      "Focal plus all transitive ancestors and all transitive descendants — the pure parent/child chain in both directions. No siblings, no partners, no in-laws.",
+  },
+  {
+    value: "everyone",
+    label: "Everyone",
+    description:
+      "Every person in the tree, including unconnected branches and persons not related to the focused one. Slowest to render on large trees.",
+  },
+];
+
 // Slider bounds. gensUp goes deep because Julian's tree has 19 known
 // generations; gensDown is shallower since user-trees rarely have more
 // than a handful of descendants below focal. Defaults match the spike's
@@ -168,6 +202,26 @@ export function FamilyTreeViewerV6({
   // with the focused person's details visible. Click on another card
   // re-opens it; the user can dismiss with the × button or Escape.
   const [drawerOpen, setDrawerOpen] = useState(true);
+  // Custom filter dropdown — replaces the native <select> so each option
+  // can carry its own info button. Closes on outside-click or Escape.
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const node = filterRef.current;
+      if (node && !node.contains(e.target as Node)) setFilterOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFilterOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [filterOpen]);
 
   // Diagnostic mode — gated by `?diag=1` in the URL. Switches the SVG
   // family-path rendering to per-edge mode (one <path> per RoutedEdge
@@ -1194,27 +1248,53 @@ export function FamilyTreeViewerV6({
         </div>
 
         <span className="text-neutral-300">|</span>
-        <label className="flex items-center gap-1">
+        <div className="flex items-center gap-1">
           <span className="text-neutral-500">Filter:</span>
-          <select
-            className="rounded border border-neutral-300 bg-white px-1 py-0.5"
-            value={mode}
-            onChange={(e) => setMode(e.target.value as FilterMode)}
-          >
-            <option value="production">
-              Production · ahnentafel + immediate family
-            </option>
-            <option value="extended">
-              Extended · {counts.extended.toLocaleString()}
-            </option>
-            <option value="strict-lineage">
-              Strict lineage · {counts.strictLineage.toLocaleString()}
-            </option>
-            <option value="everyone">
-              Everyone · {counts.everyone.toLocaleString()}
-            </option>
-          </select>
-        </label>
+          <div ref={filterRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setFilterOpen((o) => !o)}
+              aria-haspopup="listbox"
+              aria-expanded={filterOpen}
+              className="flex items-center gap-1 rounded border border-neutral-300 bg-white px-2 py-0.5 hover:bg-neutral-50"
+            >
+              <span>
+                {FILTER_OPTIONS.find((o) => o.value === mode)?.label ?? mode}
+              </span>
+              <span className="text-neutral-400">▾</span>
+            </button>
+            {filterOpen ? (
+              <ul
+                role="listbox"
+                className="absolute left-0 top-full z-30 mt-1 w-72 overflow-visible rounded border border-neutral-300 bg-white py-1 shadow-lg"
+              >
+                {FILTER_OPTIONS.map((opt) => {
+                  const count =
+                    opt.value === "production"
+                      ? null
+                      : opt.value === "extended"
+                        ? counts.extended
+                        : opt.value === "strict-lineage"
+                          ? counts.strictLineage
+                          : counts.everyone;
+                  return (
+                    <FilterOptionRow
+                      key={opt.value}
+                      label={opt.label}
+                      count={count}
+                      description={opt.description}
+                      active={mode === opt.value}
+                      onSelect={() => {
+                        setMode(opt.value);
+                        setFilterOpen(false);
+                      }}
+                    />
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
+        </div>
 
         <span className="text-neutral-300">|</span>
         <label className="flex items-center gap-1">
@@ -1493,5 +1573,65 @@ export function FamilyTreeViewerV6({
         />
       ) : null}
     </div>
+  );
+}
+
+// Single row in the custom filter dropdown. The label is the click
+// target that selects the mode; the trailing (i) reveals the option's
+// description on hover/focus without dismissing the menu. Tooltip
+// renders to the right of the menu so it doesn't overlap other rows.
+function FilterOptionRow({
+  label,
+  count,
+  description,
+  active,
+  onSelect,
+}: {
+  label: string;
+  count: number | null;
+  description: string;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const [tipOpen, setTipOpen] = useState(false);
+  return (
+    <li className="relative flex items-center gap-2 px-2 py-1 hover:bg-neutral-50">
+      <button
+        type="button"
+        onClick={onSelect}
+        className={`flex-1 truncate text-left text-xs ${active ? "font-semibold text-blue-600" : "text-neutral-700"}`}
+      >
+        {label}
+        {count != null ? (
+          <span className="ml-1 text-neutral-500">
+            · {count.toLocaleString()}
+          </span>
+        ) : null}
+      </button>
+      <span
+        className="relative inline-flex shrink-0"
+        onMouseEnter={() => setTipOpen(true)}
+        onMouseLeave={() => setTipOpen(false)}
+        onFocus={() => setTipOpen(true)}
+        onBlur={() => setTipOpen(false)}
+      >
+        <button
+          type="button"
+          tabIndex={0}
+          aria-label={`About ${label}`}
+          className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-neutral-400 text-[10px] font-semibold text-neutral-500 hover:border-neutral-700 hover:text-neutral-700"
+        >
+          i
+        </button>
+        {tipOpen ? (
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute left-full top-1/2 z-40 ml-2 w-64 -translate-y-1/2 rounded bg-neutral-800 p-2 text-[11px] font-normal leading-snug text-neutral-100 shadow-lg ring-1 ring-neutral-700"
+          >
+            {description}
+          </span>
+        ) : null}
+      </span>
+    </li>
   );
 }
