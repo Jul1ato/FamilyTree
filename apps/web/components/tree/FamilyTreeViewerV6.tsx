@@ -32,6 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import {
   computePedigreeLayoutV3 as computePedigreeLayout,
@@ -42,9 +43,32 @@ import {
 } from "@/lib/tree/pedigree-v3";
 import { buildEdgePaths, edgeToPath } from "@/lib/tree/pedigree-v3/edge-paths";
 import type { OutMsg as LayoutWorkerOut } from "@/lib/tree/layout.worker";
-import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
+import {
+  loadTreePayload,
+  saveTreePayload,
+  schedulePayloadWrite,
+} from "@/lib/tree/cache";
 import { PersonCard } from "@/components/tree/PersonCard";
-import type { TreePayload } from "@/lib/tree/types";
+import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
+
+// Drawer is dynamically imported so its ~70KB chunk doesn't block the
+// initial canvas paint. The side-effected import below kicks the chunk
+// fetch the moment this module loads (parallel to the layout worker
+// chunk) so by the time the user clicks a card the drawer is usually
+// already cached. Mirrors FamilyTreeViewer.tsx.
+const PersonDrawer = dynamic(
+  () => import("./PersonDrawer").then((m) => ({ default: m.PersonDrawer })),
+  {
+    ssr: false,
+    loading: () => (
+      <aside className="flex h-full w-[360px] shrink-0 border-l border-neutral-200 bg-white" />
+    ),
+  }
+);
+
+if (typeof window !== "undefined") {
+  void import("./PersonDrawer");
+}
 
 interface BaseState {
   payload: TreePayload;
@@ -98,17 +122,17 @@ const DEFAULT_GENS_DOWN = 6;
 interface FamilyTreeViewerV6Props {
   treeId: string;
   focusedId: string;
-  // Reserved for future drawer / edit integration. Wired through so the
-  // page route can pass it without any changes when we add the drawer.
+  // True when the current viewer is owner or admin. Forwarded to the
+  // drawer to gate the privacy controls (single-person hide, hide
+  // family, delete person).
   canManagePrivacy?: boolean;
 }
 
 export function FamilyTreeViewerV6({
   treeId,
   focusedId,
-  canManagePrivacy: _canManagePrivacy,
+  canManagePrivacy = false,
 }: FamilyTreeViewerV6Props) {
-  void _canManagePrivacy; // reserved
   // Focus is URL-driven: clicking a card mutates the URL via
   // `history.pushState` (cheap — no Next.js re-route, no RSC fetch) and
   // updates `currentFocusId` locally. The route component's `focusedId`
@@ -140,6 +164,10 @@ export function FamilyTreeViewerV6({
   // Declared up here (rather than next to its only usage) so
   // `navigateToFocus` below can clear it before route-change.
   const [hoveredFamily, setHoveredFamily] = useState<string | null>(null);
+  // Drawer is open by default so deep-links to /tree-v6/{personId} land
+  // with the focused person's details visible. Click on another card
+  // re-opens it; the user can dismiss with the × button or Escape.
+  const [drawerOpen, setDrawerOpen] = useState(true);
 
   // Diagnostic mode — gated by `?diag=1` in the URL. Switches the SVG
   // family-path rendering to per-edge mode (one <path> per RoutedEdge
@@ -178,6 +206,7 @@ export function FamilyTreeViewerV6({
     (personId: string) => {
       setHoveredFamily(null);
       setCurrentFocusId(personId);
+      setDrawerOpen(true);
       window.history.pushState(null, "", `/t/${treeId}/tree-v6/${personId}`);
     },
     [treeId]
@@ -333,6 +362,104 @@ export function FamilyTreeViewerV6({
       cancelled = true;
     };
   }, [treeId]);
+
+  // Optimistic patch callbacks for the drawer. Mutations apply locally
+  // first (instant UI) and write to IndexedDB on a 150ms debounce so the
+  // edit survives reload while the canonical server round-trip is in
+  // flight. Each callback rebuilds `indexes` inside the same setState
+  // because BaseState wraps payload+indexes together — the worker auto-
+  // re-seeds on the resulting `base` change (see effect below) so the
+  // next layout sees the fresh graph.
+  const patchPerson = useCallback(
+    (updated: TreePerson) => {
+      setBase((prev) => {
+        if (!prev) return prev;
+        const nextPayload: TreePayload = {
+          ...prev.payload,
+          persons: prev.payload.persons.map((p) =>
+            p.id === updated.id ? updated : p
+          ),
+        };
+        schedulePayloadWrite(treeId, nextPayload);
+        return {
+          ...prev,
+          payload: nextPayload,
+          indexes: buildIndexes(nextPayload),
+        };
+      });
+    },
+    [treeId]
+  );
+
+  const patchRelations = useCallback(
+    (add: TreeRelation[], remove: TreeRelation[]) => {
+      setBase((prev) => {
+        if (!prev) return prev;
+        // Identity is (p1, p2, kind); marriage metadata is associated
+        // data and shouldn't factor into removal matching.
+        const relKey = (r: TreeRelation) => `${r[0]},${r[1]},${r[2]}`;
+        const removeSet = new Set(remove.map(relKey));
+        const nextPayload: TreePayload = {
+          ...prev.payload,
+          relations: [
+            ...prev.payload.relations.filter((r) => !removeSet.has(relKey(r))),
+            ...add,
+          ],
+        };
+        schedulePayloadWrite(treeId, nextPayload);
+        return {
+          ...prev,
+          payload: nextPayload,
+          indexes: buildIndexes(nextPayload),
+        };
+      });
+    },
+    [treeId]
+  );
+
+  // V6 has no "show hidden" toggle, so a successful bulk-hide always
+  // strips the persons (and their edges) from the local payload —
+  // matching what the server would now return on a re-fetch.
+  const onBulkHide = useCallback(
+    (personIds: string[]) => {
+      if (personIds.length === 0) return;
+      const idSet = new Set(personIds);
+      setBase((prev) => {
+        if (!prev) return prev;
+        const nextPayload: TreePayload = {
+          ...prev.payload,
+          persons: prev.payload.persons.filter((p) => !idSet.has(p.id)),
+          relations: prev.payload.relations.filter(
+            ([p1, p2]) => !idSet.has(p1) && !idSet.has(p2)
+          ),
+        };
+        schedulePayloadWrite(treeId, nextPayload);
+        return {
+          ...prev,
+          payload: nextPayload,
+          indexes: buildIndexes(nextPayload),
+        };
+      });
+    },
+    [treeId]
+  );
+
+  // Relations summary for the drawer. Maps id arrays through personById
+  // (filtering out any stale ids the indexes might still hold during a
+  // mid-mutation render).
+  const drawerRelations = useMemo(() => {
+    const empty = { parents: [], partners: [], children: [] };
+    if (!base) return empty;
+    const map = (ids: string[] | undefined) =>
+      (ids ?? [])
+        .map((id) => base.indexes.personById.get(id))
+        .filter((p): p is TreePerson => Boolean(p));
+    return {
+      parents: map(base.indexes.parentsOf.get(currentFocusId)),
+      partners: map(base.indexes.partnersOf.get(currentFocusId)),
+      children: map(base.indexes.childrenOf.get(currentFocusId)),
+    };
+  }, [base, currentFocusId]);
 
   const searchResults = useMemo(() => {
     if (!base) return [];
@@ -643,6 +770,28 @@ export function FamilyTreeViewerV6({
     }
   }, [layoutState, applyTransform, animateTo, cancelAnimations]);
 
+  // Re-center on the focused person at the current scale. Used after a
+  // layout change (mode toggle, gens slider) where the focal's
+  // coordinates shift due to bbox normalization in pedigree-v3 but the
+  // user's zoom level is meaningful — fitToScreen would clamp scale to
+  // MIN_SCALE on "everyone"/"extended" and render cards as unreadable
+  // specks.
+  const centerOnFocus = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp || !layoutState) return;
+    const node = layoutState.layout.nodes.get(currentFocusId);
+    if (!node) {
+      fitToScreen();
+      return;
+    }
+    const rect = vp.getBoundingClientRect();
+    const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+    const cx = node.x + slotPad + SLOT.CARD_W / 2;
+    const cy = node.y + SLOT.CARD_H / 2;
+    const s = scaleRef.current;
+    animateTo(s, rect.width / 2 - cx * s, rect.height / 2 - cy * s);
+  }, [layoutState, currentFocusId, animateTo, fitToScreen]);
+
   const lastFittedDimsRef = useRef<{ w: number; h: number } | null>(null);
   useEffect(() => {
     if (!layoutState) return;
@@ -654,12 +803,14 @@ export function FamilyTreeViewerV6({
     ) {
       return;
     }
+    const isFirst = last === null;
     lastFittedDimsRef.current = {
       w: layoutState.canvasW,
       h: layoutState.canvasH,
     };
-    fitToScreen();
-  }, [layoutState, fitToScreen]);
+    if (isFirst) fitToScreen();
+    else centerOnFocus();
+  }, [layoutState, fitToScreen, centerOnFocus]);
 
   // Wheel handler: classify input, pinch/zoom or trackpad-pan, track
   // pan velocity, fire spring-back + pan-inertia after WHEEL_IDLE_MS
@@ -1004,7 +1155,8 @@ export function FamilyTreeViewerV6({
   const focusedPerson = base.indexes.personById.get(currentFocusId);
 
   return (
-    <div className="flex flex-col" style={{ height: "calc(100vh - 50px)" }}>
+    <div className="flex flex-row" style={{ height: "calc(100vh - 50px)" }}>
+      <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 bg-white px-4 py-2 text-xs text-neutral-700">
         <span className="font-semibold">V6 layout</span>
 
@@ -1312,7 +1464,34 @@ export function FamilyTreeViewerV6({
 
           {cardsView}
         </div>
+
+        {!drawerOpen && focusedPerson ? (
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="absolute right-3 top-3 rounded border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 shadow-sm hover:bg-neutral-50"
+          >
+            Show details
+          </button>
+        ) : null}
       </div>
+      </div>
+
+      {drawerOpen ? (
+        <PersonDrawer
+          treeId={treeId}
+          person={focusedPerson ?? null}
+          relations={drawerRelations}
+          allPersons={base.payload.persons}
+          indexes={base.indexes}
+          canManagePrivacy={canManagePrivacy}
+          onFocus={navigateToFocus}
+          onClose={() => setDrawerOpen(false)}
+          onPatchPerson={patchPerson}
+          onPatchRelations={patchRelations}
+          onBulkHide={onBulkHide}
+        />
+      ) : null}
     </div>
   );
 }
