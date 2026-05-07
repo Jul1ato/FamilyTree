@@ -72,7 +72,7 @@ export function HiddenPersonsList({
               >
                 <div className="min-w-0 flex-1">
                   <Link
-                    href={`/t/${treeId}/tree/${p.id}`}
+                    href={`/t/${treeId}/tree-v6/${p.id}`}
                     className="font-medium hover:underline"
                   >
                     {p.name || t("unnamed")}

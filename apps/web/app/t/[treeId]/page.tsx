@@ -52,8 +52,8 @@ export default async function TreeDashboard({
 
   // Parallelize the two cached reads — same tag, similar cost.
   // Resolving the default person here lets the "Open visual tree"
-  // button link *directly* to /t/{id}/tree/{personId}, skipping the
-  // /t/{id}/tree redirect that used to add a server round trip.
+  // button link *directly* to /t/{id}/tree-v6/{personId}, skipping the
+  // /t/{id}/tree-v6 redirect that used to add a server round trip.
   // Speculation Rules prerender can now follow the real URL.
   const [stats, defaultPersonId] = await Promise.all([
     cachedTreeStats(treeId)(),
@@ -98,8 +98,8 @@ export default async function TreeDashboard({
           // where the RPC returns null (empty tree / all hidden).
           href={
             defaultPersonId
-              ? `/t/${treeId}/tree/${defaultPersonId}`
-              : `/t/${treeId}/tree`
+              ? `/t/${treeId}/tree-v6/${defaultPersonId}`
+              : `/t/${treeId}/tree-v6`
           }
           prefetch={true}
           className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"

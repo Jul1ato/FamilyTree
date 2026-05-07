@@ -1698,8 +1698,8 @@ function DeletePersonButton({
         return;
       }
       // Jump back to the tree default (first/most-connected person)
-      // — the route redirects automatically if we push /t/{treeId}/tree.
-      router.push(`/t/${treeId}/tree`);
+      // — the route redirects automatically if we push /t/{treeId}/tree-v6.
+      router.push(`/t/${treeId}/tree-v6`);
       router.refresh();
     });
   }

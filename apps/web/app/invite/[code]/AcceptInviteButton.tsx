@@ -19,7 +19,7 @@ export function AcceptInviteButton({ code }: { code: string }) {
         setError(result.message);
         return;
       }
-      router.push(`/t/${result.treeId}/tree`);
+      router.push(`/t/${result.treeId}/tree-v6`);
     });
   }
 

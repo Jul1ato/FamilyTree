@@ -57,7 +57,7 @@ export default async function MembersPage({
     <main className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
         <h2 className="text-xl font-semibold">{t("members")}</h2>
-        <Link href={`/t/${treeId}/tree`} className="text-sm text-neutral-500 underline">
+        <Link href={`/t/${treeId}/tree-v6`} className="text-sm text-neutral-500 underline">
           {t("backToTree")}
         </Link>
       </div>

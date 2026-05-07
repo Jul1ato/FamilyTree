@@ -53,7 +53,7 @@ export default async function InviteLandingPage({
           {t("inviteAlreadyUsed")}
           {user ? (
             <div className="mt-3">
-              <Link href={`/t/${preview.treeId}/tree`} className="text-xs underline">
+              <Link href={`/t/${preview.treeId}/tree-v6`} className="text-xs underline">
                 {t("openTree", { name: preview.treeName })}
               </Link>
             </div>

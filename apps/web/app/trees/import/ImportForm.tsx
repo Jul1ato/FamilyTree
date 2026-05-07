@@ -34,7 +34,7 @@ export function ImportForm() {
       const result = await createTreeFromHzb(fd);
       setReport(result);
       if (result.ok) {
-        setTimeout(() => router.push(`/t/${result.treeId}/tree`), 800);
+        setTimeout(() => router.push(`/t/${result.treeId}/tree-v6`), 800);
       } else {
         setError(result.message);
       }
