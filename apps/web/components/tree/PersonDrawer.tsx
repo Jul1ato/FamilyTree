@@ -30,6 +30,95 @@ import { compressImageForUpload } from "@/lib/image";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
 import { Spinner } from "@/components/ui/Spinner";
 
+function PencilIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M11.5 2.5l2 2-8 8H3.5v-2l8-8z" />
+      <path d="M10.5 3.5l2 2" />
+    </svg>
+  );
+}
+
+function TrashIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M3 4h10" />
+      <path d="M6 4V2.5h4V4" />
+      <path d="M4.5 4l.5 9a1 1 0 001 1h4a1 1 0 001-1l.5-9" />
+      <path d="M6.5 6.5v5M9.5 6.5v5" />
+    </svg>
+  );
+}
+
+function PlusIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M8 3v10M3 8h10" />
+    </svg>
+  );
+}
+
+function CloseIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M4 4l8 8M12 4l-8 8" />
+    </svg>
+  );
+}
+
+function SectionHeader({
+  children,
+  action,
+}: {
+  children: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-2 flex items-center justify-between">
+      <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">
+        {children}
+      </h3>
+      {action ?? null}
+    </div>
+  );
+}
+
 export interface PersonRelations {
   parents: TreePerson[];
   partners: TreePerson[];
@@ -138,11 +227,11 @@ export function PersonDrawer({
   return (
     <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-neutral-200 bg-white">
       <header className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
-        <div>
-          <div className="text-base font-semibold">
+        <div className="min-w-0">
+          <div className="truncate text-[15px] font-semibold tracking-tight text-neutral-900">
             {person.name || t("unnamed")}
           </div>
-          <div className="text-xs text-neutral-500">
+          <div className="truncate text-xs text-neutral-500">
             {genderLabel}
             {person.nickname ? ` · "${person.nickname}"` : null}
           </div>
@@ -151,9 +240,9 @@ export function PersonDrawer({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="rounded p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-200"
         >
-          ✕
+          <CloseIcon className="h-4 w-4" />
         </button>
       </header>
 
@@ -171,12 +260,11 @@ export function PersonDrawer({
           />
         ) : (
           <ReadView
+            treeId={treeId}
             person={person}
             onEdit={() => setEditing(true)}
-            detailsLoaded={person.notes !== null}
           />
         )}
-        <TimelineSection treeId={treeId} personId={person.id} />
         <RelationsSection
           treeId={treeId}
           person={person}
@@ -252,6 +340,10 @@ function TimelineSection({
   const [loading, setLoading] = useState(false);
   // id of the row currently in edit mode, or "__new__" for the add form.
   const [editingId, setEditingId] = useState<string | null>(null);
+  // id of the event currently being deleted (for inline spinner state).
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [, startDeleteTransition] = useTransition();
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const refetch = useCallback(async () => {
     try {
@@ -307,65 +399,103 @@ function TimelineSection({
     setEditingId(null);
   }
 
+  function handleRowDelete(id: string) {
+    setDeleteError(null);
+    setDeletingId(id);
+    startDeleteTransition(async () => {
+      const result = await deleteLifeEvent(treeId, id);
+      if (result.ok || result.error === "not_found") {
+        handleDeleted(id);
+      } else {
+        setDeleteError(result.message);
+      }
+      setDeletingId(null);
+    });
+  }
+
+  const showAddButton = editingId !== "__new__";
+
   return (
-    <section className="border-t border-neutral-200 p-4">
-      <div className="mb-2 text-xs font-medium uppercase tracking-wide text-neutral-500">
+    <section className="px-4 pt-3 pb-4">
+      <SectionHeader
+        action={
+          showAddButton ? (
+            <button
+              type="button"
+              onClick={() => setEditingId("__new__")}
+              aria-label={t("addEvent")}
+              title={t("addEvent")}
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+            </button>
+          ) : null
+        }
+      >
         {t("timelineSection")}
-      </div>
-      {events.length === 0 && editingId !== "__new__" ? (
-        <div className="mb-2 text-xs text-neutral-400">{t("noEventsYet")}</div>
+      </SectionHeader>
+
+      {deleteError ? (
+        <div className="mb-2 rounded border border-red-200 bg-red-50 p-2 text-[11px] text-red-800">
+          {deleteError}
+        </div>
       ) : null}
-      <ol className="space-y-1.5">
-        {events.map((e) =>
-          editingId === e.id ? (
-            <li key={e.id}>
+
+      {events.length === 0 && editingId !== "__new__" ? (
+        <button
+          type="button"
+          onClick={() => setEditingId("__new__")}
+          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+        >
+          <PlusIcon className="h-3.5 w-3.5" />
+          {t("addEvent")}
+        </button>
+      ) : (
+        <ol className="divide-y divide-neutral-100">
+          {events.map((e) =>
+            editingId === e.id ? (
+              <li key={e.id} className="py-2">
+                <LifeEventForm
+                  treeId={treeId}
+                  personId={personId}
+                  event={e}
+                  onCancel={() => setEditingId(null)}
+                  onSaved={(row) => handleSaved(row, e.id)}
+                  onDeleted={() => handleDeleted(e.id)}
+                  onConflict={async () => {
+                    await refetch();
+                    setEditingId(null);
+                  }}
+                />
+              </li>
+            ) : (
+              <TimelineRow
+                key={e.id}
+                event={e}
+                onEdit={() => setEditingId(e.id)}
+                onDelete={() => handleRowDelete(e.id)}
+                deleting={deletingId === e.id}
+              />
+            )
+          )}
+          {editingId === "__new__" ? (
+            <li className="py-2">
               <LifeEventForm
                 treeId={treeId}
                 personId={personId}
-                event={e}
+                event={null}
                 onCancel={() => setEditingId(null)}
-                onSaved={(row) => handleSaved(row, e.id)}
-                onDeleted={() => handleDeleted(e.id)}
+                onSaved={(row) => handleSaved(row, null)}
+                onDeleted={() => setEditingId(null)}
                 onConflict={async () => {
                   await refetch();
                   setEditingId(null);
                 }}
               />
             </li>
-          ) : (
-            <TimelineRow
-              key={e.id}
-              event={e}
-              onEdit={() => setEditingId(e.id)}
-            />
-          )
-        )}
-        {editingId === "__new__" ? (
-          <li>
-            <LifeEventForm
-              treeId={treeId}
-              personId={personId}
-              event={null}
-              onCancel={() => setEditingId(null)}
-              onSaved={(row) => handleSaved(row, null)}
-              onDeleted={() => setEditingId(null)}
-              onConflict={async () => {
-                await refetch();
-                setEditingId(null);
-              }}
-            />
-          </li>
-        ) : null}
-      </ol>
-      {editingId !== "__new__" ? (
-        <button
-          type="button"
-          onClick={() => setEditingId("__new__")}
-          className="mt-3 text-xs font-medium text-neutral-600 hover:text-neutral-900"
-        >
-          {t("addEvent")}
-        </button>
-      ) : null}
+          ) : null}
+        </ol>
+      )}
       {loading ? (
         <div className="mt-2 text-xs text-neutral-400">{t("loading")}</div>
       ) : null}
@@ -376,17 +506,22 @@ function TimelineSection({
 function TimelineRow({
   event: e,
   onEdit,
+  onDelete,
+  deleting,
 }: {
   event: DrawerLifeEvent;
   onEdit: () => void;
+  onDelete: () => void;
+  deleting: boolean;
 }) {
   const t = useT();
+  const [confirming, setConfirming] = useState(false);
   return (
-    <li className="group flex items-start gap-2 text-xs text-neutral-700">
-      <span className="w-20 shrink-0 text-right font-mono text-neutral-500">
+    <li className="flex items-start gap-2 py-2 text-xs text-neutral-700">
+      <span className="w-14 shrink-0 pt-1.5 text-right font-mono text-[11px] text-neutral-500">
         {timelineDateCell(e)}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 pt-1">
         <span className="font-medium text-neutral-800">
           {eventKindLabel(e.kind, t)}
         </span>
@@ -401,15 +536,47 @@ function TimelineRow({
           </span>
         ) : null}
       </div>
-      <button
-        type="button"
-        onClick={onEdit}
-        title={t("editEventTitle")}
-        aria-label={t("editEventTitle")}
-        className="shrink-0 rounded px-1 text-neutral-400 opacity-0 transition-opacity hover:bg-neutral-100 hover:text-neutral-700 group-hover:opacity-100 focus:opacity-100"
-      >
-        ✎
-      </button>
+      {confirming ? (
+        <div className="flex shrink-0 items-center gap-1 pt-0.5">
+          <button
+            type="button"
+            onClick={onDelete}
+            disabled={deleting}
+            className="rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300"
+          >
+            {deleting ? <Spinner size="xs" tone="white" /> : t("yesDelete")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            disabled={deleting}
+            className="rounded border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+          >
+            {t("cancel")}
+          </button>
+        </div>
+      ) : (
+        <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
+          <button
+            type="button"
+            onClick={onEdit}
+            title={t("editEventTitle")}
+            aria-label={t("editEventTitle")}
+            className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+          >
+            <PencilIcon className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            title={t("deleteEventTitle")}
+            aria-label={t("deleteEventTitle")}
+            className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
+          >
+            <TrashIcon className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
     </li>
   );
 }
@@ -571,7 +738,7 @@ function LifeEventForm({
         e.preventDefault();
         save();
       }}
-      className="space-y-2 rounded border border-neutral-200 bg-neutral-50 p-3 text-xs"
+      className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3 text-xs"
     >
       <Field label={t("eventKindLabel")}>
         <select
@@ -699,7 +866,7 @@ function LifeEventForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
+          className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
         >
           {pending ? t("updating") : t("update")}
         </button>
@@ -707,7 +874,7 @@ function LifeEventForm({
           type="button"
           onClick={onCancel}
           disabled={pending}
-          className="rounded border border-neutral-300 px-3 py-1.5 text-xs text-neutral-700 hover:bg-neutral-50"
+          className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-200"
         >
           {t("cancel")}
         </button>
@@ -799,13 +966,13 @@ function timelineDetails(e: DrawerLifeEvent): string | null {
 }
 
 function ReadView({
+  treeId,
   person,
   onEdit,
-  detailsLoaded,
 }: {
+  treeId: string;
   person: TreePerson;
   onEdit: () => void;
-  detailsLoaded: boolean;
 }) {
   const t = useT();
   // Track the specific failing avatarPath instead of a boolean so a
@@ -815,6 +982,7 @@ function ReadView({
   const avatarUrl = imgBroken
     ? null
     : person.avatarUrl ?? avatarPublicUrl(person.avatarPath);
+  const detailsLoaded = person.notes !== null;
 
   function statusLabel(): string {
     if (person.alive === true) return t("statusLiving");
@@ -824,51 +992,60 @@ function ReadView({
   }
 
   return (
-    <div className="space-y-4 p-4 text-sm">
-      {avatarUrl ? (
-        <div className="flex justify-center pb-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={avatarUrl}
-            alt=""
-            className="h-24 w-24 rounded-full object-cover border border-neutral-200 shadow-sm"
-            onError={() => setBrokenPath(person.avatarPath)}
-          />
+    <>
+      <div className="space-y-4 px-4 pt-4 pb-3 text-sm">
+        {avatarUrl ? (
+          <div className="flex justify-center pb-1">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={avatarUrl}
+              alt=""
+              className="h-28 w-28 rounded-full object-cover ring-1 ring-neutral-200 shadow-sm"
+              onError={() => setBrokenPath(person.avatarPath)}
+            />
+          </div>
+        ) : null}
+        <Row label={t("fullName")} value={person.name} />
+        <div className="grid grid-cols-3 gap-2">
+          <Row label={t("firstName")} value={person.firstName} small />
+          <Row label={t("middleName")} value={person.middleName} small />
+          <Row label={t("surname")} value={person.surname} small />
         </div>
-      ) : null}
-      <Row label={t("fullName")} value={person.name} />
-      <div className="grid grid-cols-3 gap-2">
-        <Row label={t("firstName")} value={person.firstName} small />
-        <Row label={t("middleName")} value={person.middleName} small />
-        <Row label={t("surname")} value={person.surname} small />
-      </div>
-      <Row label={t("nickname")} value={person.nickname} />
-      <div className="grid grid-cols-2 gap-2">
-        <Row label={t("birth")} value={formatDateEuropean(person.birth) ?? ""} small />
-        <Row label={t("death")} value={formatDateEuropean(person.death) ?? ""} small />
-      </div>
-      {person.birthPlace || person.deathPlace ? (
+        <Row label={t("nickname")} value={person.nickname} />
         <div className="grid grid-cols-2 gap-2">
-          <Row label={t("birthPlace")} value={person.birthPlace ?? ""} small />
-          <Row label={t("deathPlace")} value={person.deathPlace ?? ""} small />
+          <Row label={t("birth")} value={formatDateEuropean(person.birth) ?? ""} small />
+          <Row label={t("death")} value={formatDateEuropean(person.death) ?? ""} small />
         </div>
-      ) : null}
-      <Row label={t("status")} value={statusLabel()} />
-      <Row label={t("notes")} value={person.notes ?? ""} multiline />
-      {person.isPlaceholder ? (
-        <div className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-          {t("placeholderNotice")}
-        </div>
-      ) : null}
-      <button
-        type="button"
-        onClick={onEdit}
-        disabled={!detailsLoaded}
-        className="w-full rounded bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {t("edit")}
-      </button>
-    </div>
+        {person.birthPlace || person.deathPlace ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Row label={t("birthPlace")} value={person.birthPlace ?? ""} small />
+            <Row label={t("deathPlace")} value={person.deathPlace ?? ""} small />
+          </div>
+        ) : null}
+        <Row label={t("status")} value={statusLabel()} />
+        <Row label={t("notes")} value={person.notes ?? ""} multiline />
+        {person.isPlaceholder ? (
+          <div className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+            {t("placeholderNotice")}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="border-t border-neutral-100">
+        <TimelineSection treeId={treeId} personId={person.id} />
+      </div>
+
+      <div className="border-t border-neutral-100 px-4 py-4">
+        <button
+          type="button"
+          onClick={onEdit}
+          disabled={!detailsLoaded}
+          className="w-full rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {t("edit")}
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -1006,16 +1183,11 @@ function EditForm({
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        save();
-      }}
-      className="space-y-3 p-4 text-sm"
-    >
-      <AvatarUpload treeId={treeId} person={person} onPatchPerson={onPatchPerson} />
+    <div className="text-sm">
+      <div className="space-y-3 px-4 pt-4 pb-3">
+        <AvatarUpload treeId={treeId} person={person} onPatchPerson={onPatchPerson} />
 
-      <Field label={t("fullName")}>
+        <Field label={t("fullName")}>
         <input
           required={!form.isPlaceholder}
           value={form.name}
@@ -1153,50 +1325,59 @@ function EditForm({
         </label>
       ) : null}
 
-      {canManagePrivacy ? (
-        <HideFamilySection
-          treeId={treeId}
-          person={person}
-          indexes={indexes}
-          onBulkHide={onBulkHide}
-        />
-      ) : null}
+        {canManagePrivacy ? (
+          <HideFamilySection
+            treeId={treeId}
+            person={person}
+            indexes={indexes}
+            onBulkHide={onBulkHide}
+          />
+        ) : null}
+      </div>
 
-      {error ? (
-        <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
-          {error}
+      <div className="border-t border-neutral-100">
+        <TimelineSection treeId={treeId} personId={person.id} />
+      </div>
+
+      <div className="space-y-3 border-t border-neutral-100 px-4 py-4">
+        {error ? (
+          <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+            {error}
+          </div>
+        ) : null}
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={save}
+            disabled={!dirty || pending}
+            className="inline-flex items-center gap-2 rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
+          >
+            {pending && <Spinner size="xs" tone="white" label={t("updating")} />}
+            {pending ? t("updating") : t("update")}
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={pending}
+            className="rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+          >
+            {t("cancel")}
+          </button>
         </div>
-      ) : null}
-
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          type="submit"
-          disabled={!dirty || pending}
-          className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300 flex items-center gap-2"
-        >
-          {pending && <Spinner size="xs" tone="white" label={t("updating")} />}
-          {pending ? t("updating") : t("update")}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={pending}
-          className="rounded border border-neutral-300 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
-        >
-          {t("cancel")}
-        </button>
       </div>
 
-      <DeletePersonButton
-        treeId={treeId}
-        personId={person.id}
-        personName={person.name}
-      />
-
-      <div className="pt-3 text-[10px] text-neutral-400">
-        {t("updatedAt", { datetime: person.updatedAt.slice(0, 19).replace("T", " ") })}
+      <div className="border-t border-dashed border-neutral-200 px-4 py-4">
+        <DeletePersonButton
+          treeId={treeId}
+          personId={person.id}
+          personName={person.name}
+        />
+        <div className="pt-3 text-[10px] text-neutral-400">
+          {t("updatedAt", { datetime: person.updatedAt.slice(0, 19).replace("T", " ") })}
+        </div>
       </div>
-    </form>
+    </div>
   );
 }
 
@@ -1708,20 +1889,23 @@ function RelationsSection({
   }
 
   return (
-    <section className="border-t border-neutral-200 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-sm font-semibold">{t("relationsSection")}</h3>
-        <button
-          type="button"
-          onClick={() => {
-            setEditing((v) => !v);
-            setError(null);
-          }}
-          className="text-xs text-neutral-600 underline hover:text-neutral-900"
-        >
-          {editing ? t("done") : t("edit")}
-        </button>
-      </div>
+    <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
+      <SectionHeader
+        action={
+          <button
+            type="button"
+            onClick={() => {
+              setEditing((v) => !v);
+              setError(null);
+            }}
+            className="text-xs font-medium text-neutral-600 hover:text-neutral-900"
+          >
+            {editing ? t("done") : t("edit")}
+          </button>
+        }
+      >
+        {t("relationsSection")}
+      </SectionHeader>
 
       {error ? (
         <div className="mb-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
@@ -1819,7 +2003,7 @@ function RelationList({
   const t = useT();
   return (
     <div>
-      <div className="mb-1 text-xs font-medium uppercase tracking-wide text-neutral-500">
+      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">
         {title}
       </div>
       {people.length === 0 ? (
@@ -1833,7 +2017,7 @@ function RelationList({
             return (
             <li
               key={p.id}
-              className="group flex items-center justify-between rounded border border-neutral-200 px-2 py-1 text-sm hover:bg-neutral-50"
+              className="flex items-center justify-between rounded-md border border-neutral-200 px-2 py-1 text-sm hover:bg-neutral-50"
             >
               <button
                 type="button"
@@ -1857,9 +2041,9 @@ function RelationList({
                   onClick={() => onRemove(p.id)}
                   disabled={disabled}
                   aria-label={`Remove ${p.name}`}
-                  className="ml-2 rounded px-1 text-xs text-neutral-400 opacity-0 hover:text-red-600 group-hover:opacity-100 disabled:cursor-not-allowed flex items-center justify-center w-5 h-5"
+                  className="ml-2 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-neutral-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100 disabled:cursor-not-allowed"
                 >
-                  {disabled ? <Spinner size="xs" tone="red" /> : "✕"}
+                  {disabled ? <Spinner size="xs" tone="red" /> : <CloseIcon className="h-3.5 w-3.5" />}
                 </button>
               ) : null}
             </li>
@@ -1878,7 +2062,7 @@ function RelationList({
 // The user can always set it explicitly via the edit form.
 
 const inputCls =
-  "w-full rounded border border-neutral-300 bg-white px-2 py-1 text-sm outline-none focus:border-neutral-600";
+  "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200";
 
 // Returns a displayable date string if it looks like a real date, else null.
 // Mirrors the same logic in lib/tree/fetch.ts.
