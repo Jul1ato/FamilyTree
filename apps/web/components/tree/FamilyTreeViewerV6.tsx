@@ -1549,6 +1549,10 @@ export function FamilyTreeViewerV6({
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
+            // Stop the pointerdown from bubbling into the viewport's
+            // pan handler, which would call setPointerCapture and
+            // redirect pointerup to the canvas — eating the click.
+            onPointerDown={(e) => e.stopPropagation()}
             className="absolute right-3 top-3 rounded border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 shadow-sm hover:bg-neutral-50"
           >
             Show details
