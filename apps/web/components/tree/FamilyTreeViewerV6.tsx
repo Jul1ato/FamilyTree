@@ -1286,7 +1286,14 @@ export function FamilyTreeViewerV6({
     <div className="flex flex-row" style={{ height: "calc(100vh - 50px)" }}>
       <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 bg-white px-4 py-2 text-xs text-neutral-700">
-        <span className="font-semibold">V6 layout</span>
+        <span className="flex items-center gap-1">
+          <span className="font-semibold">V6 layout</span>
+          <InfoButton
+            ariaLabel="About the V6 layout"
+            text="V6 is the new pedigree renderer. Layout runs in a Web Worker so panning and zooming stay smooth on large trees, and the Up / Down sliders control how many generations show above and below the focused person. Click any card to focus and open its details."
+            side="bottom"
+          />
+        </span>
 
         <span className="text-neutral-300">|</span>
         <div className="relative">
@@ -1671,7 +1678,6 @@ function FilterOptionRow({
   active: boolean;
   onSelect: () => void;
 }) {
-  const [tipOpen, setTipOpen] = useState(false);
   return (
     <li className="relative flex items-center gap-2 px-2 py-1 hover:bg-neutral-50">
       <button
@@ -1686,30 +1692,52 @@ function FilterOptionRow({
           </span>
         ) : null}
       </button>
-      <span
-        className="relative inline-flex shrink-0"
-        onMouseEnter={() => setTipOpen(true)}
-        onMouseLeave={() => setTipOpen(false)}
-        onFocus={() => setTipOpen(true)}
-        onBlur={() => setTipOpen(false)}
-      >
-        <button
-          type="button"
-          tabIndex={0}
-          aria-label={`About ${label}`}
-          className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-neutral-400 text-[10px] font-semibold text-neutral-500 hover:border-neutral-700 hover:text-neutral-700"
-        >
-          i
-        </button>
-        {tipOpen ? (
-          <span
-            role="tooltip"
-            className="pointer-events-none absolute left-full top-1/2 z-40 ml-2 w-64 -translate-y-1/2 rounded bg-neutral-800 p-2 text-[11px] font-normal leading-snug text-neutral-100 shadow-lg ring-1 ring-neutral-700"
-          >
-            {description}
-          </span>
-        ) : null}
-      </span>
+      <InfoButton text={description} ariaLabel={`About ${label}`} side="right" />
     </li>
+  );
+}
+
+// Small (i) circle that shows a tooltip on hover or focus. Tuned for
+// the light V6 toolbar / dropdown — the existing InfoTip in this dir
+// is styled for the framework viewer's dark sidebar.
+function InfoButton({
+  text,
+  ariaLabel,
+  side = "bottom",
+}: {
+  text: string;
+  ariaLabel: string;
+  side?: "right" | "bottom";
+}) {
+  const [open, setOpen] = useState(false);
+  const posCls =
+    side === "right"
+      ? "left-full top-1/2 ml-2 -translate-y-1/2"
+      : "left-1/2 top-full mt-1 -translate-x-1/2";
+  return (
+    <span
+      className="relative inline-flex shrink-0"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        tabIndex={0}
+        aria-label={ariaLabel}
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-neutral-400 text-[10px] font-semibold text-neutral-500 hover:border-neutral-700 hover:text-neutral-700"
+      >
+        i
+      </button>
+      {open ? (
+        <span
+          role="tooltip"
+          className={`pointer-events-none absolute z-40 w-64 rounded bg-neutral-800 p-2 text-[11px] font-normal leading-snug text-neutral-100 shadow-lg ring-1 ring-neutral-700 ${posCls}`}
+        >
+          {text}
+        </span>
+      ) : null}
+    </span>
   );
 }
