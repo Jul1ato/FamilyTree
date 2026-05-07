@@ -151,13 +151,27 @@ const LOW_DETAIL_SCALE = 0.35;
 const HARD_MOUNT_CAP = 1200;
 const LOW_DETAIL_MOUNT_CAP = 20000;
 
-// Solid fill for the low-detail rect — picks the midpoint of the
-// PersonCard gender bar gradient so the card identity stays consistent
-// across the zoom transition.
-const SIMPLE_CARD_BG: Record<"M" | "V" | "X", string> = {
-  M: "#3a5474",
-  V: "#8e3a52",
-  X: "#78716c",
+// Low-detail rendering for the LOD swap below LOW_DETAIL_SCALE. A
+// saturated solid fill made the zoom-out view look like a wallpaper of
+// pink/blue tiles — the same "cheap" feel the premium PersonCard was
+// meant to escape. Instead, render each card as a pale gender-tinted
+// body with a 3px saturated stripe at the leading edge (encoded as a
+// single linear-gradient so we add zero DOM nodes per card). Stripe
+// hues match PersonCard's accent bar so the card identity is
+// continuous across the zoom transition.
+const SIMPLE_CARD: Record<"M" | "V" | "X", { bg: string; border: string }> = {
+  M: {
+    bg: "linear-gradient(to right, #3a5474 0, #3a5474 3px, #e6edf6 3px, #e6edf6 100%)",
+    border: "#cdd9e8",
+  },
+  V: {
+    bg: "linear-gradient(to right, #8e3a52 0, #8e3a52 3px, #f5e3e9 3px, #f5e3e9 100%)",
+    border: "#e8c8d2",
+  },
+  X: {
+    bg: "linear-gradient(to right, #78716c 0, #78716c 3px, #ece9e5 3px, #ece9e5 100%)",
+    border: "#d8d3cd",
+  },
 };
 
 // Slider bounds. gensUp goes deep because Julian's tree has 19 known
@@ -1205,6 +1219,7 @@ export function FamilyTreeViewerV6({
       if (!person) continue;
       if (lowDetail) {
         const isFocused = id === currentFocusId;
+        const simple = SIMPLE_CARD[person.gender];
         out.push(
           <div
             key={id}
@@ -1218,7 +1233,8 @@ export function FamilyTreeViewerV6({
               top: n.y,
               width: SLOT.CARD_W,
               height: SLOT.CARD_H,
-              background: SIMPLE_CARD_BG[person.gender],
+              background: simple.bg,
+              border: `1px solid ${simple.border}`,
               borderRadius: 4,
               boxShadow: isFocused ? "0 0 0 3px #0f172a" : undefined,
               opacity: person.hidden ? 0.45 : 1,
