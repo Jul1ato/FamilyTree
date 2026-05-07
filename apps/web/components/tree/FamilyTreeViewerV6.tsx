@@ -1711,9 +1711,15 @@ function FilterOptionRow({
   );
 }
 
-// Small (i) circle that shows a tooltip on hover or focus. Tuned for
-// the light V6 toolbar / dropdown — the existing InfoTip in this dir
-// is styled for the framework viewer's dark sidebar.
+// Small (i) circle that shows a tooltip on hover or focus. Tooltip
+// uses position:fixed with viewport-aware clamping so it never clips
+// at screen edges, and matches the toolbar's white/neutral palette
+// so it looks native rather than a default browser hint. The existing
+// InfoTip in this dir stays in use by the framework viewer's dark
+// sidebar; this is the light-bg variant.
+const TOOLTIP_W = 280;
+const VIEWPORT_MARGIN = 12;
+
 function InfoButton({
   text,
   ariaLabel,
@@ -1724,30 +1730,76 @@ function InfoButton({
   side?: "right" | "bottom";
 }) {
   const [open, setOpen] = useState(false);
-  const posCls =
-    side === "right"
-      ? "left-full top-1/2 ml-2 -translate-y-1/2"
-      : "left-1/2 top-full mt-1 -translate-x-1/2";
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const anchorRef = useRef<HTMLButtonElement | null>(null);
+
+  // Measure on open so we can clamp inside the viewport. Re-measures
+  // on every open (handles toolbar reflow, scroll, etc.) without the
+  // weight of an active resize listener.
+  const handleOpen = () => {
+    const el = anchorRef.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let left: number;
+      let top: number;
+      if (side === "right") {
+        left = r.right + 8;
+        top = r.top + r.height / 2;
+        // Vertical center-anchor — tooltip extends up & down from
+        // its top point. Clamp the top so a tall tooltip near the
+        // bottom edge slides up.
+        top = Math.max(
+          VIEWPORT_MARGIN + 60,
+          Math.min(top, vh - VIEWPORT_MARGIN - 60)
+        );
+      } else {
+        const desiredLeft = r.left + r.width / 2 - TOOLTIP_W / 2;
+        left = Math.min(
+          Math.max(VIEWPORT_MARGIN, desiredLeft),
+          vw - TOOLTIP_W - VIEWPORT_MARGIN
+        );
+        top = r.bottom + 8;
+      }
+      setPos({ left, top });
+    }
+    setOpen(true);
+  };
+  const handleClose = () => setOpen(false);
+
+  // For side="right" the tooltip is anchored at its vertical centre,
+  // so use translate(-50%) to centre it on the icon.
+  const tooltipStyle: React.CSSProperties = pos
+    ? {
+        position: "fixed",
+        left: pos.left,
+        top: pos.top,
+        width: TOOLTIP_W,
+        transform: side === "right" ? "translateY(-50%)" : undefined,
+      }
+    : { display: "none" };
+
   return (
-    <span
-      className="relative inline-flex shrink-0"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
-      onBlur={() => setOpen(false)}
-    >
+    <span className="relative inline-flex shrink-0">
       <button
+        ref={anchorRef}
         type="button"
         tabIndex={0}
         aria-label={ariaLabel}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-neutral-400 text-[10px] font-semibold text-neutral-500 hover:border-neutral-700 hover:text-neutral-700"
+        onMouseEnter={handleOpen}
+        onMouseLeave={handleClose}
+        onFocus={handleOpen}
+        onBlur={handleClose}
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-neutral-400 text-[10px] font-semibold text-neutral-500 transition-colors hover:border-neutral-700 hover:bg-neutral-100 hover:text-neutral-800"
       >
         i
       </button>
       {open ? (
         <span
           role="tooltip"
-          className={`pointer-events-none absolute z-40 w-64 rounded bg-neutral-800 p-2 text-[11px] font-normal leading-snug text-neutral-100 shadow-lg ring-1 ring-neutral-700 ${posCls}`}
+          style={tooltipStyle}
+          className="pointer-events-none z-50 rounded-md border border-neutral-200 bg-white px-3 py-2 text-xs leading-relaxed text-neutral-700 shadow-[0_10px_30px_-8px_rgba(15,23,42,0.18),0_2px_6px_-2px_rgba(15,23,42,0.08)] ring-1 ring-black/5"
         >
           {text}
         </span>
