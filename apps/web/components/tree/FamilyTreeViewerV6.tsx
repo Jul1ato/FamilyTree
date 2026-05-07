@@ -142,6 +142,24 @@ const FILTER_OPTIONS: ReadonlyArray<{
   },
 ];
 
+// Card mount caps. Full PersonCard is heavier (avatar img, font work,
+// gradient backgrounds) so we cap mounted full cards at 1200; below
+// `LOW_DETAIL_SCALE` we switch to a stripped colored rect and let the
+// cap go high enough that no visible card gets dropped on a 13k tree
+// in "everyone" mode (which is what triggers the panning flicker).
+const LOW_DETAIL_SCALE = 0.35;
+const HARD_MOUNT_CAP = 1200;
+const LOW_DETAIL_MOUNT_CAP = 20000;
+
+// Solid fill for the low-detail rect — picks the midpoint of the
+// PersonCard gender bar gradient so the card identity stays consistent
+// across the zoom transition.
+const SIMPLE_CARD_BG: Record<"M" | "V" | "X", string> = {
+  M: "#3a5474",
+  V: "#8e3a52",
+  X: "#78716c",
+};
+
 // Slider bounds. gensUp goes deep because Julian's tree has 19 known
 // generations; gensDown is shallower since user-trees rarely have more
 // than a handful of descendants below focal. Defaults match the spike's
@@ -1135,7 +1153,20 @@ export function FamilyTreeViewerV6({
   // navigation callback, and viewport (`viewVer` bumps on pan/zoom and
   // on the ResizeObserver firing). Refs are read inside the memo body —
   // permitted because the file already opts out of `react-hooks/refs`.
-  const HARD_MOUNT_CAP = 1200;
+  //
+  // Two render modes:
+  //  - full PersonCard (default)
+  //  - low-detail rect at zoom < LOW_DETAIL_SCALE
+  // Why: at low zoom + "everyone" mode the tree has 5–13k visible cards.
+  // The hard mount cap (necessary for full-card perf) was getting hit and
+  // the cutoff shifted on pan because the cap stopped iteration in Map
+  // order, freeing later-Map-order cards to render as earlier ones
+  // dropped out of the viewport — cards in the middle of the screen
+  // popped in/out as you dragged. At the scales where this happens, a
+  // 240×56 card paints at <85px wide and the text/avatar are unreadable
+  // anyway, so a gender-tinted rectangle reads identically to the user
+  // and costs ~10× less to mount, letting the cap go ~20k high so no
+  // visible card is dropped.
   const cardsView = useMemo(() => {
     if (!layoutState || !base) return null;
     void viewVer;
@@ -1154,6 +1185,8 @@ export function FamilyTreeViewerV6({
       visMinY = -ty / s - margin;
       visMaxY = (vpRect.height - ty) / s + margin;
     }
+    const lowDetail = s < LOW_DETAIL_SCALE;
+    const cap = lowDetail ? LOW_DETAIL_MOUNT_CAP : HARD_MOUNT_CAP;
     const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
     const out: React.ReactNode[] = [];
     for (const [id, n] of layoutState.layout.nodes) {
@@ -1170,30 +1203,55 @@ export function FamilyTreeViewerV6({
       }
       const person = base.indexes.personById.get(id);
       if (!person) continue;
-      out.push(
-        <div
-          key={id}
-          data-node="true"
-          style={{
-            position: "absolute",
-            left: cardLeft,
-            top: n.y,
-            width: SLOT.CARD_W,
-            height: SLOT.CARD_H,
-            contentVisibility: "auto",
-            containIntrinsicSize: `${SLOT.CARD_W}px ${SLOT.CARD_H}px`,
-          }}
-        >
-          <PersonCard
-            person={person}
-            focused={id === currentFocusId}
-            inLineage={false}
-            dimmed={false}
-            onFocus={navigateToFocus}
+      if (lowDetail) {
+        const isFocused = id === currentFocusId;
+        out.push(
+          <div
+            key={id}
+            data-node="true"
+            role="button"
+            tabIndex={-1}
+            onClick={() => navigateToFocus(id)}
+            style={{
+              position: "absolute",
+              left: cardLeft,
+              top: n.y,
+              width: SLOT.CARD_W,
+              height: SLOT.CARD_H,
+              background: SIMPLE_CARD_BG[person.gender],
+              borderRadius: 4,
+              boxShadow: isFocused ? "0 0 0 3px #0f172a" : undefined,
+              opacity: person.hidden ? 0.45 : 1,
+              cursor: "pointer",
+            }}
           />
-        </div>
-      );
-      if (out.length >= HARD_MOUNT_CAP) break;
+        );
+      } else {
+        out.push(
+          <div
+            key={id}
+            data-node="true"
+            style={{
+              position: "absolute",
+              left: cardLeft,
+              top: n.y,
+              width: SLOT.CARD_W,
+              height: SLOT.CARD_H,
+              contentVisibility: "auto",
+              containIntrinsicSize: `${SLOT.CARD_W}px ${SLOT.CARD_H}px`,
+            }}
+          >
+            <PersonCard
+              person={person}
+              focused={id === currentFocusId}
+              inLineage={false}
+              dimmed={false}
+              onFocus={navigateToFocus}
+            />
+          </div>
+        );
+      }
+      if (out.length >= cap) break;
     }
     return out;
   }, [layoutState, base, currentFocusId, navigateToFocus, viewVer]);
