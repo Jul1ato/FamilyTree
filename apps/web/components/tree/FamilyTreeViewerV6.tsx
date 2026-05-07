@@ -236,6 +236,12 @@ export function FamilyTreeViewerV6({
   // Declared up here (rather than next to its only usage) so
   // `navigateToFocus` below can clear it before route-change.
   const [hoveredFamily, setHoveredFamily] = useState<string | null>(null);
+  // Click-pinned family — survives pointer-leave so the user can study
+  // a relationship without keeping the cursor on the line. Hover wins
+  // when both are set (lets the user preview a different family); on
+  // pointer-leave the pin re-asserts. Cleared by clicking another line,
+  // clicking a card (via navigateToFocus), or clicking empty background.
+  const [pinnedFamily, setPinnedFamily] = useState<string | null>(null);
   // Drawer is open by default so deep-links to /tree-v6/{personId} land
   // with the focused person's details visible. Click on another card
   // re-opens it; the user can dismiss with the × button or Escape.
@@ -287,6 +293,7 @@ export function FamilyTreeViewerV6({
     setServerFocusedId(focusedId);
     setCurrentFocusId(focusedId);
     setHoveredFamily(null);
+    setPinnedFamily(null);
   }
 
   // Focus is URL-driven but client-rendered: `pushState` updates the
@@ -297,6 +304,7 @@ export function FamilyTreeViewerV6({
   const navigateToFocus = useCallback(
     (personId: string) => {
       setHoveredFamily(null);
+      setPinnedFamily(null);
       setCurrentFocusId(personId);
       setDrawerOpen(true);
       window.history.pushState(null, "", `/t/${treeId}/tree-v6/${personId}`);
@@ -1011,6 +1019,10 @@ export function FamilyTreeViewerV6({
     (e: React.PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('[data-node="true"]')) return;
+      // Don't start a pan when the press lands on a relationship line —
+      // the line owns the click for pin/unpin and we want a normal click
+      // event chain (no pointer capture redirect).
+      if (target?.closest('[data-line="true"]')) return;
       cancelAnimations();
       e.currentTarget.setPointerCapture(e.pointerId);
       panRef.current = {
@@ -1107,24 +1119,26 @@ export function FamilyTreeViewerV6({
     return buildEdgePaths(layoutState.layout.edges);
   }, [layoutState]);
 
-  // Sanity-check the hovered key against the current layout. If hover
-  // state was set against an OLD layout and we re-rendered with a
+  // Sanity-check the highlight key against the current layout. If hover
+  // or pin state was set against an OLD layout and we re-rendered with a
   // different one (focal changed, gens slider moved, mode switched)
-  // before pointerLeave could fire, `hoveredFamily` may still hold a
-  // key that doesn't exist in the current `familyPaths`. Without this
-  // check, `isOther` is true for EVERY path and the whole tree dims
-  // to 18% opacity — at low zoom that's effectively invisible (1.14.png).
-  // Resolving the key against the current layout makes that failure
-  // mode impossible: a stale key reads as "not hovered" and the tree
-  // renders normal. Defense-in-depth on top of `navigateToFocus`'s
-  // explicit clear and the focal-prop ref reset.
+  // before pointerLeave / pin-clear could fire, the key may not exist
+  // in the current `familyPaths`. Without this check, `isOther` is true
+  // for EVERY path and the whole tree dims to 18% opacity — at low zoom
+  // that's effectively invisible (1.14.png). Resolving against the
+  // current layout makes that failure mode impossible: a stale key
+  // reads as "not highlighted" and the tree renders normal.
+  // Hover takes precedence over pin so the user can preview a different
+  // family while one is pinned; on pointerLeave the pin re-asserts.
   const effectiveHoveredFamily = useMemo<string | null>(() => {
-    if (!edgePaths || hoveredFamily === null) return null;
+    if (!edgePaths) return null;
+    const candidate = hoveredFamily ?? pinnedFamily;
+    if (candidate === null) return null;
     for (const fp of edgePaths.familyPaths) {
-      if (fp.familyKey === hoveredFamily) return hoveredFamily;
+      if (fp.familyKey === candidate) return candidate;
     }
     return null;
-  }, [hoveredFamily, edgePaths]);
+  }, [hoveredFamily, pinnedFamily, edgePaths]);
 
   // Diagnostic counts — non-finite coords, out-of-bounds edges, by-kind tally.
   // Computed only when ?diag=1 is set; surfaced via console group on layout
@@ -1541,7 +1555,7 @@ export function FamilyTreeViewerV6({
           −
         </button>
         <span className="text-neutral-400">
-          drag to pan · wheel / pinch to zoom · hover any line to highlight that family
+          drag to pan · wheel / pinch to zoom · hover or click any line to highlight that family
         </span>
       </div>
 
@@ -1551,6 +1565,16 @@ export function FamilyTreeViewerV6({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onClick={(e) => {
+          // Clicking empty background clears the pinned highlight.
+          // Path clicks stopPropagation; card clicks already clear via
+          // navigateToFocus, so reaching here means the click missed
+          // both — treat as "click on the white wall".
+          const target = e.target as HTMLElement | null;
+          if (target?.closest('[data-line="true"]')) return;
+          if (target?.closest('[data-node="true"]')) return;
+          setPinnedFamily(null);
+        }}
         className="relative flex-1 touch-none select-none overflow-hidden bg-neutral-50"
         style={{ cursor: panRef.current ? "grabbing" : "grab" }}
       >
@@ -1629,6 +1653,7 @@ export function FamilyTreeViewerV6({
                     <path
                       key={fp.familyKey}
                       d={fp.d}
+                      data-line="true"
                       fill="none"
                       stroke={isHovered ? "#2563eb" : "#94a3b8"}
                       strokeWidth={isHovered ? 2.5 : 1.5}
@@ -1642,6 +1667,13 @@ export function FamilyTreeViewerV6({
                       }}
                       onPointerEnter={() => setHoveredFamily(fp.familyKey)}
                       onPointerLeave={() => setHoveredFamily(null)}
+                      onClick={(e) => {
+                        // Pin (or replace pin with) this family. Stop
+                        // propagation so the viewport's background-click
+                        // handler doesn't immediately clear it.
+                        e.stopPropagation();
+                        setPinnedFamily(fp.familyKey);
+                      }}
                     />
                   );
                 })}
