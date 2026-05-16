@@ -108,8 +108,11 @@ export function MembersManager({
               return (
                 <li key={m.userId} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{m.email}</div>
-                    <div className="mt-0.5 text-xs text-neutral-400">
+                    <div className="truncate font-medium">
+                      {m.displayName || m.email}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-neutral-400">
+                      {m.displayName ? `${m.email} · ` : ""}
                       {t("joined", { date: new Date(m.addedAt).toLocaleDateString() })}
                     </div>
                   </div>

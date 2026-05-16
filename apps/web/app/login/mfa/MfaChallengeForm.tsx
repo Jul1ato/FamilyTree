@@ -1,0 +1,76 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useT } from "@/lib/i18n/context";
+import { mfaVerifyChallenge } from "@/app/account/mfa-actions";
+import { signOutAction } from "@/app/actions/auth";
+
+type Props = {
+  factorId: string;
+  next: string;
+};
+
+export function MfaChallengeForm({ factorId, next }: Props) {
+  const t = useT();
+  const router = useRouter();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function submit() {
+    if (code.length !== 6 || pending) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await mfaVerifyChallenge(factorId, code);
+      if (result.ok) {
+        router.replace(next);
+        router.refresh();
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  return (
+    <>
+      <label className="block">
+        <span className="mb-1 block text-xs text-neutral-700">
+          {t("verificationCode")}
+        </span>
+        <input
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          autoFocus
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ""))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") submit();
+          }}
+          placeholder="000000"
+          className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-center font-mono text-2xl tracking-widest outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200"
+        />
+      </label>
+      <button
+        type="button"
+        onClick={submit}
+        disabled={code.length !== 6 || pending}
+        className="mt-3 w-full rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+      >
+        {pending ? t("saving") : t("verifyAndContinue")}
+      </button>
+      {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
+
+      <form action={signOutAction} className="mt-6 text-center">
+        <button
+          type="submit"
+          className="text-xs text-neutral-500 underline-offset-4 hover:underline"
+        >
+          {t("signOut")}
+        </button>
+      </form>
+    </>
+  );
+}

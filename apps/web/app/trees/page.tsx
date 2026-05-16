@@ -21,6 +21,13 @@ export default async function TreesPage() {
   if (!user) redirect("/login?next=/trees");
   await ensureFreshSession(db as unknown as SupabaseClient);
 
+  // Enforce MFA: if the user has 2FA enabled but the current session
+  // is still AAL1, bounce them to the challenge.
+  const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.currentLevel !== aal.nextLevel) {
+    redirect("/login/mfa?next=/trees");
+  }
+
   const t = await getT();
 
   // RLS restricts this query to trees the user is a member of.

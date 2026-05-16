@@ -3,6 +3,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AccountClient } from "./AccountClient";
+import { MfaSection } from "./MfaSection";
+import { listMfaFactors } from "./mfa-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +23,24 @@ export default async function AccountPage() {
   // should be offered later.
   const provider = String(user.app_metadata?.provider ?? "email");
 
+  const { data: profile } = await db
+    .from("profiles")
+    .select("display_name")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  // Only email accounts can hold a TOTP factor we manage; OAuth users
+  // rely on their provider's MFA.
+  const mfaFactors = provider === "email" ? await listMfaFactors() : [];
+
   return (
     <main className="mx-auto max-w-2xl px-6 py-8">
-      <AccountClient email={user.email ?? ""} provider={provider} />
+      <AccountClient
+        email={user.email ?? ""}
+        provider={provider}
+        displayName={profile?.display_name ?? null}
+        mfaSlot={provider === "email" ? <MfaSection factors={mfaFactors} /> : null}
+      />
     </main>
   );
 }

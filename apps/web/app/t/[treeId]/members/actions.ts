@@ -187,6 +187,7 @@ export async function acceptInvite(code: string): Promise<AcceptInviteResult> {
 export interface Member {
   userId: string;
   email: string;
+  displayName: string | null;
   role: "owner" | "admin" | "editor" | "viewer";
   addedAt: string;
 }
@@ -220,12 +221,14 @@ export async function listMembers(treeId: string): Promise<ListMembersResult> {
     data as Array<{
       user_id: string;
       email: string;
+      display_name: string | null;
       role: string;
       added_at: string;
     }>
   ).map((r) => ({
     userId: r.user_id,
     email: r.email,
+    displayName: r.display_name ?? null,
     role: r.role as Member["role"],
     addedAt: r.added_at,
   }));

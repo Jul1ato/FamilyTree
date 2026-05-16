@@ -1,19 +1,34 @@
 "use client";
 
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useT } from "@/lib/i18n/context";
 import { signOutAction } from "@/app/actions/auth";
+import { updateDisplayName, changePassword, changeEmail } from "./actions";
 
 type Props = {
   email: string;
   provider: string;
+  displayName: string | null;
+  // Server-rendered slot for the MFA section (which needs the
+  // server-fetched factor list). null for OAuth users.
+  mfaSlot?: React.ReactNode;
 };
 
-export function AccountClient({ email, provider }: Props) {
+export function AccountClient({
+  email,
+  provider,
+  displayName,
+  mfaSlot,
+}: Props) {
   const t = useT();
   const router = useRouter();
   const { locale, setLocale } = useLocale();
-  const initial = (email[0] ?? "?").toUpperCase();
+  const initial = (
+    (displayName && displayName[0]) ||
+    email[0] ||
+    "?"
+  ).toUpperCase();
 
   function switchLanguage(next: "nl" | "en") {
     if (next === locale) return;
@@ -45,12 +60,24 @@ export function AccountClient({ email, provider }: Props) {
           </span>
           <div className="min-w-0">
             <div className="truncate text-sm font-medium text-neutral-900">
-              {email}
+              {displayName || email}
             </div>
-            <div className="text-xs text-neutral-500">{providerLabel}</div>
+            <div className="truncate text-xs text-neutral-500">
+              {displayName ? email : providerLabel}
+            </div>
           </div>
         </div>
       </Section>
+
+      {/* Display name */}
+      <DisplayNameSection initial={displayName} />
+
+      {/* Email + password — email/password users only */}
+      {provider === "email" ? <EmailSection currentEmail={email} /> : null}
+      {provider === "email" ? <PasswordSection /> : null}
+
+      {/* 2FA — only for email accounts */}
+      {mfaSlot}
 
       {/* Language */}
       <Section title={t("language")}>
@@ -82,6 +109,244 @@ export function AccountClient({ email, provider }: Props) {
         </form>
       </Section>
     </>
+  );
+}
+
+function DisplayNameSection({ initial }: { initial: string | null }) {
+  const t = useT();
+  const router = useRouter();
+  const [value, setValue] = useState(initial ?? "");
+  const [savedValue, setSavedValue] = useState(initial ?? "");
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const dirty = value.trim() !== (savedValue ?? "").trim();
+
+  function save() {
+    if (!dirty || pending) return;
+    setError(null);
+    setMessage(null);
+    startTransition(async () => {
+      const result = await updateDisplayName(value);
+      if (result.ok) {
+        setSavedValue(result.displayName ?? "");
+        setMessage(t("displayNameSaved"));
+        router.refresh();
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  return (
+    <Section title={t("displayName")}>
+      <p className="mb-2 text-xs text-neutral-500">{t("displayNameHelp")}</p>
+      <div className="flex items-stretch gap-2">
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          maxLength={60}
+          placeholder={t("displayNamePlaceholder")}
+          className="min-w-0 flex-1 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200"
+        />
+        <button
+          type="button"
+          onClick={save}
+          disabled={!dirty || pending}
+          className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {pending ? t("saving") : t("save")}
+        </button>
+      </div>
+      {message ? (
+        <p className="mt-2 text-xs text-emerald-700">{message}</p>
+      ) : null}
+      {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
+    </Section>
+  );
+}
+
+function EmailSection({ currentEmail }: { currentEmail: string }) {
+  const t = useT();
+  const [newEmail, setNewEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const canSubmit =
+    newEmail.includes("@") &&
+    newEmail.toLowerCase() !== currentEmail.toLowerCase() &&
+    currentPassword.length > 0 &&
+    !pending;
+
+  function submit() {
+    if (!canSubmit) return;
+    setError(null);
+    setMessage(null);
+    startTransition(async () => {
+      const result = await changeEmail(newEmail, currentPassword);
+      if (result.ok) {
+        setNewEmail("");
+        setCurrentPassword("");
+        setMessage(t("changeEmailSent", { email: newEmail }));
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  const inputCls =
+    "w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200";
+
+  return (
+    <Section title={t("changeEmail")}>
+      <p className="mb-3 text-xs text-neutral-500">{t("changeEmailHelp")}</p>
+      <div className="space-y-2">
+        <label className="block">
+          <span className="mb-1 block text-xs text-neutral-600">
+            {t("newEmail")}
+          </span>
+          <input
+            type="email"
+            autoComplete="email"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder={currentEmail}
+            className={inputCls}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs text-neutral-600">
+            {t("currentPassword")}
+          </span>
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            className={inputCls}
+          />
+        </label>
+      </div>
+      <button
+        type="button"
+        onClick={submit}
+        disabled={!canSubmit}
+        className="mt-3 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {pending ? t("saving") : t("changeEmail")}
+      </button>
+      {message ? (
+        <p className="mt-2 text-xs text-emerald-700">{message}</p>
+      ) : null}
+      {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
+    </Section>
+  );
+}
+
+function PasswordSection() {
+  const t = useT();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const canSubmit =
+    current.length > 0 &&
+    next.length >= 8 &&
+    confirm === next &&
+    !pending;
+
+  function submit() {
+    if (!canSubmit) return;
+    setError(null);
+    setMessage(null);
+    if (next !== confirm) {
+      setError(t("passwordsDontMatch"));
+      return;
+    }
+    startTransition(async () => {
+      const result = await changePassword(current, next);
+      if (result.ok) {
+        setCurrent("");
+        setNext("");
+        setConfirm("");
+        setMessage(t("passwordChanged"));
+      } else if (result.error === "wrong_current") {
+        setError(t("wrongCurrentPassword"));
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  const inputCls =
+    "w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200";
+
+  return (
+    <Section title={t("changePassword")}>
+      <p className="mb-3 text-xs text-neutral-500">{t("changePasswordHelp")}</p>
+      <div className="space-y-2">
+        <label className="block">
+          <span className="mb-1 block text-xs text-neutral-600">
+            {t("currentPassword")}
+          </span>
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            className={inputCls}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs text-neutral-600">
+            {t("newPassword")}
+          </span>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            className={inputCls}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs text-neutral-600">
+            {t("confirmNewPassword")}
+          </span>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            className={inputCls}
+          />
+          {confirm.length > 0 && confirm !== next ? (
+            <span className="mt-1 block text-xs text-red-700">
+              {t("passwordsDontMatch")}
+            </span>
+          ) : null}
+        </label>
+      </div>
+      <button
+        type="button"
+        onClick={submit}
+        disabled={!canSubmit}
+        className="mt-3 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {pending ? t("saving") : t("changePassword")}
+      </button>
+      {message ? (
+        <p className="mt-2 text-xs text-emerald-700">{message}</p>
+      ) : null}
+      {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
+    </Section>
   );
 }
 

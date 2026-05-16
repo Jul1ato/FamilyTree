@@ -56,6 +56,13 @@ export default async function LoginPage({
     if (error) {
       redirect(`/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`);
     }
+    // If the user has a verified TOTP factor, currentLevel will be
+    // aal1 and nextLevel aal2 after a password sign-in — route them
+    // through the MFA challenge before landing on the app.
+    const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal && aal.currentLevel !== aal.nextLevel) {
+      redirect(`/login/mfa?next=${encodeURIComponent(nextParam)}`);
+    }
     redirect(nextParam);
   }
 
