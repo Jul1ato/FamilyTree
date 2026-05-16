@@ -175,6 +175,16 @@ export default async function LoginPage({
           </a>
         )}
       </p>
+
+      <p className="mt-4 text-center text-xs text-neutral-400">
+        <a href="/terms" className="underline">
+          Terms
+        </a>
+        {" · "}
+        <a href="/privacy" className="underline">
+          Privacy
+        </a>
+      </p>
     </main>
   );
 }

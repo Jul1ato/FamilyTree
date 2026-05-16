@@ -28,17 +28,19 @@ export function MembersManager({
   currentUserId,
   members,
   invites,
+  siteUrl,
 }: {
   treeId: string;
   currentUserId: string;
   members: Member[];
   invites: Invite[];
+  siteUrl: string;
 }) {
   const router = useRouter();
   const t = useT();
   const [pending, startTransition] = useTransition();
   const [role, setRole] = useState<InviteRole>("viewer");
-  const [justCreated, setJustCreated] = useState<{ code: string } | null>(null);
+  const [justCreated, setJustCreated] = useState<{ code: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -50,7 +52,7 @@ export function MembersManager({
         setError(result.message);
         return;
       }
-      setJustCreated({ code: result.code });
+      setJustCreated({ code: result.code, url: result.url });
       router.refresh();
     });
   }
@@ -82,8 +84,8 @@ export function MembersManager({
     });
   }
 
-  function copy(code: string) {
-    const url = `${window.location.origin}/invite/${code}`;
+  function copy(code: string, overrideUrl?: string) {
+    const url = overrideUrl ?? `${siteUrl}/invite/${code}`;
     navigator.clipboard.writeText(url);
     setCopiedId(code);
     setTimeout(() => setCopiedId(null), 1500);
@@ -200,13 +202,11 @@ export function MembersManager({
             </div>
             <div className="flex items-center gap-2">
               <code className="flex-1 truncate rounded bg-white px-2 py-1 font-mono text-xs text-neutral-700">
-                {typeof window !== "undefined"
-                  ? `${window.location.origin}/invite/${justCreated.code}`
-                  : `/invite/${justCreated.code}`}
+                {justCreated.url}
               </code>
               <button
                 type="button"
-                onClick={() => copy(justCreated.code)}
+                onClick={() => copy(justCreated.code, justCreated.url)}
                 className="rounded bg-neutral-900 px-3 py-1 text-xs text-white hover:bg-neutral-800"
               >
                 {copiedId === justCreated.code ? t("copied") : t("copy")}

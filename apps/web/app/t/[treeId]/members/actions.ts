@@ -71,14 +71,17 @@ export async function createInvite(
     if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
   });
 
-  // Derive the URL from the actual request host so it works in any
-  // environment (local, preview, production) without env var config.
-  const h = await headers();
-  const host = h.get("host") ?? "";
-  const proto = h.get("x-forwarded-proto") ?? "https";
-  const base = host
-    ? `${proto}://${host}`
-    : (process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "");
+  // Prefer NEXT_PUBLIC_SITE_URL when set (deterministic across envs and
+  // immune to weird proxy/host-header behaviour); fall back to the
+  // request host so local dev still works without configuration.
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+  let base = configured ?? "";
+  if (!base) {
+    const h = await headers();
+    const host = h.get("host") ?? "";
+    const proto = h.get("x-forwarded-proto") ?? "https";
+    base = host ? `${proto}://${host}` : "";
+  }
   const url = `${base}/invite/${code}`;
 
   revalidateTag(`members:${treeId}`);

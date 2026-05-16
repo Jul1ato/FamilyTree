@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { unstable_cache } from "next/cache";
+import { headers } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { MembersManager } from "./MembersManager";
@@ -53,6 +54,17 @@ export default async function MembersPage({
     ? await Promise.all([cachedInvites(treeId)(), listMembers(treeId)])
     : [[], { members: [], error: null }];
 
+  // Same precedence as createInvite: NEXT_PUBLIC_SITE_URL wins so invite
+  // URLs are deterministic across envs; fall back to the request host.
+  const configuredSite = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+  let siteUrl = configuredSite ?? "";
+  if (!siteUrl) {
+    const h = await headers();
+    const host = h.get("host") ?? "";
+    const proto = h.get("x-forwarded-proto") ?? "https";
+    siteUrl = host ? `${proto}://${host}` : "";
+  }
+
   return (
     <main className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
@@ -87,6 +99,7 @@ export default async function MembersPage({
             currentUserId={user?.id ?? ""}
             members={members}
             invites={invites ?? []}
+            siteUrl={siteUrl}
           />
         </>
       )}
