@@ -456,6 +456,81 @@ export async function restorePerson(
   };
 }
 
+// Forget a single trash entry forever. The person row was already removed
+// by the original soft-delete, so all that's left in trash is the audit
+// row + its snapshot — dropping it makes the deletion truly irreversible.
+
+export type DeleteAuditResult =
+  | { ok: true }
+  | { ok: false; error: "not_found" | "forbidden" | "unknown"; message: string };
+
+export async function deleteAuditPermanently(
+  treeId: string,
+  auditId: string
+): Promise<DeleteAuditResult> {
+  const db = await createSupabaseServerClient();
+
+  const { error, count } = await db
+    .from("deletion_audit")
+    .delete({ count: "exact" })
+    .eq("id", auditId)
+    .eq("tree_id", treeId)
+    .is("restored_at", null);
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to purge this trash entry.",
+      };
+    }
+    return { ok: false, error: "unknown", message: error.message };
+  }
+  if ((count ?? 0) === 0) {
+    return {
+      ok: false,
+      error: "not_found",
+      message: "That trash entry no longer exists.",
+    };
+  }
+
+  revalidateTag(`trash:${treeId}`);
+  return { ok: true };
+}
+
+// Wipe every unrestored trash entry for a tree in a single round-trip.
+// Restored entries (already pulled back into the live tree) are left
+// alone — the 90-day audit-retention cron handles those.
+
+export type EmptyTrashResult =
+  | { ok: true; purged: number }
+  | { ok: false; error: "forbidden" | "unknown"; message: string };
+
+export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
+  const db = await createSupabaseServerClient();
+
+  const { error, count } = await db
+    .from("deletion_audit")
+    .delete({ count: "exact" })
+    .eq("tree_id", treeId)
+    .is("restored_at", null);
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to empty the trash on this tree.",
+      };
+    }
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  revalidateTag(`trash:${treeId}`);
+  return { ok: true, purged: count ?? 0 };
+}
+
 // ─── Relation editing ──────────────────────────────────────────────────
 //
 // Adding / removing parent, partner, child edges. The rules from M2's
