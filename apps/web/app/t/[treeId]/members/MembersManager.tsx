@@ -11,6 +11,7 @@ import {
   type Member,
 } from "./actions";
 import { useT } from "@/lib/i18n/context";
+import { PremiumSelect } from "@/components/ui/PremiumSelect";
 
 interface Invite {
   id: string;
@@ -118,27 +119,24 @@ export function MembersManager({
                     </span>
                   ) : (
                     <div className="flex items-center gap-1.5">
-                      <select
-                        value={m.role}
+                      <PremiumSelect<"viewer" | "editor" | "admin">
+                        value={m.role as "viewer" | "editor" | "admin"}
                         disabled={pending}
-                        onChange={(e) =>
-                          doChangeRole(
-                            m.userId,
-                            e.target.value as "viewer" | "editor" | "admin"
-                          )
-                        }
-                        className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs disabled:cursor-not-allowed"
-                      >
-                        <option value="viewer">{t("roleViewer")}</option>
-                        <option value="editor">{t("roleEditor")}</option>
-                        <option value="admin">{t("roleAdmin")}</option>
-                      </select>
+                        ariaLabel={t("roleLabel")}
+                        align="end"
+                        onChange={(next) => doChangeRole(m.userId, next)}
+                        options={[
+                          { value: "viewer", label: t("roleViewer") },
+                          { value: "editor", label: t("roleEditor") },
+                          { value: "admin", label: t("roleAdmin") },
+                        ]}
+                      />
                       {!isSelf && (
                         <button
                           type="button"
                           onClick={() => doRemove(m.userId)}
                           disabled={pending}
-                          className="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:cursor-not-allowed"
+                          className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {t("remove")}
                         </button>
@@ -156,18 +154,32 @@ export function MembersManager({
       <section className="rounded border border-neutral-200 bg-white p-4">
         <h3 className="mb-3 text-sm font-semibold">{t("createInviteLink")}</h3>
         <div className="flex items-end gap-2">
-          <label className="flex-1 text-xs text-neutral-600">
-            {t("roleLabel")}
-            <select
+          <div className="flex-1">
+            <div className="mb-1 text-xs text-neutral-600">{t("roleLabel")}</div>
+            <PremiumSelect<InviteRole>
               value={role}
-              onChange={(e) => setRole(e.target.value as InviteRole)}
-              className="mt-1 block w-full rounded border border-neutral-300 bg-white px-2 py-1.5 text-sm"
-            >
-              <option value="viewer">{t("viewerDescription")}</option>
-              <option value="editor">{t("editorDescription")}</option>
-              <option value="admin">{t("adminDescription")}</option>
-            </select>
-          </label>
+              onChange={(next) => setRole(next)}
+              ariaLabel={t("roleLabel")}
+              className="w-full px-3 py-1.5 text-sm"
+              options={[
+                {
+                  value: "viewer",
+                  label: t("roleViewer"),
+                  description: t("viewerDescription"),
+                },
+                {
+                  value: "editor",
+                  label: t("roleEditor"),
+                  description: t("editorDescription"),
+                },
+                {
+                  value: "admin",
+                  label: t("roleAdmin"),
+                  description: t("adminDescription"),
+                },
+              ]}
+            />
+          </div>
           <button
             type="button"
             onClick={makeInvite}
