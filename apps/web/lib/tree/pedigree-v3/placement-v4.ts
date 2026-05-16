@@ -1,6 +1,6 @@
 import type { TreeIndexes } from "../indexes";
 import { SLOT, roundPx } from "./types";
-import type { LineageRole } from "./types";
+import type { LineageRole, Side } from "./types";
 
 // ─────────────────────────────────────────────────────────────────────
 // V4 — Bottom-up Reingold-Tilford for focal-anchored pedigrees.
@@ -259,8 +259,26 @@ function placeAncestorRow(
 
   // Build unit set: couples first (pairs of unplaced persons in this
   // gen who are partnered AND share a placed child), then singles.
+  //
+  // Singles split into two groups:
+  //   - WITH placed children: have a meaningful desiredCenter (bbox of
+  //     their placed kids' centers). Sorted into the main placement
+  //     loop where their position drives the row anchor.
+  //   - WITHOUT placed children ("orphans"): typically ancestor-siblings
+  //     whose descendants live in the cousin subtree placed later in
+  //     step 3, OR ancestor-siblings whose descendants are filtered
+  //     from the slice. Pre-fix: these got desiredCenter=0 from
+  //     bboxCenter([]), which anchored the unit at canvas-x=0 and
+  //     triggered the shift-everyone-left cascade, dragging focal-line
+  //     ancestors off-center over focal (screenshot 1.19.png). Post-
+  //     fix: orphans are placed adjacent to the row's left/right edge
+  //     based on their inherited side, AFTER all with-children units
+  //     have anchored the row.
   const consumed = new Set<string>();
-  const units: RowUnit[] = [];
+  const withChildrenUnits: RowUnit[] = [];
+  type OrphanUnit = { id: string; side: Side };
+  const leftOrphans: OrphanUnit[] = [];
+  const rightOrphans: OrphanUnit[] = [];
   const inGenSet = new Set(idsInGen);
 
   // Iterate sorted so couple formation is deterministic
@@ -285,7 +303,7 @@ function placeAncestorRow(
       // Children's bbox = union of both partners' placed children's centers
       const sharedChildren = unionPlacedChildren(ids, indexes, positions);
       const center = bboxCenter(sharedChildren, positions);
-      units.push({
+      withChildrenUnits.push({
         ids,
         desiredCenter: center,
         width: SLOT.SLOT_W * 2 + SLOT.COUPLE_GAP,
@@ -295,17 +313,25 @@ function placeAncestorRow(
       const children = (indexes.childrenOf.get(id) ?? []).filter((c) =>
         positions.has(c)
       );
-      const center = bboxCenter(children, positions);
-      units.push({
-        ids: [id],
-        desiredCenter: center,
-        width: SLOT.SLOT_W,
-      });
+      if (children.length > 0) {
+        const center = bboxCenter(children, positions);
+        withChildrenUnits.push({
+          ids: [id],
+          desiredCenter: center,
+          width: SLOT.SLOT_W,
+        });
+      } else {
+        const role = roles.get(id);
+        const side: Side =
+          role && role.kind === "ancestor-sibling" ? role.side : "right";
+        if (side === "left") leftOrphans.push({ id, side });
+        else rightOrphans.push({ id, side });
+      }
     }
   }
 
-  // Sort by desired-x then id-asc
-  units.sort(
+  // Sort with-children by desired-x then id-asc
+  withChildrenUnits.sort(
     (a, b) =>
       a.desiredCenter - b.desiredCenter ||
       (a.ids[0] < b.ids[0] ? -1 : 1)
@@ -338,7 +364,7 @@ function placeAncestorRow(
     }
   }
 
-  for (const u of units) {
+  for (const u of withChildrenUnits) {
     const desiredLeft = u.desiredCenter - u.width / 2;
 
     const prevRight =
@@ -381,11 +407,61 @@ function placeAncestorRow(
 
     placed.push({ ids: u.ids, left: placedLeft, width: u.width });
   }
+
+  // Orphan pass: place units with no placed children at the row edges.
+  // Left-side orphans stack to the left of the row's leftmost unit;
+  // right-side orphans stack to the right of the row's rightmost unit.
+  // If the row has no with-children anchor (all units are orphans),
+  // anchor at x=0 and stack outward in both directions.
+  if (leftOrphans.length > 0 || rightOrphans.length > 0) {
+    let rowLeft: number;
+    let rowRight: number;
+    if (placed.length === 0) {
+      rowLeft = 0;
+      rowRight = 0;
+    } else {
+      rowLeft = placed[0].left;
+      rowRight = placed[placed.length - 1].left + placed[placed.length - 1].width;
+      for (const p of placed) {
+        if (p.left < rowLeft) rowLeft = p.left;
+        const right = p.left + p.width;
+        if (right > rowRight) rowRight = right;
+      }
+    }
+
+    leftOrphans.sort((a, b) => (a.id < b.id ? -1 : 1));
+    let cursor = rowLeft;
+    // Reverse so the alphabetically-first orphan ends furthest left
+    // (deterministic stacking, mirrors the right-orphan ordering).
+    for (let i = leftOrphans.length - 1; i >= 0; i--) {
+      cursor -= SLOT.SLOT_W + SLOT.SIB_GAP;
+      positions.set(leftOrphans[i].id, { x: roundPx(cursor), y });
+    }
+
+    rightOrphans.sort((a, b) => (a.id < b.id ? -1 : 1));
+    cursor = rowRight + SLOT.SIB_GAP;
+    for (const o of rightOrphans) {
+      positions.set(o.id, { x: roundPx(cursor), y });
+      cursor += SLOT.SLOT_W + SLOT.SIB_GAP;
+    }
+  }
 }
 
-// Place focal-gen ancestor-siblings (focal's siblings) adjacent to
-// already-placed cards in the focal row. Uses the same collision-
-// cascade approach as placeAncestorRow.
+// Place focal-gen ancestor-siblings (focal's siblings) symmetrically
+// around the existing focal-row group.
+//
+// Pre-fix: every sibling was appended to the right of the rightmost
+// existing card. With N siblings, the [focal + siblings] group's
+// bbox-center sat ~N*HALF_CARD to the right of focal. Subsequent
+// ancestor rows centered each generation's parents over this shifted
+// group bbox, so the entire upstream tree drifted rightward — visible
+// as the lopsided layout in screenshot 1.20.png.
+//
+// Post-fix: split siblings evenly. With N siblings, ⌊N/2⌋ go to the
+// left of the existing group, ⌈N/2⌉ go to the right (sorted by id).
+// For N=1 the single sibling still goes on the right (preserves
+// nuclear-family fixture's expected behavior). For even N the group
+// bbox-center exactly matches focal's center, eliminating the drift.
 function placeFocalGenSiblings(
   focalGen: number,
   indexes: TreeIndexes,
@@ -411,16 +487,40 @@ function placeFocalGenSiblings(
   }
   existing.sort((a, b) => a.x - b.x);
 
-  // Place new siblings to the right of the rightmost existing card.
-  let cursorX =
-    existing.length === 0
-      ? 0
-      : existing[existing.length - 1].x + SLOT.SLOT_W + SLOT.SIB_GAP;
+  const sortedIds = idsToPlace.slice().sort();
+  const half = Math.floor(sortedIds.length / 2);
+  const leftSibs = sortedIds.slice(0, half);
+  const rightSibs = sortedIds.slice(half);
 
-  for (const id of idsToPlace.sort()) {
-    positions.set(id, { x: cursorX, y });
-    cursorX += SLOT.SLOT_W + SLOT.SIB_GAP;
+  if (existing.length === 0) {
+    // No focal-row anchor — degenerate case. Anchor first sibling at 0
+    // and stack outward.
+    let cursor = 0;
+    for (const id of sortedIds) {
+      positions.set(id, { x: cursor, y });
+      cursor += SLOT.SLOT_W + SLOT.SIB_GAP;
+    }
+  } else {
+    const leftAnchor = existing[0].x;
+    const rightAnchor = existing[existing.length - 1].x + SLOT.SLOT_W;
+
+    // Left-side siblings: place leftward, in REVERSE alphabetical order
+    // so that the alphabetically-first sibling ends furthest left
+    // (deterministic, mirrors right-side ordering).
+    let cursor = leftAnchor;
+    for (let i = leftSibs.length - 1; i >= 0; i--) {
+      cursor -= SLOT.SLOT_W + SLOT.SIB_GAP;
+      positions.set(leftSibs[i], { x: cursor, y });
+    }
+
+    // Right-side siblings: place rightward, in alphabetical order.
+    cursor = rightAnchor + SLOT.SIB_GAP;
+    for (const id of rightSibs) {
+      positions.set(id, { x: cursor, y });
+      cursor += SLOT.SLOT_W + SLOT.SIB_GAP;
+    }
   }
+
   void allowed;
   void indexes;
 }

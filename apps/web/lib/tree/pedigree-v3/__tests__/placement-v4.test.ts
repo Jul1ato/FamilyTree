@@ -8,6 +8,9 @@ import {
   threeGenPedigree,
   cousins,
   deepPedigree,
+  childlessAncestorSibling,
+  focalWithTwoSiblings,
+  widePaternalSide,
 } from "./fixtures";
 import type { TreeIndexes } from "../../indexes";
 
@@ -166,4 +169,89 @@ test("deep: every person on both lineages placed, no overlaps, tight spacing", (
   }
   checkCompactness(positions);
   checkParentCentered(positions, fx.indexes);
+});
+
+// Regression — screenshot 1.19.png. With a childless ancestor-sibling
+// (an aunt with no descendants in the focal-line slice), the focal-line
+// ancestor (focal's parent) must remain centered above focal, and the
+// grandparent couple must remain centered above the bbox of all their
+// placed children. Pre-fix: bboxCenter([])=0 for the orphan aunt
+// triggered the shift-everyone-left cascade and pulled the parent off
+// focal's center.
+test("1.19 regression: childless ancestor-sibling does not misalign focal-line ancestor", () => {
+  const fx = childlessAncestorSibling();
+  const { positions } = placement(fx);
+
+  // Focal-line parent (A) must be horizontally centered over focal (F).
+  const F = positions.get("F")!;
+  const A = positions.get("A")!;
+  expect(
+    A.x + HALF,
+    `A's center (${A.x + HALF}) should equal F's center (${F.x + HALF})`
+  ).toBe(F.x + HALF);
+
+  // Grandparent couple P1+P2 must be centered over the bbox of their
+  // placed children (A and C).
+  const P1 = positions.get("P1")!;
+  const P2 = positions.get("P2")!;
+  const C = positions.get("C")!;
+  const coupleMidpoint = (P1.x + HALF + P2.x + HALF) / 2;
+  const kidsBboxCenter = ((A.x + HALF) + (C.x + HALF)) / 2;
+  expect(
+    coupleMidpoint,
+    `Couple midpoint (${coupleMidpoint}) should equal kids' bbox center (${kidsBboxCenter})`
+  ).toBe(kidsBboxCenter);
+});
+
+// Regression — screenshot 1.20.png. With focal having siblings, the
+// focal-line ancestor couple must remain centered above focal (not
+// drift right because all siblings are appended to focal's right).
+test("1.20 regression: focal-line ancestors centered over focal even with siblings", () => {
+  const fx = focalWithTwoSiblings();
+  const { positions } = placement(fx);
+
+  const F = positions.get("F")!;
+  const P1 = positions.get("P1")!;
+  const P2 = positions.get("P2")!;
+  const coupleMidpoint = (P1.x + HALF + P2.x + HALF) / 2;
+  expect(
+    coupleMidpoint,
+    `Parent couple midpoint (${coupleMidpoint}) should equal F's center (${F.x + HALF})`
+  ).toBe(F.x + HALF);
+});
+
+// Regression — screenshot 1.122.png. With one side having more
+// orphan siblings than the other, the wider-side grandparent couple
+// must remain centered over its kids' bbox.
+//
+// CURRENTLY FAILING — documents an unsolved case. Mechanism: when
+// P3+P4's desiredLeft conflicts with prev unit, `shiftEveryone(dx)`
+// shifts everything left including P3+P4's kids, but the placement
+// still anchors at the (now-stale) original desiredLeft. Recomputing
+// against post-shift kid positions doesn't help because P3+P4 is
+// still tight-packed against prev (couple is narrower than kids'
+// bbox half-width, can't span both), and additional cascading shifts
+// don't converge — kids move by the same amount as the shift each
+// iteration. True fix requires either constraint-solver placement
+// (Option C in the plan) or accepting overlaps + post-resolving
+// (which breaks couple-bridging per the war-story comment at
+// placement-v4.ts:314-327). Skipped until the right approach is
+// agreed.
+test.skip("1.122 regression (UNSOLVED): wide-side grandparents centered over their full kids' bbox", () => {
+  const fx = widePaternalSide();
+  const { positions } = placement(fx);
+
+  const D = positions.get("D")!;
+  const DS1 = positions.get("DS1")!;
+  const DS2 = positions.get("DS2")!;
+  const P3 = positions.get("P3")!;
+  const P4 = positions.get("P4")!;
+
+  const coupleMidpoint = (P3.x + HALF + P4.x + HALF) / 2;
+  const kidsCenters = [D, DS1, DS2].map((p) => p.x + HALF);
+  const kidsBbox = (Math.min(...kidsCenters) + Math.max(...kidsCenters)) / 2;
+  expect(
+    coupleMidpoint,
+    `P3+P4 couple midpoint (${coupleMidpoint}) should equal kids bbox center (${kidsBbox})`
+  ).toBe(kidsBbox);
 });

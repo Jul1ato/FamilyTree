@@ -188,6 +188,88 @@ export function cycle(): { indexes: TreeIndexes; focal: string } {
   return { indexes: ix, focal: "A" };
 }
 
+// Fixture — Childless ancestor-sibling alongside focal-line ancestor.
+// Mirrors the shape from screenshot 1.19.png:
+//   focal F has parent A (ancestor) and aunt C (ancestor-sibling).
+//   A and C share parents P1+P2 (a couple, both ancestors of F).
+//   C has NO descendants in the focal-line slice (childless or filtered).
+//
+// Pre-fix bug: C is "orphan" (no placed children at the time
+// placeAncestorRow(g=-1) builds its units), so bboxCenter([])=0 anchors
+// her at desiredCenter=0. The shift-everyone-left cascade then drags A
+// off focal's center, and the P1+P2 couple lands off-center over the
+// kids. Visually: kids not under their parents.
+export function childlessAncestorSibling(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("A").add("C").add("P1").add("P2")
+    .partner("P1", "P2")
+    .parent("A", "P1").parent("A", "P2")
+    .parent("C", "P1").parent("C", "P2")
+    .parent("F", "A")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Fixture — Focal with two siblings, no other relatives.
+// Mirrors the shape relevant to screenshot 1.20.png:
+//   focal F has 2 siblings S1, S2 sharing parents P1+P2.
+//
+// Pre-fix bug: placeFocalGenSiblings appends siblings to the right of
+// focal unconditionally. So focal at x=0, S1 at +SLOT, S2 at +2*SLOT.
+// The sibling group bbox-center is biased rightward of focal, so the
+// parent couple P1+P2 (centered over [F, S1, S2]) drifts right of F.
+// Each generation upstream inherits the drift.
+export function focalWithTwoSiblings(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("S1").add("S2").add("P1").add("P2")
+    .partner("P1", "P2")
+    .parent("F", "P1").parent("F", "P2")
+    .parent("S1", "P1").parent("S1", "P2")
+    .parent("S2", "P1").parent("S2", "P2")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Fixture — Asymmetric paternal/maternal sibling counts.
+// Mirrors the shape from screenshot 1.122.png: focal has both parents
+// classified as ancestors (so M+D form a couple in placeAncestorRow),
+// each side has its own grandparents, and the paternal side has 2
+// uncles vs. the maternal side's 1 aunt. The orphan ancestor-siblings
+// (uncles/aunt) extend each side's row width unequally, so the
+// paternal grandparent couple's desiredCenter sits noticeably to the
+// right of where it ends up after the MAX_INTER_UNIT_GAP=0 cap pulls
+// it tight against the maternal grandparent couple — visible in the
+// real-world screenshot as a parent couple drifting left of their
+// kids' bbox-center, with a bus that bends rightward to reach them.
+export function widePaternalSide(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("M").add("D")
+    .add("MS")
+    .add("DS1").add("DS2")
+    .add("P1").add("P2")
+    .add("P3").add("P4")
+    .partner("M", "D")
+    .partner("P1", "P2")
+    .partner("P3", "P4")
+    .parent("M", "P1").parent("M", "P2")
+    .parent("MS", "P1").parent("MS", "P2")
+    .parent("D", "P3").parent("D", "P4")
+    .parent("DS1", "P3").parent("DS1", "P4")
+    .parent("DS2", "P3").parent("DS2", "P4")
+    .parent("F", "M").parent("F", "D")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
 // Fixture 6 — 8 sibling families in one generation, 4 kids each.
 // All parents at the same y. Pre-V6: every family's busY =
 // (parentBottom + childTop) / 2, identical for all 8 → all buses overlap
