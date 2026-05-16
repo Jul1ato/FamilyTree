@@ -24,6 +24,7 @@
 /* eslint-disable react-hooks/refs */
 
 import {
+  memo,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -42,6 +43,11 @@ import {
   type PedigreeV3Layout as PedigreeLayout,
 } from "@/lib/tree/pedigree-v3";
 import { buildEdgePaths, edgeToPath } from "@/lib/tree/pedigree-v3/edge-paths";
+import {
+  buildGridIndex,
+  queryGrid,
+  type GridIndex,
+} from "@/lib/tree/pedigree-v3/spatial-index";
 import type { OutMsg as LayoutWorkerOut } from "@/lib/tree/layout.worker";
 import {
   loadTreePayload,
@@ -79,6 +85,10 @@ interface BaseState {
 
 interface LayoutState {
   layout: PedigreeLayout;
+  // Grid spatial index built in the worker alongside the layout.
+  // Used by cardsView to cull in O(visible cells) instead of O(nodes).
+  // Optional because the main-thread fallback may compute it later.
+  grid: GridIndex | null;
   layoutMs: number;
   canvasW: number;
   canvasH: number;
@@ -144,12 +154,19 @@ const FILTER_OPTIONS: ReadonlyArray<{
 
 // Card mount caps. Full PersonCard is heavier (avatar img, font work,
 // gradient backgrounds) so we cap mounted full cards at 1200; below
-// `LOW_DETAIL_SCALE` we switch to a stripped colored rect and let the
-// cap go high enough that no visible card gets dropped on a 13k tree
-// in "everyone" mode (which is what triggers the panning flicker).
+// `LOW_DETAIL_SCALE` we switch to a stripped colored rect.
+//
+// Historical context: the low-detail cap used to be 20000 so it could
+// hold the entire 13k "everyone" tree mounted at once and avoid the
+// cull-cutoff-shifts-on-pan flicker described at line ~149 of the
+// pre-Phase-3 file. With the grid spatial index now feeding the cull
+// (queryGrid below) the visible+overscan set is tightly bounded
+// regardless of zoom, so we can drop the cap to something the browser
+// can actually paint smoothly. 6000 covers the worst case (zoomed-out
+// "everyone" with the screen-px margin) with headroom.
 const LOW_DETAIL_SCALE = 0.35;
 const HARD_MOUNT_CAP = 1200;
-const LOW_DETAIL_MOUNT_CAP = 20000;
+const LOW_DETAIL_MOUNT_CAP = 6000;
 
 // Low-detail rendering for the LOD swap below LOW_DETAIL_SCALE. A
 // saturated solid fill made the zoom-out view look like a wallpaper of
@@ -193,6 +210,170 @@ interface FamilyTreeViewerV6Props {
   // family, delete person).
   canManagePrivacy?: boolean;
 }
+
+// Hoisted so React doesn't see a fresh object reference per render
+// and skip memo bailout in <FamilyPath>.
+const FAMILY_PATH_STYLE: React.CSSProperties = {
+  pointerEvents: "stroke",
+  transition:
+    "stroke 80ms linear, stroke-width 80ms linear, stroke-opacity 80ms linear",
+};
+
+// ── Card-component constants (used by <LowDetailCard> and
+// <FullDetailCardWrapper>). Hoisted so we don't allocate per render.
+// width/height/cursor/etc. are constant across every card; only the
+// transform (position) and a couple of focus/hidden modifiers vary.
+const FULL_CARD_BASE_STYLE: React.CSSProperties = {
+  position: "absolute",
+  left: 0,
+  top: 0,
+  width: SLOT.CARD_W,
+  height: SLOT.CARD_H,
+  contentVisibility: "auto",
+  containIntrinsicSize: `${SLOT.CARD_W}px ${SLOT.CARD_H}px`,
+};
+const LOW_CARD_BASE_STYLE: React.CSSProperties = {
+  position: "absolute",
+  left: 0,
+  top: 0,
+  width: SLOT.CARD_W,
+  height: SLOT.CARD_H,
+  borderRadius: 4,
+  cursor: "pointer",
+};
+const LOW_CARD_BG: Record<"M" | "V" | "X", string> = {
+  M: SIMPLE_CARD.M.bg,
+  V: SIMPLE_CARD.V.bg,
+  X: SIMPLE_CARD.X.bg,
+};
+const LOW_CARD_BORDER: Record<"M" | "V" | "X", string> = {
+  M: `1px solid ${SIMPLE_CARD.M.border}`,
+  V: `1px solid ${SIMPLE_CARD.V.border}`,
+  X: `1px solid ${SIMPLE_CARD.X.border}`,
+};
+const FOCUSED_BOX_SHADOW = "0 0 0 3px #0f172a";
+
+// One <path> per family. Memoized: with stable handler refs from the
+// parent, flipping `effectiveHoveredFamily` from key A → key B only
+// re-renders the two paths whose isHovered/isOther flipped instead of
+// reconciling all ~3k family paths every time hover/pin changes.
+interface FamilyPathProps {
+  familyKey: string;
+  d: string;
+  isHovered: boolean;
+  isOther: boolean;
+  onEnter: (key: string) => void;
+  onLeave: () => void;
+  onClick: (key: string) => void;
+}
+const FamilyPath = memo(function FamilyPath({
+  familyKey,
+  d,
+  isHovered,
+  isOther,
+  onEnter,
+  onLeave,
+  onClick,
+}: FamilyPathProps) {
+  return (
+    <path
+      d={d}
+      data-line="true"
+      fill="none"
+      stroke={isHovered ? "#2563eb" : "#94a3b8"}
+      strokeWidth={isHovered ? 2.5 : 1.5}
+      strokeOpacity={isOther ? 0.18 : 1}
+      strokeLinecap="butt"
+      vectorEffect="non-scaling-stroke"
+      style={FAMILY_PATH_STYLE}
+      onPointerEnter={() => onEnter(familyKey)}
+      onPointerLeave={onLeave}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(familyKey);
+      }}
+    />
+  );
+});
+
+// Low-detail card (used at zoom < LOW_DETAIL_SCALE). Memoized so a card
+// whose position/focus/hidden hasn't changed doesn't re-render when the
+// parent's `cardsView` memo re-runs after a pan. The only per-card
+// allocation is the small style object below — and that allocation is
+// gated by React.memo: it runs only when the inputs actually change.
+interface LowDetailCardProps {
+  id: string;
+  left: number;
+  top: number;
+  gender: "M" | "V" | "X";
+  hidden: boolean;
+  focused: boolean;
+  onClick: (id: string) => void;
+}
+const LowDetailCard = memo(function LowDetailCard({
+  id,
+  left,
+  top,
+  gender,
+  hidden,
+  focused,
+  onClick,
+}: LowDetailCardProps) {
+  // Position via transform (compositor-only) instead of left/top
+  // (layout-affecting). `translate3d` keeps the element on a GPU layer.
+  const style: React.CSSProperties = {
+    ...LOW_CARD_BASE_STYLE,
+    background: LOW_CARD_BG[gender],
+    border: LOW_CARD_BORDER[gender],
+    transform: `translate3d(${left}px, ${top}px, 0)`,
+    boxShadow: focused ? FOCUSED_BOX_SHADOW : undefined,
+    opacity: hidden ? 0.45 : 1,
+  };
+  return (
+    <div
+      data-node="true"
+      role="button"
+      tabIndex={-1}
+      onClick={() => onClick(id)}
+      style={style}
+    />
+  );
+});
+
+// Full-detail card wrapper. Same memoization story as LowDetailCard:
+// during pan, the per-card render is skipped because position +
+// focused don't change. Inside, the existing PersonCard remains
+// React.memo'd (see components/tree/PersonCard.tsx).
+interface FullDetailCardWrapperProps {
+  left: number;
+  top: number;
+  person: TreePerson;
+  focused: boolean;
+  onFocus: (id: string) => void;
+}
+const FullDetailCardWrapper = memo(function FullDetailCardWrapper({
+  left,
+  top,
+  person,
+  focused,
+  onFocus,
+}: FullDetailCardWrapperProps) {
+  const style: React.CSSProperties = {
+    ...FULL_CARD_BASE_STYLE,
+    transform: `translate3d(${left}px, ${top}px, 0)`,
+  };
+  return (
+    <div data-node="true" style={style}>
+      <PersonCard
+        person={person}
+        focused={focused}
+        inLineage={false}
+        dimmed={false}
+        onFocus={onFocus}
+      />
+    </div>
+  );
+});
 
 export function FamilyTreeViewerV6({
   treeId,
@@ -354,30 +535,74 @@ export function FamilyTreeViewerV6({
     []
   );
 
-  // Viewport version counter — bumped (rAF-throttled) on every
-  // pan/zoom. Cards re-derive their visible set when this changes.
+  // Viewport version counter — bumped on every pan/zoom so cards
+  // re-derive their visible set. Two-rate scheduling:
+  //   - idle / programmatic: rAF (60 Hz) — keeps tweens & inertia
+  //     snappy.
+  //   - active pointer / wheel gesture: setTimeout (~6 Hz) — the
+  //     canvas transform updates at 60 Hz via writeTransform; only
+  //     the React cull lags. The 200 px viewport margin keeps cards
+  //     mounted between refreshes. On gesture end we always fire one
+  //     immediate bump so the cull snaps to the final viewport.
   const [viewVer, setViewVer] = useState(0);
   const viewVerRafRef = useRef<number | null>(null);
+  const gestureActiveRef = useRef(false);
+  const cullTimerRef = useRef<number | null>(null);
+  const GESTURE_CULL_MS = 160;
   const scheduleViewBump = useCallback(() => {
+    if (gestureActiveRef.current) {
+      if (cullTimerRef.current !== null) return;
+      cullTimerRef.current = window.setTimeout(() => {
+        cullTimerRef.current = null;
+        setViewVer((v) => v + 1);
+      }, GESTURE_CULL_MS);
+      return;
+    }
     if (viewVerRafRef.current !== null) return;
     viewVerRafRef.current = requestAnimationFrame(() => {
       viewVerRafRef.current = null;
       setViewVer((v) => v + 1);
     });
   }, []);
+  // Called when a gesture ends — clears the throttle and snaps the
+  // cull to the final viewport in one render. No-op if no gesture
+  // was active (e.g. a plain card/line click) so click-storms don't
+  // each force an extra render.
+  const endGestureCull = useCallback(() => {
+    if (!gestureActiveRef.current) return;
+    gestureActiveRef.current = false;
+    if (cullTimerRef.current !== null) {
+      clearTimeout(cullTimerRef.current);
+      cullTimerRef.current = null;
+    }
+    setViewVer((v) => v + 1);
+  }, []);
 
-  const applyTransform = useCallback(() => {
+  // Pure DOM write — no React work, no scheduling. Safe to call from
+  // a post-commit layout effect because it cannot cause another render.
+  const writeTransform = useCallback(() => {
     const el = canvasRef.current;
     if (!el) return;
     el.style.transform = `translate3d(${txRef.current}px, ${tyRef.current}px, 0) scale(${scaleRef.current})`;
+  }, []);
+
+  // Used by input/animation handlers: write the transform AND schedule
+  // a viewport-version bump so culling re-derives. Distinct from
+  // writeTransform because the post-commit re-apply (below) must NOT
+  // bump viewVer — that bump would re-render → effect → bump → render…
+  // an unconditional 60 Hz idle loop. See plan doc for the full trace.
+  const applyTransform = useCallback(() => {
+    writeTransform();
     const pct = Math.round(scaleRef.current * 100);
     setScaleDisplay((prev) => (prev !== pct ? pct : prev));
     scheduleViewBump();
-  }, [scheduleViewBump]);
+  }, [writeTransform, scheduleViewBump]);
 
-  // Re-apply transform after every render (React resets inline style)
+  // Re-apply transform after every render (React resets inline style).
+  // writeTransform is intentionally used here instead of applyTransform
+  // so this effect cannot feed itself by scheduling a new viewVer.
   useLayoutEffect(() => {
-    applyTransform();
+    writeTransform();
   });
 
   // Cached viewport rect — wheel and pointer-move handlers fire dozens
@@ -638,6 +863,7 @@ export function FamilyTreeViewerV6({
       const layoutMs =
         start !== undefined ? performance.now() - start : 0;
       const layout = ev.data.layout;
+      const grid = ev.data.grid;
       const gens =
         layout.nodes.size === 0
           ? 0
@@ -648,6 +874,7 @@ export function FamilyTreeViewerV6({
             );
       setLayoutState({
         layout,
+        grid,
         layoutMs,
         canvasW: Math.round(layout.bbox.w + SLOT.SLOT_W * 2),
         canvasH: Math.round(layout.bbox.h + SLOT.ROW_H * 2),
@@ -676,6 +903,15 @@ export function FamilyTreeViewerV6({
     const w = workerRef.current;
     if (!w) return;
     const id = ++reqIdRef.current;
+    // Drop any start-times for older, now-superseded requests so the
+    // Map can't grow unbounded under rapid focus changes. The worker
+    // listener already discards mismatched ids, so any older entries
+    // are by definition orphaned.
+    if (requestStartRef.current.size > 0) {
+      for (const k of requestStartRef.current.keys()) {
+        if (k < id) requestStartRef.current.delete(k);
+      }
+    }
     requestStartRef.current.set(id, performance.now());
     w.postMessage({
       type: "compute-v3",
@@ -718,8 +954,18 @@ export function FamilyTreeViewerV6({
               (m, n) => Math.max(m, n.gen),
               0
             );
+      const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+      const grid = buildGridIndex(
+        layout.nodes,
+        SLOT.CARD_W,
+        SLOT.CARD_H,
+        slotPad,
+        layout.bbox.w,
+        layout.bbox.h,
+      );
       setLayoutState({
         layout,
+        grid,
         layoutMs: t1 - t0,
         canvasW: Math.round(layout.bbox.w + SLOT.SLOT_W * 2),
         canvasH: Math.round(layout.bbox.h + SLOT.ROW_H * 2),
@@ -941,6 +1187,9 @@ export function FamilyTreeViewerV6({
       if (wheelIdleRef.current != null) clearTimeout(wheelIdleRef.current);
       wheelIdleRef.current = window.setTimeout(() => {
         wheelIdleRef.current = null;
+        // Wheel gesture is over → close the cull-throttle window and
+        // do a final viewport refresh.
+        endGestureCull();
         const v = wheelPanVelRef.current;
         const sprang = springScaleIntoBounds();
         if (!sprang && Math.hypot(v.vx, v.vy) >= INERTIA_STOP) {
@@ -952,6 +1201,9 @@ export function FamilyTreeViewerV6({
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      // Each wheel tick keeps the gesture active; the idle timer above
+      // is what eventually clears it.
+      gestureActiveRef.current = true;
       // Any wheel kills in-flight tween/inertia so the user never
       // fights the animation.
       if (rafRef.current != null) {
@@ -1006,7 +1258,7 @@ export function FamilyTreeViewerV6({
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
     return () => vp.removeEventListener("wheel", onWheel);
-  }, [zoomAt, applyTransform, springScaleIntoBounds, startInertia, layoutState]);
+  }, [zoomAt, applyTransform, springScaleIntoBounds, startInertia, endGestureCull, layoutState]);
 
   const panRef = useRef<{
     x: number;
@@ -1025,6 +1277,7 @@ export function FamilyTreeViewerV6({
       if (target?.closest('[data-line="true"]')) return;
       cancelAnimations();
       e.currentTarget.setPointerCapture(e.pointerId);
+      gestureActiveRef.current = true;
       panRef.current = {
         x: e.clientX,
         y: e.clientY,
@@ -1070,6 +1323,11 @@ export function FamilyTreeViewerV6({
       } catch {
         /* noop */
       }
+      // End the cull-throttle window: refresh culling once now so the
+      // visible set snaps to wherever the pan ended. Inertia (below)
+      // is a programmatic animation, not a user gesture, so it gets
+      // the regular rAF schedule.
+      endGestureCull();
       if (!wasPanning) return;
       const samples = velSamplesRef.current;
       if (samples.length < 2) return;
@@ -1089,7 +1347,7 @@ export function FamilyTreeViewerV6({
       velSamplesRef.current.length = 0;
       startInertia(vx, vy);
     },
-    [startInertia]
+    [startInertia, endGestureCull]
   );
 
   // Tweened button zoom — anchors at viewport center so buttons feel
@@ -1114,10 +1372,27 @@ export function FamilyTreeViewerV6({
     [animateTo]
   );
 
+  // Depend on the edges array directly so a layout result that produces
+  // the same edge reference (worker-side stability) can skip the rebuild.
+  // Today layoutState always changes => edges always changes; this is
+  // future-proofing for the worker-side dedupe in 2B.
+  const edgesForPaths = layoutState?.layout.edges ?? null;
   const edgePaths = useMemo(() => {
-    if (!layoutState) return null;
-    return buildEdgePaths(layoutState.layout.edges);
-  }, [layoutState]);
+    if (!edgesForPaths) return null;
+    return buildEdgePaths(edgesForPaths);
+  }, [edgesForPaths]);
+
+  // Stable handler refs for <FamilyPath>. Recreating these inline per
+  // render would defeat the memo bailout below.
+  const handleFamilyEnter = useCallback((key: string) => {
+    setHoveredFamily(key);
+  }, []);
+  const handleFamilyLeave = useCallback(() => {
+    setHoveredFamily(null);
+  }, []);
+  const handleFamilyClick = useCallback((key: string) => {
+    setPinnedFamily(key);
+  }, []);
 
   // Sanity-check the highlight key against the current layout. If hover
   // or pin state was set against an OLD layout and we re-rendered with a
@@ -1223,7 +1498,10 @@ export function FamilyTreeViewerV6({
       visMinY = -Infinity,
       visMaxY = Infinity;
     if (vpRect && s > 0) {
-      const margin = 200;
+      // Margin in *screen px* so it doesn't collapse to nothing at
+      // low zoom (200 / 0.1 = 2000 canvas px keeps the overscan
+      // generous enough to hide cull pops during fast pans).
+      const margin = 200 / s;
       visMinX = -tx / s - margin;
       visMaxX = (vpRect.width - tx) / s + margin;
       visMinY = -ty / s - margin;
@@ -1233,7 +1511,24 @@ export function FamilyTreeViewerV6({
     const cap = lowDetail ? LOW_DETAIL_MOUNT_CAP : HARD_MOUNT_CAP;
     const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
     const out: React.ReactNode[] = [];
-    for (const [id, n] of layoutState.layout.nodes) {
+    // Prefer the worker-built grid index. The grid returns candidate
+    // ids whose card *might* overlap the visible rect; each card is
+    // then precision-tested below (a card in a cell that's only
+    // clipping a corner of the query may fall fully outside it).
+    // Generators emit duplicate ids for cards spanning multiple
+    // visible cells; the `seen` Set drops them at near-zero cost.
+    const grid = layoutState.grid;
+    const seen = grid ? new Set<string>() : null;
+    const idIter: Iterable<string> = grid
+      ? queryGrid(grid, visMinX, visMinY, visMaxX, visMaxY)
+      : layoutState.layout.nodes.keys();
+    for (const id of idIter) {
+      if (seen) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      const n = layoutState.layout.nodes.get(id);
+      if (!n) continue;
       const cardLeft = n.x + slotPad;
       const cardRight = cardLeft + SLOT.CARD_W;
       const cardBottom = n.y + SLOT.CARD_H;
@@ -1248,53 +1543,28 @@ export function FamilyTreeViewerV6({
       const person = base.indexes.personById.get(id);
       if (!person) continue;
       if (lowDetail) {
-        const isFocused = id === currentFocusId;
-        const simple = SIMPLE_CARD[person.gender];
         out.push(
-          <div
+          <LowDetailCard
             key={id}
-            data-node="true"
-            role="button"
-            tabIndex={-1}
-            onClick={() => navigateToFocus(id)}
-            style={{
-              position: "absolute",
-              left: cardLeft,
-              top: n.y,
-              width: SLOT.CARD_W,
-              height: SLOT.CARD_H,
-              background: simple.bg,
-              border: `1px solid ${simple.border}`,
-              borderRadius: 4,
-              boxShadow: isFocused ? "0 0 0 3px #0f172a" : undefined,
-              opacity: person.hidden ? 0.45 : 1,
-              cursor: "pointer",
-            }}
+            id={id}
+            left={cardLeft}
+            top={n.y}
+            gender={person.gender}
+            hidden={Boolean(person.hidden)}
+            focused={id === currentFocusId}
+            onClick={navigateToFocus}
           />
         );
       } else {
         out.push(
-          <div
+          <FullDetailCardWrapper
             key={id}
-            data-node="true"
-            style={{
-              position: "absolute",
-              left: cardLeft,
-              top: n.y,
-              width: SLOT.CARD_W,
-              height: SLOT.CARD_H,
-              contentVisibility: "auto",
-              containIntrinsicSize: `${SLOT.CARD_W}px ${SLOT.CARD_H}px`,
-            }}
-          >
-            <PersonCard
-              person={person}
-              focused={id === currentFocusId}
-              inLineage={false}
-              dimmed={false}
-              onFocus={navigateToFocus}
-            />
-          </div>
+            left={cardLeft}
+            top={n.y}
+            person={person}
+            focused={id === currentFocusId}
+            onFocus={navigateToFocus}
+          />
         );
       }
       if (out.length >= cap) break;
@@ -1644,39 +1914,21 @@ export function FamilyTreeViewerV6({
                       />
                     );
                   })
-              : edgePaths.familyPaths.map((fp) => {
-                  const isHovered = effectiveHoveredFamily === fp.familyKey;
-                  const isOther =
-                    effectiveHoveredFamily !== null &&
-                    effectiveHoveredFamily !== fp.familyKey;
-                  return (
-                    <path
-                      key={fp.familyKey}
-                      d={fp.d}
-                      data-line="true"
-                      fill="none"
-                      stroke={isHovered ? "#2563eb" : "#94a3b8"}
-                      strokeWidth={isHovered ? 2.5 : 1.5}
-                      strokeOpacity={isOther ? 0.18 : 1}
-                      strokeLinecap="butt"
-                      vectorEffect="non-scaling-stroke"
-                      style={{
-                        pointerEvents: "stroke",
-                        transition:
-                          "stroke 80ms linear, stroke-width 80ms linear, stroke-opacity 80ms linear",
-                      }}
-                      onPointerEnter={() => setHoveredFamily(fp.familyKey)}
-                      onPointerLeave={() => setHoveredFamily(null)}
-                      onClick={(e) => {
-                        // Pin (or replace pin with) this family. Stop
-                        // propagation so the viewport's background-click
-                        // handler doesn't immediately clear it.
-                        e.stopPropagation();
-                        setPinnedFamily(fp.familyKey);
-                      }}
-                    />
-                  );
-                })}
+              : edgePaths.familyPaths.map((fp) => (
+                  <FamilyPath
+                    key={fp.familyKey}
+                    familyKey={fp.familyKey}
+                    d={fp.d}
+                    isHovered={effectiveHoveredFamily === fp.familyKey}
+                    isOther={
+                      effectiveHoveredFamily !== null &&
+                      effectiveHoveredFamily !== fp.familyKey
+                    }
+                    onEnter={handleFamilyEnter}
+                    onLeave={handleFamilyLeave}
+                    onClick={handleFamilyClick}
+                  />
+                ))}
             {edgePaths.longBusCurves && (
               <path
                 d={edgePaths.longBusCurves}

@@ -23,9 +23,11 @@ import { buildIndexes, type TreeIndexes } from "./indexes";
 import { computeLayout, type TreeLayout } from "./layout";
 import {
   computePedigreeLayoutV3,
+  SLOT,
   type FilterMode,
   type PedigreeV3Layout,
 } from "./pedigree-v3";
+import { buildGridIndex, type GridIndex } from "./pedigree-v3/spatial-index";
 import type { TreePayload } from "./types";
 
 type InMsg =
@@ -43,7 +45,7 @@ type InMsg =
 
 export type OutMsg =
   | { type: "layout"; id: number; layout: TreeLayout }
-  | { type: "layout-v3"; id: number; layout: PedigreeV3Layout }
+  | { type: "layout-v3"; id: number; layout: PedigreeV3Layout; grid: GridIndex }
   | { type: "lineage"; id: number; focusedId: string; ids: string[] };
 
 let indexes: TreeIndexes | null = null;
@@ -88,7 +90,19 @@ self.addEventListener("message", (ev: MessageEvent<InMsg>) => {
       gensUp: msg.gensUp,
       gensDown: msg.gensDown,
     });
-    const out: OutMsg = { type: "layout-v3", id: msg.id, layout };
+    // Build a grid spatial index in the same worker tick so the main
+    // thread never sees the O(nodes) build cost. Cell size 512 px is
+    // tuned for the 210×70 card / 260×200 slot geometry.
+    const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+    const grid = buildGridIndex(
+      layout.nodes,
+      SLOT.CARD_W,
+      SLOT.CARD_H,
+      slotPad,
+      layout.bbox.w,
+      layout.bbox.h,
+    );
+    const out: OutMsg = { type: "layout-v3", id: msg.id, layout, grid };
     (self as unknown as Worker).postMessage(out);
     return;
   }
