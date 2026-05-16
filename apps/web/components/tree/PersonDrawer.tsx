@@ -25,6 +25,7 @@ import {
   type UpdatePersonResult,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { PersonPicker } from "./PersonPicker";
+import DateInput from "./DateInput";
 import { useT } from "@/lib/i18n/context";
 import { compressImageForUpload } from "@/lib/image";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
@@ -1116,8 +1117,12 @@ function EditForm({
       surname: person.surname,
       nickname: person.nickname,
       gender: person.gender,
-      birthDateRaw: person.birthRaw ?? "",
-      deathDateRaw: person.deathRaw ?? "",
+      // Initialize from the decoded ISO date (person.birth) rather than
+      // the raw form, so legacy Haza-packed integers never appear in the
+      // edit UI. The state field name is kept for diff continuity — it
+      // now holds a clean YYYY[-MM[-DD]] string.
+      birthDateRaw: person.birth ?? "",
+      deathDateRaw: person.death ?? "",
       alive: person.alive,
       notes: person.notes ?? "",
       isPlaceholder: person.isPlaceholder,
@@ -1259,19 +1264,17 @@ function EditForm({
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label={t("birth")}>
-          <input
+          <DateInput
             value={form.birthDateRaw}
-            onChange={(e) => setForm({ ...form, birthDateRaw: e.target.value })}
-            placeholder={t("datePlaceholder")}
-            className={inputCls}
+            onChange={(iso) => setForm({ ...form, birthDateRaw: iso })}
+            ariaLabel={t("birth")}
           />
         </Field>
         <Field label={t("death")}>
-          <input
+          <DateInput
             value={form.deathDateRaw}
-            onChange={(e) => setForm({ ...form, deathDateRaw: e.target.value })}
-            placeholder={t("datePlaceholder")}
-            className={inputCls}
+            onChange={(iso) => setForm({ ...form, deathDateRaw: iso })}
+            ariaLabel={t("death")}
           />
         </Field>
       </div>
@@ -2070,6 +2073,7 @@ function parsableDate(raw: string): string | null {
   const s = raw.trim();
   if (!s) return null;
   if (/^\d{4}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}$/.test(s)) return s;
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   if (/^\d{2}-\d{2}-\d{4}$/.test(s)) return s;
   return null;

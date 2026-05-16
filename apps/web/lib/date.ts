@@ -4,14 +4,14 @@
 // (empty, null, undecoded Haza packed integer, partial ISO) returns
 // null so the UI just omits the field.
 
-const DUTCH_MONTHS = [
+export const DUTCH_MONTHS = [
   "jan", "feb", "mrt", "apr", "mei", "jun",
   "jul", "aug", "sep", "okt", "nov", "dec",
 ] as const;
 
-type Parsed = { y: number; m: number | null; d: number | null };
+export type DateParts = { y: number; m: number | null; d: number | null };
 
-function parse(input: string | null | undefined): Parsed | null {
+export function parseDateParts(input: string | null | undefined): DateParts | null {
   if (!input) return null;
   const s = input.trim();
   if (!s) return null;
@@ -40,7 +40,7 @@ function parse(input: string | null | undefined): Parsed | null {
   return null;
 }
 
-function valid(y: number, m: number | null, d: number | null): Parsed | null {
+function valid(y: number, m: number | null, d: number | null): DateParts | null {
   if (!Number.isInteger(y) || y < 1 || y > 9999) return null;
   // Invalid month? Drop month+day, keep year — matches the decoder's
   // "year only" fallback for precision-flagged year-only entries.
@@ -50,7 +50,7 @@ function valid(y: number, m: number | null, d: number | null): Parsed | null {
 }
 
 export function formatDateEuropean(input: string | null | undefined): string | null {
-  const p = parse(input);
+  const p = parseDateParts(input);
   if (!p) return null;
   if (p.m === null) return String(p.y);
   const month = DUTCH_MONTHS[p.m - 1];
@@ -59,6 +59,6 @@ export function formatDateEuropean(input: string | null | undefined): string | n
 }
 
 export function yearOf(input: string | null | undefined): string | null {
-  const p = parse(input);
+  const p = parseDateParts(input);
   return p ? String(p.y) : null;
 }
