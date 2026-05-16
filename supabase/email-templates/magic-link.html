@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="nl">
+  <body style="margin:0;padding:0;background:#F4F4F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F4F4F5;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
+            <tr>
+              <td style="background:#0F172A;padding:20px 28px;color:#FFFFFF;font-size:14px;font-weight:600;letter-spacing:0.02em;">
+                Stamboom · Family Tree
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:28px;">
+                <h1 style="margin:0 0 8px;font-size:20px;font-weight:600;color:#0F172A;">Uw inloglink</h1>
+                <p style="margin:0 0 16px;font-size:14px;line-height:1.55;color:#334155;">
+                  Klik op de knop hieronder om in te loggen zonder wachtwoord. De link verloopt over 1 uur.
+                </p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
+                  <tr>
+                    <td style="border-radius:8px;background:#0F172A;">
+                      <a href="{{ .ConfirmationURL }}"
+                        style="display:inline-block;padding:10px 20px;font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:8px;">
+                        Inloggen
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+
+                <hr style="border:none;border-top:1px solid #E2E8F0;margin:24px 0;" />
+
+                <h2 style="margin:0 0 8px;font-size:18px;font-weight:600;color:#0F172A;">Your sign-in link</h2>
+                <p style="margin:0 0 16px;font-size:14px;line-height:1.55;color:#334155;">
+                  Click the button below to sign in without a password. The link expires in 1 hour.
+                </p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">
+                  <tr>
+                    <td style="border-radius:8px;background:#0F172A;">
+                      <a href="{{ .ConfirmationURL }}"
+                        style="display:inline-block;padding:10px 20px;font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:8px;">
+                        Sign in
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+
+                <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#64748B;">
+                  Werkt de knop niet? · Button not working? Copy &amp; paste:<br />
+                  <a href="{{ .ConfirmationURL }}" style="color:#1D4ED8;word-break:break-all;">{{ .ConfirmationURL }}</a>
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:16px 28px;background:#F8FAFC;border-top:1px solid #E2E8F0;">
+                <p style="margin:0;font-size:11px;line-height:1.5;color:#64748B;">
+                  Heeft u deze e-mail niet aangevraagd? Negeer dit bericht; uw account blijft veilig.<br />
+                  Didn't request this email? Ignore it; your account stays safe.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
