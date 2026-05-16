@@ -211,7 +211,6 @@ const en = {
   confirmPasswordLabel: "Confirm password",
   showPassword: "Show",
   hidePassword: "Hide",
-  passwordsDontMatch: "Passwords don't match.",
   createAccount: "Create account",
   signIn: "Sign in",
   continueWithGoogle: "Continue with Google",
@@ -280,7 +279,6 @@ const en = {
   // PersonDrawer — edit form
   updating: "Updating…",
   update: "Update",
-  cancel: "Cancel",
   genderMaleOption: "Male",
   genderFemaleOption: "Female",
   genderUnknownOption: "Unknown / non-binary",
@@ -574,7 +572,6 @@ const nl: TranslationDict = {
   confirmPasswordLabel: "Wachtwoord bevestigen",
   showPassword: "Tonen",
   hidePassword: "Verbergen",
-  passwordsDontMatch: "Wachtwoorden komen niet overeen.",
   createAccount: "Account aanmaken",
   signIn: "Inloggen",
   continueWithGoogle: "Doorgaan met Google",
@@ -643,7 +640,6 @@ const nl: TranslationDict = {
   // PersonDrawer — edit form
   updating: "Opslaan…",
   update: "Opslaan",
-  cancel: "Annuleren",
   genderMaleOption: "Man",
   genderFemaleOption: "Vrouw",
   genderUnknownOption: "Onbekend / non-binair",
