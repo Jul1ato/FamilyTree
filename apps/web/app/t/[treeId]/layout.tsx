@@ -6,7 +6,7 @@ import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { getT } from "@/lib/i18n/server";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { AccountMenu } from "@/components/AccountMenu";
 import { RequestAccessButton } from "./RequestAccessButton";
 
 // Tree row + trash count rarely change per tab click but were re-queried
@@ -177,8 +177,11 @@ export default async function TreeLayout({
           >
             {t("navTrash")}{trashCount ? ` (${trashCount})` : ""}
           </Link>
-          <span>{user.email}</span>
-          <LanguageSwitcher />
+          <AccountMenu
+            email={user.email ?? ""}
+            role={roleLabel}
+            treeName={tree.name}
+          />
         </div>
       </header>
       <div className="flex-1">{children}</div>

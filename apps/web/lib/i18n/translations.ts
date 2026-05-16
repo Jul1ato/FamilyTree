@@ -21,6 +21,17 @@ const en = {
   signOut: "Sign out",
   noTreesYetBefore: "You don't have any trees yet. Import one via the CLI in",
 
+  // Account menu / page
+  accountMenu: "Account menu",
+  signedIn: "Signed in",
+  language: "Language",
+  account: "Account",
+  accountIntro: "Your account details, language, and session.",
+  profile: "Profile",
+  session: "Session",
+  signedInWithEmail: "Signed in with email",
+  signedInWithGoogle: "Signed in with Google",
+
   // Import page
   importAFamilyTree: "Import a family tree",
   back: "Back",
@@ -316,6 +327,17 @@ const nl: TranslationDict = {
   importHzb: "Importeer .hzb",
   signOut: "Uitloggen",
   noTreesYetBefore: "U heeft nog geen bomen. Importeer er een via de CLI in",
+
+  // Account menu / page
+  accountMenu: "Accountmenu",
+  signedIn: "Ingelogd",
+  language: "Taal",
+  account: "Account",
+  accountIntro: "Uw accountgegevens, taal en sessie.",
+  profile: "Profiel",
+  session: "Sessie",
+  signedInWithEmail: "Ingelogd met e-mail",
+  signedInWithGoogle: "Ingelogd met Google",
 
   // Import page
   importAFamilyTree: "Importeer een stamboom",

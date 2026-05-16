@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { getT } from "@/lib/i18n/server";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { AccountMenu } from "@/components/AccountMenu";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
@@ -40,8 +40,7 @@ export default async function TreesPage() {
           >
             {t("importHzb")}
           </Link>
-          <SignOutButton label={t("signOut")} />
-          <LanguageSwitcher />
+          <AccountMenu email={user.email ?? ""} />
         </div>
       </div>
 
@@ -78,22 +77,3 @@ export default async function TreesPage() {
   );
 }
 
-function SignOutButton({ label }: { label: string }) {
-  async function signOut() {
-    "use server";
-    const { redirect } = await import("next/navigation");
-    const db = await createSupabaseServerClient();
-    await db.auth.signOut();
-    redirect("/login");
-  }
-  return (
-    <form action={signOut}>
-      <button
-        type="submit"
-        className="text-sm text-neutral-600 underline underline-offset-4 hover:text-neutral-900"
-      >
-        {label}
-      </button>
-    </form>
-  );
-}
