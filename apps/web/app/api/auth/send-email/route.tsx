@@ -1,0 +1,153 @@
+import { NextResponse } from "next/server";
+import { Webhook } from "standardwebhooks";
+import { render } from "@react-email/render";
+import { Resend } from "resend";
+import AuthEmail from "@/emails/AuthEmail";
+import { emailCopy, type AuthEmailAction } from "@/emails/copy";
+import { serviceSupabase } from "@/lib/supabase/service";
+import type { Locale } from "@/lib/i18n/translations";
+
+export const runtime = "nodejs";
+
+// Payload Supabase POSTs to a Send-Email Auth Hook.
+// https://supabase.com/docs/guides/auth/auth-hooks/send-email-hook
+type SendEmailPayload = {
+  user: {
+    id: string;
+    email: string;
+    user_metadata?: Record<string, unknown> | null;
+  };
+  email_data: {
+    token: string;
+    token_hash: string;
+    redirect_to: string;
+    email_action_type: AuthEmailAction;
+    site_url: string;
+    token_new?: string;
+    token_hash_new?: string;
+    // Supabase calls this just "new_email" inside the email_data for change flows
+    new_email?: string;
+  };
+};
+
+const APP_NAME = { nl: "Stamboom", en: "Family Tree" };
+
+function buildActionUrl(p: SendEmailPayload): string {
+  const { email_data } = p;
+  // The verification link Supabase wants the user to hit. Build the
+  // canonical verify URL that auth/verify accepts.
+  const u = new URL("/auth/v1/verify", email_data.site_url);
+  u.searchParams.set("token", email_data.token_hash);
+  u.searchParams.set("type", email_data.email_action_type);
+  u.searchParams.set("redirect_to", email_data.redirect_to);
+  return u.toString();
+}
+
+async function localeForUser(userId: string): Promise<Locale> {
+  // Read with service role so RLS doesn't block us (the webhook runs
+  // anonymously). Falls back to "nl" on any error.
+  try {
+    const sv = serviceSupabase();
+    const { data } = await sv
+      .from("profiles")
+      .select("locale")
+      .eq("id", userId)
+      .maybeSingle();
+    const v = data?.locale;
+    if (v === "nl" || v === "en") return v;
+  } catch {
+    /* fall through */
+  }
+  return "nl";
+}
+
+export async function POST(req: Request) {
+  const secret = process.env.AUTH_HOOK_SECRET;
+  const resendKey = process.env.RESEND_API_KEY;
+  const fromAddress =
+    process.env.AUTH_EMAIL_FROM ?? "Stamboom <noreply@stamboom.xyz>";
+
+  if (!secret || !resendKey) {
+    return NextResponse.json(
+      { error: "send-email hook not configured (AUTH_HOOK_SECRET / RESEND_API_KEY missing)" },
+      { status: 500 }
+    );
+  }
+
+  // 1) Verify the webhook signature so only Supabase can trigger sends.
+  const raw = await req.text();
+  let payload: SendEmailPayload;
+  try {
+    // Supabase ships the secret prefixed with "v1,whsec_…"; strip the
+    // version tag because the standardwebhooks SDK expects the base64
+    // secret alone.
+    const cleanSecret = secret.replace(/^v1,whsec_/, "").replace(/^whsec_/, "");
+    const wh = new Webhook(cleanSecret);
+    payload = wh.verify(raw, {
+      "webhook-id": req.headers.get("webhook-id") ?? "",
+      "webhook-timestamp": req.headers.get("webhook-timestamp") ?? "",
+      "webhook-signature": req.headers.get("webhook-signature") ?? "",
+    }) as SendEmailPayload;
+  } catch (err) {
+    console.error("[send-email] signature verification failed", err);
+    return NextResponse.json({ error: "bad signature" }, { status: 401 });
+  }
+
+  // 2) Resolve the user's preferred locale.
+  const locale = await localeForUser(payload.user.id);
+
+  // 3) Build copy + URL for this action.
+  const ctaUrl = buildActionUrl(payload);
+  const copy = emailCopy(payload.email_data.email_action_type, locale, {
+    email: payload.user.email,
+    newEmail: payload.email_data.new_email,
+    token: payload.email_data.token,
+  });
+
+  // 4) Render the email.
+  const html = await render(
+    <AuthEmail
+      headline={copy.headline}
+      preheader={copy.preheader}
+      body={copy.body}
+      cta={copy.cta}
+      ctaUrl={copy.cta ? ctaUrl : undefined}
+      token={payload.email_data.email_action_type === "reauthentication"
+        ? payload.email_data.token
+        : undefined}
+      footer={copy.footer}
+      appName={APP_NAME[locale]}
+    />
+  );
+  const text = await render(
+    <AuthEmail
+      headline={copy.headline}
+      preheader={copy.preheader}
+      body={copy.body}
+      cta={copy.cta}
+      ctaUrl={copy.cta ? ctaUrl : undefined}
+      token={payload.email_data.email_action_type === "reauthentication"
+        ? payload.email_data.token
+        : undefined}
+      footer={copy.footer}
+      appName={APP_NAME[locale]}
+    />,
+    { plainText: true }
+  );
+
+  // 5) Send via Resend.
+  const resend = new Resend(resendKey);
+  const { error } = await resend.emails.send({
+    from: fromAddress,
+    to: payload.user.email,
+    subject: copy.subject,
+    html,
+    text,
+  });
+  if (error) {
+    console.error("[send-email] resend failed", error);
+    return NextResponse.json({ error: error.message }, { status: 502 });
+  }
+
+  return NextResponse.json({ ok: true });
+}
