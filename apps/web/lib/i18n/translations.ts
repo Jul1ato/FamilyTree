@@ -37,6 +37,16 @@ const en = {
   displayNameSaved: "Saved.",
   save: "Save",
   saving: "Saving…",
+  forgotPassword: "Forgot password?",
+  forgotPasswordTitle: "Reset your password",
+  forgotPasswordHelp:
+    "Enter your email and we'll send you a link to choose a new password.",
+  forgotPasswordSent:
+    "If an account exists for {email}, a reset link is on its way. Check your inbox and spam folder.",
+  sendResetLink: "Send reset link",
+  resetPasswordTitle: "Choose a new password",
+  resetPasswordHelp: "You're signed in as {email}. Pick a new password below.",
+  setNewPassword: "Set new password",
   changeEmail: "Change email",
   changeEmailHelp:
     "We'll send a confirmation link to the new address. The change takes effect once you click it.",
@@ -386,6 +396,16 @@ const nl: TranslationDict = {
   displayNameSaved: "Opgeslagen.",
   save: "Opslaan",
   saving: "Opslaan…",
+  forgotPassword: "Wachtwoord vergeten?",
+  forgotPasswordTitle: "Wachtwoord opnieuw instellen",
+  forgotPasswordHelp:
+    "Voer uw e-mailadres in en we sturen u een link om een nieuw wachtwoord te kiezen.",
+  forgotPasswordSent:
+    "Als er een account bestaat voor {email}, is er een resetlink onderweg. Controleer uw inbox en spamfolder.",
+  sendResetLink: "Resetlink versturen",
+  resetPasswordTitle: "Kies een nieuw wachtwoord",
+  resetPasswordHelp: "U bent ingelogd als {email}. Kies hieronder een nieuw wachtwoord.",
+  setNewPassword: "Nieuw wachtwoord instellen",
   changeEmail: "E-mail wijzigen",
   changeEmailHelp:
     "We sturen een bevestigingslink naar het nieuwe adres. De wijziging is pas actief nadat u erop klikt.",

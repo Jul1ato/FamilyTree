@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useT } from "@/lib/i18n/context";
 
 export function SignInForm({
@@ -27,7 +28,15 @@ export function SignInForm({
         />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        {t("passwordLabel")}
+        <div className="flex items-center justify-between">
+          <span>{t("passwordLabel")}</span>
+          <Link
+            href={`/login/forgot?next=${encodeURIComponent(next)}`}
+            className="text-xs text-neutral-500 underline-offset-4 hover:text-neutral-900 hover:underline"
+          >
+            {t("forgotPassword")}
+          </Link>
+        </div>
         <div className="relative">
           <input
             type={show ? "text" : "password"}
