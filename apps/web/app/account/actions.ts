@@ -99,7 +99,7 @@ export type ChangeEmailResult =
   | { ok: true }
   | {
       ok: false;
-      error: "wrong_password" | "invalid_email" | "same_email" | "oauth_account" | "unknown";
+      error: "wrong_password" | "invalid_email" | "same_email" | "oauth_account" | "rate_limited" | "unknown";
       message: string;
     };
 
@@ -160,6 +160,13 @@ export async function changeEmail(
     email: parsed.data.newEmail,
   });
   if (updateError) {
+    if (updateError.code === "over_email_send_rate_limit") {
+      return {
+        ok: false,
+        error: "rate_limited",
+        message: "Too many email changes recently. Please try again in about an hour.",
+      };
+    }
     return { ok: false, error: "unknown", message: updateError.message };
   }
 
