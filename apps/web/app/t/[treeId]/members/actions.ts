@@ -17,10 +17,8 @@ async function requireMemberManager(treeId: string): Promise<
   | { ok: true; userId: string }
   | { ok: false; message: string }
 > {
-  const db = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
+  const { getSessionUser } = await import("@/lib/supabase/session-user");
+  const { db, user } = await getSessionUser();
   if (!user) return { ok: false, message: "You must be signed in." };
 
   const { data: membership } = await db
@@ -37,7 +35,7 @@ async function requireMemberManager(treeId: string): Promise<
 }
 
 export type CreateInviteResult =
-  | { ok: true; code: string; url: string }
+  | { ok: true; code: string; url: string; id: string; expiresAt: string; role: InviteRole }
   | { ok: false; error: "forbidden" | "unknown"; message: string };
 
 export async function createInvite(
@@ -74,7 +72,7 @@ export async function createInvite(
       role,
       created_by: gate.userId,
     })
-    .select("id")
+    .select("id, expires_at")
     .single();
   if (error) {
     logger.error({ err: error, treeId }, "createInvite failed");
@@ -98,7 +96,14 @@ export async function createInvite(
   const url = `${base}/invite/${code}`;
 
   revalidateTag(`members:${treeId}`);
-  return { ok: true, code, url };
+  return {
+    ok: true,
+    code,
+    url,
+    id: insertedInvite.id as string,
+    expiresAt: insertedInvite.expires_at as string,
+    role,
+  };
 }
 
 export type RevokeInviteResult =
@@ -160,10 +165,8 @@ export type AcceptInviteResult =
     };
 
 export async function acceptInvite(code: string): Promise<AcceptInviteResult> {
-  const db = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
+  const { getSessionUser } = await import("@/lib/supabase/session-user");
+  const { db, user } = await getSessionUser();
   if (!user) {
     return { ok: false, error: "auth", message: "Sign in first." };
   }

@@ -24,6 +24,7 @@ export function AccountClient({
   const t = useT();
   const router = useRouter();
   const { locale, setLocale } = useLocale();
+  const [, startLocaleTransition] = useTransition();
   const initial = (
     (displayName && displayName[0]) ||
     email[0] ||
@@ -33,7 +34,9 @@ export function AccountClient({
   function switchLanguage(next: "nl" | "en") {
     if (next === locale) return;
     setLocale(next);
-    router.refresh();
+    startLocaleTransition(() => {
+      router.refresh();
+    });
   }
 
   const providerLabel =

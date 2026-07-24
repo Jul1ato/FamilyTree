@@ -1,7 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { after } from "next/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { RequestAccessSchema } from "@/lib/validation/schemas";
 import { accessRequestRateLimit } from "@/lib/ratelimit";
@@ -28,10 +27,8 @@ export async function requestEditAccess(
     };
   }
 
-  const db = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
+  const { getSessionUser } = await import("@/lib/supabase/session-user");
+  const { db, user } = await getSessionUser();
   if (!user) {
     return { ok: false, error: "auth", message: "You must be signed in." };
   }
@@ -70,15 +67,13 @@ export async function requestEditAccess(
     return { ok: false, error: "unknown", message: insertErr.message };
   }
 
-  // Email is a best-effort side-effect. The DB row is authoritative,
-  // so any failure here is logged but doesn't fail the action.
-  const emailSent = await sendOwnerNotification({
-    treeId,
-    requesterEmail: user.email ?? "(unknown email)",
+  // Don't block the click on Resend — DB row is authoritative.
+  const requesterEmail = user.email ?? "(unknown email)";
+  after(() => {
+    void sendOwnerNotification({ treeId, requesterEmail });
   });
 
-  revalidatePath(`/t/${treeId}`);
-  return { ok: true, emailSent };
+  return { ok: true, emailSent: true };
 }
 
 async function sendOwnerNotification(params: {

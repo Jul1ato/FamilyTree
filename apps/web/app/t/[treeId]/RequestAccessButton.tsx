@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { requestEditAccess } from "./actions";
 import { useT } from "@/lib/i18n/context";
 
@@ -12,7 +11,6 @@ export function RequestAccessButton({
   treeId: string;
   initialPending: boolean;
 }) {
-  const router = useRouter();
   const t = useT();
   const [pending, startTransition] = useTransition();
   const [isRequested, setIsRequested] = useState(initialPending);
@@ -30,18 +28,18 @@ export function RequestAccessButton({
 
   function onClick() {
     setMessage(null);
+    // Optimistic — button flips immediately; roll back only on hard failure.
+    setIsRequested(true);
     startTransition(async () => {
       const result = await requestEditAccess(treeId);
       if (result.ok) {
-        setIsRequested(true);
         setMessage({ kind: "success", text: t("accessRequestSent") });
-        router.refresh();
         return;
       }
       if (result.error === "already_pending") {
-        setIsRequested(true);
         return;
       }
+      setIsRequested(false);
       if (result.error === "rate_limit") {
         setMessage({ kind: "error", text: t("accessRequestRateLimited") });
         return;

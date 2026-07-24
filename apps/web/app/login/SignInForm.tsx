@@ -2,7 +2,22 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useFormStatus } from "react-dom";
 import { useT } from "@/lib/i18n/context";
+
+function SubmitButton() {
+  const t = useT();
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="mt-2 rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
+    >
+      {pending ? t("signingIn") : t("signIn")}
+    </button>
+  );
+}
 
 export function SignInForm({
   action,
@@ -56,12 +71,7 @@ export function SignInForm({
           </button>
         </div>
       </label>
-      <button
-        type="submit"
-        className="mt-2 rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
-      >
-        {t("signIn")}
-      </button>
+      <SubmitButton />
     </form>
   );
 }

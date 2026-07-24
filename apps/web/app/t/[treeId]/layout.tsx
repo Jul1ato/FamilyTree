@@ -81,23 +81,25 @@ export default async function TreeLayout({
   if (!user) redirect(`/login?next=/t/${treeId}`);
   await ensureFreshSession(db as unknown as SupabaseClient);
 
-  // MFA gate: if 2FA is enabled, the AAL2 challenge must be cleared
-  // before any tree content renders.
-  const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal && aal.currentLevel !== aal.nextLevel) {
-    redirect(`/login/mfa?next=${encodeURIComponent(`/t/${treeId}`)}`);
-  }
-
   // Membership is the only per-user query and also our tenant gate:
   // if the user isn't a member, RLS returns no row and we 404. We do
   // it first (and uncached) so a revoked user can never hit the
   // cached tree-row / trash-count paths.
-  const { data: membership } = await db
-    .from("memberships")
-    .select("role")
-    .eq("tree_id", treeId)
-    .eq("user_id", user.id)
-    .maybeSingle();
+  // MFA AAL runs in parallel with membership — both are independent
+  // Auth/DB round-trips after the cookie session is ready.
+  const [{ data: aal }, { data: membership }] = await Promise.all([
+    db.auth.mfa.getAuthenticatorAssuranceLevel(),
+    db
+      .from("memberships")
+      .select("role")
+      .eq("tree_id", treeId)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+  ]);
+
+  if (aal && aal.currentLevel !== aal.nextLevel) {
+    redirect(`/login/mfa?next=${encodeURIComponent(`/t/${treeId}`)}`);
+  }
 
   if (!membership) notFound();
 

@@ -19,7 +19,7 @@ interface Entry {
 
 export function TrashList({
   treeId,
-  entries,
+  entries: entriesProp,
 }: {
   treeId: string;
   entries: Entry[];
@@ -27,12 +27,17 @@ export function TrashList({
   const router = useRouter();
   const t = useT();
   const { locale } = useLocale();
+  const [entries, setEntries] = useState(entriesProp);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkPending, setBulkPending] = useState<"restore" | "delete" | null>(null);
   const [, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  useEffect(() => {
+    setEntries(entriesProp);
+  }, [entriesProp]);
 
   // Selection IDs may include rows that have since been restored or
   // deleted from another tab — count and the master-checkbox state are
@@ -76,10 +81,15 @@ export function TrashList({
     setBulkPending("restore");
     clearBanners();
     const targets = entries.filter((e) => selected.has(e.id));
+    const targetIds = new Set(targets.map((e) => e.id));
+    const prevEntries = entries;
+    setEntries((list) => list.filter((e) => !targetIds.has(e.id)));
+    setSelected(new Set());
     startTransition(async () => {
       let restored = 0;
       let failed = 0;
       let skippedRelations = 0;
+      const failedIds = new Set<string>();
       for (const entry of targets) {
         const result = await restorePerson(treeId, entry.id);
         if (result.ok) {
@@ -87,10 +97,16 @@ export function TrashList({
           skippedRelations += result.skippedRelations;
         } else {
           failed += 1;
+          failedIds.add(entry.id);
         }
       }
       setBulkPending(null);
-      setSelected(new Set());
+      if (failedIds.size > 0) {
+        setEntries((list) => [
+          ...prevEntries.filter((e) => failedIds.has(e.id)),
+          ...list,
+        ]);
+      }
       if (failed > 0) {
         setError(t("restoredAllPartial", { restored, failed }));
       } else if (skippedRelations > 0) {
@@ -104,7 +120,10 @@ export function TrashList({
       } else {
         setMessage(t("restoredCountOk", { count: restored }));
       }
-      router.refresh();
+      // Background sync for trash count badge in the layout header.
+      startTransition(() => {
+        router.refresh();
+      });
     });
   }
 
@@ -113,23 +132,38 @@ export function TrashList({
     setBulkPending("delete");
     clearBanners();
     const targets = entries.filter((e) => selected.has(e.id));
+    const targetIds = new Set(targets.map((e) => e.id));
+    const prevEntries = entries;
+    setEntries((list) => list.filter((e) => !targetIds.has(e.id)));
+    setSelected(new Set());
+    setConfirmingDelete(false);
     startTransition(async () => {
       let deleted = 0;
       let failed = 0;
+      const failedIds = new Set<string>();
       for (const entry of targets) {
         const result = await deleteAuditPermanently(treeId, entry.id);
         if (result.ok) deleted += 1;
-        else failed += 1;
+        else {
+          failed += 1;
+          failedIds.add(entry.id);
+        }
       }
       setBulkPending(null);
-      setSelected(new Set());
-      setConfirmingDelete(false);
+      if (failedIds.size > 0) {
+        setEntries((list) => [
+          ...prevEntries.filter((e) => failedIds.has(e.id)),
+          ...list,
+        ]);
+      }
       if (failed > 0) {
         setError(t("deletedSelectedPartial", { deleted, failed }));
       } else {
         setMessage(t("deletedSelectedOk", { count: deleted }));
       }
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     });
   }
 

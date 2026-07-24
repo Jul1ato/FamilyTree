@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { unstable_cache } from "next/cache";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { canManageMembers } from "@/lib/auth/member-perms";
 import { cachedDefaultFocusPersonId } from "@/lib/tree/fetch";
@@ -50,12 +49,10 @@ export default async function TreeDashboard({
 }) {
   const { treeId } = await params;
   const t = await getT();
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { getSessionUser } = await import("@/lib/supabase/session-user");
+  const { db, user } = await getSessionUser();
   const { data: membership } = user
-    ? await supabase
+    ? await db
         .from("memberships")
         .select("role")
         .eq("tree_id", treeId)

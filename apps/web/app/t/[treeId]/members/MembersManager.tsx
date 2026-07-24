@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
 import {
   createInvite,
   revokeInvite,
@@ -41,8 +40,8 @@ function roleOptions(t: ReturnType<typeof useT>) {
 export function MembersManager({
   treeId,
   currentUserId,
-  members,
-  invites,
+  members: membersProp,
+  invites: invitesProp,
   siteUrl,
 }: {
   treeId: string;
@@ -51,13 +50,21 @@ export function MembersManager({
   invites: InviteRow[];
   siteUrl: string;
 }) {
-  const router = useRouter();
   const t = useT();
   const [pending, startTransition] = useTransition();
   const [role, setRole] = useState<InviteRole>("viewer");
   const [justCreated, setJustCreated] = useState<{ code: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [members, setMembers] = useState(membersProp);
+  const [invites, setInvites] = useState(invitesProp);
+
+  useEffect(() => {
+    setMembers(membersProp);
+  }, [membersProp]);
+  useEffect(() => {
+    setInvites(invitesProp);
+  }, [invitesProp]);
 
   function makeInvite() {
     setError(null);
@@ -68,48 +75,86 @@ export function MembersManager({
         return;
       }
       setJustCreated({ code: result.code, url: result.url });
-      router.refresh();
+      setInvites((prev) => [
+        {
+          id: result.id,
+          code: result.code,
+          role: result.role,
+          created_at: new Date().toISOString(),
+          expires_at: result.expiresAt,
+          accepted_at: null,
+          accepted_by: null,
+          acceptedByEmail: null,
+          acceptedByDisplayName: null,
+          currentMemberRole: null,
+        },
+        ...prev,
+      ]);
     });
   }
 
   function doRevoke(inviteId: string) {
     setError(null);
     const revokedCode = invites.find((i) => i.id === inviteId)?.code;
+    setInvites((prev) => prev.filter((i) => i.id !== inviteId));
     startTransition(async () => {
       const result = await revokeInvite(treeId, inviteId);
       if (!result.ok) {
         setError(result.message);
+        setInvites(invitesProp);
         return;
       }
       setJustCreated((prev) => (prev && revokedCode && prev.code === revokedCode ? null : prev));
-      router.refresh();
     });
   }
 
   function doRemove(userId: string) {
     setError(null);
+    const prevMembers = members;
+    setMembers((m) => m.filter((x) => x.userId !== userId));
     startTransition(async () => {
       const result = await removeMember(treeId, userId);
-      if (!result.ok) setError(result.message);
-      else router.refresh();
+      if (!result.ok) {
+        setError(result.message);
+        setMembers(prevMembers);
+      }
     });
   }
 
   function doChangeMemberRole(userId: string, newRole: InviteRole) {
     setError(null);
+    const prevMembers = members;
+    const prevInvites = invites;
+    setMembers((m) =>
+      m.map((x) => (x.userId === userId ? { ...x, role: newRole } : x))
+    );
+    setInvites((list) =>
+      list.map((i) =>
+        i.accepted_by === userId ? { ...i, currentMemberRole: newRole, role: newRole } : i
+      )
+    );
     startTransition(async () => {
       const result = await changeMemberRole(treeId, userId, newRole);
-      if (!result.ok) setError(result.message);
-      else router.refresh();
+      if (!result.ok) {
+        setError(result.message);
+        setMembers(prevMembers);
+        setInvites(prevInvites);
+      }
     });
   }
 
   function doChangeInviteRole(inviteId: string, newRole: InviteRole) {
     setError(null);
+    const prevInvites = invites;
+    setInvites((list) =>
+      list.map((i) => (i.id === inviteId ? { ...i, role: newRole } : i))
+    );
     startTransition(async () => {
       const result = await updateInviteRole(treeId, inviteId, newRole);
-      if (!result.ok) setError(result.message);
-      else router.refresh();
+      if (!result.ok) {
+        setError(result.message);
+        setInvites(prevInvites);
+      }
     });
   }
 

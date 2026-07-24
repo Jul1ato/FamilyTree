@@ -1,16 +1,21 @@
 "use client";
 
+import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/lib/i18n/context";
 
 export function LanguageSwitcher() {
   const router = useRouter();
   const { locale, setLocale } = useLocale();
+  const [, startTransition] = useTransition();
 
   function toggle() {
     const next = locale === "nl" ? "en" : "nl";
     setLocale(next);
-    router.refresh();
+    // Client copy updates immediately; refresh server strings in background.
+    startTransition(() => {
+      router.refresh();
+    });
   }
 
   return (
