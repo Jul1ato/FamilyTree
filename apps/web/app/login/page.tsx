@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { loginRateLimit } from "@/lib/ratelimit";
+import { resolveOpenInvite } from "@/lib/auth/invite-gate";
 import { SignInForm } from "./SignInForm";
 import { SignUpForm } from "./SignUpForm";
 import { GoogleSignInButton } from "./GoogleSignInButton";
@@ -37,6 +38,8 @@ export default async function LoginPage({
 }) {
   const { next = "/trees", error, mode, email: prefilledEmail, showResend } = await searchParams;
   const isSignup = mode === "signup";
+  const openInvite = isSignup ? await resolveOpenInvite(next) : null;
+  const signupAllowed = isSignup && openInvite?.ok === true;
   const t = await getT();
 
   async function signIn(formData: FormData) {
@@ -71,6 +74,12 @@ export default async function LoginPage({
     const email = String(formData.get("email") ?? "");
     const password = String(formData.get("password") ?? "");
     const nextParam = String(formData.get("next") ?? "/trees");
+    const invite = await resolveOpenInvite(nextParam);
+    if (!invite.ok) {
+      redirect(
+        `/login?mode=signup&error=${encodeURIComponent("Signup requires a valid invite link.")}&next=${encodeURIComponent(nextParam)}`
+      );
+    }
     const db = await createSupabaseServerClient();
     const emailRedirectTo = await buildEmailRedirectTo(nextParam);
     const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo } });
@@ -86,7 +95,7 @@ export default async function LoginPage({
       ? "This email is already registered. Check your inbox/spam, or resend the verification below."
       : "Check your inbox (and spam folder) for a confirmation link. Didn't get it? Resend below.";
     redirect(
-      `/login?error=${encodeURIComponent(msg)}&email=${encodeURIComponent(email)}&showResend=1&next=${encodeURIComponent(nextParam)}`
+      `/login?mode=signup&error=${encodeURIComponent(msg)}&email=${encodeURIComponent(email)}&showResend=1&next=${encodeURIComponent(nextParam)}`
     );
   }
 
@@ -95,7 +104,15 @@ export default async function LoginPage({
     const email = String(formData.get("email") ?? "");
     const nextParam = String(formData.get("next") ?? "/trees");
     if (!email) {
-      redirect(`/login?error=${encodeURIComponent("Enter an email first.")}&next=${encodeURIComponent(nextParam)}`);
+      redirect(`/login?mode=signup&error=${encodeURIComponent("Enter an email first.")}&next=${encodeURIComponent(nextParam)}`);
+    }
+    // Resend is part of the signup flow — still require a live invite so
+    // this endpoint can't be used as an open signup backdoor.
+    const invite = await resolveOpenInvite(nextParam);
+    if (!invite.ok) {
+      redirect(
+        `/login?mode=signup&error=${encodeURIComponent("Signup requires a valid invite link.")}&next=${encodeURIComponent(nextParam)}`
+      );
     }
     const db = await createSupabaseServerClient();
     const emailRedirectTo = await buildEmailRedirectTo(nextParam);
@@ -106,11 +123,11 @@ export default async function LoginPage({
     });
     if (error) {
       redirect(
-        `/login?error=${encodeURIComponent(error.message)}&email=${encodeURIComponent(email)}&showResend=1&next=${encodeURIComponent(nextParam)}`
+        `/login?mode=signup&error=${encodeURIComponent(error.message)}&email=${encodeURIComponent(email)}&showResend=1&next=${encodeURIComponent(nextParam)}`
       );
     }
     redirect(
-      `/login?error=${encodeURIComponent("If that email is unconfirmed, a new link is on its way.")}&email=${encodeURIComponent(email)}&showResend=1&next=${encodeURIComponent(nextParam)}`
+      `/login?mode=signup&error=${encodeURIComponent("If that email is unconfirmed, a new link is on its way.")}&email=${encodeURIComponent(email)}&showResend=1&next=${encodeURIComponent(nextParam)}`
     );
   }
 
@@ -120,7 +137,11 @@ export default async function LoginPage({
         <div>
           <h1 className="mb-1 text-2xl font-semibold">{t("appName")}</h1>
           <p className="text-sm text-neutral-600">
-            {isSignup ? t("createAnAccount") : t("signInToContinue")}
+            {isSignup
+              ? signupAllowed
+                ? t("createAnAccount")
+                : t("signupInviteOnlyTitle")
+              : t("signInToContinue")}
           </p>
         </div>
         <LanguageSwitcher />
@@ -132,22 +153,43 @@ export default async function LoginPage({
         </div>
       ) : null}
 
-      <div className="mb-4 flex flex-col gap-3">
-        <GoogleSignInButton next={next} />
-        <div className="flex items-center gap-3 text-xs uppercase text-neutral-500">
-          <span className="h-px flex-1 bg-neutral-200" />
-          {t("orDivider")}
-          <span className="h-px flex-1 bg-neutral-200" />
+      {isSignup && !signupAllowed ? (
+        <div className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          {t("signupBlockedNoInvite")}
         </div>
-      </div>
+      ) : null}
 
-      {isSignup ? (
-        <SignUpForm action={signUp} next={next} defaultEmail={prefilledEmail} />
-      ) : (
-        <SignInForm action={signIn} next={next} />
-      )}
+      {signupAllowed ? (
+        <div className="mb-4 rounded border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">
+          {t("signupViaInviteNotice")}
+          {openInvite && openInvite.ok ? (
+            <p className="mt-2 text-xs text-neutral-500">
+              {t("signupViaInviteTree", { name: openInvite.treeName })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
-      {showResend === "1" ? (
+      {!isSignup || signupAllowed ? (
+        <>
+          <div className="mb-4 flex flex-col gap-3">
+            <GoogleSignInButton next={next} />
+            <div className="flex items-center gap-3 text-xs uppercase text-neutral-500">
+              <span className="h-px flex-1 bg-neutral-200" />
+              {t("orDivider")}
+              <span className="h-px flex-1 bg-neutral-200" />
+            </div>
+          </div>
+
+          {signupAllowed ? (
+            <SignUpForm action={signUp} next={next} defaultEmail={prefilledEmail} />
+          ) : (
+            <SignInForm action={signIn} next={next} />
+          )}
+        </>
+      ) : null}
+
+      {showResend === "1" && signupAllowed ? (
         <form action={resendVerification} className="mt-6 border-t border-neutral-200 pt-4">
           <input type="hidden" name="next" value={next} />
           <input type="hidden" name="email" value={prefilledEmail ?? ""} />
@@ -170,9 +212,7 @@ export default async function LoginPage({
             {t("alreadyHaveAccount")}
           </a>
         ) : (
-          <a href={`/login?mode=signup&next=${encodeURIComponent(next)}`} className="underline">
-            {t("needAnAccount")}
-          </a>
+          <span>{t("needAnAccountInviteOnly")}</span>
         )}
       </p>
 

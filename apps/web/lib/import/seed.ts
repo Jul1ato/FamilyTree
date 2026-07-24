@@ -142,7 +142,7 @@ export async function seedTreeFromParse(
       kind,
       marriage_flag: r.marriage === "H",
       marriage_date: r.period.decoded,
-      notes: "",
+      notes: r.notes,
     });
   }
 

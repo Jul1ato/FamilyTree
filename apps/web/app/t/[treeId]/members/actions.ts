@@ -324,15 +324,14 @@ export interface InvitePreview {
 }
 
 export async function peekInvite(code: string): Promise<InvitePreview | null> {
-  const db = await createSupabaseServerClient();
-  const { data, error } = await db.rpc("peek_tree_invite", { code });
-  if (error || !data || (Array.isArray(data) && data.length === 0)) return null;
-  const row = Array.isArray(data) ? data[0] : data;
+  const { peekInviteByCode } = await import("@/lib/auth/invite-gate");
+  const row = await peekInviteByCode(code);
+  if (!row) return null;
   return {
-    treeId: row.tree_id as string,
-    treeName: row.tree_name as string,
+    treeId: row.treeId,
+    treeName: row.treeName,
     role: row.role as InviteRole | "owner",
-    expiresAt: row.expires_at as string,
-    accepted: !!row.accepted,
+    expiresAt: row.expiresAt,
+    accepted: row.accepted,
   };
 }

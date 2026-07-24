@@ -26,6 +26,38 @@ export function decodeHzb(buffer: Buffer): string {
   return body.toString("latin1");
 }
 
+// The 16-byte prefix carries two little-endian uint32s: bytes 4-8 are the
+// length of the CSV-tables section, bytes 8-12 the length of a trailing
+// memo-blob section (16 + both lengths = file size). Long free-text fields
+// (person/relation stories) are NOT stored inline — the XMEMO column holds
+// an "offset:length" pointer into this memo section.
+export function extractMemoSection(buffer: Buffer): string {
+  if (buffer.length < 16) return "";
+  const textLen = buffer.readUInt32LE(4);
+  const memoLen = buffer.readUInt32LE(8);
+  if (textLen <= 0 || memoLen <= 0) return "";
+  if (16 + textLen + memoLen > buffer.length) return "";
+  return buffer
+    .subarray(16 + textLen, 16 + textLen + memoLen)
+    .toString("latin1");
+}
+
+const MEMO_POINTER_RE = /^(\d+):(\d+)$/;
+
+// Resolves an XMEMO "offset:length" pointer against the memo section.
+// Returns "" for blank cells, malformed pointers, or out-of-range slices.
+export function resolveMemo(memoSection: string, pointer: string): string {
+  const m = MEMO_POINTER_RE.exec(pointer.trim());
+  if (!m) return "";
+  const offset = Number(m[1]);
+  const length = Number(m[2]);
+  if (offset + length > memoSection.length) return "";
+  return memoSection
+    .slice(offset, offset + length)
+    .replace(/\r\n/g, "\n")
+    .trim();
+}
+
 export function splitTables(text: string): HzbTable[] {
   const lines = text.split(/\r\n/);
   const tables: HzbTable[] = [];

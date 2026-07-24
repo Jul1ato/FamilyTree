@@ -38,6 +38,20 @@ test("real .hzb: placeholder and >2-parents flags fire", { skip: !hasRealFile },
   assert.equal(jort!.parentCount, 3);
 });
 
+test("real .hzb: XMEMO stories resolve into person/relation notes", { skip: !hasRealFile }, () => {
+  const r = parseHzbFile(REAL_FILE);
+  // Known case: Hermanus Oliemans (id 1065) has a 1032-char story stored
+  // via an XMEMO pointer into the trailing memo-blob section.
+  const hermanus = r.persons.find((p) => p.id === 1065);
+  assert.ok(hermanus);
+  assert.match(hermanus!.name, /Hermanus Oliemans/);
+  assert.match(hermanus!.notes, /^De 3 kinderen die Herman bij Opoe had/);
+  assert.match(hermanus!.notes, /bigamistische opa betaald\.$/);
+  // The file has 829 person memos and 32 relation memos in total.
+  assert.equal(r.persons.filter((p) => p.notes).length, 829);
+  assert.equal(r.relations.filter((rel) => rel.notes).length, 32);
+});
+
 test("real .hzb: canonical export is POC-compatible", { skip: !hasRealFile }, () => {
   const r = parseHzbFile(REAL_FILE);
   const canon = toCanonical(r);

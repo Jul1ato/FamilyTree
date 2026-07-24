@@ -217,6 +217,15 @@ const en = {
   orDivider: "or",
   alreadyHaveAccount: "Already have an account? Sign in",
   needAnAccount: "Need an account? Sign up",
+  needAnAccountInviteOnly: "Need an account? Ask the tree owner for an invite link.",
+  signupInviteOnlyTitle: "Invite required",
+  signupNeedsInviteNotice:
+    "To join a family tree you need an invite link from the owner. Open that link to create your account — registering here without an invite will not give you access to anyone else's tree.",
+  signupBlockedNoInvite:
+    "New accounts are invite-only. Open the invite link you received from the tree owner to create your account. If you don't have one, ask them to send you a new invite.",
+  signupViaInviteNotice:
+    "You're creating an account to accept an invite. After you confirm your email, you'll join the tree.",
+  signupViaInviteTree: "Invite for “{name}”.",
 
   // PersonDrawer — header
   unnamed: "(unnamed)",
@@ -578,6 +587,15 @@ const nl: TranslationDict = {
   orDivider: "of",
   alreadyHaveAccount: "Heb je al een account? Inloggen",
   needAnAccount: "Geen account? Registreren",
+  needAnAccountInviteOnly: "Geen account? Vraag de eigenaar van de stamboom om een uitnodigingslink.",
+  signupInviteOnlyTitle: "Uitnodiging vereist",
+  signupNeedsInviteNotice:
+    "Om lid te worden van een stamboom heb je een uitnodigingslink van de eigenaar nodig. Open die link om je account aan te maken — registreren hier zonder uitnodiging geeft geen toegang tot andermans stamboom.",
+  signupBlockedNoInvite:
+    "Nieuwe accounts zijn alleen via uitnodiging. Open de uitnodigingslink die je van de eigenaar hebt ontvangen om een account aan te maken. Heb je er geen? Vraag om een nieuwe uitnodiging.",
+  signupViaInviteNotice:
+    "Je maakt een account aan om een uitnodiging te accepteren. Na bevestiging van je e-mail word je lid van de stamboom.",
+  signupViaInviteTree: "Uitnodiging voor “{name}”.",
 
   // PersonDrawer — header
   unnamed: "(naamloos)",

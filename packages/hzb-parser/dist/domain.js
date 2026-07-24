@@ -1,4 +1,4 @@
-import { cell, indexColumns } from "./tables.js";
+import { cell, indexColumns, resolveMemo } from "./tables.js";
 import { parseHazaDate } from "./dates.js";
 const PLACEHOLDER_RE = /^N\.N\.?(\s|$)/i;
 function isPlaceholderName(name) {
@@ -108,7 +108,7 @@ export function extractNickname(name, firstName, middleName, existingNickname) {
         changed: true,
     };
 }
-function mapPersoon(table) {
+function mapPersoon(table, memoSection) {
     const col = indexColumns(table.columns);
     const byId = new Map();
     const duplicates = [];
@@ -157,7 +157,11 @@ function mapPersoon(table) {
             birth: parseHazaDate(cell(row, col.PERIODE)),
             death: parseHazaDate(cell(row, col.PERIODETOT)),
             alive: cell(row, col.INLEVEN).trim() || "",
-            notes: cell(row, col.NOTITIES),
+            // Long free text lives in the memo blob at the end of the file;
+            // XMEMO holds an "offset:length" pointer to it. NOTITIES is inline
+            // text (empty in every file observed so far) — prefer it if present.
+            notes: cell(row, col.NOTITIES).trim() ||
+                resolveMemo(memoSection, cell(row, col.XMEMO)),
             isPlaceholder: isPlaceholderName(nickFix.name),
             rawRow: row,
         };
@@ -211,7 +215,7 @@ function scorePerson(p) {
         s += 1;
     return s;
 }
-function mapRelatie(table, validPersonIds) {
+function mapRelatie(table, validPersonIds, memoSection) {
     const col = indexColumns(table.columns);
     const seen = new Set();
     const relations = [];
@@ -300,6 +304,7 @@ function mapRelatie(table, validPersonIds) {
             marriage,
             marriagePlace,
             period: parseHazaDate(cell(row, col.PERIODE)),
+            notes: resolveMemo(memoSection, cell(row, col.XMEMO)),
         });
     }
     return { relations, duplicateRowCount, orphans, unknownTypes };
@@ -433,7 +438,7 @@ function mapVermelding(table, validPersonIds, validRelationIds) {
     }
     return out;
 }
-export function buildDomain(tables) {
+export function buildDomain(tables, memoSection = "") {
     const persoonTable = tables.find((t) => t.name === "PERSOON");
     const relatieTable = tables.find((t) => t.name === "RELATIE");
     const plaatsenTable = tables.find((t) => t.name === "PLAATSEN");
@@ -442,9 +447,9 @@ export function buildDomain(tables) {
         throw new Error("Missing PERSOON table");
     if (!relatieTable)
         throw new Error("Missing RELATIE table");
-    const { persons, duplicates: duplicatePersonIds, placeholders, } = mapPersoon(persoonTable);
+    const { persons, duplicates: duplicatePersonIds, placeholders, } = mapPersoon(persoonTable, memoSection);
     const validPersonIds = new Set(persons.map((p) => p.id));
-    const { relations, duplicateRowCount, orphans, unknownTypes, } = mapRelatie(relatieTable, validPersonIds);
+    const { relations, duplicateRowCount, orphans, unknownTypes, } = mapRelatie(relatieTable, validPersonIds, memoSection);
     const places = plaatsenTable ? mapPlaatsen(plaatsenTable) : [];
     // Life events — the VERMELDING table. Filtered to non-redundant kinds
     // and to rows that resolve to a valid person or relation.

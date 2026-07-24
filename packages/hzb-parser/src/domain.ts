@@ -1,4 +1,4 @@
-import { cell, HzbTable, indexColumns } from "./tables.js";
+import { cell, HzbTable, indexColumns, resolveMemo } from "./tables.js";
 import { HazaDate, parseHazaDate } from "./dates.js";
 
 // Canonical domain types. These are the stable shape downstream code
@@ -35,6 +35,7 @@ export interface Relation {
   marriage: "H" | "";
   marriagePlace: string;
   period: HazaDate;
+  notes: string;
 }
 
 export interface Place {
@@ -234,7 +235,7 @@ export function extractNickname(
   };
 }
 
-function mapPersoon(table: HzbTable): {
+function mapPersoon(table: HzbTable, memoSection: string): {
   persons: Person[];
   duplicates: Array<{ id: number; kept: string; dropped: string }>;
   placeholders: number;
@@ -296,7 +297,12 @@ function mapPersoon(table: HzbTable): {
       birth: parseHazaDate(cell(row, col.PERIODE)),
       death: parseHazaDate(cell(row, col.PERIODETOT)),
       alive: (cell(row, col.INLEVEN).trim() as Person["alive"]) || "",
-      notes: cell(row, col.NOTITIES),
+      // Long free text lives in the memo blob at the end of the file;
+      // XMEMO holds an "offset:length" pointer to it. NOTITIES is inline
+      // text (empty in every file observed so far) — prefer it if present.
+      notes:
+        cell(row, col.NOTITIES).trim() ||
+        resolveMemo(memoSection, cell(row, col.XMEMO)),
       isPlaceholder: isPlaceholderName(nickFix.name),
       rawRow: row,
     };
@@ -349,7 +355,8 @@ function scorePerson(p: Person): number {
 
 function mapRelatie(
   table: HzbTable,
-  validPersonIds: Set<number>
+  validPersonIds: Set<number>,
+  memoSection: string
 ): {
   relations: Relation[];
   duplicateRowCount: number;
@@ -439,6 +446,7 @@ function mapRelatie(
       marriage,
       marriagePlace,
       period: parseHazaDate(cell(row, col.PERIODE)),
+      notes: resolveMemo(memoSection, cell(row, col.XMEMO)),
     });
   }
 
@@ -574,7 +582,10 @@ function mapVermelding(
   return out;
 }
 
-export function buildDomain(tables: HzbTable[]): ParseResult {
+export function buildDomain(
+  tables: HzbTable[],
+  memoSection = ""
+): ParseResult {
   const persoonTable = tables.find((t) => t.name === "PERSOON");
   const relatieTable = tables.find((t) => t.name === "RELATIE");
   const plaatsenTable = tables.find((t) => t.name === "PLAATSEN");
@@ -587,7 +598,7 @@ export function buildDomain(tables: HzbTable[]): ParseResult {
     persons,
     duplicates: duplicatePersonIds,
     placeholders,
-  } = mapPersoon(persoonTable);
+  } = mapPersoon(persoonTable, memoSection);
 
   const validPersonIds = new Set(persons.map((p) => p.id));
 
@@ -596,7 +607,7 @@ export function buildDomain(tables: HzbTable[]): ParseResult {
     duplicateRowCount,
     orphans,
     unknownTypes,
-  } = mapRelatie(relatieTable, validPersonIds);
+  } = mapRelatie(relatieTable, validPersonIds, memoSection);
 
   const places = plaatsenTable ? mapPlaatsen(plaatsenTable) : [];
 

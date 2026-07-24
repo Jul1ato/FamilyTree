@@ -287,7 +287,7 @@ export async function upsertRelations(
       marriage_date: r.period.decoded,
       marriage_date_raw: r.period.raw || null,
       marriage_place_id: r.marriagePlace ? placeMap.get(r.marriagePlace) ?? null : null,
-      notes: "",
+      notes: r.notes,
     });
   }
 

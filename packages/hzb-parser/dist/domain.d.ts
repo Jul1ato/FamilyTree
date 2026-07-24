@@ -27,6 +27,7 @@ export interface Relation {
     marriage: "H" | "";
     marriagePlace: string;
     period: HazaDate;
+    notes: string;
 }
 export interface Place {
     id: number;
@@ -91,4 +92,4 @@ export declare function extractNickname(name: string, firstName: string, middleN
     nickname: string;
     changed: boolean;
 };
-export declare function buildDomain(tables: HzbTable[]): ParseResult;
+export declare function buildDomain(tables: HzbTable[], memoSection?: string): ParseResult;

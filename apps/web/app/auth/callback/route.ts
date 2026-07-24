@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import type { EmailOtpType } from "@supabase/supabase-js";
+import { isNewlyCreatedUser, resolveOpenInvite } from "@/lib/auth/invite-gate";
 
 // Handles two distinct email-link flows:
 //
@@ -73,6 +74,40 @@ export async function GET(request: NextRequest) {
         request.url
       )
     );
+  }
+
+  // Invite-only signup: Google OAuth can mint a brand-new auth.users row
+  // without going through our signUp action. Reject those unless `next`
+  // carries a still-open invite. Email confirmations are already gated at
+  // signUp time — don't delete those users if the invite later expires.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const provider = user?.app_metadata?.provider;
+  const isOAuthSignup = provider === "google";
+  if (user && isOAuthSignup && isNewlyCreatedUser(user.created_at)) {
+    const invite = await resolveOpenInvite(next);
+    if (!invite.ok) {
+      try {
+        const { serviceSupabase } = await import("@/lib/supabase/service");
+        await serviceSupabase().auth.admin.deleteUser(user.id);
+      } catch {
+        // Best-effort cleanup — still sign out locally below.
+      }
+      await supabase.auth.signOut();
+      const blocked = NextResponse.redirect(
+        new URL(
+          `/login?mode=signup&error=${encodeURIComponent("Signup requires a valid invite link.")}&next=${encodeURIComponent(next)}`,
+          request.url
+        )
+      );
+      // Clear any session cookies that exchangeCodeForSession already set
+      // on `response` by copying Set-Cookie clears onto the error redirect.
+      for (const c of response.cookies.getAll()) {
+        blocked.cookies.set(c.name, "", { path: "/", maxAge: 0 });
+      }
+      return blocked;
+    }
   }
 
   return response;
