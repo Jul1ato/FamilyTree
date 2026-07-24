@@ -6,6 +6,8 @@ import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { getT } from "@/lib/i18n/server";
+import { treeRoleLabel } from "@/lib/i18n/role-label";
+import { canManageMembers } from "@/lib/auth/member-perms";
 import { AccountMenu } from "@/components/AccountMenu";
 import { RequestAccessButton } from "./RequestAccessButton";
 
@@ -124,33 +126,26 @@ export default async function TreeLayout({
 
   if (!tree) notFound();
 
-  const roleLabel = membership?.role
-    ? (membership.role === "owner"
-        ? t("roleOwner")
-        : membership.role === "admin"
-        ? t("roleAdmin")
-        : membership.role === "editor"
-        ? t("roleEditor")
-        : t("roleViewer"))
-    : null;
+  const roleLabel = treeRoleLabel(t, membership.role);
 
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex items-center justify-between border-b border-neutral-200 bg-white px-4 py-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <Link
             href="/trees"
             prefetch={true}
-            className="text-sm text-neutral-500 hover:text-neutral-900"
+            className="shrink-0 text-sm text-neutral-500 hover:text-neutral-900"
           >
             {t("navBackToTrees")}
           </Link>
-          <h1 className="text-base font-semibold">{tree.name}</h1>
-          {roleLabel ? (
-            <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">
-              {roleLabel}
-            </span>
-          ) : null}
+          <h1 className="truncate text-base font-semibold">{tree.name}</h1>
+          <span
+            className="inline-flex items-center rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-xs font-medium text-neutral-800"
+            title={t("yourRole")}
+          >
+            {t("yourRoleBadge", { role: roleLabel })}
+          </span>
           {membership.role === "viewer" ? (
             <RequestAccessButton
               treeId={treeId}
@@ -158,8 +153,8 @@ export default async function TreeLayout({
             />
           ) : null}
         </div>
-        <div className="flex items-center gap-3 text-xs text-neutral-500">
-          {membership?.role === "owner" ? (
+        <div className="flex shrink-0 items-center gap-3 text-xs text-neutral-500">
+          {canManageMembers(membership.role) ? (
             <Link
               href={`/t/${treeId}/members`}
               className="hover:text-neutral-900"
@@ -168,7 +163,7 @@ export default async function TreeLayout({
               {t("navMembers")}
             </Link>
           ) : null}
-          {membership?.role === "owner" || membership?.role === "admin" ? (
+          {membership.role === "owner" || membership.role === "admin" ? (
             <Link
               href={`/t/${treeId}/settings/privacy`}
               className="hover:text-neutral-900"

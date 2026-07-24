@@ -17,6 +17,8 @@ const en = {
 
   // Trees list page
   yourTrees: "Your trees",
+  yourRole: "Your role",
+  yourRoleBadge: "Your role: {role}",
   importHzb: "Import .hzb",
   signOut: "Sign out",
   noTreesYetBefore: "You don't have any trees yet. Import one via the CLI in",
@@ -146,6 +148,8 @@ const en = {
   // Members page
   members: "Members",
   notOwnerMsg: "Only the tree owner can manage members and invites. Your current role:",
+  notManagerMsg:
+    "Only an admin (beheerder) or the tree owner can manage members and invites. Your current role:",
   membersCount: "Members ({count})",
   noMembersYet: "No members yet.",
   joined: "joined {date}",
@@ -395,6 +399,8 @@ const nl: TranslationDict = {
 
   // Trees list page
   yourTrees: "Uw bomen",
+  yourRole: "Uw rol",
+  yourRoleBadge: "Uw rol: {role}",
   importHzb: "Importeer .hzb",
   signOut: "Uitloggen",
   noTreesYetBefore: "U heeft nog geen bomen. Importeer er een via de CLI in",
@@ -527,6 +533,8 @@ const nl: TranslationDict = {
   members: "Leden",
   notOwnerMsg:
     "Alleen de boomeigenaar kan leden en uitnodigingen beheren. Uw huidige rol:",
+  notManagerMsg:
+    "Alleen een beheerder of de eigenaar kan leden en uitnodigingen beheren. Uw huidige rol:",
   membersCount: "Leden ({count})",
   noMembersYet: "Nog geen leden.",
   joined: "lid geworden {date}",

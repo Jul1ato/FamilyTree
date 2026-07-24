@@ -3,10 +3,19 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { getT } from "@/lib/i18n/server";
+import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { AccountMenu } from "@/components/AccountMenu";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
+
+type TreeMembershipRow = {
+  role: string;
+  tree:
+    | { id: string; name: string; created_at: string }
+    | { id: string; name: string; created_at: string }[]
+    | null;
+};
 
 export default async function TreesPage() {
   const db = await createSupabaseServerClient();
@@ -30,11 +39,29 @@ export default async function TreesPage() {
 
   const t = await getT();
 
-  // RLS restricts this query to trees the user is a member of.
-  const { data: trees, error } = await db
-    .from("trees")
-    .select("id, name, created_at")
-    .order("created_at", { ascending: false });
+  // Memberships → trees so each row can show this user's role.
+  const { data: rows, error } = await db
+    .from("memberships")
+    .select("role, added_at, tree:trees!inner(id, name, created_at)")
+    .eq("user_id", user.id)
+    .order("added_at", { ascending: false });
+
+  const trees = ((rows ?? []) as TreeMembershipRow[])
+    .map((row) => {
+      const tree = Array.isArray(row.tree) ? row.tree[0] : row.tree;
+      if (!tree) return null;
+      return {
+        id: tree.id,
+        name: tree.name,
+        created_at: tree.created_at,
+        role: row.role,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
 
   return (
     <main className="mx-auto max-w-2xl p-6">
@@ -57,22 +84,30 @@ export default async function TreesPage() {
         </p>
       ) : null}
 
-      {trees && trees.length > 0 ? (
+      {trees.length > 0 ? (
         <ul className="divide-y divide-neutral-200 rounded border border-neutral-200 bg-white">
-          {trees.map((t_) => (
-            <li key={t_.id}>
-              <Link
-                href={`/t/${t_.id}`}
-                prefetch={true}
-                className="flex items-center justify-between px-4 py-3 hover:bg-neutral-50"
-              >
-                <span className="font-medium">{t_.name}</span>
-                <span className="text-xs text-neutral-500">
-                  {new Date(t_.created_at).toLocaleDateString()}
-                </span>
-              </Link>
-            </li>
-          ))}
+          {trees.map((tree) => {
+            const role = treeRoleLabel(t, tree.role);
+            return (
+              <li key={tree.id}>
+                <Link
+                  href={`/t/${tree.id}`}
+                  prefetch={true}
+                  className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-neutral-50"
+                >
+                  <span className="min-w-0 truncate font-medium">{tree.name}</span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-xs font-medium text-neutral-800">
+                      {role}
+                    </span>
+                    <span className="text-xs text-neutral-400">
+                      {new Date(tree.created_at).toLocaleDateString()}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="rounded border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
@@ -83,4 +118,3 @@ export default async function TreesPage() {
     </main>
   );
 }
-

@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { headers } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { canManageMembers } from "@/lib/auth/member-perms";
 import { MembersManager, type InviteRow } from "./MembersManager";
 import { listMembers, type Member } from "./actions";
 import { getT } from "@/lib/i18n/server";
@@ -102,13 +103,13 @@ export default async function MembersPage({
     .eq("user_id", user?.id ?? "")
     .maybeSingle();
 
-  const isOwner = myMembership?.role === "owner";
+  const canManage = canManageMembers(myMembership?.role);
 
-  const [rawInvites, { members, error: memberError }] = isOwner
+  const [rawInvites, { members, error: memberError }] = canManage
     ? await Promise.all([cachedInvites(treeId)(), listMembers(treeId)])
     : [[], { members: [], error: null }];
 
-  const invites = isOwner ? await enrichInvites(rawInvites, members) : [];
+  const invites = canManage ? await enrichInvites(rawInvites, members) : [];
 
   // Same precedence as createInvite: NEXT_PUBLIC_SITE_URL wins so invite
   // URLs are deterministic across envs; fall back to the request host.
@@ -130,9 +131,9 @@ export default async function MembersPage({
         </Link>
       </div>
 
-      {!isOwner ? (
+      {!canManage ? (
         <div className="rounded border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
-          {t("notOwnerMsg")}{" "}
+          {t("notManagerMsg")}{" "}
           <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs">
             {myMembership?.role ?? "—"}
           </span>

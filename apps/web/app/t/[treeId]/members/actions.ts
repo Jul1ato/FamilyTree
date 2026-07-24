@@ -6,9 +6,36 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { CreateInviteSchema, ChangeMemberRoleSchema } from "@/lib/validation/schemas";
 import { inviteRateLimit } from "@/lib/ratelimit";
+import { canManageMembers } from "@/lib/auth/member-perms";
 import logger from "@/lib/logger";
 
 export type InviteRole = "viewer" | "editor" | "admin";
+
+const MANAGE_FORBIDDEN =
+  "Only an admin (beheerder) or the tree owner can manage members and invites.";
+
+async function requireMemberManager(treeId: string): Promise<
+  | { ok: true; userId: string }
+  | { ok: false; message: string }
+> {
+  const db = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return { ok: false, message: "You must be signed in." };
+
+  const { data: membership } = await db
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!canManageMembers(membership?.role)) {
+    return { ok: false, message: MANAGE_FORBIDDEN };
+  }
+  return { ok: true, userId: user.id };
+}
 
 export type CreateInviteResult =
   | { ok: true; code: string; url: string }
@@ -23,19 +50,12 @@ export async function createInvite(
     return { ok: false, error: "forbidden", message: validated.error.issues[0].message };
   }
 
-  const db = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
-  if (!user) {
-    return {
-      ok: false,
-      error: "forbidden",
-      message: "You must be signed in.",
-    };
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) {
+    return { ok: false, error: "forbidden", message: gate.message };
   }
 
-  const { success: rlOk } = await inviteRateLimit.limit(user.id);
+  const { success: rlOk } = await inviteRateLimit.limit(gate.userId);
   if (!rlOk) {
     return { ok: false, error: "unknown", message: "Invite rate limit reached. Try again later." };
   }
@@ -43,27 +63,29 @@ export async function createInvite(
   // 32 random bytes → 64-char hex. Plenty of entropy for an invite code.
   const code = randomBytes(32).toString("hex");
 
-  const { data: insertedInvite, error } = await db.from("tree_invites").insert({
-    tree_id: treeId,
-    code,
-    role,
-    created_by: user.id,
-  }).select("id").single();
+  // Service role after the manager check — works for admins even before
+  // migration 0030 updates the invite RLS policies.
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+  const { data: insertedInvite, error } = await sv
+    .from("tree_invites")
+    .insert({
+      tree_id: treeId,
+      code,
+      role,
+      created_by: gate.userId,
+    })
+    .select("id")
+    .single();
   if (error) {
-    if (error.code === "42501") {
-      return {
-        ok: false,
-        error: "forbidden",
-        message: "Only the tree owner can create invites.",
-      };
-    }
     logger.error({ err: error, treeId }, "createInvite failed");
     return { ok: false, error: "unknown", message: error.message };
   }
 
+  const db = await createSupabaseServerClient();
   await db.from("membership_audit").insert({
     tree_id: treeId,
-    actor_id: user.id,
+    actor_id: gate.userId,
     invite_id: insertedInvite?.id ?? null,
     event: "invite_created",
     new_role: role,
@@ -96,39 +118,17 @@ export async function revokeInvite(
   treeId: string,
   inviteId: string
 ): Promise<RevokeInviteResult> {
-  const db = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
-  if (!user) {
-    return {
-      ok: false,
-      error: "forbidden",
-      message: "You must be signed in.",
-    };
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) {
+    return { ok: false, error: "forbidden", message: gate.message };
   }
 
-  const { data: membership } = await db
-    .from("memberships")
-    .select("role")
-    .eq("tree_id", treeId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (membership?.role !== "owner") {
-    return {
-      ok: false,
-      error: "forbidden",
-      message: "Only the tree owner can revoke invites.",
-    };
-  }
+  const db = await createSupabaseServerClient();
 
   // Audit first while the invite row still exists (FK on invite_id).
-  // Then delete via service role — PostgREST + RLS can return success
-  // with 0 rows deleted, which looked like "Intrekken did nothing" and
-  // left expired invites sitting in the list.
   await db.from("membership_audit").insert({
     tree_id: treeId,
-    actor_id: user.id,
+    actor_id: gate.userId,
     invite_id: inviteId,
     event: "invite_revoked",
   }).then(({ error: auditErr }) => {
@@ -236,16 +236,29 @@ export type ListMembersResult = {
 };
 
 export async function listMembers(treeId: string): Promise<ListMembersResult> {
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) {
+    return { members: [], error: gate.message };
+  }
+
   const db = await createSupabaseServerClient();
   const { data, error } = await db.rpc("list_tree_members", {
     p_tree_id: treeId,
   });
+
+  // Before migration 0030 the RPC only allows owners. Fall back to a
+  // service-role read so admins can manage members immediately.
   if (error) {
+    if (error.code === "42501") {
+      try {
+        const members = await listMembersViaService(treeId);
+        return { members, error: null };
+      } catch (err) {
+        logger.error({ err, treeId }, "listMembersViaService failed");
+        return { members: [], error: error.message };
+      }
+    }
     logger.error({ err: error, treeId }, "list_tree_members RPC failed");
-    // Common causes surfaced to the UI:
-    //   - 42883 "function does not exist" → migration 0006 not applied
-    //   - 42501 "not owner" → caller isn't the tree owner (shouldn't happen here,
-    //     we guard in page.tsx, but surface anyway for debugging)
     return { members: [], error: `${error.code ?? "error"}: ${error.message}` };
   }
   if (!data) {
@@ -269,33 +282,78 @@ export async function listMembers(treeId: string): Promise<ListMembersResult> {
   return { members, error: null };
 }
 
+async function listMembersViaService(treeId: string): Promise<Member[]> {
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+  const { data: mems, error } = await sv
+    .from("memberships")
+    .select("user_id, role, added_at")
+    .eq("tree_id", treeId)
+    .order("added_at", { ascending: true });
+  if (error) throw error;
+  if (!mems?.length) return [];
+
+  const ids = mems.map((m) => m.user_id as string);
+  const { data: profiles } = await sv
+    .from("profiles")
+    .select("id, display_name")
+    .in("id", ids);
+  const nameById = new Map(
+    (profiles ?? []).map((p) => [p.id as string, (p.display_name as string | null) ?? null])
+  );
+
+  const members: Member[] = [];
+  for (const m of mems) {
+    const { data } = await sv.auth.admin.getUserById(m.user_id as string);
+    members.push({
+      userId: m.user_id as string,
+      email: data.user?.email ?? "",
+      displayName: nameById.get(m.user_id as string) ?? null,
+      role: m.role as Member["role"],
+      addedAt: m.added_at as string,
+    });
+  }
+  return members;
+}
+
 export async function removeMember(
   treeId: string,
   userId: string
 ): Promise<MemberActionResult> {
-  const db = await createSupabaseServerClient();
-  const { data: { user: actor } } = await db.auth.getUser();
-  const { error } = await db
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) return { ok: false, message: gate.message };
+
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+
+  const { data: target } = await sv
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!target) return { ok: false, message: "Member not found." };
+  if (target.role === "owner") {
+    return { ok: false, message: "The tree owner cannot be removed." };
+  }
+
+  const { error } = await sv
     .from("memberships")
     .delete()
     .eq("tree_id", treeId)
-    .eq("user_id", userId);
-  if (error) {
-    if (error.code === "42501")
-      return { ok: false, message: "Only the tree owner can remove members." };
-    return { ok: false, message: error.message };
-  }
+    .eq("user_id", userId)
+    .neq("role", "owner");
+  if (error) return { ok: false, message: error.message };
 
-  if (actor) {
-    await db.from("membership_audit").insert({
-      tree_id: treeId,
-      actor_id: actor.id,
-      target_id: userId,
-      event: "member_removed",
-    }).then(({ error: auditErr }) => {
-      if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
-    });
-  }
+  const db = await createSupabaseServerClient();
+  await db.from("membership_audit").insert({
+    tree_id: treeId,
+    actor_id: gate.userId,
+    target_id: userId,
+    event: "member_removed",
+  }).then(({ error: auditErr }) => {
+    if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+  });
 
   revalidateTag(`members:${treeId}`);
   return { ok: true };
@@ -311,31 +369,44 @@ export async function changeMemberRole(
     return { ok: false, message: validated.error.issues[0].message };
   }
 
-  const db = await createSupabaseServerClient();
-  const { data: { user: actor } } = await db.auth.getUser();
-  const { error } = await db
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) return { ok: false, message: gate.message };
+
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+
+  const { data: target } = await sv
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!target) return { ok: false, message: "Member not found." };
+  if (target.role === "owner") {
+    return { ok: false, message: "The tree owner's role cannot be changed." };
+  }
+
+  const { data: updated, error } = await sv
     .from("memberships")
     .update({ role: newRole })
     .eq("tree_id", treeId)
     .eq("user_id", userId)
-    .neq("role", "owner");
-  if (error) {
-    if (error.code === "42501")
-      return { ok: false, message: "Only the tree owner can change roles." };
-    return { ok: false, message: error.message };
-  }
+    .neq("role", "owner")
+    .select("user_id")
+    .maybeSingle();
+  if (error) return { ok: false, message: error.message };
+  if (!updated) return { ok: false, message: "Member not found." };
 
-  if (actor) {
-    await db.from("membership_audit").insert({
-      tree_id: treeId,
-      actor_id: actor.id,
-      target_id: userId,
-      event: "role_changed",
-      new_role: newRole,
-    }).then(({ error: auditErr }) => {
-      if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
-    });
-  }
+  const db = await createSupabaseServerClient();
+  await db.from("membership_audit").insert({
+    tree_id: treeId,
+    actor_id: gate.userId,
+    target_id: userId,
+    event: "role_changed",
+    new_role: newRole,
+  }).then(({ error: auditErr }) => {
+    if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+  });
 
   revalidateTag(`members:${treeId}`);
   return { ok: true };
@@ -356,24 +427,9 @@ export async function updateInviteRole(
     return { ok: false, message: validated.error.issues[0].message };
   }
 
-  const db = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
-  if (!user) return { ok: false, message: "You must be signed in." };
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) return { ok: false, message: gate.message };
 
-  const { data: membership } = await db
-    .from("memberships")
-    .select("role")
-    .eq("tree_id", treeId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (membership?.role !== "owner") {
-    return { ok: false, message: "Only the tree owner can change invite roles." };
-  }
-
-  // No owner UPDATE policy on tree_invites (accept path is SECURITY DEFINER).
-  // Service role after the owner check above.
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const { data, error } = await serviceSupabase()
     .from("tree_invites")
