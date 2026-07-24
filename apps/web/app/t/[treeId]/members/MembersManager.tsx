@@ -74,10 +74,15 @@ export function MembersManager({
 
   function doRevoke(inviteId: string) {
     setError(null);
+    const revokedCode = invites.find((i) => i.id === inviteId)?.code;
     startTransition(async () => {
       const result = await revokeInvite(treeId, inviteId);
-      if (!result.ok) setError(result.message);
-      else router.refresh();
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      setJustCreated((prev) => (prev && revokedCode && prev.code === revokedCode ? null : prev));
+      router.refresh();
     });
   }
 

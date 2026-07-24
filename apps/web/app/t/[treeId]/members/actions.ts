@@ -97,32 +97,63 @@ export async function revokeInvite(
   inviteId: string
 ): Promise<RevokeInviteResult> {
   const db = await createSupabaseServerClient();
-  const { data: { user } } = await db.auth.getUser();
-  const { error } = await db
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "You must be signed in.",
+    };
+  }
+
+  const { data: membership } = await db
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (membership?.role !== "owner") {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "Only the tree owner can revoke invites.",
+    };
+  }
+
+  // Audit first while the invite row still exists (FK on invite_id).
+  // Then delete via service role — PostgREST + RLS can return success
+  // with 0 rows deleted, which looked like "Intrekken did nothing" and
+  // left expired invites sitting in the list.
+  await db.from("membership_audit").insert({
+    tree_id: treeId,
+    actor_id: user.id,
+    invite_id: inviteId,
+    event: "invite_revoked",
+  }).then(({ error: auditErr }) => {
+    if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+  });
+
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const { data: deleted, error } = await serviceSupabase()
     .from("tree_invites")
     .delete()
     .eq("id", inviteId)
-    .eq("tree_id", treeId);
+    .eq("tree_id", treeId)
+    .select("id")
+    .maybeSingle();
+
   if (error) {
-    if (error.code === "42501") {
-      return {
-        ok: false,
-        error: "forbidden",
-        message: "Only the tree owner can revoke invites.",
-      };
-    }
+    logger.error({ err: error, treeId, inviteId }, "revokeInvite delete failed");
     return { ok: false, error: "unknown", message: error.message };
   }
-
-  if (user) {
-    await db.from("membership_audit").insert({
-      tree_id: treeId,
-      actor_id: user.id,
-      invite_id: inviteId,
-      event: "invite_revoked",
-    }).then(({ error: auditErr }) => {
-      if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
-    });
+  if (!deleted) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Invite not found — it may already have been removed.",
+    };
   }
 
   revalidateTag(`members:${treeId}`);
