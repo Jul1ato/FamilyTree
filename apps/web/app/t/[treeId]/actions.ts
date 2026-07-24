@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
@@ -117,12 +116,8 @@ async function sendOwnerNotification(params: {
       return false;
     }
 
-    const h = await headers();
-    const host = h.get("host") ?? "";
-    const proto = h.get("x-forwarded-proto") ?? "https";
-    const base = host
-      ? `${proto}://${host}`
-      : process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "";
+    const { appOrigin } = await import("@/lib/app-origin");
+    const base = await appOrigin();
 
     const { subject, html, text } = accessRequestEmail({
       requesterEmail: params.requesterEmail,

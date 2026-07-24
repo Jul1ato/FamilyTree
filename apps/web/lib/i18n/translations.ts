@@ -216,6 +216,10 @@ const en = {
   createAccountAndAccept: "Create account & accept",
   signedInAs: "Signed in as {email}.",
   switchAccount: "Switch account",
+  inviteSignedInWarning:
+    "You are signed in as {email}. Accepting this invite will add the tree to this account. If the invite was meant for someone else, switch account first.",
+  inviteAlreadyMemberWarning:
+    "You are already a member of this tree as {role} (signed in as {email}). Accepting again won't change that — switch account if you meant to join with a different user.",
   joiningInvite: "Joining…",
   acceptInvite: "Accept invite",
 
@@ -602,6 +606,10 @@ const nl: TranslationDict = {
   createAccountAndAccept: "Account aanmaken & accepteren",
   signedInAs: "Ingelogd als {email}.",
   switchAccount: "Wissel van account",
+  inviteSignedInWarning:
+    "U bent ingelogd als {email}. Als u deze uitnodiging accepteert, wordt de stamboom aan dit account gekoppeld. Was de uitnodiging voor iemand anders? Wissel dan eerst van account.",
+  inviteAlreadyMemberWarning:
+    "U bent al lid van deze stamboom als {role} (ingelogd als {email}). Opnieuw accepteren verandert dat niet — wissel van account als u met een andere gebruiker wilt deelnemen.",
   joiningInvite: "Aanmelden…",
   acceptInvite: "Uitnodiging accepteren",
 

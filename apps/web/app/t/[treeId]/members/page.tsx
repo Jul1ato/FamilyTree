@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { unstable_cache } from "next/cache";
-import { headers } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { canManageMembers } from "@/lib/auth/member-perms";
+import { appOrigin } from "@/lib/app-origin";
 import { MembersManager, type InviteRow } from "./MembersManager";
 import { listMembers, type Member } from "./actions";
 import { getT } from "@/lib/i18n/server";
@@ -111,16 +111,7 @@ export default async function MembersPage({
 
   const invites = canManage ? await enrichInvites(rawInvites, members) : [];
 
-  // Same precedence as createInvite: NEXT_PUBLIC_SITE_URL wins so invite
-  // URLs are deterministic across envs; fall back to the request host.
-  const configuredSite = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
-  let siteUrl = configuredSite ?? "";
-  if (!siteUrl) {
-    const h = await headers();
-    const host = h.get("host") ?? "";
-    const proto = h.get("x-forwarded-proto") ?? "https";
-    siteUrl = host ? `${proto}://${host}` : "";
-  }
+  const siteUrl = await appOrigin();
 
   return (
     <main className="mx-auto max-w-2xl p-6">

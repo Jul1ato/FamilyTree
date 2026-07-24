@@ -5,6 +5,7 @@ import { AcceptInviteButton } from "./AcceptInviteButton";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { signOutAction } from "@/app/actions/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,18 @@ export default async function InviteLandingPage({
   const preview = await peekInvite(code);
   const loginHref = `/login?next=${encodeURIComponent(`/invite/${code}`)}`;
   const roleLabel = treeRoleLabel(t, preview?.role);
+  const invitePath = `/invite/${code}`;
+
+  let existingMembershipRole: string | null = null;
+  if (user && preview?.treeId) {
+    const { data: membership } = await db
+      .from("memberships")
+      .select("role")
+      .eq("tree_id", preview.treeId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    existingMembershipRole = membership?.role ?? null;
+  }
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
@@ -72,13 +85,34 @@ export default async function InviteLandingPage({
 
           {user ? (
             <>
-              <AcceptInviteButton code={code} />
-              <p className="mt-3 text-xs text-neutral-500">
-                {t("signedInAs", { email: user.email ?? "" })}{" "}
-                <Link href={loginHref} className="underline">
-                  {t("switchAccount")}
+              <div className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                {existingMembershipRole
+                  ? t("inviteAlreadyMemberWarning", {
+                      email: user.email ?? "",
+                      role: treeRoleLabel(t, existingMembershipRole),
+                    })
+                  : t("inviteSignedInWarning", {
+                      email: user.email ?? "",
+                    })}
+                <form action={signOutAction} className="mt-3">
+                  <input type="hidden" name="next" value={invitePath} />
+                  <button
+                    type="submit"
+                    className="text-xs font-medium underline underline-offset-2 hover:text-amber-900"
+                  >
+                    {t("switchAccount")}
+                  </button>
+                </form>
+              </div>
+
+              {!existingMembershipRole ? <AcceptInviteButton code={code} /> : (
+                <Link
+                  href={`/t/${preview.treeId}/tree-v6`}
+                  className="block w-full rounded bg-neutral-900 px-4 py-2 text-center text-sm font-medium text-white hover:bg-neutral-800"
+                >
+                  {t("openTree", { name: preview.treeName })}
                 </Link>
-              </p>
+              )}
             </>
           ) : (
             <div className="space-y-2">
@@ -89,7 +123,7 @@ export default async function InviteLandingPage({
                 {t("signInToAccept")}
               </Link>
               <Link
-                href={`/login?mode=signup&next=${encodeURIComponent(`/invite/${code}`)}`}
+                href={`/login?mode=signup&next=${encodeURIComponent(invitePath)}`}
                 className="block w-full rounded border border-neutral-300 px-4 py-2 text-center text-sm text-neutral-700 hover:bg-neutral-50"
               >
                 {t("createAccountAndAccept")}

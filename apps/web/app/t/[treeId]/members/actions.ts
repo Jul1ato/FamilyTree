@@ -1,7 +1,6 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { headers } from "next/headers";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { CreateInviteSchema, ChangeMemberRoleSchema } from "@/lib/validation/schemas";
@@ -93,17 +92,9 @@ export async function createInvite(
     if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
   });
 
-  // Prefer NEXT_PUBLIC_SITE_URL when set (deterministic across envs and
-  // immune to weird proxy/host-header behaviour); fall back to the
-  // request host so local dev still works without configuration.
-  const configured = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
-  let base = configured ?? "";
-  if (!base) {
-    const h = await headers();
-    const host = h.get("host") ?? "";
-    const proto = h.get("x-forwarded-proto") ?? "https";
-    base = host ? `${proto}://${host}` : "";
-  }
+  // App origin for the shareable link — never the marketing site.
+  const { appOrigin } = await import("@/lib/app-origin");
+  const base = await appOrigin();
   const url = `${base}/invite/${code}`;
 
   revalidateTag(`members:${treeId}`);
