@@ -40,8 +40,13 @@ gets an English one. No stacked-bilingual workaround.
 3. **In Supabase Dashboard** → **Authentication → Hooks** →
    *Send Email hook*:
    - Enable
-   - URL: `https://<your-domain>/api/auth/send-email`
-   - Copy the generated secret into `AUTH_HOOK_SECRET`
+   - URL: `https://app.stamboom.xyz/api/auth/send-email` (app host, not the marketing site)
+   - Copy the generated secret into `AUTH_HOOK_SECRET` (Vercel + local `.env`)
+
+   The route must be **public** (no login redirect). Middleware allows
+   `/api/auth/*`; the hook authenticates via webhook signature only.
+   If middleware redirects the hook to `/login`, signup fails with
+   `Failed to reach hook after maximum retries`.
 
 4. **Verify**: trigger a password reset from your app — the email
    should arrive within seconds, in the recipient's locale, from

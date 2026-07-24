@@ -46,6 +46,10 @@ export async function updateSession(request: NextRequest) {
     pathname === "/privacy" ||
     pathname === "/terms" ||
     pathname.startsWith("/auth/") ||
+    // Supabase Send-Email Auth Hook — authenticated via webhook signature,
+    // not a user session. Must stay public or signup confirmation fails with
+    // "Failed to reach hook after maximum retries".
+    pathname.startsWith("/api/auth/") ||
     pathname.startsWith("/invite/") ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico";
