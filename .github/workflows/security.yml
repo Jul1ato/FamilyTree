@@ -27,7 +27,7 @@ jobs:
         run: npm ci
 
       - name: Dependency vulnerability audit
-        run: npm audit --audit-level=high
+        run: node scripts/check-audit.js
 
       - name: TypeScript type check
         run: npx tsc --noEmit
