@@ -3,8 +3,8 @@ import { unstable_cache } from "next/cache";
 import { headers } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
-import { MembersManager } from "./MembersManager";
-import { listMembers } from "./actions";
+import { MembersManager, type InviteRow } from "./MembersManager";
+import { listMembers, type Member } from "./actions";
 import { getT } from "@/lib/i18n/server";
 
 function cachedInvites(treeId: string) {
@@ -21,6 +21,60 @@ function cachedInvites(treeId: string) {
     [`members-invites:${treeId}`],
     { tags: [`members:${treeId}`] }
   );
+}
+
+async function enrichInvites(
+  raw: Array<{
+    id: string;
+    code: string;
+    role: string;
+    created_at: string;
+    expires_at: string;
+    accepted_at: string | null;
+    accepted_by: string | null;
+  }>,
+  members: Member[]
+): Promise<InviteRow[]> {
+  const byId = new Map(members.map((m) => [m.userId, m]));
+
+  // For acceptors who are no longer members, resolve email via admin API.
+  const missingIds = [
+    ...new Set(
+      raw
+        .map((i) => i.accepted_by)
+        .filter((id): id is string => !!id && !byId.has(id))
+    ),
+  ];
+  const orphanEmails = new Map<string, string | null>();
+  if (missingIds.length > 0) {
+    const sv = serviceSupabase();
+    await Promise.all(
+      missingIds.map(async (id) => {
+        try {
+          const { data } = await sv.auth.admin.getUserById(id);
+          orphanEmails.set(id, data.user?.email ?? null);
+        } catch {
+          orphanEmails.set(id, null);
+        }
+      })
+    );
+  }
+
+  return raw.map((i) => {
+    const member = i.accepted_by ? byId.get(i.accepted_by) : undefined;
+    return {
+      id: i.id,
+      code: i.code,
+      role: i.role,
+      created_at: i.created_at,
+      expires_at: i.expires_at,
+      accepted_at: i.accepted_at,
+      accepted_by: i.accepted_by,
+      acceptedByEmail: member?.email ?? (i.accepted_by ? orphanEmails.get(i.accepted_by) ?? null : null),
+      acceptedByDisplayName: member?.displayName ?? null,
+      currentMemberRole: member?.role ?? null,
+    };
+  });
 }
 
 export default async function MembersPage({
@@ -50,9 +104,11 @@ export default async function MembersPage({
 
   const isOwner = myMembership?.role === "owner";
 
-  const [invites, { members, error: memberError }] = isOwner
+  const [rawInvites, { members, error: memberError }] = isOwner
     ? await Promise.all([cachedInvites(treeId)(), listMembers(treeId)])
     : [[], { members: [], error: null }];
+
+  const invites = isOwner ? await enrichInvites(rawInvites, members) : [];
 
   // Same precedence as createInvite: NEXT_PUBLIC_SITE_URL wins so invite
   // URLs are deterministic across envs; fall back to the request host.
@@ -98,7 +154,7 @@ export default async function MembersPage({
             treeId={treeId}
             currentUserId={user?.id ?? ""}
             members={members}
-            invites={invites ?? []}
+            invites={invites}
             siteUrl={siteUrl}
           />
         </>

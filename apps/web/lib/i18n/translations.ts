@@ -177,6 +177,18 @@ const en = {
   expired: "expired",
   acceptedInvites: "Accepted ({count})",
   acceptedAt: "accepted {date}",
+  membersSectionIntro: "People who have access to this tree. Change their role anytime.",
+  invitesSectionTitle: "Invites ({count})",
+  invitesSectionIntro:
+    "Track every invite link: who it was for (once accepted), the role, and whether they joined.",
+  inviteStatusPending: "Not accepted",
+  inviteStatusAccepted: "Accepted",
+  inviteStatusExpired: "Expired",
+  inviteAwaitingAcceptance: "Waiting for someone to open the link",
+  inviteAcceptedByRemoved: "Accepted (member since removed)",
+  noInvitesYet: "No invites yet. Create a link above.",
+  changeMemberRoleLabel: "Change role",
+  changeInviteRoleLabel: "Invite role",
 
   // Privacy settings page
   privacySettingsTitle: "Privacy — hidden persons",
@@ -225,7 +237,7 @@ const en = {
     "New accounts are invite-only. Open the invite link you received from the tree owner to create your account. If you don't have one, ask them to send you a new invite.",
   signupViaInviteNotice:
     "You're creating an account to accept an invite. After you confirm your email, you'll join the tree.",
-  signupViaInviteTree: "Invite for “{name}”.",
+  signupViaInviteTree: "Invite for “{name}” as {role}.",
 
   // PersonDrawer — header
   unnamed: "(unnamed)",
@@ -546,6 +558,18 @@ const nl: TranslationDict = {
   expired: "verlopen",
   acceptedInvites: "Geaccepteerd ({count})",
   acceptedAt: "geaccepteerd {date}",
+  membersSectionIntro: "Mensen met toegang tot deze boom. Pas hun rol op elk moment aan.",
+  invitesSectionTitle: "Uitnodigingen ({count})",
+  invitesSectionIntro:
+    "Overzicht van elke uitnodigingslink: wie (na acceptatie), de rol, en of ze lid zijn geworden.",
+  inviteStatusPending: "Nog niet geaccepteerd",
+  inviteStatusAccepted: "Geaccepteerd",
+  inviteStatusExpired: "Verlopen",
+  inviteAwaitingAcceptance: "Wacht tot iemand de link opent",
+  inviteAcceptedByRemoved: "Geaccepteerd (lid daarna verwijderd)",
+  noInvitesYet: "Nog geen uitnodigingen. Maak hierboven een link.",
+  changeMemberRoleLabel: "Rol wijzigen",
+  changeInviteRoleLabel: "Uitnodigingsrol",
 
   // Privacy settings page
   privacySettingsTitle: "Privacy — verborgen personen",
@@ -595,7 +619,7 @@ const nl: TranslationDict = {
     "Nieuwe accounts zijn alleen via uitnodiging. Open de uitnodigingslink die je van de eigenaar hebt ontvangen om een account aan te maken. Heb je er geen? Vraag om een nieuwe uitnodiging.",
   signupViaInviteNotice:
     "Je maakt een account aan om een uitnodiging te accepteren. Na bevestiging van je e-mail word je lid van de stamboom.",
-  signupViaInviteTree: "Uitnodiging voor “{name}”.",
+  signupViaInviteTree: "Uitnodiging voor “{name}” als {role}.",
 
   // PersonDrawer — header
   unnamed: "(naamloos)",

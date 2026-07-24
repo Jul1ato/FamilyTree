@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { peekInvite } from "@/app/t/[treeId]/members/actions";
 import { AcceptInviteButton } from "./AcceptInviteButton";
 import { getT } from "@/lib/i18n/server";
+import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
 export const dynamic = "force-dynamic";
@@ -22,13 +23,7 @@ export default async function InviteLandingPage({
 
   const preview = await peekInvite(code);
   const loginHref = `/login?next=${encodeURIComponent(`/invite/${code}`)}`;
-
-  const roleLabel =
-    preview?.role === "owner"
-      ? t("roleOwner")
-      : preview?.role === "editor"
-      ? t("roleEditor")
-      : t("roleViewer");
+  const roleLabel = treeRoleLabel(t, preview?.role);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">

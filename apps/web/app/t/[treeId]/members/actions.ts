@@ -310,6 +310,61 @@ export async function changeMemberRole(
   return { ok: true };
 }
 
+export type UpdateInviteRoleResult =
+  | { ok: true }
+  | { ok: false; message: string };
+
+/** Change the role on a still-open invite (not yet accepted). */
+export async function updateInviteRole(
+  treeId: string,
+  inviteId: string,
+  role: InviteRole
+): Promise<UpdateInviteRoleResult> {
+  const validated = CreateInviteSchema.safeParse({ treeId, role });
+  if (!validated.success) {
+    return { ok: false, message: validated.error.issues[0].message };
+  }
+
+  const db = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return { ok: false, message: "You must be signed in." };
+
+  const { data: membership } = await db
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (membership?.role !== "owner") {
+    return { ok: false, message: "Only the tree owner can change invite roles." };
+  }
+
+  // No owner UPDATE policy on tree_invites (accept path is SECURITY DEFINER).
+  // Service role after the owner check above.
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const { data, error } = await serviceSupabase()
+    .from("tree_invites")
+    .update({ role })
+    .eq("id", inviteId)
+    .eq("tree_id", treeId)
+    .is("accepted_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (error) return { ok: false, message: error.message };
+  if (!data) {
+    return {
+      ok: false,
+      message: "That invite is gone or already accepted — change the member's role instead.",
+    };
+  }
+
+  revalidateTag(`members:${treeId}`);
+  return { ok: true };
+}
+
 // ─── Invite landing ──────────────────────────────────────────────────────
 
 // Minimal read used by the invite landing page to show "Join TREE as

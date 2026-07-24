@@ -7,13 +7,15 @@ import {
   revokeInvite,
   removeMember,
   changeMemberRole,
+  updateInviteRole,
   type InviteRole,
   type Member,
 } from "./actions";
 import { useT } from "@/lib/i18n/context";
+import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { PremiumSelect } from "@/components/ui/PremiumSelect";
 
-interface Invite {
+export interface InviteRow {
   id: string;
   code: string;
   role: string;
@@ -21,6 +23,19 @@ interface Invite {
   expires_at: string;
   accepted_at: string | null;
   accepted_by: string | null;
+  /** Resolved when the invite was accepted. */
+  acceptedByEmail: string | null;
+  acceptedByDisplayName: string | null;
+  /** Current membership role if they are still a member. */
+  currentMemberRole: Member["role"] | null;
+}
+
+function roleOptions(t: ReturnType<typeof useT>) {
+  return [
+    { value: "viewer" as const, label: t("roleViewer"), description: t("viewerDescription") },
+    { value: "editor" as const, label: t("roleEditor"), description: t("editorDescription") },
+    { value: "admin" as const, label: t("roleAdmin"), description: t("adminDescription") },
+  ];
 }
 
 export function MembersManager({
@@ -33,7 +48,7 @@ export function MembersManager({
   treeId: string;
   currentUserId: string;
   members: Member[];
-  invites: Invite[];
+  invites: InviteRow[];
   siteUrl: string;
 }) {
   const router = useRouter();
@@ -75,10 +90,19 @@ export function MembersManager({
     });
   }
 
-  function doChangeRole(userId: string, newRole: "viewer" | "editor" | "admin") {
+  function doChangeMemberRole(userId: string, newRole: InviteRole) {
     setError(null);
     startTransition(async () => {
       const result = await changeMemberRole(treeId, userId, newRole);
+      if (!result.ok) setError(result.message);
+      else router.refresh();
+    });
+  }
+
+  function doChangeInviteRole(inviteId: string, newRole: InviteRole) {
+    setError(null);
+    startTransition(async () => {
+      const result = await updateInviteRole(treeId, inviteId, newRole);
       if (!result.ok) setError(result.message);
       else router.refresh();
     });
@@ -91,15 +115,15 @@ export function MembersManager({
     setTimeout(() => setCopiedId(null), 1500);
   }
 
-  const pending_ = invites.filter((i) => !i.accepted_at);
-  const used = invites.filter((i) => !!i.accepted_at);
+  const options = roleOptions(t);
 
   return (
     <div className="space-y-6">
-      {/* Member roster */}
+      {/* Current members — role upgrades live here */}
       <section className="rounded border border-neutral-200 bg-white">
-        <div className="border-b border-neutral-200 px-4 py-2 text-sm font-semibold">
-          {t("membersCount", { count: members.length })}
+        <div className="border-b border-neutral-200 px-4 py-3">
+          <div className="text-sm font-semibold">{t("membersCount", { count: members.length })}</div>
+          <p className="mt-0.5 text-xs text-neutral-500">{t("membersSectionIntro")}</p>
         </div>
         {members.length === 0 ? (
           <div className="px-4 py-3 text-sm text-neutral-500">{t("noMembersYet")}</div>
@@ -124,17 +148,13 @@ export function MembersManager({
                     </span>
                   ) : (
                     <div className="flex items-center gap-1.5">
-                      <PremiumSelect<"viewer" | "editor" | "admin">
-                        value={m.role as "viewer" | "editor" | "admin"}
+                      <PremiumSelect<InviteRole>
+                        value={m.role as InviteRole}
                         disabled={pending}
-                        ariaLabel={t("roleLabel")}
+                        ariaLabel={t("changeMemberRoleLabel")}
                         align="end"
-                        onChange={(next) => doChangeRole(m.userId, next)}
-                        options={[
-                          { value: "viewer", label: t("roleViewer") },
-                          { value: "editor", label: t("roleEditor") },
-                          { value: "admin", label: t("roleAdmin") },
-                        ]}
+                        onChange={(next) => doChangeMemberRole(m.userId, next)}
+                        options={options}
                       />
                       {!isSelf && (
                         <button
@@ -166,23 +186,7 @@ export function MembersManager({
               onChange={(next) => setRole(next)}
               ariaLabel={t("roleLabel")}
               className="w-full px-3 py-1.5 text-sm"
-              options={[
-                {
-                  value: "viewer",
-                  label: t("roleViewer"),
-                  description: t("viewerDescription"),
-                },
-                {
-                  value: "editor",
-                  label: t("roleEditor"),
-                  description: t("editorDescription"),
-                },
-                {
-                  value: "admin",
-                  label: t("roleAdmin"),
-                  description: t("adminDescription"),
-                },
-              ]}
+              options={options}
             />
           </div>
           <button
@@ -222,58 +226,104 @@ export function MembersManager({
         ) : null}
       </section>
 
-      {/* Pending invites */}
+      {/* All invites with status */}
       <section className="rounded border border-neutral-200 bg-white">
-        <div className="border-b border-neutral-200 px-4 py-2 text-sm font-semibold">
-          {t("pendingInvites", { count: pending_.length })}
+        <div className="border-b border-neutral-200 px-4 py-3">
+          <div className="text-sm font-semibold">
+            {t("invitesSectionTitle", { count: invites.length })}
+          </div>
+          <p className="mt-0.5 text-xs text-neutral-500">{t("invitesSectionIntro")}</p>
         </div>
-        {pending_.length === 0 ? (
-          <div className="px-4 py-3 text-sm text-neutral-500">{t("none")}</div>
+        {invites.length === 0 ? (
+          <div className="px-4 py-3 text-sm text-neutral-500">{t("noInvitesYet")}</div>
         ) : (
           <ul className="divide-y divide-neutral-200">
-            {pending_.map((i) => {
-              const isExpired = new Date(i.expires_at) < new Date();
-              const inviteRole =
-                i.role === "owner"
-                  ? t("roleOwner")
-                  : i.role === "admin"
-                  ? t("roleAdmin")
-                  : i.role === "editor"
-                  ? t("roleEditor")
-                  : t("roleViewer");
+            {invites.map((i) => {
+              const isAccepted = !!i.accepted_at;
+              const isExpired = !isAccepted && new Date(i.expires_at) < new Date();
+              const statusLabel = isAccepted
+                ? t("inviteStatusAccepted")
+                : isExpired
+                  ? t("inviteStatusExpired")
+                  : t("inviteStatusPending");
+              const statusClass = isAccepted
+                ? "bg-green-100 text-green-900"
+                : isExpired
+                  ? "bg-red-100 text-red-800"
+                  : "bg-amber-100 text-amber-950";
+
+              const personLabel = isAccepted
+                ? i.acceptedByDisplayName || i.acceptedByEmail
+                  ? i.acceptedByDisplayName
+                    ? `${i.acceptedByDisplayName}${i.acceptedByEmail ? ` · ${i.acceptedByEmail}` : ""}`
+                    : i.acceptedByEmail
+                  : t("inviteAcceptedByRemoved")
+                : t("inviteAwaitingAcceptance");
+
               return (
-                <li key={i.id} className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs">
-                        {inviteRole}
+                <li key={i.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`rounded px-2 py-0.5 text-xs font-medium ${statusClass}`}>
+                        {statusLabel}
                       </span>
-                      {isExpired ? (
-                        <span className="rounded bg-red-100 px-2 py-0.5 text-xs text-red-800">
-                          {t("expired")}
-                        </span>
-                      ) : null}
+                      <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs">
+                        {treeRoleLabel(t, i.currentMemberRole ?? i.role)}
+                      </span>
                     </div>
-                    <div className="mt-1 truncate font-mono text-xs text-neutral-500">
+                    <div className="mt-1 truncate text-sm text-neutral-800">{personLabel}</div>
+                    <div className="mt-0.5 truncate font-mono text-xs text-neutral-400">
                       /invite/{i.code.slice(0, 12)}…
+                      {isAccepted && i.accepted_at
+                        ? ` · ${t("acceptedAt", { date: new Date(i.accepted_at).toLocaleDateString() })}`
+                        : null}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => copy(i.code)}
-                      className="rounded border border-neutral-300 px-2 py-1 text-xs hover:bg-neutral-50"
-                    >
-                      {copiedId === i.code ? t("copied") : t("copyLink")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => doRevoke(i.id)}
-                      disabled={pending}
-                      className="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:cursor-not-allowed"
-                    >
-                      {t("revoke")}
-                    </button>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isAccepted && i.accepted_by && i.currentMemberRole && i.currentMemberRole !== "owner" ? (
+                      <PremiumSelect<InviteRole>
+                        value={i.currentMemberRole as InviteRole}
+                        disabled={pending}
+                        ariaLabel={t("changeMemberRoleLabel")}
+                        align="end"
+                        onChange={(next) => doChangeMemberRole(i.accepted_by!, next)}
+                        options={options}
+                      />
+                    ) : null}
+
+                    {!isAccepted && !isExpired ? (
+                      <PremiumSelect<InviteRole>
+                        value={(i.role === "admin" || i.role === "editor" || i.role === "viewer"
+                          ? i.role
+                          : "viewer") as InviteRole}
+                        disabled={pending}
+                        ariaLabel={t("changeInviteRoleLabel")}
+                        align="end"
+                        onChange={(next) => doChangeInviteRole(i.id, next)}
+                        options={options}
+                      />
+                    ) : null}
+
+                    {!isAccepted ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => copy(i.code)}
+                          className="rounded border border-neutral-300 px-2 py-1 text-xs hover:bg-neutral-50"
+                        >
+                          {copiedId === i.code ? t("copied") : t("copyLink")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => doRevoke(i.id)}
+                          disabled={pending}
+                          className="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:cursor-not-allowed"
+                        >
+                          {t("revoke")}
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 </li>
               );
@@ -281,37 +331,6 @@ export function MembersManager({
           </ul>
         )}
       </section>
-
-      {/* Used (history) */}
-      {used.length > 0 ? (
-        <section className="rounded border border-neutral-200 bg-white">
-          <div className="border-b border-neutral-200 px-4 py-2 text-sm font-semibold">
-            {t("acceptedInvites", { count: used.length })}
-          </div>
-          <ul className="divide-y divide-neutral-200">
-            {used.map((i) => {
-              const inviteRole =
-                i.role === "owner"
-                  ? t("roleOwner")
-                  : i.role === "admin"
-                  ? t("roleAdmin")
-                  : i.role === "editor"
-                  ? t("roleEditor")
-                  : t("roleViewer");
-              return (
-                <li key={i.id} className="px-4 py-3 text-sm">
-                  <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs">
-                    {inviteRole}
-                  </span>
-                  <span className="ml-2 text-xs text-neutral-500">
-                    {t("acceptedAt", { date: new Date(i.accepted_at!).toLocaleDateString() })}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
     </div>
   );
 }

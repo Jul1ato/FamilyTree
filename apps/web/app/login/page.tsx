@@ -4,6 +4,7 @@ import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { loginRateLimit } from "@/lib/ratelimit";
 import { resolveOpenInvite } from "@/lib/auth/invite-gate";
+import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { SignInForm } from "./SignInForm";
 import { SignUpForm } from "./SignUpForm";
 import { GoogleSignInButton } from "./GoogleSignInButton";
@@ -164,7 +165,10 @@ export default async function LoginPage({
           {t("signupViaInviteNotice")}
           {openInvite && openInvite.ok ? (
             <p className="mt-2 text-xs text-neutral-500">
-              {t("signupViaInviteTree", { name: openInvite.treeName })}
+              {t("signupViaInviteTree", {
+                name: openInvite.treeName,
+                role: treeRoleLabel(t, openInvite.role),
+              })}
             </p>
           ) : null}
         </div>
