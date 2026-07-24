@@ -47,6 +47,24 @@ gets an English one. No stacked-bilingual workaround.
    should arrive within seconds, in the recipient's locale, from
    `noreply@stamboom.xyz`.
 
+### Critical: custom SMTP + rate limits
+
+The Auth Hook alone does **not** remove Supabase’s email send rate
+limit. If signup shows `email rate limit exceeded` /
+`over_email_send_rate_limit`:
+
+1. Dashboard → **Authentication → SMTP**: enable **Custom SMTP** (Resend):
+   - Host `smtp.resend.com`, port `465` or `587`
+   - User `resend`, password = `RESEND_API_KEY`
+   - Sender matching `AUTH_EMAIL_FROM`
+2. Dashboard → **Authentication → Rate Limits**: raise **email sent**
+   (custom SMTP unlocks editing this; built-in mailer stays ~2/hour).
+
+Until that is fixed: wait ~1 hour, or use **Continue with Google** on
+the invite signup page (no confirmation email).
+
+Ops notes also live in cbrain: `Projects/FamilyTree/Auth Email Rate Limits.md`.
+
 ### What's in this directory
 
 | File | Purpose |

@@ -24,6 +24,7 @@ export type InvitePreviewRow = {
   role: string;
   expiresAt: string;
   accepted: boolean;
+  createdBy: string;
 };
 
 /**
@@ -42,7 +43,7 @@ export async function peekInviteByCode(code: string): Promise<InvitePreviewRow |
 
   const { data, error } = await sv
     .from("tree_invites")
-    .select("tree_id, role, expires_at, accepted_at")
+    .select("tree_id, role, expires_at, accepted_at, created_by")
     .eq("code", code)
     .maybeSingle();
 
@@ -68,6 +69,7 @@ export async function peekInviteByCode(code: string): Promise<InvitePreviewRow |
     role: data.role as string,
     expiresAt: data.expires_at as string,
     accepted: !!data.accepted_at,
+    createdBy: data.created_by as string,
   };
 }
 

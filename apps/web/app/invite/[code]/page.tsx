@@ -26,6 +26,7 @@ export default async function InviteLandingPage({
   const loginHref = `/login?next=${encodeURIComponent(`/invite/${code}`)}`;
   const roleLabel = treeRoleLabel(t, preview?.role);
   const invitePath = `/invite/${code}`;
+  const isOwnInvite = !!(user && preview && preview.createdBy === user.id);
 
   let existingMembershipRole: string | null = null;
   if (user && preview?.treeId) {
@@ -70,6 +71,21 @@ export default async function InviteLandingPage({
       ) : new Date(preview.expiresAt) < new Date() ? (
         <div className="rounded border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {t("inviteExpired")}
+        </div>
+      ) : isOwnInvite ? (
+        <div className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <p>{t("inviteOwnLinkBlocked")}</p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Link
+              href={`/t/${preview.treeId}/members`}
+              className="text-xs font-medium underline underline-offset-2"
+            >
+              {t("navMembersInvite")}
+            </Link>
+            <Link href="/trees" className="text-xs underline">
+              {t("goToYourTrees")}
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="rounded border border-neutral-200 bg-white p-4">

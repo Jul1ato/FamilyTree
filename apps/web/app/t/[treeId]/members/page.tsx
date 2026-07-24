@@ -61,7 +61,7 @@ async function enrichInvites(
     );
   }
 
-  return raw.map((i) => {
+  const enriched = raw.map((i) => {
     const member = i.accepted_by ? byId.get(i.accepted_by) : undefined;
     return {
       id: i.id,
@@ -76,6 +76,35 @@ async function enrichInvites(
       currentMemberRole: member?.role ?? null,
     };
   });
+
+  return dedupeInvitesForDisplay(enriched);
+}
+
+/** One row per open link; for accepted invites, one row per person (latest accept). */
+function dedupeInvitesForDisplay(invites: InviteRow[]): InviteRow[] {
+  const open: InviteRow[] = [];
+  const latestAcceptedByUser = new Map<string, InviteRow>();
+
+  for (const invite of invites) {
+    if (!invite.accepted_at || !invite.accepted_by) {
+      open.push(invite);
+      continue;
+    }
+    const prev = latestAcceptedByUser.get(invite.accepted_by);
+    if (!prev) {
+      latestAcceptedByUser.set(invite.accepted_by, invite);
+      continue;
+    }
+    const prevAt = new Date(prev.accepted_at!).getTime();
+    const nextAt = new Date(invite.accepted_at).getTime();
+    if (nextAt > prevAt) {
+      latestAcceptedByUser.set(invite.accepted_by, invite);
+    }
+  }
+
+  return [...open, ...latestAcceptedByUser.values()].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
 }
 
 export default async function MembersPage({

@@ -278,10 +278,9 @@ export function MembersManager({
                     </div>
                     <div className="mt-1 truncate text-sm text-neutral-800">{personLabel}</div>
                     <div className="mt-0.5 truncate font-mono text-xs text-neutral-400">
-                      /invite/{i.code.slice(0, 12)}…
                       {isAccepted && i.accepted_at
-                        ? ` · ${t("acceptedAt", { date: new Date(i.accepted_at).toLocaleDateString() })}`
-                        : null}
+                        ? t("acceptedAt", { date: new Date(i.accepted_at).toLocaleDateString() })
+                        : `/invite/${i.code.slice(0, 12)}…`}
                     </div>
                   </div>
 

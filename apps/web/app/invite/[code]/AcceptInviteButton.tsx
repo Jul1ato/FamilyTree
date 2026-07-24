@@ -16,7 +16,9 @@ export function AcceptInviteButton({ code }: { code: string }) {
     startTransition(async () => {
       const result = await acceptInvite(code);
       if (!result.ok) {
-        setError(result.message);
+        if (result.error === "self") setError(t("inviteOwnLinkBlocked"));
+        else if (result.error === "already_member") setError(t("inviteAlreadyMemberShort"));
+        else setError(result.message);
         return;
       }
       router.push(`/t/${result.treeId}/tree-v6`);

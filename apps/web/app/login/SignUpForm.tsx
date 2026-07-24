@@ -1,7 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { useFormStatus } from "react-dom";
 import { useT } from "@/lib/i18n/context";
+
+function SubmitButton({ canSubmit }: { canSubmit: boolean }) {
+  const t = useT();
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={!canSubmit || pending}
+      className="mt-2 rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
+    >
+      {pending ? t("creatingAccount") : t("createAccount")}
+    </button>
+  );
+}
 
 export function SignUpForm({
   action,
@@ -22,6 +37,8 @@ export function SignUpForm({
   // confirmation — avoids shouting at them mid-keystroke in the
   // password field.
   const mismatch = confirm.length > 0 && password !== confirm;
+  const tooShort = password.length > 0 && password.length < 6;
+  const needsConfirm = password.length >= 6 && confirm.length === 0;
   const canSubmit = password.length >= 6 && password === confirm;
 
   return (
@@ -60,6 +77,9 @@ export function SignUpForm({
             {showPw ? t("hidePassword") : t("showPassword")}
           </button>
         </div>
+        {tooShort ? (
+          <span className="text-xs text-neutral-500">{t("signupPasswordTooShort")}</span>
+        ) : null}
       </label>
       <label className="flex flex-col gap-1 text-sm">
         {t("confirmPasswordLabel")}
@@ -90,15 +110,11 @@ export function SignUpForm({
         </div>
         {mismatch ? (
           <span className="text-xs text-red-600">{t("passwordsDontMatch")}</span>
+        ) : needsConfirm ? (
+          <span className="text-xs text-neutral-500">{t("signupConfirmPasswordHint")}</span>
         ) : null}
       </label>
-      <button
-        type="submit"
-        disabled={!canSubmit}
-        className="mt-2 rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
-      >
-        {t("createAccount")}
-      </button>
+      <SubmitButton canSubmit={canSubmit} />
     </form>
   );
 }

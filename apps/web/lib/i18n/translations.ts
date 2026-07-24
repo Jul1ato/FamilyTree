@@ -185,7 +185,7 @@ const en = {
   membersSectionIntro: "People who have access to this tree. Change their role anytime.",
   invitesSectionTitle: "Invites ({count})",
   invitesSectionIntro:
-    "Track every invite link: who it was for (once accepted), the role, and whether they joined.",
+    "Open invite links, plus one accepted entry per person (latest acceptance if they used multiple links).",
   inviteStatusPending: "Not accepted",
   inviteStatusAccepted: "Accepted",
   inviteStatusExpired: "Expired",
@@ -221,6 +221,9 @@ const en = {
     "You are signed in as {email}. Accepting this invite will add the tree to this account. If the invite was meant for someone else, switch account first.",
   inviteAlreadyMemberWarning:
     "You are already a member of this tree as {role} (signed in as {email}). Accepting again won't change that — switch account if you meant to join with a different user.",
+  inviteOwnLinkBlocked:
+    "This is your own invite link. Share it with someone else — you can't accept it yourself.",
+  inviteAlreadyMemberShort: "You're already a member of this tree.",
   joiningInvite: "Joining…",
   acceptInvite: "Accept invite",
 
@@ -247,6 +250,20 @@ const en = {
   signupViaInviteNotice:
     "You're creating an account to accept an invite. After you confirm your email, you'll join the tree.",
   signupViaInviteTree: "Invite for “{name}” as {role}.",
+  signupEmailRateLimited:
+    "Too many confirmation emails were sent. Wait about an hour, or continue with Google below (no email needed).",
+  signupRequiresInvite: "Signup requires a valid invite link.",
+  signupAlreadyRegistered:
+    "This email is already registered. Check your inbox/spam, or resend the verification below.",
+  signupCheckInbox:
+    "Check your inbox (and spam folder) for a confirmation link. Didn't get it? Resend below.",
+  signupEnterEmailFirst: "Enter an email first.",
+  loginTooManyAttempts: "Too many attempts. Wait a minute.",
+  signupConfirmPasswordHint: "Enter the same password again to enable Create account.",
+  signupPasswordTooShort: "Password must be at least 6 characters.",
+  creatingAccount: "Creating account…",
+  resendVerificationPrompt: "Didn't receive the verification email for {email}?",
+  resendVerificationButton: "Resend verification email",
 
   // PersonDrawer — header
   unnamed: "(unnamed)",
@@ -575,7 +592,7 @@ const nl: TranslationDict = {
   membersSectionIntro: "Mensen met toegang tot deze boom. Pas hun rol op elk moment aan.",
   invitesSectionTitle: "Uitnodigingen ({count})",
   invitesSectionIntro:
-    "Overzicht van elke uitnodigingslink: wie (na acceptatie), de rol, en of ze lid zijn geworden.",
+    "Open uitnodigingslinks, plus één geaccepteerde regel per persoon (de laatste als ze meerdere links gebruikten).",
   inviteStatusPending: "Nog niet geaccepteerd",
   inviteStatusAccepted: "Geaccepteerd",
   inviteStatusExpired: "Verlopen",
@@ -612,6 +629,9 @@ const nl: TranslationDict = {
     "U bent ingelogd als {email}. Als u deze uitnodiging accepteert, wordt de stamboom aan dit account gekoppeld. Was de uitnodiging voor iemand anders? Wissel dan eerst van account.",
   inviteAlreadyMemberWarning:
     "U bent al lid van deze stamboom als {role} (ingelogd als {email}). Opnieuw accepteren verandert dat niet — wissel van account als u met een andere gebruiker wilt deelnemen.",
+  inviteOwnLinkBlocked:
+    "Dit is uw eigen uitnodigingslink. Deel hem met iemand anders — u kunt hem niet zelf accepteren.",
+  inviteAlreadyMemberShort: "U bent al lid van deze stamboom.",
   joiningInvite: "Aanmelden…",
   acceptInvite: "Uitnodiging accepteren",
 
@@ -638,6 +658,20 @@ const nl: TranslationDict = {
   signupViaInviteNotice:
     "Je maakt een account aan om een uitnodiging te accepteren. Na bevestiging van je e-mail word je lid van de stamboom.",
   signupViaInviteTree: "Uitnodiging voor “{name}” als {role}.",
+  signupEmailRateLimited:
+    "Te veel bevestigingsmails verstuurd. Wacht ongeveer een uur, of ga verder met Google hieronder (geen e-mail nodig).",
+  signupRequiresInvite: "Registreren vereist een geldige uitnodigingslink.",
+  signupAlreadyRegistered:
+    "Dit e-mailadres is al geregistreerd. Check je inbox/spam, of verstuur de verificatie hieronder opnieuw.",
+  signupCheckInbox:
+    "Check je inbox (en spamfolder) voor een bevestigingslink. Niets ontvangen? Verstuur hieronder opnieuw.",
+  signupEnterEmailFirst: "Vul eerst een e-mailadres in.",
+  loginTooManyAttempts: "Te veel pogingen. Wacht even.",
+  signupConfirmPasswordHint: "Vul hetzelfde wachtwoord opnieuw in om Account aanmaken te activeren.",
+  signupPasswordTooShort: "Wachtwoord moet minstens 6 tekens zijn.",
+  creatingAccount: "Account aanmaken…",
+  resendVerificationPrompt: "Geen verificatiemail ontvangen voor {email}?",
+  resendVerificationButton: "Verificatiemail opnieuw versturen",
 
   // PersonDrawer — header
   unnamed: "(naamloos)",

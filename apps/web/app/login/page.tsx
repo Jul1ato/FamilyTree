@@ -8,6 +8,7 @@ import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { SignInForm } from "./SignInForm";
 import { SignUpForm } from "./SignUpForm";
 import { GoogleSignInButton } from "./GoogleSignInButton";
+import { mapLoginBannerMessage } from "./map-banner";
 
 // Compute the absolute URL Supabase should embed in the confirmation email.
 // Uses request headers so preview deploys work without reconfiguring the env;
@@ -26,22 +27,74 @@ async function buildEmailRedirectTo(nextParam: string): Promise<string> {
   return `${origin}/auth/callback?next=${encodeURIComponent(nextParam)}`;
 }
 
+function signupRedirect(opts: {
+  next: string;
+  error?: string;
+  notice?: string;
+  email?: string;
+  showResend?: boolean;
+}) {
+  const q = new URLSearchParams();
+  q.set("mode", "signup");
+  q.set("next", opts.next);
+  if (opts.error) q.set("error", opts.error);
+  if (opts.notice) q.set("notice", opts.notice);
+  if (opts.email) q.set("email", opts.email);
+  if (opts.showResend) q.set("showResend", "1");
+  redirect(`/login?${q.toString()}`);
+}
+
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{
     next?: string;
     error?: string;
+    notice?: string;
     mode?: string;
     email?: string;
     showResend?: string;
   }>;
 }) {
-  const { next = "/trees", error, mode, email: prefilledEmail, showResend } = await searchParams;
+  const {
+    next = "/trees",
+    error,
+    notice,
+    mode,
+    email: prefilledEmail,
+    showResend,
+  } = await searchParams;
   const isSignup = mode === "signup";
-  const openInvite = isSignup ? await resolveOpenInvite(next) : null;
+  // Soft-fail invite peek so a slow/unreachable DB doesn't hang the form.
+  const openInvite = isSignup
+    ? await Promise.race([
+        resolveOpenInvite(next),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+      ]).then((r) => r ?? { ok: false as const, reason: "invalid" as const })
+    : null;
   const signupAllowed = isSignup && openInvite?.ok === true;
   const t = await getT();
+
+  const mappedError = mapLoginBannerMessage(error);
+  const mappedNotice = mapLoginBannerMessage(notice);
+  // Prefer explicit notice param; also promote mapped "notice" keys that
+  // arrived via legacy ?error= redirects.
+  const errorText =
+    mappedError?.kind === "error"
+      ? t(mappedError.key)
+      : mappedError?.kind === "raw"
+        ? mappedError.text
+        : mappedError?.kind === "notice"
+          ? null
+          : null;
+  const noticeText =
+    mappedNotice?.kind === "notice"
+      ? t(mappedNotice.key)
+      : mappedNotice?.kind === "raw"
+        ? mappedNotice.text
+        : mappedError?.kind === "notice"
+          ? t(mappedError.key)
+          : null;
 
   async function signIn(formData: FormData) {
     "use server";
@@ -53,12 +106,16 @@ export default async function LoginPage({
     const ip = h.get("x-forwarded-for") ?? "unknown";
     const { success } = await loginRateLimit.limit(ip);
     if (!success) {
-      redirect(`/login?error=${encodeURIComponent("Too many attempts. Wait a minute.")}&next=${encodeURIComponent(nextParam)}`);
+      redirect(
+        `/login?error=${encodeURIComponent("Too many attempts. Wait a minute.")}&next=${encodeURIComponent(nextParam)}`
+      );
     }
     const db = await createSupabaseServerClient();
     const { error } = await db.auth.signInWithPassword({ email, password });
     if (error) {
-      redirect(`/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`);
+      redirect(
+        `/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`
+      );
     }
     // If the user has a verified TOTP factor, currentLevel will be
     // aal1 and nextLevel aal2 after a password sign-in — route them
@@ -77,27 +134,40 @@ export default async function LoginPage({
     const nextParam = String(formData.get("next") ?? "/trees");
     const invite = await resolveOpenInvite(nextParam);
     if (!invite.ok) {
-      redirect(
-        `/login?mode=signup&error=${encodeURIComponent("Signup requires a valid invite link.")}&next=${encodeURIComponent(nextParam)}`
-      );
+      signupRedirect({
+        next: nextParam,
+        error: "Signup requires a valid invite link.",
+      });
     }
     const db = await createSupabaseServerClient();
     const emailRedirectTo = await buildEmailRedirectTo(nextParam);
-    const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo } });
+    const { data, error } = await db.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo },
+    });
     if (error) {
-      redirect(`/login?mode=signup&error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`);
+      signupRedirect({
+        next: nextParam,
+        error: error.message,
+        email,
+      });
     }
     // Supabase obfuscates already-registered emails by returning a user with
     // an empty `identities` array and NOT sending a new confirmation email.
     // Detect that so we can offer a resend option instead of leaving the user
     // staring at an inbox that will never receive anything.
-    const alreadyRegistered = !!data.user && (!data.user.identities || data.user.identities.length === 0);
-    const msg = alreadyRegistered
+    const alreadyRegistered =
+      !!data.user && (!data.user.identities || data.user.identities.length === 0);
+    const notice = alreadyRegistered
       ? "This email is already registered. Check your inbox/spam, or resend the verification below."
       : "Check your inbox (and spam folder) for a confirmation link. Didn't get it? Resend below.";
-    redirect(
-      `/login?mode=signup&error=${encodeURIComponent(msg)}&email=${encodeURIComponent(email)}&showResend=1&next=${encodeURIComponent(nextParam)}`
-    );
+    signupRedirect({
+      next: nextParam,
+      notice,
+      email,
+      showResend: true,
+    });
   }
 
   async function resendVerification(formData: FormData) {
@@ -105,15 +175,19 @@ export default async function LoginPage({
     const email = String(formData.get("email") ?? "");
     const nextParam = String(formData.get("next") ?? "/trees");
     if (!email) {
-      redirect(`/login?mode=signup&error=${encodeURIComponent("Enter an email first.")}&next=${encodeURIComponent(nextParam)}`);
+      signupRedirect({
+        next: nextParam,
+        error: "Enter an email first.",
+      });
     }
     // Resend is part of the signup flow — still require a live invite so
     // this endpoint can't be used as an open signup backdoor.
     const invite = await resolveOpenInvite(nextParam);
     if (!invite.ok) {
-      redirect(
-        `/login?mode=signup&error=${encodeURIComponent("Signup requires a valid invite link.")}&next=${encodeURIComponent(nextParam)}`
-      );
+      signupRedirect({
+        next: nextParam,
+        error: "Signup requires a valid invite link.",
+      });
     }
     const db = await createSupabaseServerClient();
     const emailRedirectTo = await buildEmailRedirectTo(nextParam);
@@ -123,13 +197,19 @@ export default async function LoginPage({
       options: { emailRedirectTo },
     });
     if (error) {
-      redirect(
-        `/login?mode=signup&error=${encodeURIComponent(error.message)}&email=${encodeURIComponent(email)}&showResend=1&next=${encodeURIComponent(nextParam)}`
-      );
+      signupRedirect({
+        next: nextParam,
+        error: error.message,
+        email,
+        showResend: true,
+      });
     }
-    redirect(
-      `/login?mode=signup&error=${encodeURIComponent("If that email is unconfirmed, a new link is on its way.")}&email=${encodeURIComponent(email)}&showResend=1&next=${encodeURIComponent(nextParam)}`
-    );
+    signupRedirect({
+      next: nextParam,
+      notice: "If that email is unconfirmed, a new link is on its way.",
+      email,
+      showResend: true,
+    });
   }
 
   return (
@@ -148,9 +228,15 @@ export default async function LoginPage({
         <LanguageSwitcher />
       </div>
 
-      {error ? (
+      {errorText ? (
         <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {error}
+          {errorText}
+        </div>
+      ) : null}
+
+      {noticeText ? (
+        <div className="mb-4 rounded border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">
+          {noticeText}
         </div>
       ) : null}
 
@@ -198,14 +284,13 @@ export default async function LoginPage({
           <input type="hidden" name="next" value={next} />
           <input type="hidden" name="email" value={prefilledEmail ?? ""} />
           <p className="mb-2 text-xs text-neutral-500">
-            Didn&apos;t receive the verification email for{" "}
-            <span className="font-medium text-neutral-700">{prefilledEmail}</span>?
+            {t("resendVerificationPrompt", { email: prefilledEmail ?? "" })}
           </p>
           <button
             type="submit"
             className="w-full rounded border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
           >
-            Resend verification email
+            {t("resendVerificationButton")}
           </button>
         </form>
       ) : null}
