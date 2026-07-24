@@ -2,6 +2,7 @@ import Link from "next/link";
 import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { canManageMembers } from "@/lib/auth/member-perms";
 import { cachedDefaultFocusPersonId } from "@/lib/tree/fetch";
 import { getT } from "@/lib/i18n/server";
 
@@ -49,6 +50,19 @@ export default async function TreeDashboard({
 }) {
   const { treeId } = await params;
   const t = await getT();
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { data: membership } = user
+    ? await supabase
+        .from("memberships")
+        .select("role")
+        .eq("tree_id", treeId)
+        .eq("user_id", user.id)
+        .maybeSingle()
+    : { data: null };
+  const showInviteLink = canManageMembers(membership?.role);
 
   // Parallelize the two cached reads — same tag, similar cost.
   // Resolving the default person here lets the "Open visual tree"
@@ -90,7 +104,7 @@ export default async function TreeDashboard({
         </ul>
       </section>
 
-      <div className="mt-6 flex items-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center gap-3">
         <Link
           // Direct URL (no redirect) when we know the default person —
           // saves 300-500ms and unlocks Speculation Rules prerender.
@@ -106,6 +120,15 @@ export default async function TreeDashboard({
         >
           {t("openVisualTree")}
         </Link>
+        {showInviteLink ? (
+          <Link
+            href={`/t/${treeId}/members`}
+            prefetch={true}
+            className="rounded border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
+          >
+            {t("navMembersInvite")}
+          </Link>
+        ) : null}
         <Link href="/trees" className="text-sm text-neutral-500 underline">
           {t("backToTrees")}
         </Link>

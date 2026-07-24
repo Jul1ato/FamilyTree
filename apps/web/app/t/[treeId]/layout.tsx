@@ -130,7 +130,7 @@ export default async function TreeLayout({
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex items-center justify-between border-b border-neutral-200 bg-white px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <Link
             href="/trees"
@@ -153,14 +153,14 @@ export default async function TreeLayout({
             />
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-3 text-xs text-neutral-500">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 sm:gap-3">
           {canManageMembers(membership.role) ? (
             <Link
               href={`/t/${treeId}/members`}
-              className="hover:text-neutral-900"
+              className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 font-medium text-neutral-800 hover:border-neutral-400 hover:bg-neutral-50"
               prefetch={true}
             >
-              {t("navMembers")}
+              {t("navMembersInvite")}
             </Link>
           ) : null}
           {membership.role === "owner" || membership.role === "admin" ? (
