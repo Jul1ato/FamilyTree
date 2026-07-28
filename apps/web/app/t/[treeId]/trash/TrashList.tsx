@@ -28,6 +28,7 @@ export function TrashList({
   const t = useT();
   const { locale } = useLocale();
   const [entries, setEntries] = useState(entriesProp);
+  const [prevEntriesProp, setPrevEntriesProp] = useState(entriesProp);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkPending, setBulkPending] = useState<"restore" | "delete" | null>(null);
   const [, startTransition] = useTransition();
@@ -35,9 +36,10 @@ export function TrashList({
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  useEffect(() => {
+  if (entriesProp !== prevEntriesProp) {
+    setPrevEntriesProp(entriesProp);
     setEntries(entriesProp);
-  }, [entriesProp]);
+  }
 
   // Selection IDs may include rows that have since been restored or
   // deleted from another tab — count and the master-checkbox state are

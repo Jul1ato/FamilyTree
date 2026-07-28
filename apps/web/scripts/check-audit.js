@@ -8,6 +8,9 @@ const ALLOWLIST = new Set([
   "GHSA-f88m-g3jw-g9cj", // sharp <0.35.0, bundled by next
   "GHSA-qx2v-qp2m-jg93", // postcss, bundled by next
   "GHSA-6g55-p6wh-862q", // postcss, bundled by next
+  "GHSA-r28c-9q8g-f849", // postcss, bundled by next
+  "GHSA-mh99-v99m-4gvg", // brace-expansion, pulled in by eslint's own deps (devDependency only);
+  // forcing a patched version via `overrides` breaks eslint (API changed across majors)
 ]);
 
 const { execSync } = require("node:child_process");

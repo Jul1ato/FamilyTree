@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   createInvite,
   revokeInvite,
@@ -58,13 +58,17 @@ export function MembersManager({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [members, setMembers] = useState(membersProp);
   const [invites, setInvites] = useState(invitesProp);
+  const [prevMembersProp, setPrevMembersProp] = useState(membersProp);
+  const [prevInvitesProp, setPrevInvitesProp] = useState(invitesProp);
 
-  useEffect(() => {
+  if (membersProp !== prevMembersProp) {
+    setPrevMembersProp(membersProp);
     setMembers(membersProp);
-  }, [membersProp]);
-  useEffect(() => {
+  }
+  if (invitesProp !== prevInvitesProp) {
+    setPrevInvitesProp(invitesProp);
     setInvites(invitesProp);
-  }, [invitesProp]);
+  }
 
   function makeInvite() {
     setError(null);
