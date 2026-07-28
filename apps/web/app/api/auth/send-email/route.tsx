@@ -5,6 +5,7 @@ import { Resend } from "resend";
 import AuthEmail from "@/emails/AuthEmail";
 import { emailCopy, type AuthEmailAction } from "@/emails/copy";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { sanitizeAuthRedirectTo } from "@/lib/auth/email-redirect";
 import type { Locale } from "@/lib/i18n/translations";
 
 export const runtime = "nodejs";
@@ -36,10 +37,16 @@ function buildActionUrl(p: SendEmailPayload): string {
   const { email_data } = p;
   // The verification link Supabase wants the user to hit. Build the
   // canonical verify URL that auth/verify accepts.
+  // Always force redirect_to onto the app host — Site URL is often the
+  // marketing apex (stamboom.xyz), which cannot run /auth/callback.
+  const redirectTo = sanitizeAuthRedirectTo(
+    email_data.redirect_to,
+    email_data.email_action_type
+  );
   const u = new URL("/auth/v1/verify", email_data.site_url);
   u.searchParams.set("token", email_data.token_hash);
   u.searchParams.set("type", email_data.email_action_type);
-  u.searchParams.set("redirect_to", email_data.redirect_to);
+  u.searchParams.set("redirect_to", redirectTo);
   return u.toString();
 }
 

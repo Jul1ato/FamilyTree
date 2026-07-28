@@ -4,27 +4,9 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { loginRateLimit } from "@/lib/ratelimit";
 import { mapLoginBannerMessage } from "@/app/login/map-banner";
+import { authCallbackRedirect } from "@/lib/auth/email-redirect";
 
 export const dynamic = "force-dynamic";
-
-// Build the absolute URL Supabase should redirect users back to after
-// they click the link in the reset email. Same logic as the main login
-// page so localhost stays http, everything else https.
-async function buildResetRedirect(nextParam: string): Promise<string> {
-  const { headers } = await import("next/headers");
-  const h = await headers();
-  const host = h.get("host") ?? "";
-  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
-  const proto = h.get("x-forwarded-proto") ?? (isLocal ? "http" : "https");
-  const origin = host
-    ? `${proto}://${host}`
-    : process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-  // Route the email link through /auth/callback so the existing PKCE
-  // code-exchange path runs and writes session cookies before the
-  // user lands on /auth/reset (which assumes a session).
-  const dest = `/auth/reset?next=${encodeURIComponent(nextParam)}`;
-  return `${origin}/auth/callback?next=${encodeURIComponent(dest)}`;
-}
 
 export default async function ForgotPasswordPage({
   searchParams,
@@ -69,7 +51,10 @@ export default async function ForgotPasswordPage({
     }
 
     const db = await createSupabaseServerClient();
-    const redirectTo = await buildResetRedirect(nextParam);
+    // Always app.stamboom.xyz (never marketing apex) → /auth/callback → /auth/reset
+    const redirectTo = await authCallbackRedirect(
+      `/auth/reset?next=${encodeURIComponent(nextParam)}`
+    );
     // Supabase intentionally returns success even when the email
     // doesn't exist (anti-enumeration). Real delivery failures (rate
     // limit, hook unreachable) still surface as errors — show those.

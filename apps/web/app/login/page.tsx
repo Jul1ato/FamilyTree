@@ -9,22 +9,10 @@ import { SignInForm } from "./SignInForm";
 import { SignUpForm } from "./SignUpForm";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 import { mapLoginBannerMessage } from "./map-banner";
+import { authCallbackRedirect } from "@/lib/auth/email-redirect";
 
-// Compute the absolute URL Supabase should embed in the confirmation email.
-// Uses request headers so preview deploys work without reconfiguring the env;
-// falls back to NEXT_PUBLIC_SITE_URL. localhost defaults to http, everything
-// else to https — the previous code defaulted to https even for localhost,
-// producing broken links like https://localhost:3000/auth/callback.
 async function buildEmailRedirectTo(nextParam: string): Promise<string> {
-  const { headers } = await import("next/headers");
-  const h = await headers();
-  const host = h.get("host") ?? "";
-  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
-  const proto = h.get("x-forwarded-proto") ?? (isLocal ? "http" : "https");
-  const origin = host
-    ? `${proto}://${host}`
-    : process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-  return `${origin}/auth/callback?next=${encodeURIComponent(nextParam)}`;
+  return authCallbackRedirect(nextParam);
 }
 
 function signupRedirect(opts: {

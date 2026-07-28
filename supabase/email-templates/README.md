@@ -52,7 +52,16 @@ gets an English one. No stacked-bilingual workaround.
    should arrive within seconds, in the recipient's locale, from
    `noreply@stamboom.xyz`.
 
-### Critical: custom SMTP + rate limits
+### Critical: Site URL must be the app host
+
+Password reset / confirm emails that open `https://stamboom.xyz/?code=…`
+mean Supabase **Site URL** is the marketing site. Set:
+
+- **Site URL:** `https://app.stamboom.xyz`
+- **Redirect URLs:** `https://app.stamboom.xyz/**` (and localhost for dev)
+- Vercel `NEXT_PUBLIC_SITE_URL=https://app.stamboom.xyz`
+
+The Send-Email hook rewrites apex → `app.` in `redirect_to` as a safety net.
 
 The Auth Hook alone does **not** remove Supabase’s email send rate
 limit. If signup shows `email rate limit exceeded` /
