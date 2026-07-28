@@ -279,6 +279,8 @@ const en = {
   signupResendSent:
     "If that email is still unconfirmed, a new verification link is on its way. Check your inbox and spam folder.",
   signupEnterEmailFirst: "Enter an email first.",
+  authLinkMissingToken:
+    "This verification link is incomplete. Request a new confirmation email and try again.",
   loginTooManyAttempts: "Too many attempts. Wait a minute.",
   signupConfirmPasswordHint: "Re-enter the same password to confirm.",
   signupPasswordTooShort: "Password must be at least 6 characters.",
@@ -710,6 +712,8 @@ const nl: TranslationDict = {
   signupResendSent:
     "Als dat e-mailadres nog niet bevestigd is, is er een nieuwe verificatielink onderweg. Check je inbox en spamfolder.",
   signupEnterEmailFirst: "Vul eerst een e-mailadres in.",
+  authLinkMissingToken:
+    "Deze verificatielink is onvolledig. Vraag een nieuwe bevestigingsmail aan en probeer opnieuw.",
   loginTooManyAttempts: "Te veel pogingen. Wacht even.",
   signupConfirmPasswordHint: "Vul hetzelfde wachtwoord nog eens in ter bevestiging.",
   signupPasswordTooShort: "Wachtwoord moet minstens 6 tekens zijn.",

@@ -11,6 +11,7 @@ function SubmitButton() {
     <button
       type="submit"
       disabled={pending}
+      aria-disabled={pending}
       className="mt-2 rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
     >
       {pending ? t("creatingAccount") : t("createAccount")}
@@ -31,6 +32,7 @@ export function SignUpForm({
   const formRef = useRef<HTMLFormElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
   const [showPw, setShowPw] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [mismatch, setMismatch] = useState(false);
@@ -57,7 +59,15 @@ export function SignUpForm({
     // used to flip the mismatch warning and block submit with stale values.
     if (!validateFields()) {
       e.preventDefault();
+      return;
     }
+    // Guard double-clicks / Enter-spam before useFormStatus flips to pending
+    // (each submit would trigger a second confirmation email).
+    if (submittingRef.current) {
+      e.preventDefault();
+      return;
+    }
+    submittingRef.current = true;
   }
 
   return (

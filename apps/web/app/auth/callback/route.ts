@@ -5,11 +5,12 @@ import { isNewlyCreatedUser, resolveOpenInvite } from "@/lib/auth/invite-gate";
 
 // Handles two distinct email-link flows:
 //
-//   1. PKCE (?code=...) — OAuth, magic link, and email confirmations when
-//      the Supabase email template uses `{{ .ConfirmationURL }}`.
+//   1. PKCE (?code=...) — OAuth and links that go through
+//      https://PROJECT.supabase.co/auth/v1/verify then redirect here.
 //
-//   2. OTP (?token_hash=...&type=signup|recovery|email_change) — used when
-//      the email template embeds {{ .TokenHash }} directly.
+//   2. OTP (?token_hash=...&type=signup|recovery|email_change) — used by
+//      our Send-Email Auth Hook, which links straight here with token_hash.
+//      Also accepts legacy ?token= as an alias for token_hash.
 //
 // Cookie handling note: we deliberately do NOT use the shared
 // createSupabaseServerClient() helper here. That helper writes cookies
@@ -25,7 +26,9 @@ import { isNewlyCreatedUser, resolveOpenInvite } from "@/lib/auth/invite-gate";
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const tokenHash = url.searchParams.get("token_hash");
+  // Send-email hook links use token_hash; some older/broken links used token=.
+  const tokenHash =
+    url.searchParams.get("token_hash") ?? url.searchParams.get("token");
   const type = url.searchParams.get("type") as EmailOtpType | null;
   const next = url.searchParams.get("next") ?? "/trees";
 

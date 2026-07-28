@@ -33,21 +33,50 @@ type SendEmailPayload = {
 
 const APP_NAME = { nl: "Stamboom", en: "Family Tree" };
 
+/**
+ * Build the link the user clicks in the auth email.
+ *
+ * Do NOT use `email_data.site_url + /auth/v1/verify` — `site_url` is the
+ * dashboard Site URL (app.stamboom.xyz), not the Supabase API host. That
+ * produced links like `https://app.stamboom.xyz/auth/v1/verify?…` which
+ * never run Supabase verify, so /auth/callback got no code/token_hash
+ * ("verification link is missing its token").
+ *
+ * Link straight to our /auth/callback with token_hash + type; the route
+ * already calls verifyOtp. Official hook docs use
+ * `https://PROJECT.supabase.co/auth/v1/verify` — either works; the app
+ * callback is simpler and keeps next=/invite/… intact.
+ */
 function buildActionUrl(p: SendEmailPayload): string {
   const { email_data } = p;
-  // The verification link Supabase wants the user to hit. Build the
-  // canonical verify URL that auth/verify accepts.
-  // Always force redirect_to onto the app host — Site URL is often the
-  // marketing apex (stamboom.xyz), which cannot run /auth/callback.
   const redirectTo = sanitizeAuthRedirectTo(
     email_data.redirect_to,
     email_data.email_action_type
   );
-  const u = new URL("/auth/v1/verify", email_data.site_url);
-  u.searchParams.set("token", email_data.token_hash);
-  u.searchParams.set("type", email_data.email_action_type);
-  u.searchParams.set("redirect_to", redirectTo);
-  return u.toString();
+
+  let callback: URL;
+  try {
+    callback = new URL(redirectTo);
+  } catch {
+    callback = new URL("/auth/callback", "https://app.stamboom.xyz");
+  }
+
+  if (callback.pathname !== "/auth/callback") {
+    callback.pathname = "/auth/callback";
+  }
+
+  callback.searchParams.set("token_hash", email_data.token_hash);
+  callback.searchParams.set("type", email_data.email_action_type);
+  // Keep existing `next` from sanitizeAuthRedirectTo / signUp redirectTo.
+  if (!callback.searchParams.get("next")) {
+    if (email_data.email_action_type === "recovery") {
+      callback.searchParams.set("next", "/auth/reset");
+    } else {
+      callback.searchParams.set("next", "/trees");
+    }
+  }
+
+  return callback.toString();
 }
 
 async function localeForUser(userId: string): Promise<Locale> {

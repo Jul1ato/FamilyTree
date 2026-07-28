@@ -46,5 +46,12 @@ export function mapLoginBannerMessage(
     return { kind: "error", key: "signupEnterEmailFirst" };
   }
 
+  if (
+    lower.includes("missing its token") ||
+    lower.includes("verification link is missing")
+  ) {
+    return { kind: "error", key: "authLinkMissingToken" };
+  }
+
   return { kind: "raw", text: raw };
 }

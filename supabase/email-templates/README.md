@@ -79,6 +79,19 @@ the invite signup page (no confirmation email).
 
 Ops notes also live in cbrain: `Projects/FamilyTree/Auth Email Rate Limits.md`.
 
+### Confirmation links
+
+The hook builds links to **`/auth/callback?token_hash=…&type=…&next=…`**
+on the app host. Do not point CTA buttons at
+`{{SiteURL}}/auth/v1/verify` — Site URL is the Next app, not
+`*.supabase.co`, so those links never verify and surface
+“verification link is missing its token”.
+
+If you ever receive **two** confirmation emails for one signup: usually
+a double form submit (now guarded) or both the Auth Hook and another
+mailer path firing — keep only the Send Email Hook (plus Custom SMTP
+for rate limits; SMTP does not send when the hook is enabled).
+
 ### What's in this directory
 
 | File | Purpose |
