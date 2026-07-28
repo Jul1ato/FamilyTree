@@ -143,7 +143,14 @@ export default async function LoginPage({
     if (aal && aal.currentLevel !== aal.nextLevel) {
       redirect(`/login/mfa?next=${encodeURIComponent(nextParam)}`);
     }
-    redirect(nextParam);
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (!user) redirect("/login");
+    const { resolvePostAuthDestination } = await import(
+      "@/lib/auth/post-auth-destination"
+    );
+    redirect(await resolvePostAuthDestination(db, user.id, nextParam));
   }
 
   async function signUp(formData: FormData) {

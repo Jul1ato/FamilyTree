@@ -137,8 +137,9 @@ export async function mfaDisable(
 // Used by the login MFA challenge page.
 export async function mfaVerifyChallenge(
   factorId: string,
-  code: string
-): Promise<MfaVerifyResult> {
+  code: string,
+  next = "/trees"
+): Promise<MfaVerifyResult & { redirectTo?: string }> {
   const cleaned = code.replace(/\s/g, "");
   if (!/^\d{6}$/.test(cleaned)) {
     return { ok: false, message: "Enter the 6-digit code from your app." };
@@ -156,5 +157,13 @@ export async function mfaVerifyChallenge(
   if (verify.error) {
     return { ok: false, message: verify.error.message };
   }
-  return { ok: true };
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return { ok: true, redirectTo: "/trees" };
+  const { resolvePostAuthDestination } = await import(
+    "@/lib/auth/post-auth-destination"
+  );
+  const redirectTo = await resolvePostAuthDestination(db, user.id, next);
+  return { ok: true, redirectTo };
 }

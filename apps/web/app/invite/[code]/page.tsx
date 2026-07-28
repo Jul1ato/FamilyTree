@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { peekInvite } from "@/app/t/[treeId]/members/actions";
+import { acceptInvite, peekInvite } from "@/app/t/[treeId]/members/actions";
 import { AcceptInviteButton } from "./AcceptInviteButton";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
@@ -27,6 +28,9 @@ export default async function InviteLandingPage({
   const roleLabel = treeRoleLabel(t, preview?.role);
   const invitePath = `/invite/${code}`;
   const isOwnInvite = !!(user && preview && preview.createdBy === user.id);
+  const inviteExpired = !!(
+    preview && new Date(preview.expiresAt) < new Date()
+  );
 
   let existingMembershipRole: string | null = null;
   if (user && preview?.treeId) {
@@ -37,6 +41,28 @@ export default async function InviteLandingPage({
       .eq("user_id", user.id)
       .maybeSingle();
     existingMembershipRole = membership?.role ?? null;
+  }
+
+  // Already a member — skip the landing chrome and open the tree.
+  if (user && preview?.treeId && existingMembershipRole) {
+    redirect(`/t/${preview.treeId}/tree-v6`);
+  }
+
+  // Signed-in invitee with an open invite: join automatically so they
+  // don't need a second click after email confirm / login.
+  if (
+    user &&
+    preview &&
+    !preview.accepted &&
+    !inviteExpired &&
+    !isOwnInvite &&
+    !existingMembershipRole
+  ) {
+    const result = await acceptInvite(code);
+    if (result.ok) {
+      redirect(`/t/${result.treeId}/tree-v6`);
+    }
+    // Fall through and show the manual button + error path.
   }
 
   return (
@@ -62,13 +88,19 @@ export default async function InviteLandingPage({
           {t("inviteAlreadyUsed")}
           {user ? (
             <div className="mt-3">
-              <Link href={`/t/${preview.treeId}/tree-v6`} className="text-xs underline">
-                {t("openTree", { name: preview.treeName })}
+              <Link href="/trees" className="text-xs underline">
+                {t("goToYourTrees")}
               </Link>
             </div>
-          ) : null}
+          ) : (
+            <div className="mt-3">
+              <Link href={loginHref} className="text-xs underline">
+                {t("signInToAccept")}
+              </Link>
+            </div>
+          )}
         </div>
-      ) : new Date(preview.expiresAt) < new Date() ? (
+      ) : inviteExpired ? (
         <div className="rounded border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {t("inviteExpired")}
         </div>
@@ -102,14 +134,9 @@ export default async function InviteLandingPage({
           {user ? (
             <>
               <div className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                {existingMembershipRole
-                  ? t("inviteAlreadyMemberWarning", {
-                      email: user.email ?? "",
-                      role: treeRoleLabel(t, existingMembershipRole),
-                    })
-                  : t("inviteSignedInWarning", {
-                      email: user.email ?? "",
-                    })}
+                {t("inviteSignedInWarning", {
+                  email: user.email ?? "",
+                })}
                 <form action={signOutAction} className="mt-3">
                   <input type="hidden" name="next" value={invitePath} />
                   <button
@@ -121,14 +148,7 @@ export default async function InviteLandingPage({
                 </form>
               </div>
 
-              {!existingMembershipRole ? <AcceptInviteButton code={code} /> : (
-                <Link
-                  href={`/t/${preview.treeId}/tree-v6`}
-                  className="block w-full rounded bg-neutral-900 px-4 py-2 text-center text-sm font-medium text-white hover:bg-neutral-800"
-                >
-                  {t("openTree", { name: preview.treeName })}
-                </Link>
-              )}
+              <AcceptInviteButton code={code} />
             </>
           ) : (
             <div className="space-y-2">

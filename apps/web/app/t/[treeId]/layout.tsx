@@ -10,7 +10,6 @@ import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { canManageMembers } from "@/lib/auth/member-perms";
 import { AccountMenu } from "@/components/AccountMenu";
 import { RequestAccessButton } from "./RequestAccessButton";
-import { LeaveTreeButton } from "./LeaveTreeButton";
 
 // Tree row + trash count rarely change per tab click but were re-queried
 // on every intra-tree navigation. Both are cached through the Next.js
@@ -185,9 +184,6 @@ export default async function TreeLayout({
           >
             {t("navTrash")}{trashCount ? ` (${trashCount})` : ""}
           </Link>
-          {!isTreeOwner ? (
-            <LeaveTreeButton treeId={treeId} treeName={tree.name} />
-          ) : null}
           <AccountMenu
             email={user.email ?? ""}
             role={roleLabel}

@@ -22,9 +22,9 @@ export function MfaChallengeForm({ factorId, next }: Props) {
     if (code.length !== 6 || pending) return;
     setError(null);
     startTransition(async () => {
-      const result = await mfaVerifyChallenge(factorId, code);
+      const result = await mfaVerifyChallenge(factorId, code, next);
       if (result.ok) {
-        router.replace(next);
+        router.replace(result.redirectTo ?? next);
         router.refresh();
       } else {
         setError(result.message);

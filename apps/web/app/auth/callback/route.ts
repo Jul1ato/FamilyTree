@@ -120,5 +120,21 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // After email confirm / OAuth, join an open invite in `next` and send
+  // existing members away from marketing's /trees/new dead-end.
+  if (user) {
+    const { resolvePostAuthDestination } = await import(
+      "@/lib/auth/post-auth-destination"
+    );
+    const dest = await resolvePostAuthDestination(supabase, user.id, next);
+    if (dest !== next) {
+      const rewritten = NextResponse.redirect(new URL(dest, request.url));
+      for (const c of response.cookies.getAll()) {
+        rewritten.cookies.set(c.name, c.value);
+      }
+      return rewritten;
+    }
+  }
+
   return response;
 }

@@ -135,6 +135,9 @@ export default async function TreesPage() {
       ) : (
         <div className="rounded border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
           <p>{t("noTreesYetBefore")}</p>
+          <p className="mt-2 text-xs text-neutral-500">
+            {t("signedInAsHint", { email: user.email ?? "" })}
+          </p>
           <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
             <Link
               href="/trees/new"

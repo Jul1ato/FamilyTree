@@ -37,6 +37,8 @@ const en = {
   noTreesYetBefore: "You don't have any trees yet.",
   noTreesYetCreate: "Create your first tree",
   noTreesYetOrImport: "or import a .hzb file",
+  signedInAsHint:
+    "Signed in as {email}. If you expected to see a shared tree, confirm this is the same email that accepted the invite — or ask the owner for a new invite link.",
 
   // Account menu / page
   accountMenu: "Account menu",
@@ -487,6 +489,8 @@ const nl: TranslationDict = {
   noTreesYetBefore: "U heeft nog geen bomen.",
   noTreesYetCreate: "Maak uw eerste boom",
   noTreesYetOrImport: "of importeer een .hzb-bestand",
+  signedInAsHint:
+    "Ingelogd als {email}. Verwachtte u een gedeelde stamboom? Controleer of dit hetzelfde e-mailadres is waarmee de uitnodiging is geaccepteerd — of vraag de eigenaar om een nieuwe uitnodigingslink.",
 
   // Account menu / page
   accountMenu: "Accountmenu",

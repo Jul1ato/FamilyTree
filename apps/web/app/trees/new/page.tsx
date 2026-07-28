@@ -21,6 +21,16 @@ export default async function NewTreePage({
   if (!user) redirect("/login?next=/trees/new");
   await ensureFreshSession(db as unknown as SupabaseClient);
 
+  // Marketing login often lands here. Members with trees should see
+  // their list instead of an empty create form.
+  const { count: membershipCount } = await db
+    .from("memberships")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", user.id);
+  if ((membershipCount ?? 0) > 0) {
+    redirect("/trees");
+  }
+
   const { error, name: prefilledName } = await searchParams;
   const t = await getT();
 
