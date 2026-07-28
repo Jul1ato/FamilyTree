@@ -482,11 +482,11 @@ export async function removeMember(
   if (isProtectedTreeOwner(userId, target.role as string, treeOwnerId)) {
     return { ok: false, message: "The tree owner cannot be removed." };
   }
-  // Invited admins may remove viewers/editors only — not other admins.
-  if (gate.role !== "owner" && target.role === "admin") {
+  // Invited admins cannot remove anyone — only the tree owner manages memberships.
+  if (gate.role !== "owner") {
     return {
       ok: false,
-      message: "Only the tree owner can remove an admin.",
+      message: "Only the tree owner can remove members.",
     };
   }
 
@@ -614,14 +614,11 @@ export async function changeMemberRole(
   if (isProtectedTreeOwner(userId, target.role as string, treeOwnerId)) {
     return { ok: false, message: "The tree owner's role cannot be changed." };
   }
-  // Only the owner may change another admin's role (or promote someone to admin).
-  if (
-    gate.role !== "owner" &&
-    (target.role === "admin" || newRole === "admin")
-  ) {
+  // Invited admins cannot change roles — only the tree owner manages memberships.
+  if (gate.role !== "owner") {
     return {
       ok: false,
-      message: "Only the tree owner can change admin roles.",
+      message: "Only the tree owner can change member roles.",
     };
   }
 

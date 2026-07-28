@@ -190,7 +190,11 @@ export function MembersManager({
       <section className="rounded border border-neutral-200 bg-white">
         <div className="border-b border-neutral-200 px-4 py-3">
           <div className="text-sm font-semibold">{t("membersCount", { count: members.length })}</div>
-          <p className="mt-0.5 text-xs text-neutral-500">{t("membersSectionIntro")}</p>
+          <p className="mt-0.5 text-xs text-neutral-500">
+            {currentUserRole === "owner"
+              ? t("membersSectionIntro")
+              : t("membersSectionIntroReadonly")}
+          </p>
         </div>
         {members.length === 0 ? (
           <div className="px-4 py-3 text-sm text-neutral-500">{t("noMembersYet")}</div>
@@ -199,10 +203,10 @@ export function MembersManager({
             {members.map((m) => {
               const isSelf = m.userId === currentUserId;
               const isOwner = m.role === "owner";
-              // Invited admins cannot change/remove other admins — only the owner can.
-              const canEditMember =
-                !isOwner &&
-                (currentUserRole === "owner" || m.role !== "admin");
+              // Only the tree owner can change roles or remove members.
+              // Invited admins can invite + leave, not manage Julian's people.
+              const canManageThisMember =
+                currentUserRole === "owner" && !isOwner && !isSelf;
               return (
                 <li key={m.userId} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <div className="min-w-0 flex-1">
@@ -214,7 +218,7 @@ export function MembersManager({
                       {t("joined", { date: new Date(m.addedAt).toLocaleDateString() })}
                     </div>
                   </div>
-                  {isOwner || !canEditMember ? (
+                  {!canManageThisMember ? (
                     <span className="rounded bg-neutral-900 px-2 py-0.5 text-xs text-white">
                       {treeRoleLabel(t, m.role)}
                     </span>
@@ -226,22 +230,16 @@ export function MembersManager({
                         ariaLabel={t("changeMemberRoleLabel")}
                         align="end"
                         onChange={(next) => doChangeMemberRole(m.userId, next)}
-                        options={
-                          currentUserRole === "owner"
-                            ? options
-                            : options.filter((o) => o.value !== "admin")
-                        }
+                        options={options}
                       />
-                      {!isSelf && (
-                        <button
-                          type="button"
-                          onClick={() => doRemove(m.userId)}
-                          disabled={pending}
-                          className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          {t("remove")}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => doRemove(m.userId)}
+                        disabled={pending}
+                        className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {t("remove")}
+                      </button>
                     </div>
                   )}
                 </li>

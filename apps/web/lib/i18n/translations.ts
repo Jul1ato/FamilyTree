@@ -189,6 +189,8 @@ const en = {
   acceptedInvites: "Accepted ({count})",
   acceptedAt: "accepted {date}",
   membersSectionIntro: "People who have access to this tree. Change their role anytime.",
+  membersSectionIntroReadonly:
+    "People who have access to this tree. Only the owner can change roles or remove members.",
   invitesSectionTitle: "Invites ({count})",
   invitesSectionIntro:
     "Invite links you created: open links, plus one accepted entry per person (latest if they used several of your links).",
@@ -604,6 +606,8 @@ const nl: TranslationDict = {
   acceptedInvites: "Geaccepteerd ({count})",
   acceptedAt: "geaccepteerd {date}",
   membersSectionIntro: "Mensen met toegang tot deze boom. Pas hun rol op elk moment aan.",
+  membersSectionIntroReadonly:
+    "Mensen met toegang tot deze boom. Alleen de eigenaar kan rollen wijzigen of leden verwijderen.",
   invitesSectionTitle: "Uitnodigingen ({count})",
   invitesSectionIntro:
     "Uitnodigingslinks die u heeft gemaakt: open links, plus één geaccepteerde regel per persoon (de laatste als ze meerdere van uw links gebruikten).",
