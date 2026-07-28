@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { loginRateLimit } from "@/lib/ratelimit";
+import { mapLoginBannerMessage } from "@/app/login/map-banner";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,15 @@ export default async function ForgotPasswordPage({
 }) {
   const { next = "/trees", error, sent, email: prefilledEmail } = await searchParams;
   const t = await getT();
+  const mapped = mapLoginBannerMessage(error);
+  const errorText =
+    mapped?.kind === "error"
+      ? t(mapped.key)
+      : mapped?.kind === "notice"
+        ? t(mapped.key)
+        : mapped?.kind === "raw"
+          ? mapped.text
+          : error ?? null;
 
   async function requestReset(formData: FormData) {
     "use server";
@@ -61,9 +71,16 @@ export default async function ForgotPasswordPage({
     const db = await createSupabaseServerClient();
     const redirectTo = await buildResetRedirect(nextParam);
     // Supabase intentionally returns success even when the email
-    // doesn't exist (anti-enumeration). We do the same: always show
-    // the "if it exists, link sent" message regardless of outcome.
-    await db.auth.resetPasswordForEmail(email, { redirectTo });
+    // doesn't exist (anti-enumeration). Real delivery failures (rate
+    // limit, hook unreachable) still surface as errors — show those.
+    const { error: resetError } = await db.auth.resetPasswordForEmail(email, {
+      redirectTo,
+    });
+    if (resetError) {
+      redirect(
+        `/login/forgot?error=${encodeURIComponent(resetError.message)}&email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextParam)}`
+      );
+    }
 
     redirect(
       `/login/forgot?sent=1&email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextParam)}`
@@ -82,9 +99,9 @@ export default async function ForgotPasswordPage({
       <h1 className="mb-1 text-2xl font-semibold">{t("forgotPasswordTitle")}</h1>
       <p className="mb-6 text-sm text-neutral-600">{t("forgotPasswordHelp")}</p>
 
-      {error ? (
+      {errorText ? (
         <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {error}
+          {errorText}
         </div>
       ) : null}
 
