@@ -13,6 +13,7 @@ import {
 import { useT } from "@/lib/i18n/context";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { PremiumSelect } from "@/components/ui/PremiumSelect";
+import { LeaveTreeButton } from "../LeaveTreeButton";
 
 export interface InviteRow {
   id: string;
@@ -40,12 +41,17 @@ function roleOptions(t: ReturnType<typeof useT>) {
 export function MembersManager({
   treeId,
   currentUserId,
+  currentUserRole,
+  treeName,
   members: membersProp,
   invites: invitesProp,
   siteUrl,
 }: {
   treeId: string;
   currentUserId: string;
+  /** Actor's membership role — owners can manage admins; invited admins cannot. */
+  currentUserRole: Member["role"];
+  treeName: string;
   members: Member[];
   invites: InviteRow[];
   siteUrl: string;
@@ -73,7 +79,7 @@ export function MembersManager({
   function makeInvite() {
     setError(null);
     startTransition(async () => {
-      const result = await createInvite(treeId, role);
+      const result = await createInvite(treeId, inviteRole);
       if (!result.ok) {
         setError(result.message);
         return;
@@ -170,6 +176,13 @@ export function MembersManager({
   }
 
   const options = roleOptions(t);
+  const inviteRoleOptions =
+    currentUserRole === "owner"
+      ? options
+      : options.filter((o) => o.value !== "admin");
+  const inviteRole = inviteRoleOptions.some((o) => o.value === role)
+    ? role
+    : "viewer";
 
   return (
     <div className="space-y-6">
@@ -185,6 +198,11 @@ export function MembersManager({
           <ul className="divide-y divide-neutral-200">
             {members.map((m) => {
               const isSelf = m.userId === currentUserId;
+              const isOwner = m.role === "owner";
+              // Invited admins cannot change/remove other admins — only the owner can.
+              const canEditMember =
+                !isOwner &&
+                (currentUserRole === "owner" || m.role !== "admin");
               return (
                 <li key={m.userId} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <div className="min-w-0 flex-1">
@@ -196,9 +214,9 @@ export function MembersManager({
                       {t("joined", { date: new Date(m.addedAt).toLocaleDateString() })}
                     </div>
                   </div>
-                  {m.role === "owner" ? (
+                  {isOwner || !canEditMember ? (
                     <span className="rounded bg-neutral-900 px-2 py-0.5 text-xs text-white">
-                      {t("roleOwner")}
+                      {treeRoleLabel(t, m.role)}
                     </span>
                   ) : (
                     <div className="flex items-center gap-1.5">
@@ -208,7 +226,11 @@ export function MembersManager({
                         ariaLabel={t("changeMemberRoleLabel")}
                         align="end"
                         onChange={(next) => doChangeMemberRole(m.userId, next)}
-                        options={options}
+                        options={
+                          currentUserRole === "owner"
+                            ? options
+                            : options.filter((o) => o.value !== "admin")
+                        }
                       />
                       {!isSelf && (
                         <button
@@ -229,6 +251,18 @@ export function MembersManager({
         )}
       </section>
 
+      {currentUserRole !== "owner" ? (
+        <section className="rounded border border-neutral-200 bg-white px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold">{t("leaveTree")}</div>
+              <p className="mt-0.5 text-xs text-neutral-500">{t("leaveTreeSectionHint")}</p>
+            </div>
+            <LeaveTreeButton treeId={treeId} treeName={treeName} variant="list" />
+          </div>
+        </section>
+      ) : null}
+
       {/* Create invite */}
       <section className="rounded border border-neutral-200 bg-white p-4">
         <h3 className="mb-3 text-sm font-semibold">{t("createInviteLink")}</h3>
@@ -236,11 +270,11 @@ export function MembersManager({
           <div className="flex-1">
             <div className="mb-1 text-xs text-neutral-600">{t("roleLabel")}</div>
             <PremiumSelect<InviteRole>
-              value={role}
+              value={inviteRole}
               onChange={(next) => setRole(next)}
               ariaLabel={t("roleLabel")}
               className="w-full px-3 py-1.5 text-sm"
-              options={options}
+              options={inviteRoleOptions}
             />
           </div>
           <button

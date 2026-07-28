@@ -26,10 +26,10 @@ function cachedTreeRow(treeId: string) {
       // Scoped to tree_id; membership gating happens at the caller.
       const { data } = await sv
         .from("trees")
-        .select("id, name")
+        .select("id, name, owner_id")
         .eq("id", treeId)
         .maybeSingle();
-      return data as { id: string; name: string } | null;
+      return data as { id: string; name: string; owner_id: string } | null;
     },
     [`tree-meta:${treeId}`],
     { tags: [`tree:${treeId}`] }
@@ -129,7 +129,10 @@ export default async function TreeLayout({
 
   if (!tree) notFound();
 
-  const roleLabel = treeRoleLabel(t, membership.role);
+  const isTreeOwner =
+    membership.role === "owner" || tree.owner_id === user.id;
+  const displayRole = isTreeOwner ? "owner" : membership.role;
+  const roleLabel = treeRoleLabel(t, displayRole);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -157,7 +160,7 @@ export default async function TreeLayout({
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 sm:gap-3">
-          {canManageMembers(membership.role) ? (
+          {canManageMembers(displayRole) ? (
             <Link
               href={`/t/${treeId}/members`}
               className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 font-medium text-neutral-800 hover:border-neutral-400 hover:bg-neutral-50"
@@ -166,7 +169,7 @@ export default async function TreeLayout({
               {t("navMembersInvite")}
             </Link>
           ) : null}
-          {membership.role === "owner" || membership.role === "admin" ? (
+          {membership.role === "owner" || membership.role === "admin" || isTreeOwner ? (
             <Link
               href={`/t/${treeId}/settings/privacy`}
               className="hover:text-neutral-900"
@@ -182,7 +185,7 @@ export default async function TreeLayout({
           >
             {t("navTrash")}{trashCount ? ` (${trashCount})` : ""}
           </Link>
-          {membership.role !== "owner" ? (
+          {!isTreeOwner ? (
             <LeaveTreeButton treeId={treeId} treeName={tree.name} />
           ) : null}
           <AccountMenu

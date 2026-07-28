@@ -170,6 +170,7 @@ const en = {
   leaveTreeConfirmYes: "Yes, leave",
   leavingTree: "Leaving…",
   thisTree: "this tree",
+  leaveTreeSectionHint: "Remove your own access to this tree. You will need a new invite to rejoin.",
   createInviteLink: "Create an invite link",
   roleLabel: "Role",
   viewerDescription: "Can see the tree",
@@ -583,6 +584,8 @@ const nl: TranslationDict = {
   leaveTreeConfirmYes: "Ja, verlaten",
   leavingTree: "Bezig met verlaten…",
   thisTree: "deze stamboom",
+  leaveTreeSectionHint:
+    "Verwijder uw eigen toegang tot deze boom. Om terug te komen heeft u een nieuwe uitnodiging nodig.",
   createInviteLink: "Maak een uitnodigingslink",
   roleLabel: "Rol",
   viewerDescription: "Kan de boom zien",

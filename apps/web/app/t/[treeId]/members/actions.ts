@@ -14,7 +14,7 @@ const MANAGE_FORBIDDEN =
   "Only an admin (beheerder) or the tree owner can manage members and invites.";
 
 async function requireMemberManager(treeId: string): Promise<
-  | { ok: true; userId: string }
+  | { ok: true; userId: string; role: "owner" | "admin" | "editor" | "viewer" }
   | { ok: false; message: string }
 > {
   const { getSessionUser } = await import("@/lib/supabase/session-user");
@@ -28,10 +28,44 @@ async function requireMemberManager(treeId: string): Promise<
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (!canManageMembers(membership?.role)) {
+  if (!membership) {
     return { ok: false, message: MANAGE_FORBIDDEN };
   }
-  return { ok: true, userId: user.id };
+
+  // Heal demoted owners for permission checks (trees.owner_id wins).
+  const treeOwnerId = await getTreeOwnerId(treeId);
+  const role = (
+    isProtectedTreeOwner(user.id, membership.role as string, treeOwnerId)
+      ? "owner"
+      : membership.role
+  ) as "owner" | "admin" | "editor" | "viewer";
+
+  if (!canManageMembers(role)) {
+    return { ok: false, message: MANAGE_FORBIDDEN };
+  }
+  return { ok: true, userId: user.id, role };
+}
+
+/** Tree creator from trees.owner_id — protected even if membership.role was demoted. */
+async function getTreeOwnerId(
+  treeId: string
+): Promise<string | null> {
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+  const { data } = await sv
+    .from("trees")
+    .select("owner_id")
+    .eq("id", treeId)
+    .maybeSingle();
+  return (data?.owner_id as string | undefined) ?? null;
+}
+
+function isProtectedTreeOwner(
+  userId: string,
+  membershipRole: string,
+  treeOwnerId: string | null
+): boolean {
+  return membershipRole === "owner" || (!!treeOwnerId && userId === treeOwnerId);
 }
 
 export type CreateInviteResult =
@@ -50,6 +84,15 @@ export async function createInvite(
   const gate = await requireMemberManager(treeId);
   if (!gate.ok) {
     return { ok: false, error: "forbidden", message: gate.message };
+  }
+
+  // Only the tree owner may mint admin invites.
+  if (role === "admin" && gate.role !== "owner") {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "Only the tree owner can invite someone as admin.",
+    };
   }
 
   const { success: rlOk } = await inviteRateLimit.limit(gate.userId);
@@ -348,19 +391,22 @@ export async function listMembers(treeId: string): Promise<ListMembersResult> {
   if (!data) {
     return { members: [], error: null };
   }
-  const members = (
-    data as Array<{
-      user_id: string;
-      email: string;
-      display_name: string | null;
-      role: string;
-      added_at: string;
-    }>
-  ).map((r) => ({
+  const rows = data as Array<{
+    user_id: string;
+    email: string;
+    display_name: string | null;
+    role: string;
+    added_at: string;
+  }>;
+  const treeOwnerId = await getTreeOwnerId(treeId);
+  const members = rows.map((r) => ({
     userId: r.user_id,
     email: r.email,
     displayName: r.display_name ?? null,
-    role: r.role as Member["role"],
+    // Always surface trees.owner_id as owner — even if membership was demoted.
+    role: (isProtectedTreeOwner(r.user_id, r.role, treeOwnerId)
+      ? "owner"
+      : r.role) as Member["role"],
     addedAt: r.added_at,
   }));
   return { members, error: null };
@@ -386,14 +432,25 @@ async function listMembersViaService(treeId: string): Promise<Member[]> {
     (profiles ?? []).map((p) => [p.id as string, (p.display_name as string | null) ?? null])
   );
 
+  const { data: tree } = await sv
+    .from("trees")
+    .select("owner_id")
+    .eq("id", treeId)
+    .maybeSingle();
+  const treeOwnerId = (tree?.owner_id as string | undefined) ?? null;
+
   const members: Member[] = [];
   for (const m of mems) {
     const { data } = await sv.auth.admin.getUserById(m.user_id as string);
+    const uid = m.user_id as string;
+    const rawRole = m.role as string;
     members.push({
-      userId: m.user_id as string,
+      userId: uid,
       email: data.user?.email ?? "",
-      displayName: nameById.get(m.user_id as string) ?? null,
-      role: m.role as Member["role"],
+      displayName: nameById.get(uid) ?? null,
+      role: (isProtectedTreeOwner(uid, rawRole, treeOwnerId)
+        ? "owner"
+        : rawRole) as Member["role"],
       addedAt: m.added_at as string,
     });
   }
@@ -410,6 +467,11 @@ export async function removeMember(
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();
 
+  const treeOwnerId = await getTreeOwnerId(treeId);
+  if (treeOwnerId && userId === treeOwnerId) {
+    return { ok: false, message: "The tree owner cannot be removed." };
+  }
+
   const { data: target } = await sv
     .from("memberships")
     .select("role")
@@ -417,8 +479,15 @@ export async function removeMember(
     .eq("user_id", userId)
     .maybeSingle();
   if (!target) return { ok: false, message: "Member not found." };
-  if (target.role === "owner") {
+  if (isProtectedTreeOwner(userId, target.role as string, treeOwnerId)) {
     return { ok: false, message: "The tree owner cannot be removed." };
+  }
+  // Invited admins may remove viewers/editors only — not other admins.
+  if (gate.role !== "owner" && target.role === "admin") {
+    return {
+      ok: false,
+      message: "Only the tree owner can remove an admin.",
+    };
   }
 
   const { error } = await sv
@@ -462,7 +531,15 @@ export async function leaveTree(treeId: string): Promise<MemberActionResult> {
   if (!membership) {
     return { ok: false, message: "You are not a member of this tree." };
   }
-  if (membership.role === "owner") {
+
+  const { data: tree } = await sv
+    .from("trees")
+    .select("owner_id")
+    .eq("id", treeId)
+    .maybeSingle();
+  const treeOwnerId = (tree?.owner_id as string | undefined) ?? null;
+
+  if (isProtectedTreeOwner(user.id, membership.role as string, treeOwnerId)) {
     return {
       ok: false,
       message: "The tree owner cannot leave. Transfer ownership first.",
@@ -522,6 +599,11 @@ export async function changeMemberRole(
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();
 
+  const treeOwnerId = await getTreeOwnerId(treeId);
+  if (treeOwnerId && userId === treeOwnerId) {
+    return { ok: false, message: "The tree owner's role cannot be changed." };
+  }
+
   const { data: target } = await sv
     .from("memberships")
     .select("role")
@@ -529,8 +611,18 @@ export async function changeMemberRole(
     .eq("user_id", userId)
     .maybeSingle();
   if (!target) return { ok: false, message: "Member not found." };
-  if (target.role === "owner") {
+  if (isProtectedTreeOwner(userId, target.role as string, treeOwnerId)) {
     return { ok: false, message: "The tree owner's role cannot be changed." };
+  }
+  // Only the owner may change another admin's role (or promote someone to admin).
+  if (
+    gate.role !== "owner" &&
+    (target.role === "admin" || newRole === "admin")
+  ) {
+    return {
+      ok: false,
+      message: "Only the tree owner can change admin roles.",
+    };
   }
 
   const { data: updated, error } = await sv

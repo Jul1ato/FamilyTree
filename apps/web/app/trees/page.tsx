@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
 type TreeMembershipRow = {
   role: string;
   tree:
-    | { id: string; name: string; created_at: string }
-    | { id: string; name: string; created_at: string }[]
+    | { id: string; name: string; created_at: string; owner_id: string }
+    | { id: string; name: string; created_at: string; owner_id: string }[]
     | null;
 };
 
@@ -43,19 +43,20 @@ export default async function TreesPage() {
   // Memberships → trees so each row can show this user's role.
   const { data: rows, error } = await db
     .from("memberships")
-    .select("role, added_at, tree:trees!inner(id, name, created_at)")
+    .select("role, added_at, tree:trees!inner(id, name, created_at, owner_id)")
     .eq("user_id", user.id)
     .order("added_at", { ascending: false });
 
-  const trees = ((rows ?? []) as TreeMembershipRow[])
+  const trees = ((rows ?? []) as unknown as TreeMembershipRow[])
     .map((row) => {
       const tree = Array.isArray(row.tree) ? row.tree[0] : row.tree;
       if (!tree) return null;
+      const isOwner = row.role === "owner" || tree.owner_id === user.id;
       return {
         id: tree.id,
         name: tree.name,
         created_at: tree.created_at,
-        role: row.role,
+        role: isOwner ? "owner" : row.role,
       };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null)

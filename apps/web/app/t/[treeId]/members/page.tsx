@@ -133,7 +133,20 @@ export default async function MembersPage({
     .eq("user_id", user?.id ?? "")
     .maybeSingle();
 
-  const canManage = canManageMembers(myMembership?.role);
+  const { data: treeMeta } = await db
+    .from("trees")
+    .select("name, owner_id")
+    .eq("id", treeId)
+    .maybeSingle();
+
+  const isTreeOwner =
+    myMembership?.role === "owner" ||
+    (!!user && treeMeta?.owner_id === user.id);
+  const actorRole = (isTreeOwner
+    ? "owner"
+    : myMembership?.role ?? "viewer") as Member["role"];
+
+  const canManage = canManageMembers(actorRole);
 
   const [rawInvites, { members, error: memberError }] = canManage
     ? await Promise.all([cachedInvites(treeId)(), listMembers(treeId)])
@@ -180,6 +193,8 @@ export default async function MembersPage({
           <MembersManager
             treeId={treeId}
             currentUserId={user?.id ?? ""}
+            currentUserRole={actorRole}
+            treeName={treeMeta?.name ?? ""}
             members={members}
             invites={invites}
             siteUrl={siteUrl}
