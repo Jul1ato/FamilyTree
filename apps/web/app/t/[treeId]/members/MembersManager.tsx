@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import {
   createInvite,
   revokeInvite,
@@ -13,6 +13,7 @@ import {
 import { useT } from "@/lib/i18n/context";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { PremiumSelect } from "@/components/ui/PremiumSelect";
+import { Toast } from "@/components/ui/Toast";
 import { LeaveTreeButton } from "../LeaveTreeButton";
 
 export interface InviteRow {
@@ -66,6 +67,8 @@ export function MembersManager({
   const [invites, setInvites] = useState(invitesProp);
   const [prevMembersProp, setPrevMembersProp] = useState(membersProp);
   const [prevInvitesProp, setPrevInvitesProp] = useState(invitesProp);
+  const [toast, setToast] = useState<string | null>(null);
+  const dismissToast = useCallback(() => setToast(null), []);
 
   if (membersProp !== prevMembersProp) {
     setPrevMembersProp(membersProp);
@@ -100,34 +103,41 @@ export function MembersManager({
         },
         ...prev,
       ]);
+      setToast(t("inviteCreatedOk"));
     });
   }
 
   function doRevoke(inviteId: string) {
     setError(null);
     const revokedCode = invites.find((i) => i.id === inviteId)?.code;
+    const prevInvites = invites;
     setInvites((prev) => prev.filter((i) => i.id !== inviteId));
     startTransition(async () => {
       const result = await revokeInvite(treeId, inviteId);
       if (!result.ok) {
         setError(result.message);
-        setInvites(invitesProp);
+        setInvites(prevInvites);
         return;
       }
       setJustCreated((prev) => (prev && revokedCode && prev.code === revokedCode ? null : prev));
+      setToast(t("inviteRevokedOk"));
     });
   }
 
   function doRemove(userId: string) {
     setError(null);
     const prevMembers = members;
+    const member = members.find((x) => x.userId === userId);
+    const name = member?.displayName || member?.email || t("thisTree");
     setMembers((m) => m.filter((x) => x.userId !== userId));
     startTransition(async () => {
       const result = await removeMember(treeId, userId);
       if (!result.ok) {
         setError(result.message);
         setMembers(prevMembers);
+        return;
       }
+      setToast(t("memberRemovedOk", { name }));
     });
   }
 
@@ -135,6 +145,14 @@ export function MembersManager({
     setError(null);
     const prevMembers = members;
     const prevInvites = invites;
+    const member = members.find((x) => x.userId === userId);
+    const inviteHit = invites.find((i) => i.accepted_by === userId);
+    const name =
+      member?.displayName ||
+      member?.email ||
+      inviteHit?.acceptedByDisplayName ||
+      inviteHit?.acceptedByEmail ||
+      t("thisTree");
     setMembers((m) =>
       m.map((x) => (x.userId === userId ? { ...x, role: newRole } : x))
     );
@@ -149,7 +167,14 @@ export function MembersManager({
         setError(result.message);
         setMembers(prevMembers);
         setInvites(prevInvites);
+        return;
       }
+      setToast(
+        t("roleChangedOk", {
+          name,
+          role: treeRoleLabel(t, newRole),
+        })
+      );
     });
   }
 
@@ -164,14 +189,21 @@ export function MembersManager({
       if (!result.ok) {
         setError(result.message);
         setInvites(prevInvites);
+        return;
       }
+      setToast(
+        t("inviteRoleChangedOk", {
+          role: treeRoleLabel(t, newRole),
+        })
+      );
     });
   }
 
   function copy(code: string, overrideUrl?: string) {
     const url = overrideUrl ?? `${siteUrl}/invite/${code}`;
-    navigator.clipboard.writeText(url);
+    void navigator.clipboard.writeText(url);
     setCopiedId(code);
+    setToast(t("inviteLinkCopiedOk"));
     setTimeout(() => setCopiedId(null), 1500);
   }
 
@@ -416,6 +448,8 @@ export function MembersManager({
           </ul>
         )}
       </section>
+
+      <Toast message={toast} onDismiss={dismissToast} />
     </div>
   );
 }
