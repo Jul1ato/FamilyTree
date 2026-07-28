@@ -1,18 +1,36 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/context";
 import { applyResetPassword } from "./actions";
 
+/** Only allow same-origin relative paths (no open redirects / protocol-relative). */
+function safeAppPath(path: string): string {
+  const trimmed = path.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("://")
+  ) {
+    return "/trees";
+  }
+  // Don't bounce back into the reset form after a successful change.
+  if (trimmed === "/auth/reset" || trimmed.startsWith("/auth/reset?")) {
+    return "/trees";
+  }
+  return trimmed;
+}
+
 export function ResetPasswordForm({ next }: { next: string }) {
   const t = useT();
-  const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
+  const mismatch = confirm.length > 0 && confirm !== password;
   const canSubmit =
     password.length >= 8 && confirm === password && !pending;
 
@@ -22,45 +40,76 @@ export function ResetPasswordForm({ next }: { next: string }) {
     startTransition(async () => {
       const result = await applyResetPassword(password);
       if (result.ok) {
-        router.replace(next);
-        router.refresh();
-      } else {
-        setError(result.message);
+        // Hard navigation after password update — soft router.replace can
+        // leave the client with a stale RSC/auth state and surface as a
+        // generic "Application error: a client-side exception…".
+        window.location.assign(safeAppPath(next));
+        return;
       }
+      setError(result.message);
     });
   }
-
-  const inputCls =
-    "w-full rounded border border-neutral-300 bg-white px-3 py-2 outline-none focus:border-neutral-600";
 
   return (
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-1 text-sm">
         {t("newPassword")}
-        <input
-          type="password"
-          autoComplete="new-password"
-          minLength={8}
-          autoFocus
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className={inputCls}
-        />
+        <div className="relative">
+          <input
+            type={showPw ? "text" : "password"}
+            autoComplete="new-password"
+            minLength={8}
+            autoFocus
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full rounded border border-neutral-300 bg-white px-3 py-2 pr-16 outline-none focus:border-neutral-600"
+          />
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={() => setShowPw((s) => !s)}
+            aria-label={showPw ? t("hidePassword") : t("showPassword")}
+            className="absolute inset-y-0 right-0 px-3 text-xs text-neutral-500 hover:text-neutral-700"
+          >
+            {showPw ? t("hidePassword") : t("showPassword")}
+          </button>
+        </div>
       </label>
       <label className="flex flex-col gap-1 text-sm">
         {t("confirmNewPassword")}
-        <input
-          type="password"
-          autoComplete="new-password"
-          minLength={8}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") submit();
-          }}
-          className={inputCls}
-        />
-        {confirm.length > 0 && confirm !== password ? (
+        <div className="relative">
+          <input
+            type={showConfirm ? "text" : "password"}
+            autoComplete="off"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            data-form-type="other"
+            minLength={8}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") submit();
+            }}
+            aria-invalid={mismatch}
+            className={[
+              "w-full rounded border bg-white px-3 py-2 pr-16 outline-none",
+              mismatch
+                ? "border-red-400 focus:border-red-500"
+                : "border-neutral-300 focus:border-neutral-600",
+            ].join(" ")}
+          />
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={() => setShowConfirm((s) => !s)}
+            aria-label={showConfirm ? t("hidePassword") : t("showPassword")}
+            className="absolute inset-y-0 right-0 px-3 text-xs text-neutral-500 hover:text-neutral-700"
+          >
+            {showConfirm ? t("hidePassword") : t("showPassword")}
+          </button>
+        </div>
+        {mismatch ? (
           <span className="text-xs text-red-700">
             {t("passwordsDontMatch")}
           </span>

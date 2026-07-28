@@ -30,7 +30,14 @@ export async function GET(request: NextRequest) {
   const tokenHash =
     url.searchParams.get("token_hash") ?? url.searchParams.get("token");
   const type = url.searchParams.get("type") as EmailOtpType | null;
-  const next = url.searchParams.get("next") ?? "/trees";
+  // After a successful recovery OTP, prefer a clean relative redirect.
+  // Absolute or protocol-relative `next` values would open-redirect;
+  // malformed ones have also caused client navigation crashes.
+  const rawNext = url.searchParams.get("next") ?? "/trees";
+  const next =
+    rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.includes("://")
+      ? rawNext
+      : "/trees";
 
   const response = NextResponse.redirect(new URL(next, request.url));
 

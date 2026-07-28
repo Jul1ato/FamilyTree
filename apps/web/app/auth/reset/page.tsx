@@ -6,12 +6,25 @@ import { ResetPasswordForm } from "./ResetPasswordForm";
 
 export const dynamic = "force-dynamic";
 
+function safeAppPath(path: string | undefined): string {
+  const trimmed = (path ?? "/trees").trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("://")
+  ) {
+    return "/trees";
+  }
+  return trimmed;
+}
+
 export default async function ResetPasswordPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string; error?: string }>;
 }) {
-  const { next = "/trees", error } = await searchParams;
+  const { next: nextRaw = "/trees", error } = await searchParams;
+  const next = safeAppPath(nextRaw);
   const t = await getT();
 
   // A valid reset email lands here via /auth/callback, which has
