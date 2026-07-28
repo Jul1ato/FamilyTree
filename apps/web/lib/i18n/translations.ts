@@ -185,7 +185,7 @@ const en = {
   membersSectionIntro: "People who have access to this tree. Change their role anytime.",
   invitesSectionTitle: "Invites ({count})",
   invitesSectionIntro:
-    "Open invite links, plus one accepted entry per person (latest acceptance if they used multiple links).",
+    "Invite links you created: open links, plus one accepted entry per person (latest if they used several of your links).",
   inviteStatusPending: "Not accepted",
   inviteStatusAccepted: "Accepted",
   inviteStatusExpired: "Expired",
@@ -593,7 +593,7 @@ const nl: TranslationDict = {
   membersSectionIntro: "Mensen met toegang tot deze boom. Pas hun rol op elk moment aan.",
   invitesSectionTitle: "Uitnodigingen ({count})",
   invitesSectionIntro:
-    "Open uitnodigingslinks, plus één geaccepteerde regel per persoon (de laatste als ze meerdere links gebruikten).",
+    "Uitnodigingslinks die u heeft gemaakt: open links, plus één geaccepteerde regel per persoon (de laatste als ze meerdere van uw links gebruikten).",
   inviteStatusPending: "Nog niet geaccepteerd",
   inviteStatusAccepted: "Geaccepteerd",
   inviteStatusExpired: "Verlopen",

@@ -5,6 +5,7 @@ import { getT } from "@/lib/i18n/server";
 import { loginRateLimit } from "@/lib/ratelimit";
 import { mapLoginBannerMessage } from "@/app/login/map-banner";
 import { authCallbackRedirect } from "@/lib/auth/email-redirect";
+import { SendResetSubmitButton } from "./SendResetSubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -109,12 +110,7 @@ export default async function ForgotPasswordPage({
             className="rounded border border-neutral-300 bg-white px-3 py-2 outline-none focus:border-neutral-600"
           />
         </label>
-        <button
-          type="submit"
-          className="mt-2 rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
-        >
-          {t("sendResetLink")}
-        </button>
+        <SendResetSubmitButton />
       </form>
     </main>
   );

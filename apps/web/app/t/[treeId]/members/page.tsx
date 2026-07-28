@@ -14,7 +14,7 @@ function cachedInvites(treeId: string) {
       const sv = serviceSupabase();
       const { data } = await sv
         .from("tree_invites")
-        .select("id, code, role, created_at, expires_at, accepted_at, accepted_by")
+        .select("id, code, role, created_at, created_by, expires_at, accepted_at, accepted_by")
         .eq("tree_id", treeId)
         .order("created_at", { ascending: false });
       return data ?? [];
@@ -30,6 +30,7 @@ async function enrichInvites(
     code: string;
     role: string;
     created_at: string;
+    created_by: string;
     expires_at: string;
     accepted_at: string | null;
     accepted_by: string | null;
@@ -138,7 +139,12 @@ export default async function MembersPage({
     ? await Promise.all([cachedInvites(treeId)(), listMembers(treeId)])
     : [[], { members: [], error: null }];
 
-  const invites = canManage ? await enrichInvites(rawInvites, members) : [];
+  // Invites are per creator — admins must not see links minted by the
+  // owner (or other admins). Members list stays tree-wide.
+  const myInvites = canManage && user
+    ? rawInvites.filter((i) => i.created_by === user.id)
+    : [];
+  const invites = canManage ? await enrichInvites(myInvites, members) : [];
 
   const siteUrl = await appOrigin();
 

@@ -119,6 +119,31 @@ export async function revokeInvite(
     return { ok: false, error: "forbidden", message: gate.message };
   }
 
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+
+  // Only the creator can revoke their own invite links.
+  const { data: invite } = await sv
+    .from("tree_invites")
+    .select("id, created_by")
+    .eq("id", inviteId)
+    .eq("tree_id", treeId)
+    .maybeSingle();
+  if (!invite) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Invite not found — it may already have been removed.",
+    };
+  }
+  if (invite.created_by !== gate.userId) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "You can only revoke invite links you created.",
+    };
+  }
+
   const db = await createSupabaseServerClient();
 
   // Audit first while the invite row still exists (FK on invite_id).
@@ -131,12 +156,12 @@ export async function revokeInvite(
     if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
   });
 
-  const { serviceSupabase } = await import("@/lib/supabase/service");
-  const { data: deleted, error } = await serviceSupabase()
+  const { data: deleted, error } = await sv
     .from("tree_invites")
     .delete()
     .eq("id", inviteId)
     .eq("tree_id", treeId)
+    .eq("created_by", gate.userId)
     .select("id")
     .maybeSingle();
 
@@ -495,6 +520,7 @@ export async function updateInviteRole(
     .update({ role })
     .eq("id", inviteId)
     .eq("tree_id", treeId)
+    .eq("created_by", gate.userId)
     .is("accepted_at", null)
     .select("id")
     .maybeSingle();
@@ -503,7 +529,7 @@ export async function updateInviteRole(
   if (!data) {
     return {
       ok: false,
-      message: "That invite is gone or already accepted — change the member's role instead.",
+      message: "That invite is gone, already accepted, or not yours to edit.",
     };
   }
 
