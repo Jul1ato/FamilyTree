@@ -2,10 +2,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
-import { forgotPasswordRateLimit } from "@/lib/ratelimit";
+import {
+  forgotPasswordDedupe,
+  forgotPasswordRateLimit,
+} from "@/lib/ratelimit";
 import { mapLoginBannerMessage } from "@/app/login/map-banner";
 import { authCallbackRedirect } from "@/lib/auth/email-redirect";
-import { SendResetSubmitButton } from "./SendResetSubmitButton";
+import { ForgotPasswordForm } from "./ForgotPasswordForm";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +31,7 @@ export default async function ForgotPasswordPage({
       : mapped?.kind === "raw"
         ? mapped.text
         : error ?? null;
+  const justSent = sent === "1";
 
   async function requestReset(formData: FormData) {
     "use server";
@@ -39,11 +43,22 @@ export default async function ForgotPasswordPage({
       );
     }
 
+    const sentOk = (em: string) =>
+      `/login/forgot?sent=1&email=${encodeURIComponent(em)}&next=${encodeURIComponent(nextParam)}`;
+
+    // Double-submit / rapid retry: pretend success without calling Auth again.
+    if (forgotPasswordDedupe.shouldSkip(email)) {
+      redirect(sentOk(email));
+    }
+    // Claim the slot before awaiting Auth so a parallel double-submit skips.
+    forgotPasswordDedupe.markSent(email);
+
     const { headers: importHeaders } = await import("next/headers");
     const h = await importHeaders();
     const ip = h.get("x-forwarded-for") ?? "unknown";
     const { success } = await forgotPasswordRateLimit.limit(ip);
     if (!success) {
+      forgotPasswordDedupe.clear(email);
       redirect(
         `/login/forgot?error=${encodeURIComponent("Too many attempts. Wait a minute.")}&email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextParam)}`
       );
@@ -61,14 +76,13 @@ export default async function ForgotPasswordPage({
       redirectTo,
     });
     if (resetError) {
+      forgotPasswordDedupe.clear(email);
       redirect(
         `/login/forgot?error=${encodeURIComponent(resetError.message)}&email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextParam)}`
       );
     }
 
-    redirect(
-      `/login/forgot?sent=1&email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextParam)}`
-    );
+    redirect(sentOk(email));
   }
 
   return (
@@ -89,27 +103,33 @@ export default async function ForgotPasswordPage({
         </div>
       ) : null}
 
-      {sent === "1" ? (
-        <div className="mb-4 rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-          {t("forgotPasswordSent", { email: prefilledEmail ?? "" })}
+      {justSent ? (
+        <div className="space-y-4">
+          <div className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+            <p className="font-medium">{t("forgotPasswordSentTitle")}</p>
+            <p className="mt-2">{t("forgotPasswordSent", { email: prefilledEmail ?? "" })}</p>
+            {prefilledEmail ? (
+              <p className="mt-3 break-all rounded bg-white/70 px-2 py-1.5 font-mono text-xs text-emerald-950">
+                {prefilledEmail}
+              </p>
+            ) : null}
+          </div>
+          <p className="text-center text-xs text-neutral-500">
+            <Link
+              href={`/login/forgot?email=${encodeURIComponent(prefilledEmail ?? "")}&next=${encodeURIComponent(next)}`}
+              className="underline underline-offset-2 hover:text-neutral-800"
+            >
+              {t("forgotPasswordSendAgain")}
+            </Link>
+          </p>
         </div>
-      ) : null}
-
-      <form action={requestReset} className="flex flex-col gap-3">
-        <input type="hidden" name="next" value={next} />
-        <label className="flex flex-col gap-1 text-sm">
-          {t("emailLabel")}
-          <input
-            type="email"
-            name="email"
-            required
-            autoComplete="email"
-            defaultValue={prefilledEmail ?? ""}
-            className="rounded border border-neutral-300 bg-white px-3 py-2 outline-none focus:border-neutral-600"
-          />
-        </label>
-        <SendResetSubmitButton />
-      </form>
+      ) : (
+        <ForgotPasswordForm
+          action={requestReset}
+          next={next}
+          defaultEmail={prefilledEmail}
+        />
+      )}
     </main>
   );
 }

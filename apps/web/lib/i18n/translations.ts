@@ -46,6 +46,8 @@ const en = {
     "Enter your email and we'll send you a link to choose a new password.",
   forgotPasswordSent:
     "If an account exists for {email}, a reset link is on its way. Check your inbox and spam folder.",
+  forgotPasswordSentTitle: "Check your email",
+  forgotPasswordSendAgain: "Didn't get it? Send another link",
   sendResetLink: "Send reset link",
   resetPasswordTitle: "Choose a new password",
   resetPasswordHelp: "You're signed in as {email}. Pick a new password below.",
@@ -476,6 +478,8 @@ const nl: TranslationDict = {
     "Voer uw e-mailadres in en we sturen u een link om een nieuw wachtwoord te kiezen.",
   forgotPasswordSent:
     "Als er een account bestaat voor {email}, is er een resetlink onderweg. Controleer uw inbox en spamfolder.",
+  forgotPasswordSentTitle: "Check uw e-mail",
+  forgotPasswordSendAgain: "Niets ontvangen? Stuur opnieuw een link",
   sendResetLink: "Resetlink versturen",
   resetPasswordTitle: "Kies een nieuw wachtwoord",
   resetPasswordHelp: "U bent ingelogd als {email}. Kies hieronder een nieuw wachtwoord.",
