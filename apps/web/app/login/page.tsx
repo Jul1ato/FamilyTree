@@ -21,6 +21,8 @@ function signupRedirect(opts: {
   notice?: string;
   email?: string;
   showResend?: boolean;
+  /** Hide the signup form and show the post-signup confirmation panel. */
+  confirm?: boolean;
 }) {
   const q = new URLSearchParams();
   q.set("mode", "signup");
@@ -29,6 +31,7 @@ function signupRedirect(opts: {
   if (opts.notice) q.set("notice", opts.notice);
   if (opts.email) q.set("email", opts.email);
   if (opts.showResend) q.set("showResend", "1");
+  if (opts.confirm) q.set("confirm", "1");
   redirect(`/login?${q.toString()}`);
 }
 
@@ -42,6 +45,7 @@ export default async function LoginPage({
     mode?: string;
     email?: string;
     showResend?: string;
+    confirm?: string;
   }>;
 }) {
   const {
@@ -51,6 +55,7 @@ export default async function LoginPage({
     mode,
     email: prefilledEmail,
     showResend,
+    confirm,
   } = await searchParams;
   const isSignup = mode === "signup";
   // Soft-fail invite peek so a slow/unreachable DB doesn't hang the form.
@@ -61,6 +66,10 @@ export default async function LoginPage({
       ]).then((r) => r ?? { ok: false as const, reason: "invalid" as const })
     : null;
   const signupAllowed = isSignup && openInvite?.ok === true;
+  // After a successful signup (or resend), hide the form and show confirmation.
+  // `confirm=1` is the explicit flag; `showResend=1` covers older redirects.
+  const awaitingEmailConfirm =
+    isSignup && (confirm === "1" || showResend === "1");
   const t = await getT();
 
   const mappedError = mapLoginBannerMessage(error);
@@ -75,14 +84,30 @@ export default async function LoginPage({
         : mappedError?.kind === "notice"
           ? null
           : null;
-  const noticeText =
+  const noticeKey =
     mappedNotice?.kind === "notice"
-      ? t(mappedNotice.key)
-      : mappedNotice?.kind === "raw"
-        ? mappedNotice.text
-        : mappedError?.kind === "notice"
-          ? t(mappedError.key)
-          : null;
+      ? mappedNotice.key
+      : mappedError?.kind === "notice"
+        ? mappedError.key
+        : null;
+  const noticeText =
+    mappedNotice?.kind === "raw"
+      ? mappedNotice.text
+      : mappedError?.kind === "raw" && !errorText
+        ? mappedError.text
+        : null;
+  const isAlreadyRegistered = noticeKey === "signupAlreadyRegistered";
+  const confirmTitle = isAlreadyRegistered
+    ? t("signupAlreadyRegisteredTitle")
+    : t("signupSuccessTitle");
+  const confirmBody =
+    noticeKey === "signupResendSent"
+      ? t("signupResendSent")
+      : isAlreadyRegistered
+        ? t("signupAlreadyRegistered")
+        : t("signupSuccessBody", {
+            email: prefilledEmail || t("emailLabel").toLowerCase(),
+          });
 
   async function signIn(formData: FormData) {
     "use server";
@@ -155,6 +180,7 @@ export default async function LoginPage({
       notice,
       email,
       showResend: true,
+      confirm: true,
     });
   }
 
@@ -166,6 +192,8 @@ export default async function LoginPage({
       signupRedirect({
         next: nextParam,
         error: "Enter an email first.",
+        confirm: true,
+        showResend: true,
       });
     }
     // Resend is part of the signup flow — still require a live invite so
@@ -175,6 +203,9 @@ export default async function LoginPage({
       signupRedirect({
         next: nextParam,
         error: "Signup requires a valid invite link.",
+        confirm: true,
+        showResend: true,
+        email,
       });
     }
     const db = await createSupabaseServerClient();
@@ -190,6 +221,7 @@ export default async function LoginPage({
         error: error.message,
         email,
         showResend: true,
+        confirm: true,
       });
     }
     signupRedirect({
@@ -197,6 +229,7 @@ export default async function LoginPage({
       notice: "If that email is unconfirmed, a new link is on its way.",
       email,
       showResend: true,
+      confirm: true,
     });
   }
 
@@ -206,11 +239,13 @@ export default async function LoginPage({
         <div>
           <h1 className="mb-1 text-2xl font-semibold">{t("appName")}</h1>
           <p className="text-sm text-neutral-600">
-            {isSignup
-              ? signupAllowed
-                ? t("createAnAccount")
-                : t("signupInviteOnlyTitle")
-              : t("signInToContinue")}
+            {awaitingEmailConfirm
+              ? confirmTitle
+              : isSignup
+                ? signupAllowed
+                  ? t("createAnAccount")
+                  : t("signupInviteOnlyTitle")
+                : t("signInToContinue")}
           </p>
         </div>
         <LanguageSwitcher />
@@ -222,19 +257,29 @@ export default async function LoginPage({
         </div>
       ) : null}
 
-      {noticeText ? (
+      {awaitingEmailConfirm ? (
+        <div className="mb-4 rounded border border-green-200 bg-green-50 p-4 text-sm text-green-950">
+          <p className="font-medium">{confirmTitle}</p>
+          <p className="mt-2 text-green-900">{confirmBody}</p>
+          {prefilledEmail ? (
+            <p className="mt-3 break-all rounded bg-white/70 px-2 py-1.5 font-mono text-xs text-green-950">
+              {prefilledEmail}
+            </p>
+          ) : null}
+        </div>
+      ) : noticeText ? (
         <div className="mb-4 rounded border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">
           {noticeText}
         </div>
       ) : null}
 
-      {isSignup && !signupAllowed ? (
+      {isSignup && !signupAllowed && !awaitingEmailConfirm ? (
         <div className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
           {t("signupBlockedNoInvite")}
         </div>
       ) : null}
 
-      {signupAllowed ? (
+      {signupAllowed && !awaitingEmailConfirm ? (
         <div className="mb-4 rounded border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">
           {t("signupViaInviteNotice")}
           {openInvite && openInvite.ok ? (
@@ -248,7 +293,7 @@ export default async function LoginPage({
         </div>
       ) : null}
 
-      {!isSignup || signupAllowed ? (
+      {(!isSignup || signupAllowed) && !awaitingEmailConfirm ? (
         <>
           <div className="mb-4 flex flex-col gap-3">
             <GoogleSignInButton next={next} />
@@ -267,8 +312,8 @@ export default async function LoginPage({
         </>
       ) : null}
 
-      {showResend === "1" && signupAllowed ? (
-        <form action={resendVerification} className="mt-6 border-t border-neutral-200 pt-4">
+      {awaitingEmailConfirm ? (
+        <form action={resendVerification} className="mt-2">
           <input type="hidden" name="next" value={next} />
           <input type="hidden" name="email" value={prefilledEmail ?? ""} />
           <p className="mb-2 text-xs text-neutral-500">
@@ -286,7 +331,7 @@ export default async function LoginPage({
       <p className="mt-6 text-center text-xs text-neutral-500">
         {isSignup ? (
           <a href={`/login?next=${encodeURIComponent(next)}`} className="underline">
-            {t("alreadyHaveAccount")}
+            {awaitingEmailConfirm ? t("backToSignIn") : t("alreadyHaveAccount")}
           </a>
         ) : (
           <span>{t("needAnAccountInviteOnly")}</span>

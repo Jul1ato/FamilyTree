@@ -272,6 +272,12 @@ const en = {
     "This email is already registered. Check your inbox/spam, or resend the verification below.",
   signupCheckInbox:
     "Check your inbox (and spam folder) for a confirmation link. Didn't get it? Resend below.",
+  signupSuccessTitle: "Account created",
+  signupSuccessBody:
+    "We sent a confirmation link to {email}. Open that email and click the link to activate your account.",
+  signupAlreadyRegisteredTitle: "Account already exists",
+  signupResendSent:
+    "If that email is still unconfirmed, a new verification link is on its way. Check your inbox and spam folder.",
   signupEnterEmailFirst: "Enter an email first.",
   loginTooManyAttempts: "Too many attempts. Wait a minute.",
   signupConfirmPasswordHint: "Re-enter the same password to confirm.",
@@ -279,6 +285,7 @@ const en = {
   creatingAccount: "Creating account…",
   resendVerificationPrompt: "Didn't receive the verification email for {email}?",
   resendVerificationButton: "Resend verification email",
+  backToSignIn: "Back to sign in",
 
   // PersonDrawer — header
   unnamed: "(unnamed)",
@@ -696,6 +703,12 @@ const nl: TranslationDict = {
     "Dit e-mailadres is al geregistreerd. Check je inbox/spam, of verstuur de verificatie hieronder opnieuw.",
   signupCheckInbox:
     "Check je inbox (en spamfolder) voor een bevestigingslink. Niets ontvangen? Verstuur hieronder opnieuw.",
+  signupSuccessTitle: "Account aangemaakt",
+  signupSuccessBody:
+    "We hebben een bevestigingslink gestuurd naar {email}. Open die e-mail en klik op de link om je account te activeren.",
+  signupAlreadyRegisteredTitle: "Account bestaat al",
+  signupResendSent:
+    "Als dat e-mailadres nog niet bevestigd is, is er een nieuwe verificatielink onderweg. Check je inbox en spamfolder.",
   signupEnterEmailFirst: "Vul eerst een e-mailadres in.",
   loginTooManyAttempts: "Te veel pogingen. Wacht even.",
   signupConfirmPasswordHint: "Vul hetzelfde wachtwoord nog eens in ter bevestiging.",
@@ -703,6 +716,7 @@ const nl: TranslationDict = {
   creatingAccount: "Account aanmaken…",
   resendVerificationPrompt: "Geen verificatiemail ontvangen voor {email}?",
   resendVerificationButton: "Verificatiemail opnieuw versturen",
+  backToSignIn: "Terug naar inloggen",
 
   // PersonDrawer — header
   unnamed: "(naamloos)",

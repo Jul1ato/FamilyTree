@@ -28,11 +28,16 @@ export function mapLoginBannerMessage(
   }
 
   if (
+    lower.includes("new link is on its way") ||
+    lower.includes("if that email is unconfirmed")
+  ) {
+    return { kind: "notice", key: "signupResendSent" };
+  }
+
+  if (
     lower.includes("check your inbox") ||
     lower.includes("confirmation link") ||
-    lower.includes("new link is on its way") ||
-    lower.includes("didn't get it") ||
-    lower.includes("if that email is unconfirmed")
+    lower.includes("didn't get it")
   ) {
     return { kind: "notice", key: "signupCheckInbox" };
   }
