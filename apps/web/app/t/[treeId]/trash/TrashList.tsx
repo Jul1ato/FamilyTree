@@ -20,9 +20,12 @@ interface Entry {
 export function TrashList({
   treeId,
   entries: entriesProp,
+  canPurge = false,
 }: {
   treeId: string;
   entries: Entry[];
+  /** Owner-only: permanent delete of trash entries. */
+  canPurge?: boolean;
 }) {
   const router = useRouter();
   const t = useT();
@@ -130,7 +133,7 @@ export function TrashList({
   }
 
   function handleDeleteSelected() {
-    if (selectedCount === 0 || bulkPending) return;
+    if (!canPurge || selectedCount === 0 || bulkPending) return;
     setBulkPending("delete");
     clearBanners();
     const targets = entries.filter((e) => selected.has(e.id));
@@ -198,8 +201,9 @@ export function TrashList({
           someSelected={someSelected}
           onToggleAll={toggleAll}
           onRestore={handleRestoreSelected}
-          onDelete={() => setConfirmingDelete(true)}
+          onDelete={canPurge ? () => setConfirmingDelete(true) : undefined}
           bulkPending={bulkPending}
+          canPurge={canPurge}
         />
         <ul className="divide-y divide-neutral-100">
           {entries.map((e) => {
@@ -243,7 +247,7 @@ export function TrashList({
         </ul>
       </div>
 
-      {confirmingDelete ? (
+      {confirmingDelete && canPurge ? (
         <DeleteSelectedDialog
           count={selectedCount}
           pending={bulkPending === "delete"}
@@ -264,6 +268,7 @@ function Toolbar({
   onRestore,
   onDelete,
   bulkPending,
+  canPurge,
 }: {
   totalCount: number;
   selectedCount: number;
@@ -271,8 +276,9 @@ function Toolbar({
   someSelected: boolean;
   onToggleAll: () => void;
   onRestore: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   bulkPending: "restore" | "delete" | null;
+  canPurge: boolean;
 }) {
   const t = useT();
   const hasSelection = selectedCount > 0;
@@ -300,14 +306,16 @@ function Toolbar({
                 ? t("restoring")
                 : t("restoreSelected", { count: selectedCount })}
             </button>
-            <button
-              type="button"
-              onClick={onDelete}
-              disabled={bulkPending !== null}
-              className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {t("deleteSelected", { count: selectedCount })}
-            </button>
+            {canPurge && onDelete ? (
+              <button
+                type="button"
+                onClick={onDelete}
+                disabled={bulkPending !== null}
+                className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {t("deleteSelected", { count: selectedCount })}
+              </button>
+            ) : null}
           </div>
         </>
       ) : (

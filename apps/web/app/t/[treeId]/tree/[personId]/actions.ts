@@ -469,6 +469,37 @@ export async function deleteAuditPermanently(
   auditId: string
 ): Promise<DeleteAuditResult> {
   const db = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "You must be signed in.",
+    };
+  }
+
+  const { data: membership } = await db
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const { data: tree } = await db
+    .from("trees")
+    .select("owner_id")
+    .eq("id", treeId)
+    .maybeSingle();
+  const isOwner =
+    membership?.role === "owner" || tree?.owner_id === user.id;
+  if (!isOwner) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "Only the tree owner can permanently delete trash entries.",
+    };
+  }
 
   const { error, count } = await db
     .from("deletion_audit")
@@ -509,6 +540,37 @@ export type EmptyTrashResult =
 
 export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
   const db = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "You must be signed in.",
+    };
+  }
+
+  const { data: membership } = await db
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const { data: tree } = await db
+    .from("trees")
+    .select("owner_id")
+    .eq("id", treeId)
+    .maybeSingle();
+  const isOwner =
+    membership?.role === "owner" || tree?.owner_id === user.id;
+  if (!isOwner) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "Only the tree owner can empty the trash.",
+    };
+  }
 
   const { error, count } = await db
     .from("deletion_audit")

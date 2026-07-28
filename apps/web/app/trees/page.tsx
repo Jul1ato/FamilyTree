@@ -6,6 +6,7 @@ import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { AccountMenu } from "@/components/AccountMenu";
 import { LeaveTreeButton } from "@/app/t/[treeId]/LeaveTreeButton";
+import { RenameTreeButton } from "./RenameTreeButton";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
@@ -107,6 +108,11 @@ export default async function TreesPage() {
                     </span>
                   </span>
                 </Link>
+                {tree.role === "owner" ? (
+                  <div className="flex shrink-0 items-center pr-1">
+                    <RenameTreeButton treeId={tree.id} treeName={tree.name} />
+                  </div>
+                ) : null}
                 {tree.role !== "owner" ? (
                   <div className="flex shrink-0 items-center pr-2">
                     <LeaveTreeButton

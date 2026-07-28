@@ -32,8 +32,30 @@ export default async function TrashPage({
 }) {
   const { treeId } = await params;
   const t = await getT();
+  const db = await createSupabaseServerClient();
+  const {
+    data: { session },
+  } = await db.auth.getSession();
+  const user = session?.user ?? null;
 
-  const { data: entries, error } = await cachedTrashEntries(treeId)();
+  const [{ data: membership }, { data: tree }, { data: entries, error }] =
+    await Promise.all([
+      user
+        ? db
+            .from("memberships")
+            .select("role")
+            .eq("tree_id", treeId)
+            .eq("user_id", user.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      db.from("trees").select("owner_id").eq("id", treeId).maybeSingle(),
+      cachedTrashEntries(treeId)(),
+    ]);
+
+  const canPurge = !!(
+    user &&
+    (membership?.role === "owner" || tree?.owner_id === user.id)
+  );
 
   return (
     <main className="mx-auto max-w-2xl p-6">
@@ -50,7 +72,11 @@ export default async function TrashPage({
         </div>
       ) : null}
 
-      <TrashList treeId={treeId} entries={entries ?? []} />
+      <TrashList
+        treeId={treeId}
+        entries={entries ?? []}
+        canPurge={canPurge}
+      />
     </main>
   );
 }
