@@ -26,8 +26,17 @@ const en = {
   renameTreeEmpty: "Enter a name.",
   treeNameLabel: "Tree name",
   importHzb: "Import .hzb",
+  newTree: "New tree",
+  newTreeTitle: "Create a family tree",
+  newTreeHelp:
+    "Start with an empty tree, then add people from the visual tree. Or import a Haza-Data .hzb file instead.",
+  newTreePlaceholder: "e.g. De Groot family",
+  createTree: "Create tree",
+  orImportHzb: "Prefer to import a .hzb file?",
   signOut: "Sign out",
-  noTreesYetBefore: "You don't have any trees yet. Import one via the CLI in",
+  noTreesYetBefore: "You don't have any trees yet.",
+  noTreesYetCreate: "Create your first tree",
+  noTreesYetOrImport: "or import a .hzb file",
 
   // Account menu / page
   accountMenu: "Account menu",
@@ -300,6 +309,10 @@ const en = {
 
   // PersonDrawer — header
   unnamed: "(unnamed)",
+  treeErrorTitle: "Something went wrong",
+  treeErrorBody:
+    "The page hit an unexpected error. Your last save may still have succeeded — try again.",
+  treeErrorRetry: "Try again",
   genderLabel: "Gender",
   genderMale: "Male",
   genderFemale: "Female",
@@ -463,8 +476,17 @@ const nl: TranslationDict = {
   renameTreeEmpty: "Vul een naam in.",
   treeNameLabel: "Boomnaam",
   importHzb: "Importeer .hzb",
+  newTree: "Nieuwe boom",
+  newTreeTitle: "Stamboom aanmaken",
+  newTreeHelp:
+    "Begin met een lege boom en voeg daarna personen toe in de visualisatie. Of importeer een Haza-Data .hzb-bestand.",
+  newTreePlaceholder: "bijv. Familie De Groot",
+  createTree: "Boom aanmaken",
+  orImportHzb: "Liever een .hzb-bestand importeren?",
   signOut: "Uitloggen",
-  noTreesYetBefore: "U heeft nog geen bomen. Importeer er een via de CLI in",
+  noTreesYetBefore: "U heeft nog geen bomen.",
+  noTreesYetCreate: "Maak uw eerste boom",
+  noTreesYetOrImport: "of importeer een .hzb-bestand",
 
   // Account menu / page
   accountMenu: "Accountmenu",
@@ -742,6 +764,10 @@ const nl: TranslationDict = {
 
   // PersonDrawer — header
   unnamed: "(naamloos)",
+  treeErrorTitle: "Er ging iets mis",
+  treeErrorBody:
+    "De pagina is onverwacht vastgelopen. Je laatste wijziging is mogelijk wel opgeslagen — probeer het opnieuw.",
+  treeErrorRetry: "Opnieuw proberen",
   genderLabel: "Geslacht",
   genderMale: "Man",
   genderFemale: "Vrouw",

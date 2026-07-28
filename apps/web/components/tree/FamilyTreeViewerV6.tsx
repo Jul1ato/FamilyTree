@@ -805,8 +805,8 @@ export function FamilyTreeViewerV6({
       const lower = p.nameLower ?? p.name.toLowerCase();
       if (!lower.includes(q)) continue;
       const years: string[] = [];
-      if (p.birth) years.push(p.birth.slice(0, 4));
-      if (p.death) years.push(p.death.slice(0, 4));
+      if (p.birth && typeof p.birth === "string") years.push(p.birth.slice(0, 4));
+      if (p.death && typeof p.death === "string") years.push(p.death.slice(0, 4));
       out.push({
         id: p.id,
         name: p.name || "(unnamed)",

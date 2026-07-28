@@ -70,10 +70,16 @@ export default async function TreesPage() {
     <main className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
         <h1 className="text-2xl font-semibold">{t("yourTrees")}</h1>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <Link
+            href="/trees/new"
+            className="rounded bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
+          >
+            {t("newTree")}
+          </Link>
           <Link
             href="/trees/import"
-            className="rounded bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
+            className="text-sm text-neutral-600 underline hover:text-neutral-900"
           >
             {t("importHzb")}
           </Link>
@@ -127,10 +133,21 @@ export default async function TreesPage() {
           })}
         </ul>
       ) : (
-        <p className="rounded border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
-          {t("noTreesYetBefore")}{" "}
-          <code className="mx-1 rounded bg-neutral-100 px-1">apps/importer</code>.
-        </p>
+        <div className="rounded border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
+          <p>{t("noTreesYetBefore")}</p>
+          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Link
+              href="/trees/new"
+              className="font-medium text-neutral-900 underline"
+            >
+              {t("noTreesYetCreate")}
+            </Link>
+            <span>{t("noTreesYetOrImport")}</span>
+            <Link href="/trees/import" className="underline">
+              {t("importHzb")}
+            </Link>
+          </p>
+        </div>
       )}
     </main>
   );

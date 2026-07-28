@@ -1,10 +1,16 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { TreeImportSchema } from "@/lib/validation/schemas";
 
 export type RenameTreeResult =
   | { ok: true; name: string }
+  | { ok: false; message: string };
+
+export type CreateEmptyTreeResult =
+  | { ok: true; treeId: string }
   | { ok: false; message: string };
 
 export async function renameTree(
@@ -62,4 +68,40 @@ export async function renameTree(
   revalidatePath("/trees");
   revalidatePath(`/t/${treeId}`);
   return { ok: true, name: updated.name as string };
+}
+
+/** Create a blank tree owned by the signed-in user, then open it. */
+export async function createEmptyTree(
+  formData: FormData
+): Promise<void> {
+  const name = String(formData.get("name") ?? "").trim();
+  const parsed = TreeImportSchema.safeParse({ name });
+  if (!parsed.success) {
+    redirect(
+      `/trees/new?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Invalid name.")}`
+    );
+  }
+
+  const db = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent("/trees/new")}`);
+  }
+
+  const { data: created, error } = await db
+    .from("trees")
+    .insert({ name, owner_id: user.id })
+    .select("id")
+    .single();
+
+  if (error || !created) {
+    redirect(
+      `/trees/new?error=${encodeURIComponent(error?.message ?? "Could not create tree.")}&name=${encodeURIComponent(name)}`
+    );
+  }
+
+  revalidatePath("/trees");
+  redirect(`/t/${created.id as string}`);
 }

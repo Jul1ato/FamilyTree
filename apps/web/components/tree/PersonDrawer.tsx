@@ -16,7 +16,6 @@ import {
   deletePersonAvatar,
   removeRelation,
   updateLifeEvent,
-  updatePerson,
   uploadPersonAvatar,
   type LifeEventEdits,
   type LifeEventRow,
@@ -1017,12 +1016,10 @@ function ReadView({
           <Row label={t("birth")} value={formatDateEuropean(person.birth) ?? ""} small />
           <Row label={t("death")} value={formatDateEuropean(person.death) ?? ""} small />
         </div>
-        {person.birthPlace || person.deathPlace ? (
-          <div className="grid grid-cols-2 gap-2">
-            <Row label={t("birthPlace")} value={person.birthPlace ?? ""} small />
-            <Row label={t("deathPlace")} value={person.deathPlace ?? ""} small />
-          </div>
-        ) : null}
+        <div className="grid grid-cols-2 gap-2">
+          <Row label={t("birthPlace")} value={person.birthPlace ?? ""} small />
+          <Row label={t("deathPlace")} value={person.deathPlace ?? ""} small />
+        </div>
         <Row label={t("status")} value={statusLabel()} />
         <Row label={t("notes")} value={person.notes ?? ""} multiline />
         {person.isPlaceholder ? (
@@ -1123,6 +1120,8 @@ function EditForm({
       // now holds a clean YYYY[-MM[-DD]] string.
       birthDateRaw: person.birth ?? "",
       deathDateRaw: person.death ?? "",
+      birthPlace: person.birthPlace ?? "",
+      deathPlace: person.deathPlace ?? "",
       alive: person.alive,
       notes: person.notes ?? "",
       isPlaceholder: person.isPlaceholder,
@@ -1144,6 +1143,8 @@ function EditForm({
       form.gender !== initial.gender ||
       form.birthDateRaw !== initial.birthDateRaw ||
       form.deathDateRaw !== initial.deathDateRaw ||
+      form.birthPlace !== initial.birthPlace ||
+      form.deathPlace !== initial.deathPlace ||
       form.alive !== initial.alive ||
       form.notes !== initial.notes ||
       form.isPlaceholder !== initial.isPlaceholder ||
@@ -1154,35 +1155,60 @@ function EditForm({
   function save() {
     setError(null);
     startTransition(async () => {
-      const result: UpdatePersonResult = await updatePerson(
-        treeId,
-        person.id,
-        person.updatedAt,
-        form
-      );
-      if (result.ok) {
-        // Patch local state immediately — no server round-trip needed.
-        onPatchPerson({
-          ...person,
-          name: form.name.trim(),
-          firstName: form.firstName.trim(),
-          middleName: form.middleName.trim(),
-          surname: form.surname.trim(),
-          nickname: form.nickname.trim(),
-          gender: form.gender,
-          birthRaw: form.birthDateRaw.trim() || null,
-          birth: parsableDate(form.birthDateRaw),
-          deathRaw: form.deathDateRaw.trim() || null,
-          death: parsableDate(form.deathDateRaw),
-          alive: form.alive,
-          notes: form.notes,
-          isPlaceholder: form.isPlaceholder,
-          hidden: form.hidden ?? person.hidden ?? false,
-          updatedAt: result.updatedAt,
+      try {
+        // Route Handler (not Server Action) — avoids Next soft-refreshing
+        // the /t/... layout after save, which caused Application errors.
+        const res = await fetch(`/api/persons/${person.id}/update`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            treeId,
+            expectedUpdatedAt: person.updatedAt,
+            edits: form,
+          }),
         });
-        onSaved();
-      } else {
-        setError(result.message);
+        let result: UpdatePersonResult;
+        try {
+          result = (await res.json()) as UpdatePersonResult;
+        } catch {
+          setError(t("treeErrorBody"));
+          return;
+        }
+        if (!result || typeof result !== "object" || !("ok" in result)) {
+          setError(t("treeErrorBody"));
+          return;
+        }
+        if (result.ok) {
+          const deathRaw = form.deathDateRaw.trim() || null;
+          const birthPlace = form.birthPlace.trim() || null;
+          const deathPlace = form.deathPlace.trim() || null;
+          // Patch local state immediately — no server round-trip needed.
+          onPatchPerson({
+            ...person,
+            name: form.name.trim(),
+            firstName: form.firstName.trim(),
+            middleName: form.middleName.trim(),
+            surname: form.surname.trim(),
+            nickname: form.nickname.trim(),
+            gender: form.gender,
+            birthRaw: form.birthDateRaw.trim() || null,
+            birth: parsableDate(form.birthDateRaw),
+            birthPlace,
+            deathRaw,
+            death: parsableDate(form.deathDateRaw),
+            deathPlace,
+            alive: deathRaw ? false : form.alive,
+            notes: form.notes,
+            isPlaceholder: form.isPlaceholder,
+            hidden: form.hidden ?? person.hidden ?? false,
+            updatedAt: result.updatedAt || person.updatedAt || "",
+          });
+          onSaved();
+        } else {
+          setError(result.message || t("treeErrorBody"));
+        }
+      } catch {
+        setError(t("treeErrorBody"));
       }
     });
   }
@@ -1273,8 +1299,32 @@ function EditForm({
         <Field label={t("death")}>
           <DateInput
             value={form.deathDateRaw}
-            onChange={(iso) => setForm({ ...form, deathDateRaw: iso })}
+            onChange={(iso) =>
+              setForm({
+                ...form,
+                deathDateRaw: iso,
+                // A death date implies deceased — flip status immediately
+                // so the select matches what save will persist.
+                ...(iso.trim() ? { alive: false as const } : {}),
+              })
+            }
             ariaLabel={t("death")}
+          />
+        </Field>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label={t("birthPlace")}>
+          <input
+            value={form.birthPlace}
+            onChange={(e) => setForm({ ...form, birthPlace: e.target.value })}
+            className={inputCls}
+          />
+        </Field>
+        <Field label={t("deathPlace")}>
+          <input
+            value={form.deathPlace}
+            onChange={(e) => setForm({ ...form, deathPlace: e.target.value })}
+            className={inputCls}
           />
         </Field>
       </div>
@@ -1291,7 +1341,9 @@ function EditForm({
           className={inputCls}
         >
           <option value="">{t("statusUnknownOption")}</option>
-          <option value="alive">{t("statusLivingOption")}</option>
+          <option value="alive" disabled={Boolean(form.deathDateRaw.trim())}>
+            {t("statusLivingOption")}
+          </option>
           <option value="deceased">{t("statusDeceasedOption")}</option>
         </select>
       </Field>
@@ -1377,7 +1429,11 @@ function EditForm({
           personName={person.name}
         />
         <div className="pt-3 text-[10px] text-neutral-400">
-          {t("updatedAt", { datetime: person.updatedAt.slice(0, 19).replace("T", " ") })}
+          {person.updatedAt
+            ? t("updatedAt", {
+                datetime: String(person.updatedAt).slice(0, 19).replace("T", " "),
+              })
+            : null}
         </div>
       </div>
     </div>

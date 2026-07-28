@@ -1,0 +1,84 @@
+import { NextResponse, type NextRequest } from "next/server";
+import {
+  updatePerson,
+  type PersonEdits,
+  type UpdatePersonResult,
+} from "@/app/t/[treeId]/tree/[personId]/actions";
+
+// Person drawer save. Separate from GET /api/persons/[id] so that route
+// can stay on Edge while this one runs on Node (server actions / logger).
+// Using a Route Handler (not invoking the Server Action from the client)
+// avoids Next soft-refreshing the RSC layout after save — that refresh
+// was producing the "Application error" white screen on the tree page.
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ personId: string }> }
+) {
+  const { personId } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(personId)) {
+    return NextResponse.json(
+      { ok: false, error: "validation", message: "Invalid person id." } satisfies UpdatePersonResult,
+      { status: 400 }
+    );
+  }
+
+  let body: {
+    treeId?: string;
+    expectedUpdatedAt?: string;
+    edits?: PersonEdits;
+  };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "validation", message: "Invalid JSON body." } satisfies UpdatePersonResult,
+      { status: 400 }
+    );
+  }
+
+  const treeId = typeof body.treeId === "string" ? body.treeId : "";
+  const expectedUpdatedAt =
+    typeof body.expectedUpdatedAt === "string" ? body.expectedUpdatedAt : "";
+  if (!/^[0-9a-f-]{36}$/i.test(treeId) || !body.edits || !expectedUpdatedAt) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "validation",
+        message: "treeId, expectedUpdatedAt, and edits are required.",
+      } satisfies UpdatePersonResult,
+      { status: 400 }
+    );
+  }
+
+  try {
+    const result = await updatePerson(
+      treeId,
+      personId,
+      expectedUpdatedAt,
+      body.edits
+    );
+    const status = result.ok
+      ? 200
+      : result.error === "forbidden"
+        ? 403
+        : result.error === "conflict"
+          ? 409
+          : result.error === "validation"
+            ? 400
+            : 500;
+    return NextResponse.json(result, { status });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "unknown",
+        message: err instanceof Error ? err.message : "Update failed.",
+      } satisfies UpdatePersonResult,
+      { status: 500 }
+    );
+  }
+}

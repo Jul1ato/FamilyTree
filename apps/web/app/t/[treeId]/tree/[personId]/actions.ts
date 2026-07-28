@@ -38,6 +38,8 @@ export interface PersonEdits {
   gender: "M" | "V" | "X";
   birthDateRaw: string;
   deathDateRaw: string;
+  birthPlace: string;
+  deathPlace: string;
   alive: boolean | null;
   notes: string;
   isPlaceholder: boolean;
@@ -68,6 +70,16 @@ export async function updatePerson(
 
   const db = await createSupabaseServerClient();
 
+  // A death date always means deceased. Force alive=false even if the
+  // client sent Living/Unknown — DB trigger enforces the same rule.
+  const deathDateRaw = edits.deathDateRaw.trim() || null;
+  const alive = deathDateRaw ? false : edits.alive;
+
+  const [birthPlaceId, deathPlaceId] = await Promise.all([
+    resolveOrCreatePlace(db, treeId, edits.birthPlace),
+    resolveOrCreatePlace(db, treeId, edits.deathPlace),
+  ]);
+
   // Build the update payload. `hidden` only flows through when the
   // caller is owner/admin on this tree — an editor who POSTs hidden=true
   // has the field silently dropped here. Defense-in-depth: a BEFORE
@@ -81,8 +93,10 @@ export async function updatePerson(
     nickname: edits.nickname.trim(),
     gender: edits.gender,
     birth_date_raw: edits.birthDateRaw.trim() || null,
-    death_date_raw: edits.deathDateRaw.trim() || null,
-    alive: edits.alive,
+    death_date_raw: deathDateRaw,
+    birth_place_id: birthPlaceId,
+    death_place_id: deathPlaceId,
+    alive,
     notes: edits.notes,
     is_placeholder: edits.isPlaceholder,
   };
@@ -1066,6 +1080,39 @@ async function resolvePlace(
     return { place_id: (data as { id: string }).id, place_text: "" };
   }
   return { place_id: null, place_text: trimmed };
+}
+
+// Persons only store place FKs (no place_text column). Match an existing
+// place by name, or insert a new tree-scoped place when the user types
+// something new. Empty input clears the FK.
+async function resolveOrCreatePlace(
+  db: SupabaseClient,
+  treeId: string,
+  text: string
+): Promise<string | null> {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const { data: existing } = await db
+    .from("places")
+    .select("id")
+    .eq("tree_id", treeId)
+    .ilike("name", trimmed)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (existing && (existing as { id: string }).id) {
+    return (existing as { id: string }).id;
+  }
+  const { data: created, error } = await db
+    .from("places")
+    .insert({ tree_id: treeId, name: trimmed })
+    .select("id")
+    .single();
+  if (error || !created) {
+    logger.error({ err: error, treeId, name: trimmed }, "resolveOrCreatePlace insert failed");
+    return null;
+  }
+  return (created as { id: string }).id;
 }
 
 async function buildWritePayload(

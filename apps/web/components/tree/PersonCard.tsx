@@ -79,7 +79,7 @@ function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) 
     ? null
     : person.avatarUrl ?? avatarPublicUrl(person.avatarPath);
 
-  const accent = ACCENT[person.gender];
+  const accent = ACCENT[person.gender] ?? ACCENT.X;
   const initial = person.name?.[0]?.toUpperCase() ?? "?";
   const hidden = !!person.hidden;
 

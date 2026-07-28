@@ -25,7 +25,7 @@ export function buildIndexes(payload: TreePayload): TreeIndexes {
     // hit the same class of bug from a second-writer blank row slipping
     // in. Prefer whichever entry has a real name.
     const existing = personById.get(p.id);
-    if (!existing || (!existing.name.trim() && p.name.trim())) {
+    if (!existing || (!(existing.name ?? "").trim() && (p.name ?? "").trim())) {
       personById.set(p.id, p);
     }
   }

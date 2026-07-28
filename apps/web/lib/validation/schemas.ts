@@ -12,6 +12,8 @@ export const PersonEditsSchema = z.object({
   gender:        z.enum(["M", "V", "X"]),
   birthDateRaw:  z.string().max(50),
   deathDateRaw:  z.string().max(50),
+  birthPlace:    z.string().max(200),
+  deathPlace:    z.string().max(200),
   alive:         z.boolean().nullable(),
   notes:         z.string().max(10_000),
   isPlaceholder: z.boolean(),
