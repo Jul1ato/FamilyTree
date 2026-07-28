@@ -5,6 +5,7 @@ import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { AccountMenu } from "@/components/AccountMenu";
+import { LeaveTreeButton } from "@/app/t/[treeId]/LeaveTreeButton";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
@@ -89,11 +90,11 @@ export default async function TreesPage() {
           {trees.map((tree) => {
             const role = treeRoleLabel(t, tree.role);
             return (
-              <li key={tree.id}>
+              <li key={tree.id} className="flex items-stretch gap-2 px-2 py-1">
                 <Link
                   href={`/t/${tree.id}`}
                   prefetch={true}
-                  className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-neutral-50"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded px-2 py-2 hover:bg-neutral-50"
                 >
                   <span className="min-w-0 truncate font-medium">{tree.name}</span>
                   <span className="flex shrink-0 items-center gap-2">
@@ -105,6 +106,15 @@ export default async function TreesPage() {
                     </span>
                   </span>
                 </Link>
+                {tree.role !== "owner" ? (
+                  <div className="flex shrink-0 items-center pr-2">
+                    <LeaveTreeButton
+                      treeId={tree.id}
+                      treeName={tree.name}
+                      variant="list"
+                    />
+                  </div>
+                ) : null}
               </li>
             );
           })}

@@ -443,6 +443,69 @@ export async function removeMember(
   return { ok: true };
 }
 
+/** Leave a tree you were invited to. Owners cannot leave. */
+export async function leaveTree(treeId: string): Promise<MemberActionResult> {
+  const { getSessionUser } = await import("@/lib/supabase/session-user");
+  const { user } = await getSessionUser();
+  if (!user) return { ok: false, message: "You must be signed in." };
+
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+
+  const { data: membership } = await sv
+    .from("memberships")
+    .select("role")
+    .eq("tree_id", treeId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!membership) {
+    return { ok: false, message: "You are not a member of this tree." };
+  }
+  if (membership.role === "owner") {
+    return {
+      ok: false,
+      message: "The tree owner cannot leave. Transfer ownership first.",
+    };
+  }
+
+  // Audit while membership still exists (RLS/FK friendly).
+  await sv
+    .from("membership_audit")
+    .insert({
+      tree_id: treeId,
+      actor_id: user.id,
+      target_id: user.id,
+      event: "member_removed",
+      old_role: membership.role,
+      metadata: { reason: "self_left" },
+    })
+    .then(({ error: auditErr }) => {
+      if (auditErr) {
+        logger.warn({ err: auditErr, treeId }, "membership_audit leave insert failed");
+      }
+    });
+
+  const { data: deleted, error } = await sv
+    .from("memberships")
+    .delete()
+    .eq("tree_id", treeId)
+    .eq("user_id", user.id)
+    .neq("role", "owner")
+    .select("user_id")
+    .maybeSingle();
+
+  if (error) return { ok: false, message: error.message };
+  if (!deleted) {
+    return { ok: false, message: "Could not leave this tree. Try again." };
+  }
+
+  revalidateTag(`members:${treeId}`);
+  revalidatePath("/trees");
+  revalidatePath(`/t/${treeId}`);
+  return { ok: true };
+}
+
 export async function changeMemberRole(
   treeId: string,
   userId: string,
