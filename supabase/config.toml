@@ -27,6 +27,11 @@ enable_signup = true
 enable_signup = true
 double_confirm_changes = true
 enable_confirmations = true
+# Minimum gap between auth emails to the same address (local). Hosted
+# projects: Dashboard → Authentication → Rate Limits (or SMTP “Minimum
+# interval between emails to same user”). Default is 60s — feels harsh
+# when testing forgot-password / resend.
+max_frequency = "10s"
 
 [storage]
 enabled = true

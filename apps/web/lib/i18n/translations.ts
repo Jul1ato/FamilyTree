@@ -281,6 +281,8 @@ const en = {
   signupEnterEmailFirst: "Enter an email first.",
   authLinkMissingToken:
     "This verification link is incomplete. Request a new confirmation email and try again.",
+  authEmailCooldown:
+    "Please wait {seconds} seconds before requesting another email.",
   loginTooManyAttempts: "Too many attempts. Wait a minute.",
   signupConfirmPasswordHint: "Re-enter the same password to confirm.",
   signupPasswordTooShort: "Password must be at least 6 characters.",
@@ -714,6 +716,8 @@ const nl: TranslationDict = {
   signupEnterEmailFirst: "Vul eerst een e-mailadres in.",
   authLinkMissingToken:
     "Deze verificatielink is onvolledig. Vraag een nieuwe bevestigingsmail aan en probeer opnieuw.",
+  authEmailCooldown:
+    "Wacht {seconds} seconden voordat u opnieuw een e-mail aanvraagt.",
   loginTooManyAttempts: "Te veel pogingen. Wacht even.",
   signupConfirmPasswordHint: "Vul hetzelfde wachtwoord nog eens in ter bevestiging.",
   signupPasswordTooShort: "Wachtwoord moet minstens 6 tekens zijn.",

@@ -78,7 +78,7 @@ export default async function LoginPage({
   // arrived via legacy ?error= redirects.
   const errorText =
     mappedError?.kind === "error"
-      ? t(mappedError.key)
+      ? t(mappedError.key, mappedError.vars)
       : mappedError?.kind === "raw"
         ? mappedError.text
         : mappedError?.kind === "notice"
@@ -90,6 +90,12 @@ export default async function LoginPage({
       : mappedError?.kind === "notice"
         ? mappedError.key
         : null;
+  const noticeVars =
+    mappedNotice?.kind === "notice"
+      ? mappedNotice.vars
+      : mappedError?.kind === "notice"
+        ? mappedError.vars
+        : undefined;
   const noticeText =
     mappedNotice?.kind === "raw"
       ? mappedNotice.text
@@ -102,9 +108,9 @@ export default async function LoginPage({
     : t("signupSuccessTitle");
   const confirmBody =
     noticeKey === "signupResendSent"
-      ? t("signupResendSent")
+      ? t("signupResendSent", noticeVars)
       : isAlreadyRegistered
-        ? t("signupAlreadyRegistered")
+        ? t("signupAlreadyRegistered", noticeVars)
         : t("signupSuccessBody", {
             email: prefilledEmail || t("emailLabel").toLowerCase(),
           });

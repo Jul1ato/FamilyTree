@@ -24,7 +24,13 @@ function check(key: string, limit: number, windowMs: number): boolean {
 }
 
 export const loginRateLimit = {
-  limit: (ip: string) => ({ success: check(`login:${ip}`, 5, 60_000) }),
+  // Sign-in brute-force guard
+  limit: (ip: string) => ({ success: check(`login:${ip}`, 10, 60_000) }),
+};
+
+/** Forgot / reset email — looser than sign-in; Supabase still enforces its own per-user cooldown. */
+export const forgotPasswordRateLimit = {
+  limit: (ip: string) => ({ success: check(`forgot:${ip}`, 15, 5 * 60_000) }),
 };
 
 export const inviteRateLimit = {

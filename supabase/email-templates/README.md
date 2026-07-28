@@ -77,6 +77,13 @@ limit. If signup shows `email rate limit exceeded` /
 Until that is fixed: wait ~1 hour, or use **Continue with Google** on
 the invite signup page (no confirmation email).
 
+### Forgot password “after N seconds”
+
+Supabase defaults to **60s** between reset emails to the same user.
+Lower it in Dashboard → **Authentication → Rate Limits** (or SMTP
+minimum interval) to ~10–15s while testing. Local config:
+`auth.email.max_frequency = "10s"` in `supabase/config.toml`.
+
 Ops notes also live in cbrain: `Projects/FamilyTree/Auth Email Rate Limits.md`.
 
 ### Confirmation links

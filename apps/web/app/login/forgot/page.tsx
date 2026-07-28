@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
-import { loginRateLimit } from "@/lib/ratelimit";
+import { forgotPasswordRateLimit } from "@/lib/ratelimit";
 import { mapLoginBannerMessage } from "@/app/login/map-banner";
 import { authCallbackRedirect } from "@/lib/auth/email-redirect";
 import { SendResetSubmitButton } from "./SendResetSubmitButton";
@@ -23,13 +23,11 @@ export default async function ForgotPasswordPage({
   const t = await getT();
   const mapped = mapLoginBannerMessage(error);
   const errorText =
-    mapped?.kind === "error"
-      ? t(mapped.key)
-      : mapped?.kind === "notice"
-        ? t(mapped.key)
-        : mapped?.kind === "raw"
-          ? mapped.text
-          : error ?? null;
+    mapped?.kind === "error" || mapped?.kind === "notice"
+      ? t(mapped.key, mapped.vars)
+      : mapped?.kind === "raw"
+        ? mapped.text
+        : error ?? null;
 
   async function requestReset(formData: FormData) {
     "use server";
@@ -44,7 +42,7 @@ export default async function ForgotPasswordPage({
     const { headers: importHeaders } = await import("next/headers");
     const h = await importHeaders();
     const ip = h.get("x-forwarded-for") ?? "unknown";
-    const { success } = await loginRateLimit.limit(ip);
+    const { success } = await forgotPasswordRateLimit.limit(ip);
     if (!success) {
       redirect(
         `/login/forgot?error=${encodeURIComponent("Too many attempts. Wait a minute.")}&email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextParam)}`
