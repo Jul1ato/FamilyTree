@@ -2,11 +2,20 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { loginRateLimit } from "@/lib/ratelimit";
+import {
+  limitByIp,
+  loginRateLimit,
+  resendVerificationEmailRateLimit,
+  resendVerificationRateLimit,
+  signUpEmailRateLimit,
+  signUpRateLimit,
+} from "@/lib/ratelimit";
+import { getClientIp } from "@/lib/request-ip";
 import { resolveOpenInvite } from "@/lib/auth/invite-gate";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { SignInForm } from "./SignInForm";
 import { SignUpForm } from "./SignUpForm";
+import { TurnstileWidget } from "./TurnstileWidget";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 import { mapLoginBannerMessage } from "./map-banner";
 import { authCallbackRedirect } from "@/lib/auth/email-redirect";
@@ -122,15 +131,20 @@ export default async function LoginPage({
     const nextParam = String(formData.get("next") ?? "/trees");
     const { headers: importHeaders } = await import("next/headers");
     const h = await importHeaders();
-    const ip = h.get("x-forwarded-for") ?? "unknown";
-    const { success } = await loginRateLimit.limit(ip);
+    const { success } = await limitByIp(loginRateLimit, getClientIp(h));
     if (!success) {
       redirect(
         `/login?error=${encodeURIComponent("Too many attempts. Wait a minute.")}&next=${encodeURIComponent(nextParam)}`
       );
     }
+    const captchaToken =
+      String(formData.get("cf-turnstile-response") ?? "") || undefined;
     const db = await createSupabaseServerClient();
-    const { error } = await db.auth.signInWithPassword({ email, password });
+    const { error } = await db.auth.signInWithPassword({
+      email,
+      password,
+      options: { captchaToken },
+    });
     if (error) {
       redirect(
         `/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`
@@ -158,6 +172,19 @@ export default async function LoginPage({
     const email = String(formData.get("email") ?? "");
     const password = String(formData.get("password") ?? "");
     const nextParam = String(formData.get("next") ?? "/trees");
+    const { headers: importHeaders } = await import("next/headers");
+    const h = await importHeaders();
+    const [{ success: ipOk }, { success: emailOk }] = await Promise.all([
+      limitByIp(signUpRateLimit, getClientIp(h)),
+      signUpEmailRateLimit.limit(email.trim().toLowerCase()),
+    ]);
+    if (!ipOk || !emailOk) {
+      signupRedirect({
+        next: nextParam,
+        error: "Too many attempts. Wait a while and try again.",
+        email,
+      });
+    }
     const invite = await resolveOpenInvite(nextParam);
     if (!invite.ok) {
       signupRedirect({
@@ -165,12 +192,14 @@ export default async function LoginPage({
         error: "Signup requires a valid invite link.",
       });
     }
+    const captchaToken =
+      String(formData.get("cf-turnstile-response") ?? "") || undefined;
     const db = await createSupabaseServerClient();
     const emailRedirectTo = await buildEmailRedirectTo(nextParam);
     const { data, error } = await db.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo },
+      options: { emailRedirectTo, captchaToken },
     });
     if (error) {
       signupRedirect({
@@ -209,6 +238,21 @@ export default async function LoginPage({
         showResend: true,
       });
     }
+    const { headers: importHeaders } = await import("next/headers");
+    const h = await importHeaders();
+    const [{ success: ipOk }, { success: emailOk }] = await Promise.all([
+      limitByIp(resendVerificationRateLimit, getClientIp(h)),
+      resendVerificationEmailRateLimit.limit(email.trim().toLowerCase()),
+    ]);
+    if (!ipOk || !emailOk) {
+      signupRedirect({
+        next: nextParam,
+        error: "Too many attempts. Wait a while and try again.",
+        confirm: true,
+        showResend: true,
+        email,
+      });
+    }
     // Resend is part of the signup flow — still require a live invite so
     // this endpoint can't be used as an open signup backdoor.
     const invite = await resolveOpenInvite(nextParam);
@@ -221,12 +265,14 @@ export default async function LoginPage({
         email,
       });
     }
+    const captchaToken =
+      String(formData.get("cf-turnstile-response") ?? "") || undefined;
     const db = await createSupabaseServerClient();
     const emailRedirectTo = await buildEmailRedirectTo(nextParam);
     const { error } = await db.auth.resend({
       type: "signup",
       email,
-      options: { emailRedirectTo },
+      options: { emailRedirectTo, captchaToken },
     });
     if (error) {
       signupRedirect({
@@ -332,6 +378,7 @@ export default async function LoginPage({
           <p className="mb-2 text-xs text-neutral-500">
             {t("resendVerificationPrompt", { email: prefilledEmail ?? "" })}
           </p>
+          <TurnstileWidget />
           <button
             type="submit"
             className="w-full rounded border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"

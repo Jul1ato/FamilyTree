@@ -2,10 +2,15 @@ import Link from "next/link";
 import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { isTreeMember } from "@/lib/auth/member-gate";
 import { TrashList } from "./TrashList";
 import { getT } from "@/lib/i18n/server";
 
-function cachedTrashEntries(treeId: string) {
+// Self-gating: verifies membership before the service-role read.
+async function cachedTrashEntries(treeId: string, userId: string | null) {
+  if (!userId || !(await isTreeMember(treeId, userId))) {
+    return { data: [], error: null };
+  }
   return unstable_cache(
     async () => {
       const sv = serviceSupabase();
@@ -22,7 +27,7 @@ function cachedTrashEntries(treeId: string) {
     },
     [`trash-entries:${treeId}`],
     { tags: [`trash:${treeId}`] }
-  );
+  )();
 }
 
 export default async function TrashPage({
@@ -49,7 +54,7 @@ export default async function TrashPage({
             .maybeSingle()
         : Promise.resolve({ data: null }),
       db.from("trees").select("owner_id").eq("id", treeId).maybeSingle(),
-      cachedTrashEntries(treeId)(),
+      cachedTrashEntries(treeId, user?.id ?? null),
     ]);
 
   const canPurge = !!(

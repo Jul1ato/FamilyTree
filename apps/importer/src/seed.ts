@@ -279,6 +279,12 @@ export async function upsertRelations(
       person2_id,
       kind,
       marriage_flag: r.marriage === "H",
+      // Ex-partner markers from the source: RELATIE=12 and/or
+      // HUWELIJK="R" both mean the relationship ended (verified against
+      // the real file: 9 rawType=12 rows, 28 marriage=R rows). Existing
+      // DBs are covered by the 0037 backfill from divorce life_events;
+      // this protects future re-imports.
+      is_ended: r.rawType === "12" || r.marriage === "R",
       // The _raw column is the source of truth; the relations trigger
       // from 0021 re-computes marriage_date from it on every write.
       // We still set marriage_date explicitly so that a DB without the

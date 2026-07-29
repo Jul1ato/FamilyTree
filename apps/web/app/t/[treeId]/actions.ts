@@ -33,7 +33,7 @@ export async function requestEditAccess(
     return { ok: false, error: "auth", message: "You must be signed in." };
   }
 
-  const { success: rlOk } = accessRequestRateLimit.limit(user.id);
+  const { success: rlOk } = await accessRequestRateLimit.limit(user.id);
   if (!rlOk) {
     return {
       ok: false,

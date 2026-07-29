@@ -2,13 +2,17 @@ import Link from "next/link";
 import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { isTreeMember } from "@/lib/auth/member-gate";
 import { canManageMembers } from "@/lib/auth/member-perms";
 import { appOrigin } from "@/lib/app-origin";
 import { MembersManager, type InviteRow } from "./MembersManager";
 import { listMembers, type Member } from "./actions";
 import { getT } from "@/lib/i18n/server";
 
-function cachedInvites(treeId: string) {
+// Self-gating: membership check before the service-role read (the page
+// additionally restricts to owner/admin via canManage before calling).
+async function cachedInvites(treeId: string, userId: string | null) {
+  if (!userId || !(await isTreeMember(treeId, userId))) return [];
   return unstable_cache(
     async () => {
       const sv = serviceSupabase();
@@ -21,7 +25,7 @@ function cachedInvites(treeId: string) {
     },
     [`members-invites:${treeId}`],
     { tags: [`members:${treeId}`] }
-  );
+  )();
 }
 
 async function enrichInvites(
@@ -149,7 +153,10 @@ export default async function MembersPage({
   const canManage = canManageMembers(actorRole);
 
   const [rawInvites, { members, error: memberError }] = canManage
-    ? await Promise.all([cachedInvites(treeId)(), listMembers(treeId)])
+    ? await Promise.all([
+        cachedInvites(treeId, user?.id ?? null),
+        listMembers(treeId),
+      ])
     : [[], { members: [], error: null }];
 
   // Invites are per creator — admins must not see links minted by the

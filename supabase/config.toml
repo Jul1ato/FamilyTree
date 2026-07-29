@@ -23,6 +23,18 @@ additional_redirect_urls = ["http://localhost:3000/auth/callback"]
 jwt_expiry = 3600
 enable_signup = true
 
+# CAPTCHA (Cloudflare Turnstile). Disabled locally by default — flip
+# `enabled` to true and export AUTH_CAPTCHA_SECRET (Turnstile secret key)
+# to test the full challenge flow against local Supabase. Hosted project:
+# Dashboard → Authentication → Attack Protection → Enable CAPTCHA
+# (provider: Turnstile) with the same secret. The site key lives in
+# NEXT_PUBLIC_TURNSTILE_SITE_KEY (see .env.example); the widget renders
+# only when that is set.
+[auth.captcha]
+enabled = false
+provider = "turnstile"
+secret = "env(AUTH_CAPTCHA_SECRET)"
+
 [auth.email]
 enable_signup = true
 double_confirm_changes = true

@@ -46,10 +46,13 @@ export function lintLayout(
     else byY.set(pos.y, [{ id, x: pos.x }]);
   }
 
-  const has = (set: Set<number>, v: number) => {
-    for (const e of set) if (Math.abs(e - v) <= TOLERANCE) return true;
-    return false;
-  };
+  // TOLERANCE is 0, so membership is exact — Set.has instead of a
+  // linear scan (which was O(cards) per check and dominated lint time
+  // on 13k-person layouts). The NaN guard preserves the old scan's
+  // semantics: |NaN - v| <= 0 was always false, but Set.has(NaN) is
+  // true when NaN is stored.
+  const has = (set: Set<number>, v: number) =>
+    Number.isNaN(v) ? false : set.has(v);
 
   const brokenEdges: LintReport["brokenEdges"] = [];
 
@@ -198,32 +201,37 @@ export function lintLayout(
 
   // INV-8: every placed child with at least one placed parent must
   // terminate in EITHER exactly one drop OR ≥1 long-bus-curve, never
-  // both, never neither. Walks each child's top-stitch endpoint and
-  // counts inbound edges by kind.
+  // both, never neither. Terminal endpoints are bucketed once by
+  // (x, y) — the per-child scan over all edges was O(children × edges)
+  // and dominated lint time on 13k-person layouts.
+  const terminals = new Map<string, { drops: number; curves: number }>();
+  for (const edge of edges) {
+    if (
+      edge.kind !== "drop" &&
+      edge.kind !== "drop-bend" &&
+      edge.kind !== "long-bus-curve"
+    )
+      continue;
+    // For drop-bend the terminal endpoint is the LAST vertex (coords
+    // 8,9 of the 10-coord polyline). For drop and long-bus-curve it's
+    // the second pair (coords 2,3).
+    const endX = edge.kind === "drop-bend" ? edge.points[8] : edge.points[2];
+    const endY = edge.kind === "drop-bend" ? edge.points[9] : edge.points[3];
+    const key = `${endX}|${endY}`;
+    let t = terminals.get(key);
+    if (!t) {
+      t = { drops: 0, curves: 0 };
+      terminals.set(key, t);
+    }
+    if (edge.kind === "drop" || edge.kind === "drop-bend") t.drops++;
+    else t.curves++;
+  }
   for (const [id, pos] of positions) {
     const childTopX = pos.x + HALF_CARD;
     const childTopY = pos.y + STITCH;
-    let drops = 0;
-    let curves = 0;
-    for (const edge of edges) {
-      if (
-        edge.kind !== "drop" &&
-        edge.kind !== "drop-bend" &&
-        edge.kind !== "long-bus-curve"
-      )
-        continue;
-      // For drop-bend the terminal endpoint is the LAST vertex (coords
-      // 8,9 of the 10-coord polyline). For drop and long-bus-curve it's
-      // the second pair (coords 2,3).
-      const endX =
-        edge.kind === "drop-bend" ? edge.points[8] : edge.points[2];
-      const endY =
-        edge.kind === "drop-bend" ? edge.points[9] : edge.points[3];
-      if (endX === childTopX && endY === childTopY) {
-        if (edge.kind === "drop" || edge.kind === "drop-bend") drops++;
-        else curves++;
-      }
-    }
+    const t = terminals.get(`${childTopX}|${childTopY}`);
+    const drops = t?.drops ?? 0;
+    const curves = t?.curves ?? 0;
     if (drops === 0 && curves === 0) continue; // child has no placed parents
     if (drops > 0 && curves > 0) {
       brokenEdges.push({
@@ -265,18 +273,28 @@ export function lintLayout(
     const right = Math.max(edge.points[0], edge.points[2]);
     buses.push({ y: edge.points[1], left, right });
   }
+  // Same-y is the only case that can collide, so bucket by y first —
+  // the global O(buses²) pair scan was measurable at 13k cards. Pair
+  // order within a bucket matches the original edge order.
   const crossFamilyBusCollisions: LintReport["crossFamilyBusCollisions"] = [];
-  for (let i = 0; i < buses.length; i++) {
-    for (let j = i + 1; j < buses.length; j++) {
-      if (buses[i].y !== buses[j].y) continue;
-      const a = buses[i];
-      const b = buses[j];
-      if (!(a.right < b.left || b.right < a.left)) {
-        crossFamilyBusCollisions.push({
-          y: a.y,
-          aRange: [a.left, a.right],
-          bRange: [b.left, b.right],
-        });
+  const busesByY = new Map<number, Array<{ left: number; right: number }>>();
+  for (const bus of buses) {
+    const arr = busesByY.get(bus.y);
+    if (arr) arr.push(bus);
+    else busesByY.set(bus.y, [bus]);
+  }
+  for (const [y, group] of busesByY) {
+    for (let i = 0; i < group.length; i++) {
+      for (let j = i + 1; j < group.length; j++) {
+        const a = group[i];
+        const b = group[j];
+        if (!(a.right < b.left || b.right < a.left)) {
+          crossFamilyBusCollisions.push({
+            y,
+            aRange: [a.left, a.right],
+            bRange: [b.left, b.right],
+          });
+        }
       }
     }
   }

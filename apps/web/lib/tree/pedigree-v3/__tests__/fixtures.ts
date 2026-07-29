@@ -270,6 +270,89 @@ export function widePaternalSide(): {
   return { indexes: ix, focal: "F" };
 }
 
+// Fixture — Large synthetic tree, sized like the real 13k-person HZB
+// import, for perf tests. Fully deterministic (no randomness):
+//   • full ahnentafel to depth 10 (2046 ancestors, 1023 couples)
+//   • one ancestor-sibling + married-in spouse per ancestor couple
+//   • each ancestor-sibling pair: 2 children, each with a spouse and
+//     2 children of their own (cousin subtrees, 2 gens deep)
+//   • focal descendants: 3 kids × 3 kids × 2 kids × 2 kids, spouses
+//     at every level above the last
+// ≈ 12.4k persons total. The generator returns the exact count so the
+// perf test can log it.
+export function largeSyntheticTree(): {
+  indexes: TreeIndexes;
+  focal: string;
+  personCount: number;
+} {
+  const b = builder();
+  let count = 0;
+  const add = (id: string) => {
+    b.add(id);
+    count++;
+    return id;
+  };
+
+  const focal = add("X0");
+
+  // ── Ancestors: full binary ahnentafel, depth 10 ──────────────────
+  // Ahnentafel numbering: person k has parents 2k and 2k+1.
+  const MAX_AHNEN = 2 ** 11; // exclusive bound → depth 10
+  for (let k = 2; k < MAX_AHNEN; k++) add(`A${k}`);
+  b.parent(focal, "A2").parent(focal, "A3").partner("A2", "A3");
+  for (let k = 2; k < MAX_AHNEN / 2; k++) {
+    b.parent(`A${k}`, `A${2 * k}`).parent(`A${k}`, `A${2 * k + 1}`);
+    b.partner(`A${2 * k}`, `A${2 * k + 1}`);
+  }
+
+  // ── Ancestor-siblings + cousin subtrees ──────────────────────────
+  // For each ancestor couple (even k pairs with k+1), one extra child.
+  for (let k = 2; k < MAX_AHNEN; k += 2) {
+    const sib = add(`S${k}`);
+    b.parent(sib, `A${k}`).parent(sib, `A${k + 1}`);
+    const sibSpouse = add(`SS${k}`);
+    b.partner(sib, sibSpouse);
+    for (let c = 0; c < 2; c++) {
+      const kid = add(`C${k}_${c}`);
+      b.parent(kid, sib).parent(kid, sibSpouse);
+      const kidSpouse = add(`CS${k}_${c}`);
+      b.partner(kid, kidSpouse);
+      for (let g = 0; g < 2; g++) {
+        const gk = add(`G${k}_${c}_${g}`);
+        b.parent(gk, kid).parent(gk, kidSpouse);
+      }
+    }
+  }
+
+  // ── Focal descendants: 3 × 3 × 2 × 2 with spouses ────────────────
+  const focalSpouse = add("XS0");
+  b.partner(focal, focalSpouse);
+  for (let i = 0; i < 3; i++) {
+    const d1 = add(`D${i}`);
+    b.parent(d1, focal).parent(d1, focalSpouse);
+    const d1s = add(`DS${i}`);
+    b.partner(d1, d1s);
+    for (let j = 0; j < 3; j++) {
+      const d2 = add(`D${i}_${j}`);
+      b.parent(d2, d1).parent(d2, d1s);
+      const d2s = add(`DS${i}_${j}`);
+      b.partner(d2, d2s);
+      for (let k = 0; k < 2; k++) {
+        const d3 = add(`D${i}_${j}_${k}`);
+        b.parent(d3, d2).parent(d3, d2s);
+        const d3s = add(`DS${i}_${j}_${k}`);
+        b.partner(d3, d3s);
+        for (let l = 0; l < 2; l++) {
+          const d4 = add(`D${i}_${j}_${k}_${l}`);
+          b.parent(d4, d3).parent(d4, d3s);
+        }
+      }
+    }
+  }
+
+  return { indexes: b.build(), focal, personCount: count };
+}
+
 // Fixture 6 — 8 sibling families in one generation, 4 kids each.
 // All parents at the same y. Pre-V6: every family's busY =
 // (parentBottom + childTop) / 2, identical for all 8 → all buses overlap

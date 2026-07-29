@@ -5,7 +5,11 @@ import { canManageMembers } from "@/lib/auth/member-perms";
 import { cachedDefaultFocusPersonId } from "@/lib/tree/fetch";
 import { getT } from "@/lib/i18n/server";
 
-function cachedTreeStats(treeId: string) {
+// Self-gating: verifies the caller's membership (isTreeMember) before the
+// service-role reads run, independent of the layout's own gate.
+async function cachedTreeStats(treeId: string, userId: string) {
+  const { isTreeMember } = await import("@/lib/auth/member-gate");
+  if (!(await isTreeMember(treeId, userId))) return null;
   return unstable_cache(
     async () => {
       const sv = serviceSupabase();
@@ -39,7 +43,7 @@ function cachedTreeStats(treeId: string) {
     },
     [`tree-stats:${treeId}`],
     { tags: [`dashboard:${treeId}`] }
-  );
+  )();
 }
 
 export default async function TreeDashboard({
@@ -66,11 +70,19 @@ export default async function TreeDashboard({
   // button link *directly* to /t/{id}/tree-v6/{personId}, skipping the
   // /t/{id}/tree-v6 redirect that used to add a server round trip.
   // Speculation Rules prerender can now follow the real URL.
-  const [stats, defaultPersonId] = await Promise.all([
-    cachedTreeStats(treeId)(),
-    cachedDefaultFocusPersonId(treeId)(),
-  ]);
-  const { personCount, relationCount, placeholderCount, samplePersons } = stats;
+  const [stats, defaultPersonId] = user
+    ? await Promise.all([
+        cachedTreeStats(treeId, user.id),
+        cachedDefaultFocusPersonId(treeId, user.id),
+      ])
+    : [null, null];
+  const { personCount, relationCount, placeholderCount, samplePersons } =
+    stats ?? {
+      personCount: 0,
+      relationCount: 0,
+      placeholderCount: 0,
+      samplePersons: [],
+    };
 
   return (
     <main className="mx-auto max-w-3xl p-6">

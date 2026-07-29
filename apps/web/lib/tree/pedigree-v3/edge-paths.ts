@@ -14,6 +14,12 @@ export interface FamilyPath {
   d: string;
 }
 
+export interface EndedLabel {
+  x: number;
+  y: number;
+  year: string | null;
+}
+
 export interface BuiltEdgePaths {
   // One path per family — covers trunk + bus + drop + drop-bend + couple
   // for that family. Order is insertion-order of families (stable for
@@ -25,6 +31,14 @@ export interface BuiltEdgePaths {
   partnerThin: string;
   // Cross-gen (dashed faint).
   crossGen: string;
+  // Overlay-only: partner edges (couple / partner-thin / cross-gen)
+  // flagged `ended` (migration 0037). Drawn on top of the normal path
+  // (which is untouched — a couple edge still belongs to its family
+  // path above) as a dashed gray line + "gesch./div. YYYY" label at the
+  // segment midpoint. Geometry duplicates the underlying edge; this is
+  // additive rendering, not a routing change.
+  endedPartner: string;
+  endedLabels: EndedLabel[];
 }
 
 // Convert one edge to its SVG `d` string. drop-bend renders as a
@@ -51,8 +65,19 @@ export function buildEdgePaths(edges: RoutedEdge[]): BuiltEdgePaths {
   const longBusBuf: string[] = [];
   const partnerThinBuf: string[] = [];
   const crossGenBuf: string[] = [];
+  const endedPartnerBuf: string[] = [];
+  const endedLabels: EndedLabel[] = [];
+
+  const isPartnerKind = (k: RoutedEdge["kind"]) =>
+    k === "couple" || k === "partner-thin" || k === "cross-gen";
 
   for (const edge of edges) {
+    if (isPartnerKind(edge.kind) && edge.ended) {
+      endedPartnerBuf.push(edgeToPath(edge));
+      const [x1, y1, x2, y2] = edge.points;
+      endedLabels.push({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, year: edge.endedYear ?? null });
+    }
+
     if (edge.kind === "long-bus-curve") {
       longBusBuf.push(edgeToPath(edge));
       continue;
@@ -84,5 +109,7 @@ export function buildEdgePaths(edges: RoutedEdge[]): BuiltEdgePaths {
     longBusCurves: longBusBuf.join(" "),
     partnerThin: partnerThinBuf.join(" "),
     crossGen: crossGenBuf.join(" "),
+    endedPartner: endedPartnerBuf.join(" "),
+    endedLabels,
   };
 }

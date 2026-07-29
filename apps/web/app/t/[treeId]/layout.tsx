@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { isTreeMember } from "@/lib/auth/member-gate";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { canManageMembers } from "@/lib/auth/member-perms";
@@ -18,11 +19,15 @@ import { RequestAccessButton } from "./RequestAccessButton";
 // Membership role is deliberately NOT cached: per-user keys create a
 // security boundary — a revoked user could keep seeing owner UI until
 // the cache TTL — and the lookup is already <5ms.
-function cachedTreeRow(treeId: string) {
+//
+// Both helpers are self-gating: they verify the caller's membership
+// (isTreeMember, invalidated by the `members:{id}` tag) before the
+// service-role read, independent of the layout's own RLS-backed check.
+async function cachedTreeRow(treeId: string, userId: string) {
+  if (!(await isTreeMember(treeId, userId))) return null;
   return unstable_cache(
     async () => {
       const sv = serviceSupabase();
-      // Scoped to tree_id; membership gating happens at the caller.
       const { data } = await sv
         .from("trees")
         .select("id, name, owner_id")
@@ -32,10 +37,11 @@ function cachedTreeRow(treeId: string) {
     },
     [`tree-meta:${treeId}`],
     { tags: [`tree:${treeId}`] }
-  );
+  )();
 }
 
-function cachedTrashCount(treeId: string) {
+async function cachedTrashCount(treeId: string, userId: string) {
+  if (!(await isTreeMember(treeId, userId))) return 0;
   return unstable_cache(
     async () => {
       const sv = serviceSupabase();
@@ -48,7 +54,7 @@ function cachedTrashCount(treeId: string) {
     },
     [`trash-count:${treeId}`],
     { tags: [`trash:${treeId}`] }
-  );
+  )();
 }
 
 // Rendering is implicitly dynamic (we read cookies via getSession),
@@ -122,8 +128,8 @@ export default async function TreeLayout({
   // scoped to the tree, tagged, and invalidated by the relevant
   // mutation paths (rename → tree:{id}, delete/restore → trash:{id}).
   const [tree, trashCount] = await Promise.all([
-    cachedTreeRow(treeId)(),
-    cachedTrashCount(treeId)(),
+    cachedTreeRow(treeId, user.id),
+    cachedTrashCount(treeId, user.id),
   ]);
 
   if (!tree) notFound();
@@ -177,6 +183,13 @@ export default async function TreeLayout({
               {t("navPrivacy")}
             </Link>
           ) : null}
+          <Link
+            href={`/t/${treeId}/health`}
+            className="hover:text-neutral-900"
+            prefetch={true}
+          >
+            {t("navHealth")}
+          </Link>
           <Link
             href={`/t/${treeId}/trash`}
             className="hover:text-neutral-900"

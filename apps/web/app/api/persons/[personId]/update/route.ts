@@ -4,6 +4,9 @@ import {
   type PersonEdits,
   type UpdatePersonResult,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { limitByIp, personUpdateRateLimit } from "@/lib/ratelimit";
+import { getClientIp } from "@/lib/request-ip";
 
 // Person drawer save. Separate from GET /api/persons/[id] so that route
 // can stay on Edge while this one runs on Node (server actions / logger).
@@ -23,6 +26,21 @@ export async function PATCH(
     return NextResponse.json(
       { ok: false, error: "validation", message: "Invalid person id." } satisfies UpdatePersonResult,
       { status: 400 }
+    );
+  }
+
+  const db = await createSupabaseServerClient();
+  const {
+    data: { session },
+  } = await db.auth.getSession();
+  const rlKey = session?.user.id ?? null;
+  const { success: rlOk } = rlKey
+    ? await personUpdateRateLimit.limit(rlKey)
+    : await limitByIp(personUpdateRateLimit, getClientIp(req.headers));
+  if (!rlOk) {
+    return NextResponse.json(
+      { ok: false, error: "unknown", message: "Too many updates. Slow down." } satisfies UpdatePersonResult,
+      { status: 429, headers: { "Retry-After": "60" } }
     );
   }
 

@@ -60,6 +60,7 @@ export function MembersManager({
   const t = useT();
   const [pending, startTransition] = useTransition();
   const [role, setRole] = useState<InviteRole>("viewer");
+  const [inviteEmail, setInviteEmail] = useState("");
   const [justCreated, setJustCreated] = useState<{ code: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -82,11 +83,16 @@ export function MembersManager({
   function makeInvite() {
     setError(null);
     startTransition(async () => {
-      const result = await createInvite(treeId, inviteRole);
+      const result = await createInvite(
+        treeId,
+        inviteRole,
+        inviteEmail.trim() || undefined
+      );
       if (!result.ok) {
         setError(result.message);
         return;
       }
+      setInviteEmail("");
       setJustCreated({ code: result.code, url: result.url });
       setInvites((prev) => [
         {
@@ -315,6 +321,17 @@ export function MembersManager({
           >
             {pending ? t("creating") : t("createLink")}
           </button>
+        </div>
+        <div className="mt-2">
+          <div className="mb-1 text-xs text-neutral-600">{t("inviteEmailLabel")}</div>
+          <input
+            type="email"
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            placeholder={t("inviteEmailPlaceholder")}
+            className="w-full rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-neutral-600"
+          />
+          <p className="mt-1 text-xs text-neutral-500">{t("inviteEmailHint")}</p>
         </div>
 
         {justCreated ? (

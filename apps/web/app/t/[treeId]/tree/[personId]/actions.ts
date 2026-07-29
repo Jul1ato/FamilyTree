@@ -6,6 +6,9 @@ import {
   PersonEditsSchema,
   CreatePersonSchema,
   LifeEventEditsSchema,
+  RelationEndedSchema,
+  MedicalConditionEditsSchema,
+  type MedicalCategory,
 } from "@/lib/validation/schemas";
 import logger from "@/lib/logger";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -759,6 +762,64 @@ export async function removeRelation(
   return { ok: true };
 }
 
+// Mark (or unmark) a partner relation as ended — divorce/separation.
+// Never deletes the relation row; only flips is_ended (+ optional
+// end_date_raw, decoded server-side by the 0037 trigger). Unmarking
+// clears end_date_raw so a re-mark starts from "date unknown" again.
+
+export async function setRelationEnded(
+  treeId: string,
+  person1Id: string,
+  person2Id: string,
+  ended: boolean,
+  endDateRaw?: string
+): Promise<RelationMutationResult> {
+  const parsed = RelationEndedSchema.safeParse({ ended, endDateRaw });
+  if (!parsed.success) {
+    return { ok: false, error: "validation", message: "Invalid divorce date." };
+  }
+
+  const db = await createSupabaseServerClient();
+
+  // Canonicalize the same way addRelation/removeRelation do — partner
+  // rows are stored with person1_id < person2_id.
+  let p1 = person1Id;
+  let p2 = person2Id;
+  if (p1 > p2) [p1, p2] = [p2, p1];
+
+  const { error, count } = await db
+    .from("relations")
+    .update({
+      is_ended: parsed.data.ended,
+      end_date_raw: parsed.data.ended ? parsed.data.endDateRaw ?? null : null,
+    }, { count: "exact" })
+    .eq("tree_id", treeId)
+    .eq("person1_id", p1)
+    .eq("person2_id", p2)
+    .eq("kind", "partner");
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to edit this tree.",
+      };
+    }
+    return { ok: false, error: "unknown", message: error.message };
+  }
+  if ((count ?? 0) === 0) {
+    return {
+      ok: false,
+      error: "validation",
+      message: "That relation no longer exists. Reload to see the latest.",
+    };
+  }
+
+  revalidateTag(`dashboard:${treeId}`);
+  return { ok: true };
+}
+
 // ─── Create + link a brand-new person ─────────────────────────────────
 //
 // Used when adding a parent / partner / child who isn't in the tree
@@ -1354,6 +1415,237 @@ export async function deleteLifeEvent(
       ok: false,
       error: "not_found",
       message: "That event no longer exists. Reload to see the latest.",
+    };
+  }
+  return { ok: true };
+}
+
+// ─── Medical conditions ─────────────────────────────────────────────
+//
+// Clone of the life-event trio above. Unlike life events this is
+// purely user-entered data — no place FK, no source_id, no decode
+// trigger — so the write path is a straight Zod-validated passthrough.
+
+export interface MedicalConditionEdits {
+  category: MedicalCategory;
+  conditionName: string;
+  onsetAge: number | null;
+  onsetDate: string;
+  notes: string;
+}
+
+export interface MedicalConditionRow {
+  id: string;
+  category: string;
+  conditionName: string;
+  onsetAge: number | null;
+  onsetDate: string | null;
+  notes: string | null;
+  updatedAt: string;
+}
+
+async function readMedicalConditionRow(
+  db: SupabaseClient,
+  id: string
+): Promise<MedicalConditionRow | null> {
+  const { data } = await db
+    .from("medical_conditions")
+    .select("id, category, condition_name, onset_age, onset_date, notes, updated_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) return null;
+  const row = data as Record<string, unknown>;
+  const nullIfEmpty = (v: unknown): string | null => {
+    const s = typeof v === "string" ? v : "";
+    return s === "" ? null : s;
+  };
+  return {
+    id: row.id as string,
+    category: row.category as string,
+    conditionName: row.condition_name as string,
+    onsetAge: (row.onset_age as number | null) ?? null,
+    onsetDate: nullIfEmpty(row.onset_date),
+    notes: nullIfEmpty(row.notes),
+    updatedAt: row.updated_at as string,
+  };
+}
+
+export type CreateMedicalConditionResult =
+  | { ok: true; condition: MedicalConditionRow }
+  | {
+      ok: false;
+      error: "validation" | "forbidden" | "unknown";
+      message: string;
+    };
+
+export async function createMedicalCondition(
+  treeId: string,
+  personId: string,
+  edits: MedicalConditionEdits
+): Promise<CreateMedicalConditionResult> {
+  const parsed = MedicalConditionEditsSchema.safeParse(edits);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "validation",
+      message: parsed.error.issues[0].message,
+    };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  const writable = {
+    category: parsed.data.category,
+    condition_name: parsed.data.conditionName.trim(),
+    onset_age: parsed.data.onsetAge,
+    onset_date: parsed.data.onsetDate.trim() || null,
+    notes: parsed.data.notes.trim(),
+  };
+
+  const { data, error } = await db
+    .from("medical_conditions")
+    .insert({ ...writable, tree_id: treeId, person_id: personId })
+    .select("id")
+    .single();
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to edit this tree.",
+      };
+    }
+    logger.error({ err: error, treeId, personId }, "createMedicalCondition failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  const row = await readMedicalConditionRow(db, (data as { id: string }).id);
+  if (!row) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Created condition but couldn't read it back.",
+    };
+  }
+  return { ok: true, condition: row };
+}
+
+export type UpdateMedicalConditionResult =
+  | { ok: true; condition: MedicalConditionRow }
+  | {
+      ok: false;
+      error: "validation" | "conflict" | "forbidden" | "unknown";
+      message: string;
+    };
+
+export async function updateMedicalCondition(
+  treeId: string,
+  conditionId: string,
+  expectedUpdatedAt: string,
+  edits: MedicalConditionEdits
+): Promise<UpdateMedicalConditionResult> {
+  const parsed = MedicalConditionEditsSchema.safeParse(edits);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "validation",
+      message: parsed.error.issues[0].message,
+    };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  const writable = {
+    category: parsed.data.category,
+    condition_name: parsed.data.conditionName.trim(),
+    onset_age: parsed.data.onsetAge,
+    onset_date: parsed.data.onsetDate.trim() || null,
+    notes: parsed.data.notes.trim(),
+  };
+
+  const { data: updated, error } = await db
+    .from("medical_conditions")
+    .update(writable)
+    .eq("id", conditionId)
+    .eq("tree_id", treeId)
+    .eq("updated_at", expectedUpdatedAt)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    logger.error({ err: error, treeId, conditionId }, "updateMedicalCondition failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  if (!updated) {
+    // Either the row changed under us or RLS hid it. Distinguish via a
+    // direct select — same idiom as updateLifeEvent.
+    const { data: exists } = await db
+      .from("medical_conditions")
+      .select("updated_at")
+      .eq("id", conditionId)
+      .eq("tree_id", treeId)
+      .maybeSingle();
+    if (!exists) {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to edit this condition.",
+      };
+    }
+    return {
+      ok: false,
+      error: "conflict",
+      message:
+        "Someone else saved changes while you were editing. Reload to see the latest version.",
+    };
+  }
+
+  const row = await readMedicalConditionRow(db, conditionId);
+  if (!row) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Updated condition but couldn't read it back.",
+    };
+  }
+  return { ok: true, condition: row };
+}
+
+export type DeleteMedicalConditionResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: "forbidden" | "not_found" | "unknown";
+      message: string;
+    };
+
+export async function deleteMedicalCondition(
+  treeId: string,
+  conditionId: string
+): Promise<DeleteMedicalConditionResult> {
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const { error, count } = await db
+    .from("medical_conditions")
+    .delete({ count: "exact" })
+    .eq("id", conditionId)
+    .eq("tree_id", treeId);
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to delete this condition.",
+      };
+    }
+    return { ok: false, error: "unknown", message: error.message };
+  }
+  if ((count ?? 0) === 0) {
+    return {
+      ok: false,
+      error: "not_found",
+      message: "That condition no longer exists. Reload to see the latest.",
     };
   }
   return { ok: true };

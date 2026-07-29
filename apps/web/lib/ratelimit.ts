@@ -1,48 +1,106 @@
 import "server-only";
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
 
-// Simple in-memory rate limiter. Resets per serverless instance (not
-// shared across Vercel function replicas), but sufficient to block
-// brute-force attempts within a single instance's lifetime.
+// This module is imported from edge-runtime API routes (payload, persons),
+// so it must stay edge-safe: no pino (Node-only) — console.warn is the
+// lowest common denominator that works in both runtimes.
 
-interface Window {
-  count: number;
-  resetAt: number;
+const redis =
+  process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
+    ? new Redis({
+        url: process.env.UPSTASH_REDIS_REST_URL,
+        token: process.env.UPSTASH_REDIS_REST_TOKEN,
+      })
+    : null;
+
+if (!redis) {
+  console.warn(
+    "[ratelimit] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN not set — rate limiting is disabled (failing open)."
+  );
 }
 
-const store = new Map<string, Window>();
+/**
+ * Every limiter fails open (allows the request) if Redis is unreachable or
+ * unconfigured — a limiter outage must never take the app down.
+ */
+function makeLimiter(prefix: string, limit: number, windowSeconds: number) {
+  const limiter = redis
+    ? new Ratelimit({
+        redis,
+        limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
+        prefix: `ratelimit:${prefix}`,
+      })
+    : null;
 
-function check(key: string, limit: number, windowMs: number): boolean {
-  const now = Date.now();
-  const entry = store.get(key);
-  if (!entry || now > entry.resetAt) {
-    store.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (entry.count >= limit) return false;
-  entry.count++;
-  return true;
+  return {
+    limit: async (key: string): Promise<{ success: boolean }> => {
+      if (!limiter) return { success: true };
+      try {
+        const { success } = await limiter.limit(key);
+        return { success };
+      } catch (err) {
+        console.warn(`[ratelimit] ${prefix} unreachable; failing open`, err);
+        return { success: true };
+      }
+    },
+  };
 }
 
-/** True if this key was already hit within windowMs (does not increment). */
-function wasRecent(key: string, windowMs: number): boolean {
-  const entry = store.get(key);
-  if (!entry) return false;
-  return Date.now() <= entry.resetAt && entry.count >= 1;
-}
-
-function touch(key: string, windowMs: number): void {
-  store.set(key, { count: 1, resetAt: Date.now() + windowMs });
-}
-
-export const loginRateLimit = {
-  // Sign-in brute-force guard
-  limit: (ip: string) => ({ success: check(`login:${ip}`, 10, 60_000) }),
-};
+// Sign-in brute-force guard.
+export const loginRateLimit = makeLimiter("login", 10, 60);
 
 /** Forgot / reset email — looser than sign-in; Supabase still enforces its own per-user cooldown. */
-export const forgotPasswordRateLimit = {
-  limit: (ip: string) => ({ success: check(`forgot:${ip}`, 15, 5 * 60_000) }),
-};
+export const forgotPasswordRateLimit = makeLimiter("forgot", 15, 5 * 60);
+
+export const inviteRateLimit = makeLimiter("invite", 10, 60 * 60);
+export const importRateLimit = makeLimiter("import", 3, 60 * 60);
+export const accessRequestRateLimit = makeLimiter("access-req", 3, 60 * 60);
+
+// Tighter global bucket for requests where the client IP couldn't be
+// determined, so unknown-IP traffic can't hide inside a shared "unknown" key.
+export const unknownIpRateLimit = makeLimiter("unknown-ip", 20, 60);
+
+/**
+ * Apply a per-IP limiter, routing requests with no resolvable IP into the
+ * shared, much tighter unknownIpRateLimit bucket instead of the caller's
+ * own limiter (which would otherwise let all "unknown" traffic share one
+ * normal-sized bucket).
+ */
+export async function limitByIp(
+  limiter: { limit: (key: string) => Promise<{ success: boolean }> },
+  ip: string | null
+): Promise<{ success: boolean }> {
+  if (!ip) return unknownIpRateLimit.limit("unknown");
+  return limiter.limit(ip);
+}
+
+// Signup + resend-verification abuse guards (per IP and per email).
+export const signUpRateLimit = makeLimiter("signup-ip", 5, 60 * 60);
+export const signUpEmailRateLimit = makeLimiter("signup-email", 3, 60 * 60);
+export const resendVerificationRateLimit = makeLimiter("resend-ip", 5, 60 * 60);
+export const resendVerificationEmailRateLimit = makeLimiter(
+  "resend-email",
+  3,
+  60 * 60
+);
+
+// Unauthenticated service-role invite lookups — per-IP plus a global
+// circuit breaker so a hammered link can't drive unbounded DB load.
+export const invitePeekRateLimit = makeLimiter("invite-peek", 10, 60);
+export const invitePeekGlobalRateLimit = makeLimiter(
+  "invite-peek-global",
+  300,
+  60
+);
+
+// Per-user limits for custom API routes.
+export const treePayloadRateLimit = makeLimiter("api-tree-payload", 120, 60);
+export const personReadRateLimit = makeLimiter("api-person-read", 240, 60);
+export const personUpdateRateLimit = makeLimiter("api-person-update", 60, 60);
+export const profileLocaleRateLimit = makeLimiter("api-profile-locale", 10, 60);
+
+const dedupeFallback = new Map<string, number>();
 
 /**
  * Collapse double-submits into one Supabase recover call.
@@ -51,23 +109,37 @@ export const forgotPasswordRateLimit = {
  */
 export const forgotPasswordDedupe = {
   /** @returns true if we should SKIP sending (already sent recently) */
-  shouldSkip: (email: string) =>
-    wasRecent(`forgot-mail:${email.trim().toLowerCase()}`, 45_000),
-  markSent: (email: string) =>
-    touch(`forgot-mail:${email.trim().toLowerCase()}`, 45_000),
-  clear: (email: string) => {
-    store.delete(`forgot-mail:${email.trim().toLowerCase()}`);
+  shouldSkip: async (email: string): Promise<boolean> => {
+    const key = `forgot-mail:${email.trim().toLowerCase()}`;
+    if (!redis) {
+      const resetAt = dedupeFallback.get(key);
+      return !!resetAt && Date.now() <= resetAt;
+    }
+    try {
+      return (await redis.exists(key)) === 1;
+    } catch (err) {
+      console.warn("[ratelimit] dedupe check unreachable; failing open", err);
+      return false;
+    }
   },
-};
-
-export const inviteRateLimit = {
-  limit: (userId: string) => ({ success: check(`invite:${userId}`, 10, 3_600_000) }),
-};
-
-export const importRateLimit = {
-  limit: (userId: string) => ({ success: check(`import:${userId}`, 3, 3_600_000) }),
-};
-
-export const accessRequestRateLimit = {
-  limit: (userId: string) => ({ success: check(`access-req:${userId}`, 3, 3_600_000) }),
+  markSent: async (email: string): Promise<void> => {
+    const key = `forgot-mail:${email.trim().toLowerCase()}`;
+    dedupeFallback.set(key, Date.now() + 45_000);
+    if (!redis) return;
+    try {
+      await redis.set(key, "1", { ex: 45 });
+    } catch (err) {
+      console.warn("[ratelimit] dedupe mark unreachable", err);
+    }
+  },
+  clear: async (email: string): Promise<void> => {
+    const key = `forgot-mail:${email.trim().toLowerCase()}`;
+    dedupeFallback.delete(key);
+    if (!redis) return;
+    try {
+      await redis.del(key);
+    } catch (err) {
+      console.warn("[ratelimit] dedupe clear unreachable", err);
+    }
+  },
 };

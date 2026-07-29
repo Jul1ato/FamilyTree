@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useT } from "@/lib/i18n/context";
+import { TurnstileWidget } from "./TurnstileWidget";
 
 function SubmitButton() {
   const t = useT();
@@ -160,6 +161,7 @@ export function SignUpForm({
           <span className="text-xs text-neutral-500">{t("signupConfirmPasswordHint")}</span>
         )}
       </label>
+      <TurnstileWidget />
       <SubmitButton />
     </form>
   );

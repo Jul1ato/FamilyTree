@@ -42,7 +42,7 @@ export function RenameTreeButton({
 
   useEffect(() => {
     if (!open) return;
-    setName(treeName);
+    setName(treeName); // eslint-disable-line react-hooks/set-state-in-effect
     setError(null);
     const id = window.setTimeout(() => {
       inputRef.current?.focus();

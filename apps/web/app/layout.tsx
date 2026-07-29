@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { LocaleProvider } from "@/lib/i18n/context";
@@ -17,6 +18,9 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const locale = await getLocale();
+  // Per-request CSP nonce from middleware — required for the inline
+  // speculation-rules script below under the production nonce-based CSP.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   // Resource hints — avatars, the payload route, and session refresh
   // all hit the Supabase host. Preconnecting shaves the DNS + TLS round
   // trip off the first request (~100–300ms on cold visits). React 19
@@ -40,6 +44,7 @@ export default async function RootLayout({
             a POST form action so prerender never targets it. */}
         <script
           type="speculationrules"
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: JSON.stringify({
               prerender: [

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { useT } from "@/lib/i18n/context";
+import { TurnstileWidget } from "./TurnstileWidget";
 
 function SubmitButton() {
   const t = useT();
@@ -71,6 +72,7 @@ export function SignInForm({
           </button>
         </div>
       </label>
+      <TurnstileWidget />
       <SubmitButton />
     </form>
   );

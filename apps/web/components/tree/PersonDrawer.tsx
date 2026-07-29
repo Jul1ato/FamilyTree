@@ -15,6 +15,7 @@ import {
   deletePerson,
   deletePersonAvatar,
   removeRelation,
+  setRelationEnded,
   updateLifeEvent,
   uploadPersonAvatar,
   type LifeEventEdits,
@@ -24,13 +25,14 @@ import {
   type UpdatePersonResult,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { PersonPicker } from "./PersonPicker";
+import { MedicalSection } from "./MedicalSection";
 import DateInput from "./DateInput";
 import { useT } from "@/lib/i18n/context";
 import { compressImageForUpload } from "@/lib/image";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
 import { Spinner } from "@/components/ui/Spinner";
 
-function PencilIcon({ className }: { className?: string }) {
+export function PencilIcon({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 16 16"
@@ -48,7 +50,7 @@ function PencilIcon({ className }: { className?: string }) {
   );
 }
 
-function TrashIcon({ className }: { className?: string }) {
+export function TrashIcon({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 16 16"
@@ -68,7 +70,7 @@ function TrashIcon({ className }: { className?: string }) {
   );
 }
 
-function PlusIcon({ className }: { className?: string }) {
+export function PlusIcon({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 16 16"
@@ -102,7 +104,7 @@ function CloseIcon({ className }: { className?: string }) {
   );
 }
 
-function SectionHeader({
+export function SectionHeader({
   children,
   action,
 }: {
@@ -1033,6 +1035,10 @@ function ReadView({
         <TimelineSection treeId={treeId} personId={person.id} />
       </div>
 
+      <div className="border-t border-neutral-100">
+        <MedicalSection treeId={treeId} personId={person.id} />
+      </div>
+
       <div className="border-t border-neutral-100 px-4 py-4">
         <button
           type="button"
@@ -1394,6 +1400,10 @@ function EditForm({
         <TimelineSection treeId={treeId} personId={person.id} />
       </div>
 
+      <div className="border-t border-neutral-100">
+        <MedicalSection treeId={treeId} personId={person.id} />
+      </div>
+
       <div className="space-y-3 border-t border-neutral-100 px-4 py-4">
         {error ? (
           <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
@@ -1560,7 +1570,7 @@ function AvatarUpload({
   );
 }
 
-function Field({
+export function Field({
   label,
   children,
 }: {
@@ -1853,6 +1863,17 @@ function DeletePersonButton({
   );
 }
 
+interface SecondParentPrompt {
+  childId: string;
+  childName: string;
+  candidates: TreePerson[];
+  // True for the "create new child" flow, where onFocus was deliberately
+  // withheld until this prompt resolves. False for "link existing
+  // child", where we're already viewing the anchor's drawer and there's
+  // nowhere to jump to.
+  focusOnResolve: boolean;
+}
+
 function RelationsSection({
   treeId,
   person,
@@ -1875,6 +1896,7 @@ function RelationsSection({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [secondParentPrompt, setSecondParentPrompt] = useState<SecondParentPrompt | null>(null);
 
   // Collect the ids we must NOT offer in any picker: the person
   // themselves + already-related people (by kind). Cuts confusion and
@@ -1886,6 +1908,35 @@ function RelationsSection({
     ...relations.children.map((p) => p.id),
   ]);
 
+  // Partners of `person` who aren't already a parent of `childId` — the
+  // candidates offered by the "is {name} also a parent?" prompt.
+  function candidatePartnersFor(childId: string): TreePerson[] {
+    const existingParentIds = new Set(indexes.parentsOf.get(childId) ?? []);
+    return relations.partners.filter((p) => !existingParentIds.has(p.id));
+  }
+
+  function resolveSecondParent(partnerId: string | null) {
+    const prompt = secondParentPrompt;
+    if (!prompt) return;
+    setSecondParentPrompt(null);
+    const finish = () => {
+      if (prompt.focusOnResolve) onFocus(prompt.childId);
+    };
+    if (!partnerId) {
+      finish();
+      return;
+    }
+    startTransition(async () => {
+      const result = await addRelation(treeId, prompt.childId, partnerId, "parent_child");
+      if (result.ok) {
+        onPatchRelations([[prompt.childId, partnerId, 3, null, null, null]], []);
+      } else {
+        setError(result.message);
+      }
+      finish();
+    });
+  }
+
   function handleAdd(otherId: string, kind: RelationKind) {
     setError(null);
     startTransition(async () => {
@@ -1894,10 +1945,10 @@ function RelationsSection({
       // partner is symmetric — canonicalize the same way the server does.
       let p1 = person.id, p2 = otherId;
       if (kind === "partner" && p1 > p2) [p1, p2] = [p2, p1];
-      // Null marriage date/place on locally-added relations — the next
-      // payload refresh will fill them in if the user edits them via
+      // Null marriage date/place/endDate on locally-added relations — the
+      // next payload refresh will fill them in if the user edits them via
       // the drawer, or leave them null for now.
-      onPatchRelations([[p1, p2, kindCode(kind), null, null]], []);
+      onPatchRelations([[p1, p2, kindCode(kind), null, null, null]], []);
     });
   }
 
@@ -1906,7 +1957,7 @@ function RelationsSection({
       setError(null);
       const result = await addRelation(treeId, person.id, otherId, "parent_child");
       if (!result.ok) { setError(result.message); return; }
-      onPatchRelations([[person.id, otherId, 3, null, null]], []);
+      onPatchRelations([[person.id, otherId, 3, null, null, null]], []);
     });
   }
 
@@ -1915,7 +1966,17 @@ function RelationsSection({
       setError(null);
       const result = await addRelation(treeId, otherId, person.id, "parent_child");
       if (!result.ok) { setError(result.message); return; }
-      onPatchRelations([[otherId, person.id, 3, null, null]], []);
+      onPatchRelations([[otherId, person.id, 3, null, null, null]], []);
+      const candidates = candidatePartnersFor(otherId);
+      if (candidates.length > 0) {
+        const child = allPersons.find((p) => p.id === otherId);
+        setSecondParentPrompt({
+          childId: otherId,
+          childName: child?.name || t("unnamed"),
+          candidates,
+          focusOnResolve: false,
+        });
+      }
     });
   }
 
@@ -1928,8 +1989,21 @@ function RelationsSection({
       setError(null);
       const result = await createPersonAndLink(treeId, person.id, role, { name, gender });
       if (!result.ok) { setError(result.message); return; }
-      // The new person isn't in localPayload yet — refresh to get it, then focus it.
+      // The new person isn't in localPayload yet — refresh to get it.
       router.refresh();
+      if (role === "child" && relations.partners.length > 0) {
+        // Brand-new person has no other parents yet — every partner of
+        // `person` is a candidate. Delay the focus jump until the
+        // prompt resolves so grandpa sees the question before the
+        // drawer switches to the new child.
+        setSecondParentPrompt({
+          childId: result.newPersonId,
+          childName: name,
+          candidates: relations.partners,
+          focusOnResolve: true,
+        });
+        return;
+      }
       onFocus(result.newPersonId);
     });
   }
@@ -1943,7 +2017,31 @@ function RelationsSection({
       if ((kind === "partner" || kind === "lives_with") && p1 > p2) [p1, p2] = [p2, p1];
       const result = await removeRelation(treeId, p1, p2, kind);
       if (!result.ok) { setError(result.message); return; }
-      onPatchRelations([], [[p1, p2, kindCode(kind), null, null]]);
+      onPatchRelations([], [[p1, p2, kindCode(kind), null, null, null]]);
+    });
+  }
+
+  function handleSetEnded(partnerId: string, ended: boolean, endDateRaw?: string) {
+    setError(null);
+    let p1 = person.id, p2 = partnerId;
+    if (p1 > p2) [p1, p2] = [p2, p1];
+    const marriage = indexes.partnerMarriage.get(partnerEdgeKey(person.id, partnerId)) ?? null;
+    startTransition(async () => {
+      const result = await setRelationEnded(treeId, person.id, partnerId, ended, endDateRaw);
+      if (!result.ok) { setError(result.message); return; }
+      // Optimistic patch: preserve the marriage date/place slots so the
+      // "m." info doesn't flicker while the next refetch confirms it.
+      onPatchRelations(
+        [[
+          p1,
+          p2,
+          1,
+          marriage?.date ?? null,
+          marriage?.place ?? null,
+          ended ? endDateRaw ?? "" : null,
+        ]],
+        [[p1, p2, 1, null, null, null]]
+      );
     });
   }
 
@@ -1979,18 +2077,16 @@ function RelationsSection({
         onRemove={editing ? (id) => handleRemove(id, "parent_child", "parent") : null}
         disabled={pending}
       />
-      {editing ? (
-        <div className="mt-2">
-          <PersonPicker
-            persons={allPersons}
-            excludeIds={alreadyRelatedIds}
-            onPick={handleAddParent}
-            onCreate={(name, gender) => handleCreate("parent", name, gender)}
-            placeholder={t("addParent")}
-            disabled={pending}
-          />
-        </div>
-      ) : null}
+      <div className="mt-2">
+        <PersonPicker
+          persons={allPersons}
+          excludeIds={alreadyRelatedIds}
+          onPick={handleAddParent}
+          onCreate={(name, gender) => handleCreate("parent", name, gender)}
+          placeholder={t("addParent")}
+          disabled={pending}
+        />
+      </div>
 
       <div className="mt-4" />
       <RelationList
@@ -2002,19 +2098,19 @@ function RelationsSection({
         marriageByPartnerId={(partnerId) =>
           indexes.partnerMarriage.get(partnerEdgeKey(person.id, partnerId)) ?? null
         }
+        onMarkEnded={handleSetEnded}
+        markPending={pending}
       />
-      {editing ? (
-        <div className="mt-2">
-          <PersonPicker
-            persons={allPersons}
-            excludeIds={alreadyRelatedIds}
-            onPick={(id) => handleAdd(id, "partner")}
-            onCreate={(name, gender) => handleCreate("partner", name, gender)}
-            placeholder={t("addPartner")}
-            disabled={pending}
-          />
-        </div>
-      ) : null}
+      <div className="mt-2">
+        <PersonPicker
+          persons={allPersons}
+          excludeIds={alreadyRelatedIds}
+          onPick={(id) => handleAdd(id, "partner")}
+          onCreate={(name, gender) => handleCreate("partner", name, gender)}
+          placeholder={t("addPartner")}
+          disabled={pending}
+        />
+      </div>
 
       <div className="mt-4" />
       <RelationList
@@ -2024,19 +2120,96 @@ function RelationsSection({
         onRemove={editing ? (id) => handleRemove(id, "parent_child", "child") : null}
         disabled={pending}
       />
-      {editing ? (
-        <div className="mt-2">
-          <PersonPicker
-            persons={allPersons}
-            excludeIds={alreadyRelatedIds}
-            onPick={handleAddChild}
-            onCreate={(name, gender) => handleCreate("child", name, gender)}
-            placeholder={t("addChild")}
-            disabled={pending}
-          />
-        </div>
+      <div className="mt-2">
+        <PersonPicker
+          persons={allPersons}
+          excludeIds={alreadyRelatedIds}
+          onPick={handleAddChild}
+          onCreate={(name, gender) => handleCreate("child", name, gender)}
+          placeholder={t("addChild")}
+          disabled={pending}
+        />
+      </div>
+
+      {secondParentPrompt ? (
+        <SecondParentPromptModal
+          prompt={secondParentPrompt}
+          pending={pending}
+          onPick={resolveSecondParent}
+        />
       ) : null}
     </section>
+  );
+}
+
+function SecondParentPromptModal({
+  prompt,
+  pending,
+  onPick,
+}: {
+  prompt: SecondParentPrompt;
+  pending: boolean;
+  onPick: (partnerId: string | null) => void;
+}) {
+  const t = useT();
+  const single = prompt.candidates.length === 1 ? prompt.candidates[0] : null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="second-parent-title"
+    >
+      <div className="w-full max-w-md rounded bg-white p-4 shadow-xl">
+        <div id="second-parent-title" className="mb-3 text-base font-semibold text-neutral-900">
+          {single
+            ? t("secondParentQuestion", { name: single.name || t("unnamed"), child: prompt.childName })
+            : t("secondParentPick", { child: prompt.childName })}
+        </div>
+        {single ? (
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => onPick(null)}
+              disabled={pending}
+              className="rounded border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+            >
+              {t("no")}
+            </button>
+            <button
+              type="button"
+              onClick={() => onPick(single.id)}
+              disabled={pending}
+              className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed"
+            >
+              {t("yes")}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {prompt.candidates.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => onPick(c.id)}
+                disabled={pending}
+                className="block w-full rounded border border-neutral-300 bg-white px-4 py-2 text-left text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:cursor-not-allowed"
+              >
+                {c.name || t("unnamed")}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => onPick(null)}
+              disabled={pending}
+              className="block w-full rounded border border-neutral-300 bg-white px-4 py-2 text-left text-sm text-neutral-600 hover:bg-neutral-50 disabled:cursor-not-allowed"
+            >
+              {t("noneOfThese")}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -2047,6 +2220,8 @@ function RelationList({
   onRemove,
   disabled,
   marriageByPartnerId,
+  onMarkEnded,
+  markPending,
 }: {
   title: string;
   people: TreePerson[];
@@ -2054,12 +2229,22 @@ function RelationList({
   onRemove: ((id: string) => void) | null;
   disabled?: boolean;
   // Only set for the partners list. Given a partner id, returns the
-  // marriage edge metadata (date/place) between the focused person and
-  // that partner, or null. A function (not a Map) so the partners list
-  // doesn't need to know about edge-key internals.
-  marriageByPartnerId?: (id: string) => { date: string | null; place: string | null } | null;
+  // marriage edge metadata (date/place/ended) between the focused person
+  // and that partner, or null. A function (not a Map) so the partners
+  // list doesn't need to know about edge-key internals.
+  marriageByPartnerId?: (
+    id: string
+  ) => { date: string | null; place: string | null; isEnded: boolean; endDate: string | null } | null;
+  // Only set for the partners list — marks/unmarks a relation as ended
+  // (divorce/separation). Always available, independent of `onRemove`'s
+  // Edit-mode gate, since it's non-destructive.
+  onMarkEnded?: (partnerId: string, ended: boolean, endDateRaw?: string) => void;
+  markPending?: boolean;
 }) {
   const t = useT();
+  const [openMarkId, setOpenMarkId] = useState<string | null>(null);
+  const [markYear, setMarkYear] = useState("");
+
   return (
     <div>
       <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">
@@ -2073,37 +2258,95 @@ function RelationList({
             const marriage = marriageByPartnerId?.(p.id) ?? null;
             const marriageDate = marriage ? formatDateEuropean(marriage.date) : null;
             const marriagePlace = marriage?.place ?? null;
+            const endedYear = marriage?.isEnded ? yearOf(marriage.endDate) : null;
+            const isOpen = openMarkId === p.id;
             return (
             <li
               key={p.id}
-              className="flex items-center justify-between rounded-md border border-neutral-200 px-2 py-1 text-sm hover:bg-neutral-50"
+              className="rounded-md border border-neutral-200 px-2 py-1 text-sm hover:bg-neutral-50"
             >
-              <button
-                type="button"
-                onClick={() => onFocus(p.id)}
-                className="flex-1 truncate text-left"
-              >
-                <span>{p.name || t("unnamed")}</span>
-                {yearOf(p.birth) ? (
-                  <span className="ml-2 text-xs text-neutral-500">{yearOf(p.birth)}</span>
-                ) : null}
-                {marriageDate || marriagePlace ? (
-                  <span className="ml-2 text-xs text-neutral-500">
-                    {marriageDate ? `${t("marriedAbbr")} ${marriageDate}` : t("marriedAbbr")}
-                    {marriagePlace ? ` · ${marriagePlace}` : null}
-                  </span>
-                ) : null}
-              </button>
-              {onRemove ? (
+              <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => onRemove(p.id)}
-                  disabled={disabled}
-                  aria-label={`Remove ${p.name}`}
-                  className="ml-2 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-neutral-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100 disabled:cursor-not-allowed"
+                  onClick={() => onFocus(p.id)}
+                  className="flex-1 truncate text-left"
                 >
-                  {disabled ? <Spinner size="xs" tone="red" /> : <CloseIcon className="h-3.5 w-3.5" />}
+                  <span>{p.name || t("unnamed")}</span>
+                  {yearOf(p.birth) ? (
+                    <span className="ml-2 text-xs text-neutral-500">{yearOf(p.birth)}</span>
+                  ) : null}
+                  {marriageDate || marriagePlace ? (
+                    <span className="ml-2 text-xs text-neutral-500">
+                      {marriageDate ? `${t("marriedAbbr")} ${marriageDate}` : t("marriedAbbr")}
+                      {marriagePlace ? ` · ${marriagePlace}` : null}
+                    </span>
+                  ) : null}
+                  {marriage?.isEnded ? (
+                    <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600">
+                      {endedYear ? `${t("divorcedAbbr")} ${endedYear}` : t("divorcedAbbr")}
+                    </span>
+                  ) : null}
                 </button>
+                {onRemove ? (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(p.id)}
+                    disabled={disabled}
+                    aria-label={`Remove ${p.name}`}
+                    className="ml-2 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-neutral-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100 disabled:cursor-not-allowed"
+                  >
+                    {disabled ? <Spinner size="xs" tone="red" /> : <CloseIcon className="h-3.5 w-3.5" />}
+                  </button>
+                ) : null}
+              </div>
+              {onMarkEnded ? (
+                isOpen ? (
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={markYear}
+                      onChange={(e) => setMarkYear(e.target.value)}
+                      placeholder={t("divorceYearOptional")}
+                      disabled={markPending}
+                      className="w-28 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs outline-none focus:border-neutral-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMarkId(null);
+                        onMarkEnded(p.id, true, markYear.trim() || undefined);
+                        setMarkYear("");
+                      }}
+                      disabled={markPending}
+                      className="rounded bg-neutral-900 px-2 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed"
+                    >
+                      {t("save")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMarkId(null);
+                        setMarkYear("");
+                      }}
+                      disabled={markPending}
+                      className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+                    >
+                      {t("cancel")}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      marriage?.isEnded ? onMarkEnded(p.id, false) : setOpenMarkId(p.id)
+                    }
+                    disabled={markPending}
+                    className="mt-1 text-xs text-neutral-500 underline decoration-dotted hover:text-neutral-800 disabled:cursor-not-allowed"
+                  >
+                    {marriage?.isEnded ? t("undoDivorced") : t("markDivorced")}
+                  </button>
+                )
               ) : null}
             </li>
             );
@@ -2120,7 +2363,7 @@ function RelationList({
 // we have a second signal: a known death date in the raw Haza column.
 // The user can always set it explicitly via the edit form.
 
-const inputCls =
+export const inputCls =
   "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200";
 
 // Returns a displayable date string if it looks like a real date, else null.

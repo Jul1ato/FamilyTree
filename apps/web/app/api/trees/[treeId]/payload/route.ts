@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { fetchTreePayloadIfChanged } from "@/lib/tree/fetch";
+import { limitByIp, treePayloadRateLimit } from "@/lib/ratelimit";
+import { getClientIp } from "@/lib/request-ip";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Revalidation endpoint for the client IndexedDB cache.
@@ -45,6 +47,23 @@ export async function GET(
   // only if the token is actually near-expiry so tree pages open for
   // hours don't fall off a cliff when the access token expires.
   await ensureFreshSession(db);
+
+  // getSession() decodes the cookie locally (no network round-trip) —
+  // cheap enough to use as the rate-limit key without undoing the
+  // edge-runtime optimization above.
+  const {
+    data: { session },
+  } = await db.auth.getSession();
+  const rlKey = session?.user.id ?? null;
+  const { success: rlOk } = rlKey
+    ? await treePayloadRateLimit.limit(rlKey)
+    : await limitByIp(treePayloadRateLimit, getClientIp(req.headers));
+  if (!rlOk) {
+    return NextResponse.json(
+      { error: "rate_limited" },
+      { status: 429, headers: { "Retry-After": "60" } }
+    );
+  }
 
   // Only forward includeHidden to the RPC when the caller is actually
   // owner or admin. The RPC does the same check server-side, so this

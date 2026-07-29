@@ -8,13 +8,16 @@ import { avatarPublicUrl } from "./avatar-url";
 // Shape the (slim) RPC returns, and the shape we normalize it into.
 // The slim variant omits notes / birth_date_raw / death_date_raw — those
 // are loaded lazily via get_person_details when the drawer opens.
-// Relations ship as 5-tuples since migration 0021:
-//   [person1_id, person2_id, kind, marriage_date, marriage_place_name]
-// with the last two always null for non-partner rows. Old DB functions
-// may still return 3-tuples; the normalizer handles both via spread.
+// Relations ship as 6-tuples since migration 0037:
+//   [person1_id, person2_id, kind, marriage_date, marriage_place_name, end_date]
+// with the last three always null for non-partner rows. end_date is ""
+// (not null) when the relation ended but the date is unknown. Old DB
+// functions may still return 3- or 5-tuples; the normalizer handles all
+// via destructuring (missing slots read as `undefined`).
 type RawRelationTuple =
   | [string, string, string]
-  | [string, string, string, string | null, string | null];
+  | [string, string, string, string | null, string | null]
+  | [string, string, string, string | null, string | null, string | null];
 type RawRpcResult = {
   persons: RawPersonRow[] | null;
   relations: RawRelationTuple[] | null;
@@ -56,18 +59,24 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
 
   const relations: TreeRelation[] = [];
   for (const tuple of raw.relations ?? []) {
-    const [p1, p2, kindStr, marriageDate, marriagePlace] = tuple;
+    const [p1, p2, kindStr, marriageDate, marriagePlace, rawEndDate] = tuple;
     let code: 1 | 3 | 9;
     if (kindStr === "partner") code = 1;
     else if (kindStr === "parent_child") code = 3;
     else if (kindStr === "lives_with") code = 9;
     else continue;
+    // rawEndDate is `undefined` for legacy 3/5-tuples and `null` when the
+    // relation hasn't ended — both mean "not ended". A non-null value
+    // (including "") means ended; an undisplayable date degrades to ""
+    // rather than dropping the ended flag.
+    const endDate = rawEndDate == null ? null : displayableDate(rawEndDate, null) ?? "";
     relations.push([
       p1,
       p2,
       code,
       displayableDate(marriageDate ?? null, null),
       marriagePlace ?? null,
+      endDate,
     ]);
   }
 
@@ -172,9 +181,16 @@ export async function defaultFocusPersonId(treeId: string): Promise<string | nul
 // without paying the /t/{id}/tree redirect round trip on every click.
 // Tagged `dashboard:{id}` — mutations that add/remove persons already
 // invalidate that tag, so the cached ID stays accurate. The result is
-// tree-wide (not user-scoped), so bypassing RLS via serviceSupabase is
-// safe: access to the tree is already gated at the layout.
-export function cachedDefaultFocusPersonId(treeId: string) {
+// tree-wide (not user-scoped), so a single shared cache entry is fine —
+// but the helper verifies the caller's membership itself (isTreeMember)
+// before touching the privileged read, so it can't leak even if a
+// caller forgets its own gate.
+export async function cachedDefaultFocusPersonId(
+  treeId: string,
+  userId: string
+): Promise<string | null> {
+  const { isTreeMember } = await import("@/lib/auth/member-gate");
+  if (!(await isTreeMember(treeId, userId))) return null;
   return unstable_cache(
     async () => {
       const sv = serviceSupabase();
@@ -189,5 +205,5 @@ export function cachedDefaultFocusPersonId(treeId: string) {
     },
     [`default-focus:${treeId}`],
     { tags: [`dashboard:${treeId}`] }
-  );
+  )();
 }

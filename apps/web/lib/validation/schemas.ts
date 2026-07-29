@@ -63,9 +63,37 @@ export const LifeEventEditsSchema = z.object({
   info:            z.string().max(2000),
 });
 
+// Mirrors the `medical_category` Postgres enum from migration 0038.
+// Keep these in lockstep — the server cast to medical_category will
+// reject anything else. Adding a category later needs its own
+// migration (`alter type ... add value`) plus matching edits here,
+// in categoryLabel (MedicalSection.tsx), and both i18n dictionaries.
+export const MEDICAL_CATEGORY_ENUM = z.enum([
+  "cardiovascular",
+  "cancer",
+  "metabolic",
+  "neurological",
+  "mental_health",
+  "autoimmune",
+  "respiratory",
+  "genetic",
+  "other",
+]);
+export type MedicalCategory = z.infer<typeof MEDICAL_CATEGORY_ENUM>;
+
+export const MedicalConditionEditsSchema = z.object({
+  category:      MEDICAL_CATEGORY_ENUM,
+  conditionName: z.string().min(1).max(200),
+  onsetAge:      z.number().int().min(0).max(150).nullable(),
+  onsetDate:     z.string().regex(/^(\d{4}(-\d{2}){0,2})?$/),
+  notes:         z.string().max(2000),
+});
+
 export const CreateInviteSchema = z.object({
   treeId: z.string().uuid(),
   role:   ROLE_ENUM,
+  // Optional: pin the invite to one email — only that account can accept.
+  invitedEmail: z.email().max(320).optional(),
 });
 
 export const ChangeMemberRoleSchema = z.object({
@@ -80,4 +108,12 @@ export const TreeImportSchema = z.object({
 
 export const RequestAccessSchema = z.object({
   treeId: z.string().uuid(),
+});
+
+// Marking a partner relation as ended (divorce/separation) — see
+// migration 0037. endDateRaw accepts the same plain formats the
+// person date inputs already use; omitted/empty means "date unknown".
+export const RelationEndedSchema = z.object({
+  ended:       z.boolean(),
+  endDateRaw:  z.string().regex(/^(\d{4}|\d{2}-\d{2}-\d{4})$/).optional(),
 });

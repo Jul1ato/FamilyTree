@@ -32,7 +32,11 @@ export interface Relation {
   person2: number;
   type: RelationType;
   rawType: string; // original RELATIE column value
-  marriage: "H" | "";
+  // HUWELIJK column. Observed values in the real file: "H" = married,
+  // "R" = ex-partner / divorced, "K" and "I" = rare variants (church /
+  // informal?), "" = none. Only "H" and "R" carry meaning downstream:
+  // "H" → marriage_flag, "R" → is_ended (migration 0037).
+  marriage: "H" | "R" | "K" | "I" | "";
   marriagePlace: string;
   period: HazaDate;
   notes: string;

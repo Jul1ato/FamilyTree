@@ -10,8 +10,13 @@ export interface TreeIndexes {
   partnersOf: Map<string, string[]>;
   // Marriage metadata per partner edge, keyed by the sorted id pair
   // "<minId>|<maxId>" so lookup from either side hits the same entry.
-  // Only populated for partner (kind=1) edges that have marriage data.
-  partnerMarriage: Map<string, { date: string | null; place: string | null }>;
+  // Only populated for partner (kind=1) edges that have marriage data
+  // or an ended flag. isEnded/endDate come from migration 0037 — a
+  // relation is never deleted to record a divorce, only flagged.
+  partnerMarriage: Map<
+    string,
+    { date: string | null; place: string | null; isEnded: boolean; endDate: string | null }
+  >;
 }
 
 export function partnerEdgeKey(a: string, b: string): string {
@@ -33,20 +38,25 @@ export function buildIndexes(payload: TreePayload): TreeIndexes {
   const childrenOf = new Map<string, string[]>();
   const parentsOf = new Map<string, string[]>();
   const partnersOf = new Map<string, string[]>();
-  const partnerMarriage = new Map<string, { date: string | null; place: string | null }>();
+  const partnerMarriage = new Map<
+    string,
+    { date: string | null; place: string | null; isEnded: boolean; endDate: string | null }
+  >();
 
   for (const rel of payload.relations) {
-    const [p1, p2, kind, marriageDate, marriagePlace] = rel;
+    const [p1, p2, kind, marriageDate, marriagePlace, endDate] = rel;
     if (kind === 3) {
       push(parentsOf, p1, p2);
       push(childrenOf, p2, p1);
     } else if (kind === 1 || kind === 9) {
       push(partnersOf, p1, p2);
       push(partnersOf, p2, p1);
-      if (kind === 1 && (marriageDate || marriagePlace)) {
+      if (kind === 1 && (marriageDate || marriagePlace || endDate != null)) {
         partnerMarriage.set(partnerEdgeKey(p1, p2), {
           date: marriageDate ?? null,
           place: marriagePlace ?? null,
+          isEnded: endDate != null,
+          endDate: endDate || null,
         });
       }
     }

@@ -24,7 +24,7 @@ export interface Relation {
     person2: number;
     type: RelationType;
     rawType: string;
-    marriage: "H" | "";
+    marriage: "H" | "R" | "K" | "I" | "";
     marriagePlace: string;
     period: HazaDate;
     notes: string;

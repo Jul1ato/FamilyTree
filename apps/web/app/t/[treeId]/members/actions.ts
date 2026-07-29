@@ -17,8 +17,10 @@ async function requireMemberManager(treeId: string): Promise<
   | { ok: true; userId: string; role: "owner" | "admin" | "editor" | "viewer" }
   | { ok: false; message: string }
 > {
-  const { getSessionUser } = await import("@/lib/supabase/session-user");
-  const { db, user } = await getSessionUser();
+  // Server-verified (auth.getUser) — every caller goes on to mutate via
+  // the service role, so the cookie JWT must be revalidated here.
+  const { requireVerifiedUser } = await import("@/lib/supabase/session-user");
+  const { db, user } = await requireVerifiedUser();
   if (!user) return { ok: false, message: "You must be signed in." };
 
   const { data: membership } = await db
@@ -74,9 +76,15 @@ export type CreateInviteResult =
 
 export async function createInvite(
   treeId: string,
-  role: InviteRole
+  role: InviteRole,
+  invitedEmail?: string
 ): Promise<CreateInviteResult> {
-  const validated = CreateInviteSchema.safeParse({ treeId, role });
+  const emailInput = invitedEmail?.trim() || undefined;
+  const validated = CreateInviteSchema.safeParse({
+    treeId,
+    role,
+    invitedEmail: emailInput,
+  });
   if (!validated.success) {
     return { ok: false, error: "forbidden", message: validated.error.issues[0].message };
   }
@@ -114,6 +122,7 @@ export async function createInvite(
       code,
       role,
       created_by: gate.userId,
+      invited_email: validated.data.invitedEmail?.toLowerCase() ?? null,
     })
     .select("id, expires_at")
     .single();
@@ -331,6 +340,13 @@ export async function acceptInvite(code: string): Promise<AcceptInviteResult> {
           error: "already_member",
           message: "You're already a member of this tree.",
         };
+      case "P0006":
+        return {
+          ok: false,
+          error: "auth",
+          message:
+            "This invite is locked to a different email address. Sign in with the invited account.",
+        };
       default:
         return { ok: false, error: "unknown", message: error.message };
     }
@@ -514,8 +530,9 @@ export async function removeMember(
 
 /** Leave a tree you were invited to. Owners cannot leave. */
 export async function leaveTree(treeId: string): Promise<MemberActionResult> {
-  const { getSessionUser } = await import("@/lib/supabase/session-user");
-  const { user } = await getSessionUser();
+  // Server-verified — the delete below runs via the service role.
+  const { requireVerifiedUser } = await import("@/lib/supabase/session-user");
+  const { user } = await requireVerifiedUser();
   if (!user) return { ok: false, message: "You must be signed in." };
 
   const { serviceSupabase } = await import("@/lib/supabase/service");
@@ -701,6 +718,8 @@ export interface InvitePreview {
   expiresAt: string;
   accepted: boolean;
   createdBy: string;
+  /** True when only one specific email can accept (the email itself is never exposed). */
+  emailLocked: boolean;
 }
 
 export async function peekInvite(code: string): Promise<InvitePreview | null> {
@@ -714,5 +733,6 @@ export async function peekInvite(code: string): Promise<InvitePreview | null> {
     expiresAt: row.expiresAt,
     accepted: row.accepted,
     createdBy: row.createdBy,
+    emailLocked: row.emailLocked,
   };
 }

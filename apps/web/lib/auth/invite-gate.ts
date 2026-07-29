@@ -1,5 +1,13 @@
 import "server-only";
+import { headers } from "next/headers";
+import { unstable_cache } from "next/cache";
 import { serviceSupabase } from "@/lib/supabase/service";
+import {
+  invitePeekGlobalRateLimit,
+  invitePeekRateLimit,
+  limitByIp,
+} from "@/lib/ratelimit";
+import { getClientIp } from "@/lib/request-ip";
 
 // Invite codes are 64-char hex (32 random bytes). Accept any non-empty
 // path segment so older/shorter codes still validate if present in DB.
@@ -25,6 +33,8 @@ export type InvitePreviewRow = {
   expiresAt: string;
   accepted: boolean;
   createdBy: string;
+  /** True when the invite only works for one specific email (never exposed). */
+  emailLocked: boolean;
 };
 
 /**
@@ -36,42 +46,64 @@ export type InvitePreviewRow = {
  * - peek_tree_invite was historically GRANTed only to authenticated
  *
  * The code itself is the capability (64-char hex) — knowing it is enough.
+ *
+ * Throttled per-IP plus a global circuit breaker (this is an unauthenticated,
+ * service-role, RLS-bypassing DB read) and the successful lookup is cached
+ * for ~30s per code so a hammered invite link hits the DB at most once per
+ * cache window per instance.
  */
 export async function peekInviteByCode(code: string): Promise<InvitePreviewRow | null> {
   if (!code) return null;
-  const sv = serviceSupabase();
 
-  const { data, error } = await sv
-    .from("tree_invites")
-    .select("tree_id, role, expires_at, accepted_at, created_by")
-    .eq("code", code)
-    .maybeSingle();
+  const h = await headers();
+  const [{ success: ipOk }, { success: globalOk }] = await Promise.all([
+    limitByIp(invitePeekRateLimit, getClientIp(h)),
+    invitePeekGlobalRateLimit.limit("global"),
+  ]);
+  if (!ipOk || !globalOk) return null;
 
-  if (error) {
-    console.error("[invite-gate] tree_invites select failed", error.message);
-    return null;
-  }
-  if (!data) return null;
-
-  const { data: tree, error: treeErr } = await sv
-    .from("trees")
-    .select("name")
-    .eq("id", data.tree_id as string)
-    .maybeSingle();
-
-  if (treeErr) {
-    console.error("[invite-gate] trees select failed", treeErr.message);
-  }
-
-  return {
-    treeId: data.tree_id as string,
-    treeName: (tree?.name as string | undefined) ?? "Family tree",
-    role: data.role as string,
-    expiresAt: data.expires_at as string,
-    accepted: !!data.accepted_at,
-    createdBy: data.created_by as string,
-  };
+  return fetchInvitePreview(code);
 }
+
+const fetchInvitePreview = unstable_cache(
+  async (code: string): Promise<InvitePreviewRow | null> => {
+    const sv = serviceSupabase();
+
+    const { data, error } = await sv
+      .from("tree_invites")
+      .select("tree_id, role, expires_at, accepted_at, created_by, invited_email")
+      .eq("code", code)
+      .maybeSingle();
+
+    if (error) {
+      console.error("[invite-gate] tree_invites select failed", error.message);
+      return null;
+    }
+    if (!data) return null;
+
+    const { data: tree, error: treeErr } = await sv
+      .from("trees")
+      .select("name")
+      .eq("id", data.tree_id as string)
+      .maybeSingle();
+
+    if (treeErr) {
+      console.error("[invite-gate] trees select failed", treeErr.message);
+    }
+
+    return {
+      treeId: data.tree_id as string,
+      treeName: (tree?.name as string | undefined) ?? "Family tree",
+      role: data.role as string,
+      expiresAt: data.expires_at as string,
+      accepted: !!data.accepted_at,
+      createdBy: data.created_by as string,
+      emailLocked: !!data.invited_email,
+    };
+  },
+  ["invite-preview-by-code"],
+  { revalidate: 30 }
+);
 
 export type OpenInviteResult =
   | {

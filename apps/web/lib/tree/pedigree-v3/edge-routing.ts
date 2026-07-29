@@ -85,6 +85,18 @@ export interface RoutedEdge {
   // V6 Step 3.5: debug overlay metadata. Populated on `bus` edges only;
   // consumed by debug-v2 page when `?debug=1` is set in the URL.
   meta?: BusMeta;
+  // Set on partner edges (couple / partner-thin / cross-gen) whose
+  // relation is flagged ended (divorce/separation, migration 0037).
+  // Geometry is untouched — the renderer double-draws these edges with
+  // a dashed overlay + label using the same `points`. endedYear is the
+  // 4-digit year prefix of the decoded end date, or null if unknown.
+  ended?: boolean;
+  endedYear?: string | null;
+}
+
+function yearPrefix(date: string | null): string | null {
+  const m = date ? /^(\d{4})/.exec(date) : null;
+  return m ? m[1] : null;
 }
 
 export interface BusMeta {
@@ -502,6 +514,9 @@ function routeEdgesCore(
       const k = a < b ? `${a}|${b}` : `${b}|${a}`;
       if (seenPair.has(k)) continue;
       seenPair.add(k);
+      const marriage = indexes.partnerMarriage.get(k);
+      const ended = marriage?.isEnded ?? false;
+      const endedYear = ended ? yearPrefix(marriage!.endDate) : null;
       const ap = positions.get(a)!;
       const bp = positions.get(b)!;
       const sameGen = ap.y === bp.y;
@@ -517,7 +532,7 @@ function routeEdgesCore(
 
       if (!sameGen) {
         if (longDistance) continue;
-        edges.push({ kind: "cross-gen", points: [ax, ay, bx, by] });
+        edges.push({ kind: "cross-gen", points: [ax, ay, bx, by], ended, endedYear });
       } else if (sharedKidPair.has(k)) {
         const [left, right] = ax < bx ? [ap, bp] : [bp, ap];
         // Card occupies [slotX + slotPad, slotX + slotPad + CARD_W].
@@ -530,10 +545,12 @@ function routeEdgesCore(
           kind: "couple",
           points: [innerLeft, ay, innerRight, ay],
           familyKey: parentsKeyOf([a, b]),
+          ended,
+          endedYear,
         });
       } else {
         if (longDistance) continue;
-        edges.push({ kind: "partner-thin", points: [ax, ay, bx, by] });
+        edges.push({ kind: "partner-thin", points: [ax, ay, bx, by], ended, endedYear });
       }
     }
   }

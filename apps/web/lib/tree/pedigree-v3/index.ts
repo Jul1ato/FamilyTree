@@ -2,6 +2,7 @@ import type { TreeIndexes } from "../indexes";
 import { assignGenerations } from "./layering";
 import { classifyLineage } from "./lineage-roles";
 import { placeV4 } from "./placement-v4";
+import { placeV5 } from "./placement-v5";
 import { routeEdges, type RoutedEdge } from "./edge-routing";
 import { resolveCollisions } from "./collision-resolution";
 import { lintLayout, type LintReport } from "./layout-lint";
@@ -32,6 +33,27 @@ export interface PedigreeV3Layout {
   lint: LintReport;
 }
 
+// Placement algorithm selection. "v4" = greedy rule-based rows (packs
+// ancestor units flush, long buses when centering is infeasible);
+// "v5" = PAV constraint solver (parents centered over children
+// whenever geometrically feasible). Resolution order: explicit opt >
+// NEXT_PUBLIC_PEDIGREE_PLACEMENT env > built-in default.
+export type PlacementVersion = "v4" | "v5";
+
+const DEFAULT_PLACEMENT: PlacementVersion = "v4";
+
+export function resolvePlacement(
+  explicit?: PlacementVersion
+): PlacementVersion {
+  if (explicit === "v4" || explicit === "v5") return explicit;
+  const env =
+    typeof process !== "undefined"
+      ? process.env.NEXT_PUBLIC_PEDIGREE_PLACEMENT
+      : undefined;
+  if (env === "v4" || env === "v5") return env;
+  return DEFAULT_PLACEMENT;
+}
+
 export interface ComputeOpts {
   focusedId?: string | null;
   mode?: FilterMode;
@@ -39,6 +61,7 @@ export interface ComputeOpts {
   // production tree's slider max.
   gensUp?: number;
   gensDown?: number;
+  placement?: PlacementVersion;
 }
 
 export function computeRelatedSet(
@@ -259,10 +282,14 @@ export function computePedigreeLayoutV3(
   const gen = assignGenerations(indexes, allowed, actualFocal);
   const { roles } = classifyLineage(indexes, actualFocal, allowed);
 
-  // V4 — Reingold-Tilford bottom-up placement. Children placed first
-  // at natural width; parents centered over their actual placed kids.
-  // No subtree-width pre-allocation, so siblings are tight.
-  const positions = placeV4(indexes, allowed, gen, roles, actualFocal);
+  // Placement. V4 — greedy Reingold-Tilford rows; V5 — PAV constraint
+  // solver (see placement-v5.ts). Same signature, same downstream
+  // contract: Map of slot-left-edge positions on the SLOT grid.
+  const placement = resolvePlacement(opts.placement);
+  const positions =
+    placement === "v5"
+      ? placeV5(indexes, allowed, gen, roles, actualFocal)
+      : placeV4(indexes, allowed, gen, roles, actualFocal);
 
   // Belt-and-suspenders collision pass (V4 should produce no
   // overlaps but defend against edge cases on real data).

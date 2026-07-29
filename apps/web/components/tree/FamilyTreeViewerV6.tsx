@@ -56,6 +56,7 @@ import {
 } from "@/lib/tree/cache";
 import { PersonCard } from "@/components/tree/PersonCard";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
+import { useT } from "@/lib/i18n/context";
 
 // Drawer is dynamically imported so its ~70KB chunk doesn't block the
 // initial canvas paint. The side-effected import below kicks the chunk
@@ -387,6 +388,7 @@ export function FamilyTreeViewerV6({
   // refreshes; we sync it back into `currentFocusId` via the
   // setState-during-render pattern below so external URL changes (Next
   // Link to a different focal, deep-link reload, etc.) still take effect.
+  const t = useT();
   const [serverFocusedId, setServerFocusedId] = useState(focusedId);
   const [currentFocusId, setCurrentFocusId] = useState(focusedId);
   const [base, setBase] = useState<BaseState | null>(null);
@@ -1961,6 +1963,55 @@ export function FamilyTreeViewerV6({
                 strokeDasharray="2 4"
                 vectorEffect="non-scaling-stroke"
               />
+            )}
+            {edgePaths.endedPartner && (
+              // Ended (divorced) partner edges: double-draw on top of the
+              // normal connector — a solid white underlay that visually
+              // "erases" the line, then a gray dashed overlay. Rendering
+              // only; the underlying edge stays in its family path so
+              // hover grouping and layout are untouched.
+              <>
+                <path
+                  d={edgePaths.endedPartner}
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeWidth={3}
+                  strokeOpacity={effectiveHoveredFamily ? 0.18 : 1}
+                  strokeLinecap="butt"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <path
+                  d={edgePaths.endedPartner}
+                  fill="none"
+                  stroke="#9ca3af"
+                  strokeWidth={1.5}
+                  strokeOpacity={effectiveHoveredFamily ? 0.18 : 1}
+                  strokeDasharray="4 3"
+                  strokeLinecap="butt"
+                  vectorEffect="non-scaling-stroke"
+                />
+                {edgePaths.endedLabels.map((l, i) => (
+                  <text
+                    key={`ended-${i}`}
+                    x={l.x}
+                    y={l.y - 4}
+                    textAnchor="middle"
+                    fill="#6b7280"
+                    fontSize={10}
+                    fontWeight={500}
+                    opacity={effectiveHoveredFamily ? 0.18 : 1}
+                    // Faint white halo keeps the label legible when it
+                    // lands on top of the connector line — same styling
+                    // as PartnerEdgeLabels.
+                    stroke="#ffffff"
+                    strokeWidth={3}
+                    strokeLinejoin="round"
+                    paintOrder="stroke"
+                  >
+                    {l.year ? `${t("divorcedAbbr")} ${l.year}` : t("divorcedAbbr")}
+                  </text>
+                ))}
+              </>
             )}
           </svg>
 

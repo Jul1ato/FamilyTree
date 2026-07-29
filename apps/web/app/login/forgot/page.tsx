@@ -5,7 +5,9 @@ import { getT } from "@/lib/i18n/server";
 import {
   forgotPasswordDedupe,
   forgotPasswordRateLimit,
+  limitByIp,
 } from "@/lib/ratelimit";
+import { getClientIp } from "@/lib/request-ip";
 import { mapLoginBannerMessage } from "@/app/login/map-banner";
 import { authCallbackRedirect } from "@/lib/auth/email-redirect";
 import { ForgotPasswordForm } from "./ForgotPasswordForm";
@@ -47,18 +49,17 @@ export default async function ForgotPasswordPage({
       `/login/forgot?sent=1&email=${encodeURIComponent(em)}&next=${encodeURIComponent(nextParam)}`;
 
     // Double-submit / rapid retry: pretend success without calling Auth again.
-    if (forgotPasswordDedupe.shouldSkip(email)) {
+    if (await forgotPasswordDedupe.shouldSkip(email)) {
       redirect(sentOk(email));
     }
     // Claim the slot before awaiting Auth so a parallel double-submit skips.
-    forgotPasswordDedupe.markSent(email);
+    await forgotPasswordDedupe.markSent(email);
 
     const { headers: importHeaders } = await import("next/headers");
     const h = await importHeaders();
-    const ip = h.get("x-forwarded-for") ?? "unknown";
-    const { success } = await forgotPasswordRateLimit.limit(ip);
+    const { success } = await limitByIp(forgotPasswordRateLimit, getClientIp(h));
     if (!success) {
-      forgotPasswordDedupe.clear(email);
+      await forgotPasswordDedupe.clear(email);
       redirect(
         `/login/forgot?error=${encodeURIComponent("Too many attempts. Wait a minute.")}&email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextParam)}`
       );
@@ -72,11 +73,14 @@ export default async function ForgotPasswordPage({
     // Supabase intentionally returns success even when the email
     // doesn't exist (anti-enumeration). Real delivery failures (rate
     // limit, hook unreachable) still surface as errors — show those.
+    const captchaToken =
+      String(formData.get("cf-turnstile-response") ?? "") || undefined;
     const { error: resetError } = await db.auth.resetPasswordForEmail(email, {
       redirectTo,
+      captchaToken,
     });
     if (resetError) {
-      forgotPasswordDedupe.clear(email);
+      await forgotPasswordDedupe.clear(email);
       redirect(
         `/login/forgot?error=${encodeURIComponent(resetError.message)}&email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextParam)}`
       );
