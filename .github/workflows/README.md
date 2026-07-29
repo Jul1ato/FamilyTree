@@ -30,6 +30,27 @@ Needs two repo secrets (Settings → Secrets and variables → Actions):
 `SUPABASE_URL` and `SUPABASE_ANON_KEY` — same values as the
 `NEXT_PUBLIC_*` ones in `apps/web/.env.local`.
 
+## db-backup.yml
+
+Free-tier Supabase has no automatic backups, and the genealogical data
+is irreplaceable. This runs `pg_dump` daily at 03:00 UTC (also runnable
+on demand via `workflow_dispatch`) and commits a gzipped snapshot to the
+orphan `backups` branch: `familytree-YYYY-MM-DD.sql.gz`, one per day,
+**never deleted**.
+
+Needs one repo secret: `SUPABASE_DB_URL` — the **session pooler**
+connection string (Supabase dashboard → Connect → Session pooler),
+which includes the DB password. The direct connection is IPv6-only and
+unreachable from GitHub runners, so the pooler URI is required.
+
+Before committing, the job sanity-checks the dump (valid gzip, minimum
+size, contains `COPY public.persons` rows) so a broken dump fails the
+job instead of silently landing on the branch. Re-running the same day
+skips instead of duplicating.
+
+Restore: `zcat familytree-YYYY-MM-DD.sql.gz | psql "<new-project-session-pooler-url>"`
+(schema is also reproducible from `supabase/migrations/`).
+
 ## deploy.yml
 
 Present locally but not yet committed — verify ownership/contents
