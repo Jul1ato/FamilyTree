@@ -1221,180 +1221,206 @@ function EditForm({
 
   return (
     <div className="text-sm">
-      <div className="space-y-3 px-4 pt-4 pb-3">
+      <div className="px-4 pt-4 pb-4">
         <AvatarUpload treeId={treeId} person={person} onPatchPerson={onPatchPerson} />
+      </div>
 
-        <Field label={t("fullName")}>
-        <input
-          required={!form.isPlaceholder}
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          className={inputCls}
-        />
-      </Field>
-      <div className="grid grid-cols-3 gap-2">
-        <Field label={t("firstName")}>
-          <input
-            value={form.firstName}
-            onChange={(e) => {
-              const firstName = e.target.value;
-              setForm({
-                ...form,
-                firstName,
-                name: [firstName, form.middleName, form.surname].filter(Boolean).join(" "),
-              });
-            }}
+      <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
+        <SectionHeader>{t("nameSection")}</SectionHeader>
+        <div className="space-y-3">
+          <Field label={t("fullName")}>
+            <input
+              required={!form.isPlaceholder}
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className={inputCls}
+            />
+          </Field>
+          <Field label={t("firstName")}>
+            <input
+              value={form.firstName}
+              onChange={(e) => {
+                const firstName = e.target.value;
+                setForm({
+                  ...form,
+                  firstName,
+                  name: [firstName, form.middleName, form.surname].filter(Boolean).join(" "),
+                });
+              }}
+              className={inputCls}
+            />
+          </Field>
+          {/* Tussenvoegsel is a short particle ("van", "de") — a narrow
+              fixed column keeps the surname roomy. Wide enough that the
+              long Dutch label doesn't collide with its neighbor. */}
+          <div className="grid grid-cols-[7.5rem_1fr] gap-2">
+            <Field label={t("middleName")}>
+              <input
+                value={form.middleName}
+                onChange={(e) => {
+                  const middleName = e.target.value;
+                  setForm({
+                    ...form,
+                    middleName,
+                    name: [form.firstName, middleName, form.surname].filter(Boolean).join(" "),
+                  });
+                }}
+                className={inputCls}
+              />
+            </Field>
+            <Field label={t("surname")}>
+              <input
+                value={form.surname}
+                onChange={(e) => {
+                  const surname = e.target.value;
+                  setForm({
+                    ...form,
+                    surname,
+                    name: [form.firstName, form.middleName, surname].filter(Boolean).join(" "),
+                  });
+                }}
+                className={inputCls}
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={t("nickname")}>
+              <input
+                value={form.nickname}
+                onChange={(e) => setForm({ ...form, nickname: e.target.value })}
+                className={inputCls}
+              />
+            </Field>
+            <Field label={t("genderLabel")}>
+              <select
+                value={form.gender}
+                onChange={(e) => setForm({ ...form, gender: e.target.value as "M" | "V" | "X" })}
+                className={inputCls}
+              >
+                <option value="M">{t("genderMaleOption")}</option>
+                <option value="V">{t("genderFemaleOption")}</option>
+                <option value="X">{t("genderUnknownOption")}</option>
+              </select>
+            </Field>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
+        <SectionHeader>{t("birth")}</SectionHeader>
+        <div className="space-y-3">
+          <Field label={t("eventDateStart")}>
+            <DateInput
+              value={form.birthDateRaw}
+              onChange={(iso) => setForm({ ...form, birthDateRaw: iso })}
+              ariaLabel={t("birth")}
+            />
+          </Field>
+          <Field label={t("eventPlaceLabel")}>
+            <input
+              value={form.birthPlace}
+              onChange={(e) => setForm({ ...form, birthPlace: e.target.value })}
+              className={inputCls}
+            />
+          </Field>
+        </div>
+      </section>
+
+      <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
+        <SectionHeader>{t("death")}</SectionHeader>
+        <div className="space-y-3">
+          <Field label={t("eventDateStart")}>
+            <DateInput
+              value={form.deathDateRaw}
+              onChange={(iso) =>
+                setForm({
+                  ...form,
+                  deathDateRaw: iso,
+                  // A death date implies deceased — flip status immediately
+                  // so the select matches what save will persist.
+                  ...(iso.trim() ? { alive: false as const } : {}),
+                })
+              }
+              ariaLabel={t("death")}
+            />
+          </Field>
+          <Field label={t("eventPlaceLabel")}>
+            <input
+              value={form.deathPlace}
+              onChange={(e) => setForm({ ...form, deathPlace: e.target.value })}
+              className={inputCls}
+            />
+          </Field>
+          <Field label={t("status")}>
+            <select
+              value={form.alive === null ? "" : form.alive ? "alive" : "deceased"}
+              onChange={(e) => {
+                const v = e.target.value;
+                setForm({
+                  ...form,
+                  alive: v === "alive" ? true : v === "deceased" ? false : null,
+                });
+              }}
+              className={inputCls}
+            >
+              <option value="">{t("statusUnknownOption")}</option>
+              <option value="alive" disabled={Boolean(form.deathDateRaw.trim())}>
+                {t("statusLivingOption")}
+              </option>
+              <option value="deceased">{t("statusDeceasedOption")}</option>
+            </select>
+          </Field>
+        </div>
+      </section>
+
+      <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
+        <SectionHeader>{t("notes")}</SectionHeader>
+        <div className="space-y-3">
+          <textarea
+            value={form.notes}
+            onChange={(e) => setForm({ ...form, notes: e.target.value })}
+            rows={4}
+            aria-label={t("notes")}
             className={inputCls}
           />
-        </Field>
-        <Field label={t("middleName")}>
-          <input
-            value={form.middleName}
-            onChange={(e) => {
-              const middleName = e.target.value;
-              setForm({
-                ...form,
-                middleName,
-                name: [form.firstName, middleName, form.surname].filter(Boolean).join(" "),
-              });
-            }}
-            className={inputCls}
-          />
-        </Field>
-        <Field label={t("surname")}>
-          <input
-            value={form.surname}
-            onChange={(e) => {
-              const surname = e.target.value;
-              setForm({
-                ...form,
-                surname,
-                name: [form.firstName, form.middleName, surname].filter(Boolean).join(" "),
-              });
-            }}
-            className={inputCls}
-          />
-        </Field>
-      </div>
-      <Field label={t("nickname")}>
-        <input
-          value={form.nickname}
-          onChange={(e) => setForm({ ...form, nickname: e.target.value })}
-          className={inputCls}
-        />
-      </Field>
-      <Field label={t("genderLabel")}>
-        <select
-          value={form.gender}
-          onChange={(e) => setForm({ ...form, gender: e.target.value as "M" | "V" | "X" })}
-          className={inputCls}
-        >
-          <option value="M">{t("genderMaleOption")}</option>
-          <option value="V">{t("genderFemaleOption")}</option>
-          <option value="X">{t("genderUnknownOption")}</option>
-        </select>
-      </Field>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label={t("birth")}>
-          <DateInput
-            value={form.birthDateRaw}
-            onChange={(iso) => setForm({ ...form, birthDateRaw: iso })}
-            ariaLabel={t("birth")}
-          />
-        </Field>
-        <Field label={t("death")}>
-          <DateInput
-            value={form.deathDateRaw}
-            onChange={(iso) =>
-              setForm({
-                ...form,
-                deathDateRaw: iso,
-                // A death date implies deceased — flip status immediately
-                // so the select matches what save will persist.
-                ...(iso.trim() ? { alive: false as const } : {}),
-              })
-            }
-            ariaLabel={t("death")}
-          />
-        </Field>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label={t("birthPlace")}>
-          <input
-            value={form.birthPlace}
-            onChange={(e) => setForm({ ...form, birthPlace: e.target.value })}
-            className={inputCls}
-          />
-        </Field>
-        <Field label={t("deathPlace")}>
-          <input
-            value={form.deathPlace}
-            onChange={(e) => setForm({ ...form, deathPlace: e.target.value })}
-            className={inputCls}
-          />
-        </Field>
-      </div>
-      <Field label={t("status")}>
-        <select
-          value={form.alive === null ? "" : form.alive ? "alive" : "deceased"}
-          onChange={(e) => {
-            const v = e.target.value;
-            setForm({
-              ...form,
-              alive: v === "alive" ? true : v === "deceased" ? false : null,
-            });
-          }}
-          className={inputCls}
-        >
-          <option value="">{t("statusUnknownOption")}</option>
-          <option value="alive" disabled={Boolean(form.deathDateRaw.trim())}>
-            {t("statusLivingOption")}
-          </option>
-          <option value="deceased">{t("statusDeceasedOption")}</option>
-        </select>
-      </Field>
-      <Field label={t("notes")}>
-        <textarea
-          value={form.notes}
-          onChange={(e) => setForm({ ...form, notes: e.target.value })}
-          rows={4}
-          className={inputCls}
-        />
-      </Field>
-      <label className="flex items-center gap-2 text-xs">
-        <input
-          type="checkbox"
-          checked={form.isPlaceholder}
-          onChange={(e) => setForm({ ...form, isPlaceholder: e.target.checked })}
-        />
-        {t("placeholderCheckbox")}
-      </label>
+          <label className="flex items-start gap-2 text-xs text-neutral-600">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={form.isPlaceholder}
+              onChange={(e) => setForm({ ...form, isPlaceholder: e.target.checked })}
+            />
+            {t("placeholderCheckbox")}
+          </label>
+        </div>
+      </section>
 
       {canManagePrivacy ? (
-        <label className="flex items-start gap-2 rounded border border-neutral-200 bg-neutral-50 p-2 text-xs">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={!!form.hidden}
-            onChange={(e) => setForm({ ...form, hidden: e.target.checked })}
-          />
-          <span>
-            <span className="font-medium">{t("hidePersonCheckbox")}</span>
-            <br />
-            <span className="text-neutral-500">{t("hidePersonHelp")}</span>
-          </span>
-        </label>
+        <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
+          <SectionHeader>{t("privacySection")}</SectionHeader>
+          <div className="space-y-3">
+            <label className="flex items-start gap-2 rounded-md border border-neutral-200 bg-neutral-50 p-2.5 text-xs">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={!!form.hidden}
+                onChange={(e) => setForm({ ...form, hidden: e.target.checked })}
+              />
+              <span>
+                <span className="font-medium">{t("hidePersonCheckbox")}</span>
+                <br />
+                <span className="text-neutral-500">{t("hidePersonHelp")}</span>
+              </span>
+            </label>
+            <HideFamilySection
+              treeId={treeId}
+              person={person}
+              indexes={indexes}
+              onBulkHide={onBulkHide}
+            />
+          </div>
+        </section>
       ) : null}
-
-        {canManagePrivacy ? (
-          <HideFamilySection
-            treeId={treeId}
-            person={person}
-            indexes={indexes}
-            onBulkHide={onBulkHide}
-          />
-        ) : null}
-      </div>
 
       <div className="border-t border-neutral-100">
         <TimelineSection treeId={treeId} personId={person.id} />
@@ -1432,13 +1458,15 @@ function EditForm({
         </div>
       </div>
 
-      <div className="border-t border-dashed border-neutral-200 px-4 py-4">
-        <DeletePersonButton
-          treeId={treeId}
-          personId={person.id}
-          personName={person.name}
-        />
-        <div className="pt-3 text-[10px] text-neutral-400">
+      <div className="border-t border-neutral-100 px-4 py-4">
+        <div className="rounded-md border border-red-200 bg-red-50/60 p-3">
+          <DeletePersonButton
+            treeId={treeId}
+            personId={person.id}
+            personName={person.name}
+          />
+        </div>
+        <div className="pt-3 text-right text-[10px] text-neutral-400">
           {person.updatedAt
             ? t("updatedAt", {
                 datetime: String(person.updatedAt).slice(0, 19).replace("T", " "),
@@ -1774,7 +1802,7 @@ function DeletePersonButton({
   }
 
   return (
-    <div className="mt-6 border-t border-dashed border-red-200 pt-3">
+    <div>
       <button
         type="button"
         onClick={() => {
@@ -1782,7 +1810,7 @@ function DeletePersonButton({
           setError(null);
           setConfirming(true);
         }}
-        className="text-xs font-medium text-red-600 underline hover:text-red-700"
+        className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-200"
       >
         {t("deleteThisPerson")}
       </button>
