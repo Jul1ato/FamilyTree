@@ -96,6 +96,23 @@ age -d -i ~/familytree-backup-key.txt familytree-YYYY-MM-DD.sql.gz.age \
       so a compromise of this repo's credentials doesn't also expose the
       backup archive.
 
+### Plaintext backups cleaned up (2026-08-01)
+
+The four dumps from 07-29 → 08-01 predated the encryption and sat in
+plaintext on the `backups` branch, each containing `COPY auth.users`
+(password hashes) plus the full dataset. They were archived to
+`familytree-private-data/db-backups-plaintext-archive/` (checksums and
+gzip integrity verified), re-committed as `.age`, verified to decrypt
+back to identical bytes, and the plaintext was purged from the branch's
+history with a force-push.
+
+- [ ] The local plaintext archive is a convenience copy — once you trust
+      the `.age` files, **delete
+      `familytree-private-data/db-backups-plaintext-archive/`**; it is
+      the last unencrypted copy of your auth data.
+- [ ] GitHub may retain the old plaintext blobs as unreachable objects.
+      Ask Support to purge them if you want that closed fully.
+
 ## 7. Monitoring & alerting
 
 - [ ] Supabase log drain (Settings → Log Drains) to your log sink.

@@ -36,11 +36,16 @@ jobs:
         run: npm run lint
 
       - name: Security regression tests
-        run: npx vitest run tests/security --reporter=basic
+        run: npx vitest run tests/security
 
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
+    # gitleaks-action reads the PR's commit list to scope its scan, which
+    # the default token can't do without this — it 403s otherwise.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
