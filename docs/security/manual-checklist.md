@@ -10,12 +10,18 @@ all four GitHub archives decrypt to byte-identical plaintext. A full
 recovery drill (fetch from `origin/backups` → age decrypt → gunzip →
 inspect) returned 13,324 person rows, 1 tree, 7 auth users.
 
-**2. Turn rate limiting on (10 min).** It is currently *disabled* — the
-app runs but every limiter fails open. Sign up free at upstash.com, create
-a Redis database (Frankfurt, to sit near Supabase), then paste its two
-REST values into Vercel → project `family-tree` → Settings → Environment
-Variables, for Production *and* Preview:
-`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. Redeploy. Details in §1.
+**2. ~~Turn rate limiting on~~ — DONE 2026-08-01.** Upstash Redis
+(`perfect-treefrog-112286`, Frankfurt, free tier) is live; both vars are
+set on Vercel Production and Preview and the limiter was verified to
+block after 10 of 13 attempts against the real database.
+
+> **Do not mark these Vercel vars as "sensitive."** This project deploys
+> prebuilt (`vercel pull` + `vercel build` in CI), and sensitive values
+> come back from `vercel pull` as the literal string `[SENSITIVE]`. That
+> broke a production deploy once. `lib/ratelimit.ts` now degrades to
+> "disabled" instead of throwing, and `tests/security/ratelimit-init.test.ts`
+> guards it, but the variables still need to be non-sensitive to actually
+> work in production.
 
 **3. Four Supabase toggles (3 min).** Dashboard → Authentication:
    - Providers → Email → **Minimum password length: 12**

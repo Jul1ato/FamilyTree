@@ -6,32 +6,65 @@ import { Redis } from "@upstash/redis";
 // so it must stay edge-safe: no pino (Node-only) — console.warn is the
 // lowest common denominator that works in both runtimes.
 
-const redis =
-  process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
-    ? new Redis({
-        url: process.env.UPSTASH_REDIS_REST_URL,
-        token: process.env.UPSTASH_REDIS_REST_TOKEN,
-      })
-    : null;
+// Constructing the client must never throw: this module is imported at the
+// top of API routes, so an exception here happens during `next build`'s
+// page-data collection and fails the whole deployment. That is exactly
+// what a misconfigured value did once — Vercel stores env vars marked
+// "sensitive" unreadable, so `vercel pull` handed the build the literal
+// string "[SENSITIVE]" as the URL and @upstash/redis threw on it.
+//
+// A rate limiter is a safety net, not a dependency. If it cannot be built,
+// log loudly and run without it rather than taking the app down.
+function createRedis(): Redis | null {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
 
-if (!redis) {
-  console.warn(
-    "[ratelimit] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN not set — rate limiting is disabled (failing open)."
-  );
+  if (!url || !token) {
+    console.warn(
+      "[ratelimit] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN not set — rate limiting is disabled (failing open)."
+    );
+    return null;
+  }
+  if (!url.startsWith("https://")) {
+    console.warn(
+      `[ratelimit] UPSTASH_REDIS_REST_URL is not an https URL (got ${JSON.stringify(
+        url.slice(0, 24)
+      )}…) — rate limiting is disabled (failing open). On Vercel, check the variable is NOT marked "sensitive": prebuilt CI builds read env values back via \`vercel pull\`, and sensitive ones come back as "[SENSITIVE]".`
+    );
+    return null;
+  }
+
+  try {
+    return new Redis({ url, token });
+  } catch (err) {
+    console.warn(
+      "[ratelimit] could not construct the Upstash client — rate limiting is disabled (failing open).",
+      err
+    );
+    return null;
+  }
 }
+
+const redis = createRedis();
 
 /**
  * Every limiter fails open (allows the request) if Redis is unreachable or
  * unconfigured — a limiter outage must never take the app down.
  */
 function makeLimiter(prefix: string, limit: number, windowSeconds: number) {
-  const limiter = redis
-    ? new Ratelimit({
+  let limiter: Ratelimit | null = null;
+  if (redis) {
+    try {
+      limiter = new Ratelimit({
         redis,
         limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
         prefix: `ratelimit:${prefix}`,
-      })
-    : null;
+      });
+    } catch (err) {
+      // Same reasoning as createRedis(): never fail the build/import.
+      console.warn(`[ratelimit] could not build the ${prefix} limiter`, err);
+    }
+  }
 
   return {
     limit: async (key: string): Promise<{ success: boolean }> => {
