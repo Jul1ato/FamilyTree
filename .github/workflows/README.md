@@ -48,8 +48,30 @@ size, contains `COPY public.persons` rows) so a broken dump fails the
 job instead of silently landing on the branch. Re-running the same day
 skips instead of duplicating.
 
-Restore: `zcat familytree-YYYY-MM-DD.sql.gz | psql "<new-project-session-pooler-url>"`
-(schema is also reproducible from `supabase/migrations/`).
+**The dump is encrypted with `age` before it is committed** — it covers
+the `auth` schema (password hashes) as well as living people's data, so
+plaintext on a branch is not acceptable. The job fails if the recipient
+secret `BACKUP_AGE_PUBLIC_KEY` is missing rather than writing plaintext.
+Files land as `familytree-YYYY-MM-DD.sql.gz.age`.
+
+Restore:
+
+```bash
+age -d -i ~/familytree-backup-key.txt familytree-YYYY-MM-DD.sql.gz.age \
+  | gunzip | psql "<new-project-session-pooler-url>"
+```
+
+(schema is also reproducible from `supabase/migrations/`). Key setup is
+in `docs/security/manual-checklist.md`.
+
+## verify-backup.yml
+
+Monthly (1st, 04:00 UTC) and on demand. Pulls the newest
+`*.sql.gz.age` off the `backups` branch, decrypts it with the CI-only
+age identity (`BACKUP_AGE_CI_PRIVATE_KEY`), restores it into a scratch
+Postgres 17 service container, and fails if `public.persons`, `trees`,
+or `relations` come back empty or missing. A backup that has never been
+restored is not a backup.
 
 ## deploy.yml
 

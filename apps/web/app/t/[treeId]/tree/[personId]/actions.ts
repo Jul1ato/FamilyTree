@@ -497,6 +497,15 @@ export async function deleteAuditPermanently(
     };
   }
 
+  // Irreversible: demand a fresh TOTP verification.
+  {
+    const { requireMfaStepUp } = await import("@/lib/auth/mfa-stepup");
+    const mfa = await requireMfaStepUp(db as unknown as SupabaseClient, {
+      fresh: true,
+    });
+    if (!mfa.ok) return { ok: false, error: "forbidden", message: mfa.message };
+  }
+
   const { data: membership } = await db
     .from("memberships")
     .select("role")
@@ -566,6 +575,15 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
       error: "forbidden",
       message: "You must be signed in.",
     };
+  }
+
+  // Irreversible bulk purge: demand a fresh TOTP verification.
+  {
+    const { requireMfaStepUp } = await import("@/lib/auth/mfa-stepup");
+    const mfa = await requireMfaStepUp(db as unknown as SupabaseClient, {
+      fresh: true,
+    });
+    if (!mfa.ok) return { ok: false, error: "forbidden", message: mfa.message };
   }
 
   const { data: membership } = await db

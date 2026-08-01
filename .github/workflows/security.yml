@@ -34,3 +34,41 @@ jobs:
 
       - name: ESLint
         run: npm run lint
+
+      - name: Security regression tests
+        run: npx vitest run tests/security --reporter=basic
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # gitleaks needs history to scan commits, not just the tip.
+          fetch-depth: 0
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  data-files:
+    name: No genealogical data committed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Backstop for the .gitignore rules: real .hzb/.MDB exports and the
+      # parsed JSON contain living people's personal data and must never
+      # re-enter the repo (see docs/security/incident-response.md).
+      - name: Fail on tracked PII data files
+        run: |
+          matches=$(git ls-files \
+            '*.hzb' '*.HZB' '*.mdb' '*.MDB' \
+            'familytree.json' 'parse-report.json')
+          if [ -n "$matches" ]; then
+            echo "::error::Genealogical data files must not be committed:"
+            echo "$matches"
+            exit 1
+          fi
+          echo "No PII data files tracked."

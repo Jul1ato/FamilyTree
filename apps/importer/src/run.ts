@@ -22,7 +22,12 @@ function parseArgs(argv: string[]): { file: string; tree: string; owner: string 
     else if (a === "--owner") args.owner = argv[++i];
   }
   return {
-    file: args.file || resolve(process.cwd(), "Demonstratie.MDB 20260410_2033-backup.hzb"),
+    // The sample backup holds real family data and lives outside the repo.
+    // Pass --file, or set HZB_SAMPLE_PATH to your private copy.
+    file:
+      args.file ||
+      process.env.HZB_SAMPLE_PATH ||
+      resolve(process.cwd(), "Demonstratie.MDB 20260410_2033-backup.hzb"),
     tree: args.tree || "De Groot family (demo)",
     owner: args.owner || requireEnv("IMPORT_OWNER_EMAIL"),
   };

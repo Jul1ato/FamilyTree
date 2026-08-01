@@ -45,10 +45,11 @@ hosted project (Dashboard → Authentication):
 - [ ] Leaked-password protection (HaveIBeenPwned) ON.
 - [ ] Email OTP expiry ≤ 3600s.
 - [ ] Refresh-token rotation + reuse detection ON.
-- [ ] **Storage → `person-avatars` bucket is PRIVATE.** If it is currently
-      public, flip it to private and tell the developer — the code must
-      switch `avatarPublicUrl` (`apps/web/lib/tree/fetch.ts`) to
-      `createSignedUrl`.
+- [ ] **Storage → `person-avatars` bucket: flip to PRIVATE** — it was
+      verified public on 2026-07-29. The app now serves avatars through
+      the membership-checked `/api/avatars/*` route, so flip the bucket
+      **after** this code is deployed to production (flipping earlier
+      breaks avatars on the old deployment; nothing else is affected).
 - [ ] Record each verified setting in `supabase/README.md` → "Hosted
       dashboard configuration" so drift is auditable.
 
@@ -60,7 +61,46 @@ hosted project (Dashboard → Authentication):
 - [ ] Rotate `RESEND_API_KEY` (Resend dashboard). Update Vercel env +
       `.env.local`.
 
-## 6. Monitoring & alerting
+## 6. Backup encryption keys (age)
+
+Backups now contain the `auth` schema (password hashes) and are encrypted
+before they touch the `backups` branch. `db-backup.yml` **fails** until
+the recipient key is configured.
+
+Generate the offline recovery key on your own machine:
+
+```bash
+brew install age
+age-keygen -o ~/familytree-backup-key.txt      # keep OFFLINE, back up on paper/USB
+grep 'public key' ~/familytree-backup-key.txt  # -> age1...
+```
+
+- [ ] Repo secret `BACKUP_AGE_PUBLIC_KEY` = that `age1...` public key.
+- [ ] Store `~/familytree-backup-key.txt` somewhere offline. **If this is
+      lost, every encrypted backup is unrecoverable.**
+
+Optional but recommended — a CI-only key so `verify-backup.yml` can prove
+restores work without ever touching the offline key:
+
+```bash
+age-keygen -o ci-key.txt
+```
+
+- [ ] Repo secret `BACKUP_AGE_CI_PUBLIC_KEY` = its public key.
+- [ ] Repo secret `BACKUP_AGE_CI_PRIVATE_KEY` = full contents of `ci-key.txt`.
+
+Restoring by hand:
+
+```bash
+age -d -i ~/familytree-backup-key.txt familytree-YYYY-MM-DD.sql.gz.age \
+  | gunzip | psql "<session-pooler-url>"
+```
+
+- [ ] Consider moving the `backups` branch to a **separate private repo**
+      so a compromise of this repo's credentials doesn't also expose the
+      backup archive.
+
+## 7. Monitoring & alerting
 
 - [ ] Supabase log drain (Settings → Log Drains) to your log sink.
 - [ ] Vercel → Observability → alerts on auth-failure spikes, elevated

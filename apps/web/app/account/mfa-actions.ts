@@ -21,6 +21,36 @@ export type MfaFactor = {
   createdAt: string;
 };
 
+/**
+ * Best-effort write to auth_events_audit. Resolves the acting user
+ * itself when the caller doesn't already have one (the caller may have
+ * just unenrolled the factor). Never throws.
+ */
+async function auditMfa(
+  event: "mfa_enrolled" | "mfa_unenrolled" | "mfa_challenge_failed",
+  metadata: Record<string, unknown>,
+  knownUserId?: string
+): Promise<void> {
+  const [{ recordAuthEvent }, { headers }] = await Promise.all([
+    import("@/lib/audit/auth-events"),
+    import("next/headers"),
+  ]);
+  let userId = knownUserId ?? null;
+  if (!userId) {
+    const db = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    userId = user?.id ?? null;
+  }
+  await recordAuthEvent({
+    event,
+    userId,
+    headers: await headers(),
+    metadata,
+  });
+}
+
 export async function listMfaFactors(): Promise<MfaFactor[]> {
   const db = await createSupabaseServerClient();
   const { data, error } = await db.auth.mfa.listFactors();
@@ -39,7 +69,8 @@ export type MfaEnrollResult =
   | {
       ok: true;
       factorId: string;
-      qrCodeSvg: string;
+      /** otpauth:// URI — rendered to a QR client-side (never injected as HTML). */
+      totpUri: string;
       secret: string;
     }
   | { ok: false; message: string };
@@ -69,7 +100,10 @@ export async function mfaStartEnrollment(): Promise<MfaEnrollResult> {
   return {
     ok: true,
     factorId: data.id,
-    qrCodeSvg: data.totp.qr_code,
+    // Deliberately NOT data.totp.qr_code: that is an SVG string that would
+    // have to be injected via dangerouslySetInnerHTML. The client renders
+    // this URI to a QR canvas instead, so no remote markup reaches the DOM.
+    totpUri: data.totp.uri,
     secret: data.totp.secret,
   };
 }
@@ -99,6 +133,7 @@ export async function mfaConfirmEnrollment(
   if (verify.error) {
     return { ok: false, message: verify.error.message };
   }
+  await auditMfa("mfa_enrolled", { factorId });
   revalidatePath("/account");
   return { ok: true };
 }
@@ -130,6 +165,7 @@ export async function mfaDisable(
   if (error) {
     return { ok: false, message: error.message };
   }
+  await auditMfa("mfa_unenrolled", { factorId }, user.id);
   revalidatePath("/account");
   return { ok: true };
 }
@@ -155,6 +191,7 @@ export async function mfaVerifyChallenge(
     code: cleaned,
   });
   if (verify.error) {
+    await auditMfa("mfa_challenge_failed", { reason: verify.error.message });
     return { ok: false, message: verify.error.message };
   }
   const {

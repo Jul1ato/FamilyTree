@@ -7,6 +7,7 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { limitByIp, personUpdateRateLimit } from "@/lib/ratelimit";
 import { getClientIp } from "@/lib/request-ip";
+import { rejectCrossSite, readJsonCapped } from "@/lib/api/csrf";
 
 // Person drawer save. Separate from GET /api/persons/[id] so that route
 // can stay on Edge while this one runs on Node (server actions / logger).
@@ -21,6 +22,9 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ personId: string }> }
 ) {
+  const crossSite = rejectCrossSite(req);
+  if (crossSite) return crossSite;
+
   const { personId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(personId)) {
     return NextResponse.json(
@@ -44,19 +48,13 @@ export async function PATCH(
     );
   }
 
-  let body: {
+  const parsedBody = await readJsonCapped<{
     treeId?: string;
     expectedUpdatedAt?: string;
     edits?: PersonEdits;
-  };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json(
-      { ok: false, error: "validation", message: "Invalid JSON body." } satisfies UpdatePersonResult,
-      { status: 400 }
-    );
-  }
+  }>(req);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.data;
 
   const treeId = typeof body.treeId === "string" ? body.treeId : "";
   const expectedUpdatedAt =

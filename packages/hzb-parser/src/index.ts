@@ -9,6 +9,7 @@ export {
   decodeHzb,
   extractMemoSection,
   resolveMemo,
+  looksLikeHzb,
 } from "./tables.js";
 export { parseHazaDate } from "./dates.js";
 export { parseCsvRow } from "./csv.js";

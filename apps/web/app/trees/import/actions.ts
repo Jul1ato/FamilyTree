@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { parseHzbBuffer } from "@familytree/hzb-parser";
+import { parseHzbBuffer, looksLikeHzb } from "@familytree/hzb-parser";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { seedTreeFromParse, type SeedReport } from "@/lib/import/seed";
@@ -28,6 +28,33 @@ export type CreateFromHzbResult =
   | { ok: false; error: "auth" | "validation" | "parse" | "unknown"; message: string };
 
 const MAX_BYTES = 15 * 1024 * 1024; // 15 MB — a bit more than the demo file
+
+// Hard ceiling on parse time. A crafted file that makes the parser
+// pathological must not pin the serverless function for its whole
+// timeout budget. The real 6MB backup parses in ~2s, so 30s is generous.
+const PARSE_TIMEOUT_MS = 30_000;
+
+/**
+ * The parser is synchronous, so a timeout can't interrupt it mid-run —
+ * but running it in a macrotask lets the race reject and free the request
+ * path even while the doomed parse finishes in the background.
+ */
+function parseWithTimeout(buf: Buffer): Promise<ReturnType<typeof parseHzbBuffer>> {
+  return Promise.race([
+    new Promise<ReturnType<typeof parseHzbBuffer>>((resolve, reject) => {
+      setTimeout(() => {
+        try {
+          resolve(parseHzbBuffer(buf));
+        } catch (err) {
+          reject(err);
+        }
+      }, 0);
+    }),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("hzb parse timed out")), PARSE_TIMEOUT_MS)
+    ),
+  ]);
+}
 
 export async function createTreeFromHzb(
   formData: FormData
@@ -73,7 +100,16 @@ export async function createTreeFromHzb(
   let parsed;
   try {
     const buf = Buffer.from(await file.arrayBuffer());
-    parsed = parseHzbBuffer(buf);
+    // Structural signature check before handing megabytes to the parser —
+    // rejects anything that isn't an HZB backup in microseconds.
+    if (!looksLikeHzb(buf)) {
+      return {
+        ok: false,
+        error: "parse",
+        message: "That doesn't look like a Haza-Data (.hzb) backup file.",
+      };
+    }
+    parsed = await parseWithTimeout(buf);
   } catch (err) {
     logger.warn({ err }, "hzb parse error");
     return {

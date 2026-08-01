@@ -5,10 +5,15 @@ import { resolve } from "node:path";
 import { parseHzbFile } from "../src/index.js";
 import { toCanonical } from "../src/canonical.js";
 
-const REAL_FILE = resolve(
-  new URL(".", import.meta.url).pathname,
-  "../../../Demonstratie.MDB 20260410_2033-backup.hzb"
-);
+// The real backup contains living people's data and is deliberately NOT
+// in the repo. Point HZB_SAMPLE_PATH at your private copy to run this
+// suite (see docs/security/manual-checklist.md); it skips otherwise.
+const REAL_FILE = process.env.HZB_SAMPLE_PATH
+  ? resolve(process.env.HZB_SAMPLE_PATH)
+  : resolve(
+      new URL(".", import.meta.url).pathname,
+      "../../../Demonstratie.MDB 20260410_2033-backup.hzb"
+    );
 
 // This suite is skipped when the real file isn't available (e.g. CI with
 // only the fixture). When it IS available, it locks in the key invariants

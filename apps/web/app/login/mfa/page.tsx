@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 export default async function MfaChallengePage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; force?: string }>;
 }) {
-  const { next = "/trees", error } = await searchParams;
+  const { next = "/trees", error, force } = await searchParams;
   const t = await getT();
 
   const db = await createSupabaseServerClient();
@@ -21,9 +21,10 @@ export default async function MfaChallengePage({
 
   // Only land here if a 2FA challenge is actually needed. If the user
   // ended up here without an unsatisfied AAL2 requirement, bounce back
-  // to where they were going.
+  // to where they were going. `force=1` skips the bounce — destructive
+  // actions require a *fresh* TOTP verification even at AAL2.
   const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal && aal.currentLevel === aal.nextLevel) {
+  if (aal && aal.currentLevel === aal.nextLevel && force !== "1") {
     redirect(next);
   }
 

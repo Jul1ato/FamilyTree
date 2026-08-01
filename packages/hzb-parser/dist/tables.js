@@ -1,5 +1,33 @@
 import { parseCsvRow } from "./csv.js";
 const TABLE_HEADER = /^([A-Z][A-Z_]+),(\d{10}),"(\d{2}-\d{2}-\d{4} \d{2}:\d{2}:\d{2})",(.+)$/;
+/**
+ * Cheap structural check that a buffer really is an .hzb backup, so
+ * upload paths can reject junk before handing megabytes to the parser.
+ *
+ * An .hzb starts with the 16-byte binary prefix (bytes 4-8 and 8-12 are
+ * the little-endian text/memo section lengths) immediately followed by
+ * the first CSV table header — e.g. `BEROEP,0000001215,"10-04-2026 ..."`.
+ * Requiring that header at offset 16, plus self-consistent section
+ * lengths, is enough to rule out anything that isn't this format.
+ */
+export function looksLikeHzb(buffer) {
+    // 16-byte prefix + a plausible first header line.
+    if (buffer.length < 64)
+        return false;
+    const textLen = buffer.readUInt32LE(4);
+    const memoLen = buffer.readUInt32LE(8);
+    if (textLen <= 0)
+        return false;
+    // Section lengths must fit the file (the trailer may be padded, so
+    // allow slack in the other direction only).
+    if (16 + textLen > buffer.length)
+        return false;
+    if (memoLen < 0 || 16 + textLen + memoLen > buffer.length + 4096)
+        return false;
+    // First table header must appear right after the prefix.
+    const firstLine = buffer.subarray(16, 16 + 512).toString("latin1").split("\r\n")[0] ?? "";
+    return TABLE_HEADER.test(firstLine);
+}
 export function decodeHzb(buffer) {
     // Skip the 16-byte Matlab-v4-ish binary prefix. After that, tables are
     // plain CP1252/Latin-1 text. Using "latin1" keeps every byte 1:1 so we

@@ -48,3 +48,26 @@ supabase db push             # push migrations to a linked remote project
 - **Symmetric relations** (partner, lives_with): a CHECK constraint
   canonicalizes the pair to `person1_id < person2_id`, preventing the
   duplicate-row class of bug the prior POC hit.
+
+## Hosted dashboard configuration (security checklist)
+
+`config.toml` only affects local dev. These settings live in the hosted
+project's dashboard and must be verified there; update this section
+whenever one changes so drift stays auditable.
+
+| Setting | Where | Required value | Verified |
+|---|---|---|---|
+| Password min length | Auth → Providers → Email | ≥ 12 | ☐ |
+| Leaked-password protection (HIBP) | Auth → Attack Protection | ON | ☐ |
+| CAPTCHA (Turnstile) | Auth → Attack Protection | ON, secret set | ☐ |
+| Email OTP expiry | Auth → Providers → Email | ≤ 3600s | ☐ |
+| Refresh token rotation | Auth → Sessions | ON | ☐ |
+| Refresh token reuse detection | Auth → Sessions | ON | ☐ |
+| `person-avatars` bucket | Storage → Buckets | **PRIVATE** | ☐ |
+
+Notes:
+- The app serves avatars via `/api/avatars/*` (membership-checked signed
+  URLs), so the bucket being private does not break anything **after**
+  the avatar-proxy code is deployed. Flip the bucket only after deploy.
+- Auth rate limits (Auth → Rate Limits) should stay at defaults or
+  tighter; the app adds its own per-IP/per-email limits on top.

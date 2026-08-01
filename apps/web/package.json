@@ -14,18 +14,24 @@
     "@familytree/hzb-parser": "file:../../packages/hzb-parser",
     "@react-email/components": "^1.0.12",
     "@react-email/render": "^2.0.8",
-    "@supabase/ssr": "^0.5.0",
+    "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.45.0",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.0",
-    "next": "^15.0.0",
+    "next": "^15.5.22",
     "pino": "^10.3.1",
+    "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "relatives-tree": "^3.2.2",
     "resend": "^6.12.3",
     "standardwebhooks": "^1.0.0",
     "zod": "^4.3.6"
+  },
+  "// overrides": "next 15.x still pins postcss 8.4.31 and sharp 0.34.x, both with high-severity advisories (postcss XSS/path-traversal, sharp/libvips CVE-2026-33327 et al). npm audit fix would downgrade next to 9.x; forcing the patched transitives is the correct remediation. Drop these once next ships them itself.",
+  "overrides": {
+    "postcss": "^8.5.25",
+    "sharp": "^0.35.3"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.5",

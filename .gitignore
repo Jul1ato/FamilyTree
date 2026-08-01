@@ -23,6 +23,15 @@ npm-debug.log*
 .idea/
 *.swp
 
+# Real genealogical data — never commit. These contain living people's
+# personal data; keep them in the private archive outside the repo and
+# point HZB_SAMPLE_PATH at your copy.
+*.hzb
+*.MDB
+*.mdb
+familytree.json
+parse-report.json
+
 # Testing
 coverage/
 apps/web/lib/tree/pedigree-v3/__tests__/fixtures/julian-payload.json

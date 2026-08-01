@@ -18,14 +18,28 @@ jobs:
           ref: backups
           fetch-depth: 1
 
-      - name: Install postgresql-client-17
+      - name: Install postgresql-client-17 and age
         run: |
           sudo apt-get update
-          sudo apt-get install -y wget gnupg
+          sudo apt-get install -y wget gnupg age
           sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
           wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
           sudo apt-get update
           sudo apt-get install -y postgresql-client-17
+
+      # The dump covers public + auth. The auth schema contains password
+      # hashes and email addresses, and public contains living people's
+      # genealogical data — so the artifact committed to the branch MUST
+      # be encrypted. Fail the job rather than write plaintext.
+      - name: Require encryption recipient
+        env:
+          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+        run: |
+          if [ -z "$AGE_RECIPIENT" ]; then
+            echo "BACKUP_AGE_PUBLIC_KEY is not set — refusing to write an unencrypted backup."
+            echo "See docs/security/manual-checklist.md for how to generate the key pair."
+            exit 1
+          fi
 
       - name: Dump database
         env:
@@ -33,8 +47,9 @@ jobs:
         run: |
           FILE="familytree-$(date -u +%F).sql.gz"
           echo "FILE=$FILE" >> "$GITHUB_ENV"
+          echo "ENC_FILE=$FILE.age" >> "$GITHUB_ENV"
 
-          if [ -f "$FILE" ]; then
+          if [ -f "$FILE.age" ]; then
             echo "Backup for today already exists, skipping dump."
             echo "SKIP=1" >> "$GITHUB_ENV"
             exit 0
@@ -44,6 +59,7 @@ jobs:
             --schema=public --schema=auth --no-owner --no-privileges \
             | gzip > "$FILE"
 
+      # Runs on the plaintext, before encryption.
       - name: Sanity check dump
         if: env.SKIP != '1'
         run: |
@@ -60,11 +76,34 @@ jobs:
             exit 1
           fi
 
+      # Two recipients: the offline recovery key (whose private half never
+      # leaves the owner's machine) and, when configured, a CI-only key so
+      # verify-backup.yml can prove the archive is restorable. Losing the
+      # CI key costs nothing; the offline key stays the root of recovery.
+      - name: Encrypt dump
+        if: env.SKIP != '1'
+        env:
+          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+          AGE_CI_RECIPIENT: ${{ secrets.BACKUP_AGE_CI_PUBLIC_KEY }}
+        run: |
+          RECIPIENTS="-r $AGE_RECIPIENT"
+          if [ -n "$AGE_CI_RECIPIENT" ]; then
+            RECIPIENTS="$RECIPIENTS -r $AGE_CI_RECIPIENT"
+          fi
+          age $RECIPIENTS -o "$ENC_FILE" "$FILE"
+
+          # Never let the plaintext reach the commit.
+          rm -f "$FILE"
+
+          test -s "$ENC_FILE"
+          head -c 22 "$ENC_FILE" | grep -q "age-encryption.org" \
+            || { echo "Encrypted file has no age header, failing."; exit 1; }
+
       - name: Commit and push backup
         if: env.SKIP != '1'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "$FILE"
-          git commit -m "Backup: $FILE"
+          git add "$ENC_FILE"
+          git commit -m "Backup: $ENC_FILE"
           git push origin backups

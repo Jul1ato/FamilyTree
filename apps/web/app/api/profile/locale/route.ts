@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileLocaleRateLimit } from "@/lib/ratelimit";
+import { rejectCrossSite, readJsonCapped } from "@/lib/api/csrf";
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => null)) as {
-    locale?: string;
-  } | null;
-  const locale = body?.locale;
+  const crossSite = rejectCrossSite(req);
+  if (crossSite) return crossSite;
+
+  const parsed = await readJsonCapped<{ locale?: string }>(req, 1024);
+  if (!parsed.ok) return parsed.response;
+  const locale = parsed.data?.locale;
   if (locale !== "nl" && locale !== "en") {
     return NextResponse.json({ ok: false, error: "bad_locale" }, { status: 400 });
   }

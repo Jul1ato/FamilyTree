@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { QRCodeSVG } from "qrcode.react";
 import { useT } from "@/lib/i18n/context";
 import {
   mfaStartEnrollment,
@@ -23,7 +24,7 @@ export function MfaSection({ factors }: Props) {
 
   const [enrollment, setEnrollment] = useState<{
     factorId: string;
-    qrCodeSvg: string;
+    totpUri: string;
     secret: string;
   } | null>(null);
   const [code, setCode] = useState("");
@@ -41,7 +42,7 @@ export function MfaSection({ factors }: Props) {
       if (result.ok) {
         setEnrollment({
           factorId: result.factorId,
-          qrCodeSvg: result.qrCodeSvg,
+          totpUri: result.totpUri,
           secret: result.secret,
         });
       } else {
@@ -170,10 +171,9 @@ export function MfaSection({ factors }: Props) {
             <li>{t("twoFactorStep3")}</li>
           </ol>
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-            <div
-              className="rounded-md border border-neutral-200 bg-white p-2"
-              dangerouslySetInnerHTML={{ __html: enrollment.qrCodeSvg }}
-            />
+            <div className="rounded-md border border-neutral-200 bg-white p-2">
+              <QRCodeSVG value={enrollment.totpUri} size={160} level="M" />
+            </div>
             <div className="min-w-0 flex-1">
               <div className="mb-1 text-[10px] uppercase tracking-wide text-neutral-500">
                 {t("manualKey")}

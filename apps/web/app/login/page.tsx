@@ -145,7 +145,14 @@ export default async function LoginPage({
       password,
       options: { captchaToken },
     });
+    const { recordAuthEvent } = await import("@/lib/audit/auth-events");
     if (error) {
+      await recordAuthEvent({
+        event: "login_failure",
+        email,
+        headers: h,
+        metadata: { reason: error.message },
+      });
       redirect(
         `/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`
       );
@@ -161,6 +168,12 @@ export default async function LoginPage({
       data: { user },
     } = await db.auth.getUser();
     if (!user) redirect("/login");
+    await recordAuthEvent({
+      event: "login_success",
+      userId: user.id,
+      email: user.email ?? null,
+      headers: h,
+    });
     const { resolvePostAuthDestination } = await import(
       "@/lib/auth/post-auth-destination"
     );

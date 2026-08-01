@@ -79,6 +79,13 @@ export default async function ForgotPasswordPage({
       redirectTo,
       captchaToken,
     });
+    const { recordAuthEvent } = await import("@/lib/audit/auth-events");
+    await recordAuthEvent({
+      event: "password_reset_requested",
+      email,
+      headers: h,
+      metadata: resetError ? { error: resetError.message } : undefined,
+    });
     if (resetError) {
       await forgotPasswordDedupe.clear(email);
       redirect(

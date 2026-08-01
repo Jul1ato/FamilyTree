@@ -48,6 +48,46 @@ async function requireMemberManager(treeId: string): Promise<
   return { ok: true, userId: user.id, role };
 }
 
+/**
+ * Mirror a privileged membership change into auth_events_audit, which
+ * carries the actor's IP/user-agent (membership_audit does not) and is
+ * unwritable from the client. Best-effort — never blocks the action.
+ */
+async function recordMembershipAuthEvent(
+  event: "member_removed" | "member_role_changed",
+  treeId: string,
+  actorId: string,
+  metadata: Record<string, unknown>
+): Promise<void> {
+  const [{ recordAuthEvent }, { headers }] = await Promise.all([
+    import("@/lib/audit/auth-events"),
+    import("next/headers"),
+  ]);
+  await recordAuthEvent({
+    event,
+    userId: actorId,
+    treeId,
+    headers: await headers(),
+    metadata,
+  });
+}
+
+/**
+ * MFA gate for privileged mutations. `fresh` demands a recent TOTP
+ * verification (destructive ops: member removal, role changes).
+ */
+async function requireMfa(
+  fresh = false
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const db = await createSupabaseServerClient();
+  const { requireMfaStepUp } = await import("@/lib/auth/mfa-stepup");
+  const result = await requireMfaStepUp(
+    db as unknown as import("@supabase/supabase-js").SupabaseClient,
+    { fresh }
+  );
+  return result.ok ? { ok: true } : { ok: false, message: result.message };
+}
+
 /** Tree creator from trees.owner_id — protected even if membership.role was demoted. */
 async function getTreeOwnerId(
   treeId: string
@@ -102,6 +142,9 @@ export async function createInvite(
       message: "Only the tree owner can invite someone as admin.",
     };
   }
+
+  const mfa = await requireMfa();
+  if (!mfa.ok) return { ok: false, error: "forbidden", message: mfa.message };
 
   const { success: rlOk } = await inviteRateLimit.limit(gate.userId);
   if (!rlOk) {
@@ -170,6 +213,9 @@ export async function revokeInvite(
   if (!gate.ok) {
     return { ok: false, error: "forbidden", message: gate.message };
   }
+
+  const mfa = await requireMfa();
+  if (!mfa.ok) return { ok: false, error: "forbidden", message: mfa.message };
 
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();
@@ -480,6 +526,10 @@ export async function removeMember(
   const gate = await requireMemberManager(treeId);
   if (!gate.ok) return { ok: false, message: gate.message };
 
+  // Destructive: demand a fresh TOTP verification.
+  const mfa = await requireMfa(true);
+  if (!mfa.ok) return { ok: false, message: mfa.message };
+
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();
 
@@ -522,6 +572,9 @@ export async function removeMember(
     event: "member_removed",
   }).then(({ error: auditErr }) => {
     if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+  });
+  await recordMembershipAuthEvent("member_removed", treeId, gate.userId, {
+    targetId: userId,
   });
 
   revalidateTag(`members:${treeId}`);
@@ -613,6 +666,10 @@ export async function changeMemberRole(
   const gate = await requireMemberManager(treeId);
   if (!gate.ok) return { ok: false, message: gate.message };
 
+  // Destructive: demand a fresh TOTP verification.
+  const mfa = await requireMfa(true);
+  if (!mfa.ok) return { ok: false, message: mfa.message };
+
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();
 
@@ -659,6 +716,10 @@ export async function changeMemberRole(
     new_role: newRole,
   }).then(({ error: auditErr }) => {
     if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+  });
+  await recordMembershipAuthEvent("member_role_changed", treeId, gate.userId, {
+    targetId: userId,
+    newRole,
   });
 
   revalidateTag(`members:${treeId}`);

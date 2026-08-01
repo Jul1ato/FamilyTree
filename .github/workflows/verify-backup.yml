@@ -1,0 +1,106 @@
+name: Verify backup restore
+
+# A backup that has never been restored is not a backup. Monthly, this
+# takes the newest archive off the `backups` branch, decrypts it with the
+# CI-only age identity, restores it into a throwaway Postgres, and asserts
+# the genealogical tables actually came back with rows in them.
+
+on:
+  schedule:
+    - cron: "0 4 1 * *" # 04:00 UTC on the 1st of each month
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: verify
+          POSTGRES_DB: verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout backups branch
+        uses: actions/checkout@v4
+        with:
+          ref: backups
+          fetch-depth: 1
+
+      - name: Install age and postgresql-client-17
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg age
+          sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Decrypt newest backup
+        env:
+          AGE_CI_KEY: ${{ secrets.BACKUP_AGE_CI_PRIVATE_KEY }}
+        run: |
+          if [ -z "$AGE_CI_KEY" ]; then
+            echo "BACKUP_AGE_CI_PRIVATE_KEY is not set — cannot verify restores."
+            echo "See docs/security/manual-checklist.md (backup key pairs)."
+            exit 1
+          fi
+
+          NEWEST=$(ls -1 familytree-*.sql.gz.age 2>/dev/null | sort | tail -1)
+          if [ -z "$NEWEST" ]; then
+            echo "No encrypted backups found on the backups branch."
+            exit 1
+          fi
+          echo "Verifying $NEWEST"
+
+          printf '%s\n' "$AGE_CI_KEY" > ci-key.txt
+          age -d -i ci-key.txt -o backup.sql.gz "$NEWEST"
+          rm -f ci-key.txt
+
+          gunzip -t backup.sql.gz
+
+      - name: Restore into scratch Postgres
+        env:
+          PGPASSWORD: verify
+        run: |
+          # The dump references the `auth` schema's roles/extensions that a
+          # bare Postgres lacks; restore is best-effort on those and strict
+          # on public, which is what we actually assert below.
+          psql -h localhost -U postgres -d verify -v ON_ERROR_STOP=0 \
+            -c "create schema if not exists auth; create extension if not exists pgcrypto;"
+
+          zcat backup.sql.gz | psql -h localhost -U postgres -d verify -v ON_ERROR_STOP=0 \
+            > restore.log 2>&1 || true
+
+          tail -20 restore.log
+
+      - name: Assert data came back
+        env:
+          PGPASSWORD: verify
+        run: |
+          fail=0
+          for table in persons trees relations; do
+            count=$(psql -h localhost -U postgres -d verify -tAc \
+              "select count(*) from public.$table" 2>/dev/null || echo "ERR")
+            echo "public.$table -> $count"
+            if [ "$count" = "ERR" ] || [ "$count" -eq 0 ] 2>/dev/null; then
+              echo "::error::public.$table restored with no rows (or is missing)"
+              fail=1
+            fi
+          done
+          exit $fail
+
+      - name: Scrub restored data
+        if: always()
+        run: rm -f backup.sql.gz restore.log
