@@ -33,7 +33,7 @@ jobs:
 
     steps:
       - name: Checkout backups branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: backups
           fetch-depth: 1

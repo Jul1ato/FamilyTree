@@ -15,7 +15,7 @@ jobs:
         working-directory: apps/web
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -47,7 +47,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # gitleaks needs history to scan commits, not just the tip.
           fetch-depth: 0
@@ -61,7 +61,7 @@ jobs:
     name: No genealogical data committed
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Backstop for the .gitignore rules: real .hzb/.MDB exports and the
       # parsed JSON contain living people's personal data and must never

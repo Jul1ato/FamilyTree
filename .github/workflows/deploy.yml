@@ -13,7 +13,7 @@ jobs:
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Vercel Hobby blocks deployments whose git commit author isn't the
       # team owner, even when deploying via CLI/token (not just the native
