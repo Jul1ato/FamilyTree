@@ -106,13 +106,51 @@ age -d -i ~/familytree-backup-key.txt familytree-YYYY-MM-DD.sql.gz.age \
 - [ ] Vercel → Observability → alerts on auth-failure spikes, elevated
       429 rates, and 5xx bursts → email/Slack.
 
-## 7. Git history rewrite aftermath (after Phase 4.1 force-push)
+## 8. Git history rewrite — done for `main`, NOT for other branches
 
-- [ ] Every other clone of the repo must be re-cloned (not pulled).
-- [ ] If the repo was ever public on GitHub: old commits can persist via
-      forks/PR refs — contact GitHub support to purge cached objects.
+On 2026-08-01 `git filter-repo` purged these from **every local ref**:
 
-## 8. External validation (optional, for the last mile)
+- `Demonstratie.MDB 20260410_2033-backup.hzb`
+- `familytree.json`
+- `parse-report.json`
+
+Archived first (checksums verified) to
+`~/HOME_ALL/Business_Home/familytree-private-data/`. A pre-rewrite bundle
+of the whole repo is at
+`~/HOME_ALL/Business_Home/familytree-prerewrite-backup-20260801-154545.bundle`
+— **it still contains the PII**, so keep it private or delete it once
+you're confident the rewrite is good.
+
+Only `main` was force-pushed. **These remote branches still carry the
+files in their history:**
+
+- [ ] `ia`
+- [ ] `v6/algorithm`
+- [ ] `v6/spike`
+- [ ] `v6/prep`
+- [ ] `v6/match-framework`
+- [ ] `fix/import-widths`
+- [ ] `v4/baseline`
+
+Until they are force-pushed (their local copies are already rewritten) or
+deleted from GitHub, the data is still reachable there. To finish:
+
+```bash
+git push --force origin ia v6/algorithm v6/spike v6/prep \
+  v6/match-framework fix/import-widths v4/baseline
+# or, if they are finished spikes:
+git push origin --delete v6/algorithm v6/spike v6/prep v6/match-framework
+```
+
+Aftermath:
+
+- [ ] Every other clone of the repo must be re-cloned (not pulled) —
+      pulling will merge the old PII-bearing history straight back in.
+- [ ] Old commits can persist on GitHub in PR refs and forks even after a
+      force-push. Ask GitHub Support to purge cached views/unreachable
+      objects, especially if the repo was ever public.
+
+## 9. External validation (optional, for the last mile)
 
 - [ ] Work through the OWASP ASVS L2 checklist in `docs/security/`.
 - [ ] Consider a third-party penetration test.
