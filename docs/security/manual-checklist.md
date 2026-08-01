@@ -1,5 +1,42 @@
 # Security hardening — manual steps (dashboards & accounts)
 
+## START HERE — do these four, in this order (~20 min total)
+
+Everything else in this file is either already done or can wait.
+
+**1. Protect the backup key (5 min).** Copy
+`~/HOME_ALL/Business_Home/familytree-private-data/familytree-backup-key.txt`
+into your password manager (or a USB stick). Then delete the folder
+`familytree-private-data/db-backups-plaintext-archive/` — it is the last
+unencrypted copy of your users' password hashes. Details in §6.
+
+**2. Turn rate limiting on (10 min).** It is currently *disabled* — the
+app runs but every limiter fails open. Sign up free at upstash.com, create
+a Redis database (Frankfurt, to sit near Supabase), then paste its two
+REST values into Vercel → project `family-tree` → Settings → Environment
+Variables, for Production *and* Preview:
+`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. Redeploy. Details in §1.
+
+**3. Four Supabase toggles (3 min).** Dashboard → Authentication:
+   - Providers → Email → **Minimum password length: 12**
+   - Attack Protection → **Leaked password protection: ON**
+   - Sessions → **Refresh token rotation: ON** + **Reuse detection: ON**
+
+**4. Close three Dependabot PRs (1 min).** The `eslint 10`, `next 16` and
+`typescript 7` ones fail CI for real reasons (breaking majors). Close them.
+Merge the grouped minor/patch PR if you like.
+
+### Not urgent — pick up whenever
+
+- Cloudflare Turnstile / CAPTCHA (§2) — nice-to-have once rate limiting is on.
+- Vercel WAF rules (§3) — may not exist on your plan tier.
+- Purging the PII from the seven other branches (§8).
+- Secret rotation (§5) — only needed if you think a key leaked.
+- Moving backups off GitHub to object storage — see
+  "Backup storage: when to move off git" at the end of this file.
+
+---
+
 Code-side hardening is committed in the repo; the items below can only be
 done in external dashboards. Check them off as you complete them.
 
@@ -45,11 +82,11 @@ hosted project (Dashboard → Authentication):
 - [ ] Leaked-password protection (HaveIBeenPwned) ON.
 - [ ] Email OTP expiry ≤ 3600s.
 - [ ] Refresh-token rotation + reuse detection ON.
-- [ ] **Storage → `person-avatars` bucket: flip to PRIVATE** — it was
-      verified public on 2026-07-29. The app now serves avatars through
-      the membership-checked `/api/avatars/*` route, so flip the bucket
-      **after** this code is deployed to production (flipping earlier
-      breaks avatars on the old deployment; nothing else is affected).
+- [x] **Storage → `person-avatars` bucket is PRIVATE** — done 2026-08-01
+      via the Storage API, after the `/api/avatars/*` proxy was deployed.
+      Verified: signed URLs still serve the images, and the anonymous
+      `/object/public/...` URLs now return 400. (A cached 200 right after
+      the flip is CDN staleness, not a failure.)
 - [ ] Record each verified setting in `supabase/README.md` → "Hosted
       dashboard configuration" so drift is auditable.
 
@@ -167,3 +204,34 @@ Aftermath:
 
 - [ ] Work through the OWASP ASVS L2 checklist in `docs/security/`.
 - [ ] Consider a third-party penetration test.
+
+## Backup storage: when to move off git
+
+The nightly dump is age-encrypted, so the data itself is safe from anyone
+who merely reads the repo. Two known weaknesses, neither urgent today:
+
+1. `BACKUP_AGE_CI_PRIVATE_KEY` lives in the same repo as the ciphertext,
+   so anyone who can push a workflow can decrypt everything. Delete that
+   secret (and `verify-backup.yml`) if you would rather verify restores by
+   hand; the encryption is only as strong as that key's separation.
+2. Git cannot prune. Encrypted blobs do not delta-compress, so the repo
+   grows ~2.3 MB/day — roughly 0.8 GB/year, 4.2 GB in five years — and
+   every clone pulls all of it. There is no way to apply a retention
+   policy without another history rewrite.
+
+**Trigger to act:** when `.git` approaches ~1 GB, or when the app holds
+data for people outside the family. At that point move the upload target
+from the `backups` branch to object storage (Cloudflare R2 or Backblaze
+B2), keeping the age encryption exactly as it is, and using:
+
+- **write-only credentials** — PUT but not DELETE, so a stolen CI token
+  cannot erase the archive (today a force-push can, and did, twice);
+- **object lock / versioning** for real immutability;
+- **lifecycle rules** for retention (e.g. 30 daily, 12 weekly, 12 monthly)
+  without rewriting history;
+- an EU bucket, so the data stays in the same jurisdiction as the
+  Frankfurt Supabase project.
+
+Separately, Supabase Pro adds managed daily backups and Point-in-Time
+Recovery as an add-on. That converts "we lose up to 24 hours" into "we
+lose seconds" — worth it once an evening of data entry is painful to redo.
