@@ -58,6 +58,7 @@ import {
 import { PersonCard } from "@/components/tree/PersonCard";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
 import { useT } from "@/lib/i18n/context";
+import type { TranslationKey } from "@/lib/i18n/translations";
 
 // Drawer is dynamically imported so its ~70KB chunk doesn't block the
 // initial canvas paint. The side-effected import below kicks the chunk
@@ -120,37 +121,36 @@ function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
 }
 
-// Filter dropdown choices, in display order. Each option carries a
-// one-paragraph description rendered by the per-row info button so
-// users can tell the four modes apart without leaving the toolbar.
+// Filter dropdown choices, in display order. Labels and descriptions are
+// translation keys, not literals — this toolbar is customer-facing and the
+// default locale is Dutch. Each option carries a one-paragraph description
+// rendered by the per-row info button so users can tell the four modes
+// apart without leaving the toolbar; the wording describes what the family
+// looks like, not how the filter is implemented.
 const FILTER_OPTIONS: ReadonlyArray<{
   value: FilterMode;
-  label: string;
-  description: string;
+  labelKey: TranslationKey;
+  descriptionKey: TranslationKey;
 }> = [
   {
     value: "production",
-    label: "Production",
-    description:
-      "Strict ahnentafel + immediate family. Shows the focused person, their direct ancestors (up to the Up slider) and descendants (Down slider), plus siblings, partners, and partners' ancestors. Cousins, aunts, and uncles are dropped — same scope as the framework tree's default view.",
+    labelKey: "toolbarViewClose",
+    descriptionKey: "toolbarViewCloseDesc",
   },
   {
     value: "extended",
-    label: "Extended",
-    description:
-      "Focal plus every blood relative (anyone reachable via parent/child links in either direction) and any partner of those relatives who shares a child with someone in the blood set. Brings in cousins and step-relatives by marriage.",
+    labelKey: "toolbarViewExtended",
+    descriptionKey: "toolbarViewExtendedDesc",
   },
   {
     value: "strict-lineage",
-    label: "Strict lineage",
-    description:
-      "Focal plus all transitive ancestors and all transitive descendants — the pure parent/child chain in both directions. No siblings, no partners, no in-laws.",
+    labelKey: "toolbarViewDirect",
+    descriptionKey: "toolbarViewDirectDesc",
   },
   {
     value: "everyone",
-    label: "Everyone",
-    description:
-      "Every person in the tree, including unconnected branches and persons not related to the focused one. Slowest to render on large trees.",
+    labelKey: "toolbarViewEveryone",
+    descriptionKey: "toolbarViewEveryoneDesc",
   },
 ];
 
@@ -816,6 +816,10 @@ export function FamilyTreeViewerV6({
     };
   }, [base, currentFocusId]);
 
+  // Hoisted out of the memo body: useT() hands back a fresh closure every
+  // render, so depending on `t` itself would recompute the search on every
+  // render. The resolved string is stable per locale.
+  const unnamedLabel = t("unnamed");
   const searchResults = useMemo(() => {
     if (!base) return [];
     const q = queryDeferred.trim().toLowerCase();
@@ -829,13 +833,13 @@ export function FamilyTreeViewerV6({
       if (p.death && typeof p.death === "string") years.push(p.death.slice(0, 4));
       out.push({
         id: p.id,
-        name: p.name || "(unnamed)",
+        name: p.name || unnamedLabel,
         sub: years.join("–"),
       });
       if (out.length >= 20) break;
     }
     return out;
-  }, [base, queryDeferred]);
+  }, [base, queryDeferred, unnamedLabel]);
 
   const counts = useMemo(() => {
     if (!base) return null;
@@ -1594,261 +1598,260 @@ export function FamilyTreeViewerV6({
     return out;
   }, [layoutState, base, currentFocusId, navigateToFocus, viewVer]);
 
-  if (error) return <div className="p-4 text-red-600">Error: {error}</div>;
+  if (error) {
+    return (
+      <div className="p-4 text-sm text-red-600">
+        <p className="font-medium">{t("treeErrorTitle")}</p>
+        <p className="mt-1 text-neutral-600">{t("treeErrorBody")}</p>
+        {/* Raw message kept, quietly, so a support screenshot still
+            carries the technical cause. */}
+        <p className="mt-2 font-mono text-[11px] text-neutral-400">{error}</p>
+      </div>
+    );
+  }
   if (!base || !counts) {
-    return <div className="p-4 text-sm text-neutral-500">Loading…</div>;
+    return <div className="p-4 text-sm text-neutral-500">{t("loadingTree")}</div>;
   }
   if (!layoutState || !edgePaths) {
-    return <div className="p-4 text-sm text-neutral-500">Computing layout…</div>;
+    return (
+      <div className="p-4 text-sm text-neutral-500">{t("computingLayout")}</div>
+    );
   }
 
   const focusedPerson = base.indexes.personById.get(currentFocusId);
+  const activeFilter =
+    FILTER_OPTIONS.find((o) => o.value === mode) ?? FILTER_OPTIONS[0];
+  // Only the "close family" view walks a bounded number of generations —
+  // the other three always take the whole reachable tree. Rather than
+  // letting the sliders sit there doing nothing, disable them and say why.
+  const generationsApply = mode === "production";
 
   return (
     <div className="flex flex-row" style={{ height: "calc(100vh - 50px)" }}>
       <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 bg-white px-4 py-2 text-xs text-neutral-700">
-        <span className="flex items-center gap-1">
-          <span className="font-semibold">V6 layout</span>
-          <InfoButton
-            ariaLabel="About the V6 layout"
-            text="V6 is the new pedigree renderer. Layout runs in a Web Worker so panning and zooming stay smooth on large trees, and the Up / Down sliders control how many generations show above and below the focused person. Click any card to focus and open its details."
-            side="bottom"
-          />
-        </span>
-
-        <span className="text-neutral-300">|</span>
-        <div className="relative">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search persons…"
-            className="rounded border border-neutral-300 bg-white px-2 py-0.5 text-xs"
-            style={{ width: 180 }}
-          />
-          {searchResults.length > 0 ? (
-            <ul className="absolute left-0 top-full z-20 mt-1 max-h-64 w-72 overflow-auto rounded border border-neutral-300 bg-white shadow-lg">
-              {searchResults.map((r) => (
-                <li key={r.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuery("");
-                      navigateToFocus(r.id);
-                    }}
-                    className="flex w-full items-baseline justify-between gap-2 px-2 py-1 text-left text-xs hover:bg-neutral-100"
-                  >
-                    <span className="truncate">{r.name}</span>
-                    {r.sub ? (
-                      <span className="shrink-0 text-neutral-500">{r.sub}</span>
-                    ) : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-
-        <span className="text-neutral-300">|</span>
-        <div className="flex items-center gap-1">
-          <span className="text-neutral-500">Filter:</span>
-          <div ref={filterRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setFilterOpen((o) => !o)}
-              aria-haspopup="listbox"
-              aria-expanded={filterOpen}
-              className="flex items-center gap-1 rounded border border-neutral-300 bg-white px-2 py-0.5 hover:bg-neutral-50"
+      {/* Toolbar. Two rows: the controls a family member actually touches on
+          top, a quiet status line underneath. Engine version, render
+          timings, edge counts and lint are developer signals — they moved
+          into the ?diag=1 row so the customer-facing bar reads as a product
+          rather than a debug console. */}
+      <div className="border-b border-neutral-200 bg-white">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-[13px] text-neutral-700">
+          <div className="relative">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"
             >
-              <span>
-                {FILTER_OPTIONS.find((o) => o.value === mode)?.label ?? mode}
-              </span>
-              <span className="text-neutral-400">▾</span>
-            </button>
-            {filterOpen ? (
-              <ul
-                role="listbox"
-                className="absolute left-0 top-full z-30 mt-1 w-72 overflow-visible rounded border border-neutral-300 bg-white py-1 shadow-lg"
-              >
-                {FILTER_OPTIONS.map((opt) => {
-                  const count =
-                    opt.value === "production"
-                      ? null
-                      : opt.value === "extended"
-                        ? counts.extended
-                        : opt.value === "strict-lineage"
-                          ? counts.strictLineage
-                          : counts.everyone;
-                  return (
-                    <FilterOptionRow
-                      key={opt.value}
-                      label={opt.label}
-                      count={count}
-                      description={opt.description}
-                      active={mode === opt.value}
-                      onSelect={() => {
-                        setMode(opt.value);
-                        setFilterOpen(false);
+              <circle cx="9" cy="9" r="5.5" />
+              <path d="M13.2 13.2 17.5 17.5" strokeLinecap="round" />
+            </svg>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("toolbarSearchPlaceholder")}
+              aria-label={t("toolbarSearchPlaceholder")}
+              className="w-52 rounded-md border border-neutral-300 bg-white py-1.5 pl-8 pr-2.5 text-[13px] text-neutral-800 shadow-sm outline-none placeholder:text-neutral-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+            />
+            {searchResults.length > 0 ? (
+              <ul className="absolute left-0 top-full z-20 mt-1 max-h-64 w-72 overflow-auto rounded-md border border-neutral-200 bg-white py-1 shadow-lg">
+                {searchResults.map((r) => (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery("");
+                        navigateToFocus(r.id);
                       }}
-                    />
-                  );
-                })}
+                      className="flex w-full items-baseline justify-between gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-neutral-50"
+                    >
+                      <span className="truncate">{r.name}</span>
+                      {r.sub ? (
+                        <span className="shrink-0 text-neutral-500">
+                          {r.sub}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
               </ul>
             ) : null}
           </div>
-        </div>
 
-        <span className="text-neutral-300">|</span>
-        <span className="flex items-center gap-1">
-          <label className="flex items-center gap-1">
-            <span className="text-neutral-500">Up:</span>
-            <input
-              type="range"
+          <ToolbarDivider />
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-neutral-500">{t("toolbarViewLabel")}</span>
+            <div ref={filterRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setFilterOpen((o) => !o)}
+                aria-haspopup="listbox"
+                aria-expanded={filterOpen}
+                className="flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 font-medium text-neutral-800 shadow-sm hover:bg-neutral-50"
+              >
+                <span>{t(activeFilter.labelKey)}</span>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 10 6"
+                  fill="currentColor"
+                  className="h-1.5 w-2.5 text-neutral-400"
+                >
+                  <path d="M0 0h10L5 6z" />
+                </svg>
+              </button>
+              {filterOpen ? (
+                <ul
+                  role="listbox"
+                  className="absolute left-0 top-full z-30 mt-1 w-72 overflow-visible rounded-md border border-neutral-200 bg-white py-1 shadow-lg"
+                >
+                  {FILTER_OPTIONS.map((opt) => {
+                    const count =
+                      opt.value === "production"
+                        ? null
+                        : opt.value === "extended"
+                          ? counts.extended
+                          : opt.value === "strict-lineage"
+                            ? counts.strictLineage
+                            : counts.everyone;
+                    const label = t(opt.labelKey);
+                    return (
+                      <FilterOptionRow
+                        key={opt.value}
+                        label={label}
+                        count={count}
+                        description={t(opt.descriptionKey)}
+                        infoLabel={t("moreInfoAbout", { label })}
+                        active={mode === opt.value}
+                        onSelect={() => {
+                          setMode(opt.value);
+                          setFilterOpen(false);
+                        }}
+                      />
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </div>
+          </div>
+
+          <ToolbarDivider />
+
+          <div
+            className={`flex items-center gap-3 ${generationsApply ? "" : "opacity-40"}`}
+            title={generationsApply ? undefined : t("toolbarGenerationsFixed")}
+          >
+            <GenerationSlider
+              label={t("toolbarAncestors")}
+              tip={t("toolbarAncestorsTip")}
+              infoLabel={t("moreInfoAbout", { label: t("toolbarAncestors") })}
               min={GENS_UP_MIN}
               max={GENS_UP_MAX}
               value={gensUp}
-              onChange={(e) => setGensUp(Number(e.target.value))}
-              className="w-24"
+              disabled={!generationsApply}
+              onChange={setGensUp}
             />
-            <span className="w-5 tabular-nums">{gensUp}</span>
-          </label>
-          <InfoButton
-            ariaLabel="About the Up slider"
-            text="How many generations of ancestors to show above the focused person. Only takes effect on the Production filter — Extended, Strict lineage, and Everyone always walk the full reachable tree."
-            side="bottom"
-          />
-        </span>
-        <span className="flex items-center gap-1">
-          <label className="flex items-center gap-1">
-            <span className="text-neutral-500">Down:</span>
-            <input
-              type="range"
+            <GenerationSlider
+              label={t("toolbarDescendants")}
+              tip={t("toolbarDescendantsTip")}
+              infoLabel={t("moreInfoAbout", { label: t("toolbarDescendants") })}
               min={GENS_DOWN_MIN}
               max={GENS_DOWN_MAX}
               value={gensDown}
-              onChange={(e) => setGensDown(Number(e.target.value))}
-              className="w-24"
+              disabled={!generationsApply}
+              onChange={setGensDown}
             />
-            <span className="w-5 tabular-nums">{gensDown}</span>
-          </label>
-          <InfoButton
-            ariaLabel="About the Down slider"
-            text="How many generations of descendants to show below the focused person. Only takes effect on the Production filter — Extended, Strict lineage, and Everyone always walk the full reachable tree."
-            side="bottom"
-          />
-        </span>
+          </div>
 
-        {canManagePrivacy ? (
-          <>
-            <span className="text-neutral-300">|</span>
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={showHidden}
-                onChange={(e) => setShowHidden(e.target.checked)}
-              />
-              <span>Show hidden</span>
-              <InfoButton
-                ariaLabel="About show hidden persons"
-                text="Owner / admin only. Re-fetches the tree with hidden persons included so they appear in the layout (rendered dim). Off by default — regular viewers don't see this control or those persons."
-                side="bottom"
-              />
-            </label>
-          </>
-        ) : null}
+          {canManagePrivacy ? (
+            <>
+              <ToolbarDivider />
+              <span className="flex items-center gap-1.5">
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={showHidden}
+                    onChange={(e) => setShowHidden(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-blue-600"
+                  />
+                  <span className="text-neutral-600">
+                    {t("toolbarShowHidden")}
+                  </span>
+                </label>
+                <InfoButton
+                  ariaLabel={t("moreInfoAbout", {
+                    label: t("toolbarShowHidden"),
+                  })}
+                  text={t("toolbarShowHiddenTip")}
+                  side="bottom"
+                />
+              </span>
+            </>
+          ) : null}
 
-        <span className="text-neutral-300">|</span>
-        <span>
-          Focus:{" "}
-          {focusedPerson ? (
-            <span className="font-medium">
-              {focusedPerson.name || "(unnamed)"}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-neutral-100 bg-neutral-50 px-4 py-1.5 text-[11px] text-neutral-500">
+          <span>
+            {t("toolbarInView")}:{" "}
+            <span className="font-medium text-neutral-700">
+              {focusedPerson
+                ? focusedPerson.name || t("unnamed")
+                : t("noFocused")}
             </span>
-          ) : (
-            <span className="text-neutral-400">unknown</span>
-          )}
-        </span>
-
-        <span className="text-neutral-300">|</span>
-        <span>
-          rendered:{" "}
-          <strong>{layoutState.layout.nodes.size.toLocaleString()}</strong>{" "}
-          persons · {layoutState.gens} gens ·{" "}
-          {layoutState.layout.edges.length.toLocaleString()} edges ·{" "}
-          <span
-            className={
-              layoutState.layout.lint.brokenEdges.length > 0 ||
-              layoutState.layout.lint.overlappingCards.length > 0
-                ? "font-semibold text-red-600"
-                : "font-semibold text-emerald-600"
-            }
-          >
-            lint:{" "}
-            {layoutState.layout.lint.brokenEdges.length === 0 &&
-            layoutState.layout.lint.overlappingCards.length === 0
-              ? "✓ clean"
-              : `${layoutState.layout.lint.brokenEdges.length} broken edges, ${layoutState.layout.lint.overlappingCards.length} overlaps`}
           </span>
-        </span>
-        <span className="text-neutral-300">|</span>
-        <span>
-          fetch {base.fetchMs.toFixed(0)}ms · index {base.indexMs.toFixed(0)}ms
-          · layout <strong>{layoutState.layoutMs.toFixed(0)}ms</strong>
-        </span>
-        {diag && diagStats ? (
-          <>
-            <span className="text-neutral-300">|</span>
+          <span className="text-neutral-300">·</span>
+          <span>
+            {t("toolbarPersonsShown", {
+              count: layoutState.layout.nodes.size.toLocaleString(),
+            })}
+          </span>
+          <span className="text-neutral-300">·</span>
+          <span>{t("toolbarGenerationsShown", { count: layoutState.gens })}</span>
+          <span className="ml-auto text-neutral-400">{t("toolbarHint")}</span>
+        </div>
+
+        {diag ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-200 bg-neutral-900 px-4 py-1 font-mono text-[10px] text-neutral-300">
+            <span className="font-semibold text-neutral-100">V6</span>
+            <span>
+              {layoutState.layout.edges.length.toLocaleString()} edges · fetch{" "}
+              {base.fetchMs.toFixed(0)}ms · index {base.indexMs.toFixed(0)}ms ·
+              layout {layoutState.layoutMs.toFixed(0)}ms
+            </span>
             <span
               className={
-                diagStats.nonFinite.length > 0 || diagStats.oob.length > 0
-                  ? "font-mono text-red-600"
-                  : "font-mono text-neutral-500"
+                layoutState.layout.lint.brokenEdges.length > 0 ||
+                layoutState.layout.lint.overlappingCards.length > 0
+                  ? "text-red-400"
+                  : "text-emerald-400"
               }
             >
-              diag: bbox(x={layoutState.layout.bbox.x}, y=
-              {layoutState.layout.bbox.y}, w={layoutState.layout.bbox.w}, h=
-              {layoutState.layout.bbox.h}) · canvas({layoutState.canvasW}×
-              {layoutState.canvasH}) · oob={diagStats.oob.length} · nan=
-              {diagStats.nonFinite.length}
+              lint:{" "}
+              {layoutState.layout.lint.brokenEdges.length === 0 &&
+              layoutState.layout.lint.overlappingCards.length === 0
+                ? "✓ clean"
+                : `${layoutState.layout.lint.brokenEdges.length} broken edges, ${layoutState.layout.lint.overlappingCards.length} overlaps`}
             </span>
-          </>
+            {diagStats ? (
+              <span
+                className={
+                  diagStats.nonFinite.length > 0 || diagStats.oob.length > 0
+                    ? "text-red-400"
+                    : undefined
+                }
+              >
+                bbox(x={layoutState.layout.bbox.x}, y={layoutState.layout.bbox.y}
+                , w={layoutState.layout.bbox.w}, h={layoutState.layout.bbox.h})
+                · canvas({layoutState.canvasW}×{layoutState.canvasH}) · oob=
+                {diagStats.oob.length} · nan={diagStats.nonFinite.length}
+              </span>
+            ) : null}
+          </div>
         ) : null}
-        <span className="text-neutral-300">|</span>
-        <span>scale {scaleDisplay}%</span>
-        <span className="text-neutral-300">|</span>
-        <button
-          type="button"
-          onClick={centerOnFocus}
-          className="rounded border border-neutral-300 bg-white px-2 py-0.5 hover:bg-neutral-50"
-          title="Recenter the viewport on the focused person without changing zoom"
-        >
-          Center
-        </button>
-        <button
-          type="button"
-          onClick={fitToScreen}
-          className="rounded border border-neutral-300 bg-white px-2 py-0.5 hover:bg-neutral-50"
-        >
-          Fit
-        </button>
-        <button
-          type="button"
-          onClick={() => zoomBy(1.25)}
-          className="rounded border border-neutral-300 bg-white px-2 py-0.5 hover:bg-neutral-50"
-        >
-          +
-        </button>
-        <button
-          type="button"
-          onClick={() => zoomBy(0.8)}
-          className="rounded border border-neutral-300 bg-white px-2 py-0.5 hover:bg-neutral-50"
-        >
-          −
-        </button>
-        <span className="text-neutral-400">
-          drag to pan · wheel / pinch to zoom · hover or click any line to highlight that family
-        </span>
       </div>
 
       <div
@@ -2046,11 +2049,63 @@ export function FamilyTreeViewerV6({
             // pan handler, which would call setPointerCapture and
             // redirect pointerup to the canvas — eating the click.
             onPointerDown={(e) => e.stopPropagation()}
-            className="absolute right-3 top-3 rounded border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 shadow-sm hover:bg-neutral-50"
+            className="absolute right-3 top-3 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-[13px] text-neutral-700 shadow-sm hover:bg-neutral-50"
           >
-            Show details
+            {t("showDetails")}
           </button>
         ) : null}
+
+        {/* Viewport controls float over the canvas — the map-app
+            convention — instead of competing for width in the toolbar,
+            where the whole row wrapped on a ~1300px laptop screen.
+            stopPropagation keeps a button press from starting a pan or
+            clearing the pinned family highlight. */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-4 right-4 flex items-center gap-1.5 text-[13px]"
+        >
+          <button
+            type="button"
+            onClick={centerOnFocus}
+            title={t("toolbarCenterTitle")}
+            className="rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-neutral-700 shadow-sm hover:bg-neutral-50"
+          >
+            {t("toolbarCenter")}
+          </button>
+          <button
+            type="button"
+            onClick={fitToScreen}
+            className="rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-neutral-700 shadow-sm hover:bg-neutral-50"
+          >
+            {t("toolbarFit")}
+          </button>
+          <div className="flex items-stretch overflow-hidden rounded-md border border-neutral-300 bg-white shadow-sm">
+            <button
+              type="button"
+              onClick={() => zoomBy(0.8)}
+              aria-label={t("zoomOut")}
+              title={t("zoomOut")}
+              className="px-2.5 py-1.5 text-neutral-700 hover:bg-neutral-50"
+            >
+              −
+            </button>
+            <span className="w-px bg-neutral-200" />
+            <span className="flex w-12 items-center justify-center text-xs tabular-nums text-neutral-500">
+              {scaleDisplay}%
+            </span>
+            <span className="w-px bg-neutral-200" />
+            <button
+              type="button"
+              onClick={() => zoomBy(1.25)}
+              aria-label={t("zoomIn")}
+              title={t("zoomIn")}
+              className="px-2.5 py-1.5 text-neutral-700 hover:bg-neutral-50"
+            >
+              +
+            </button>
+          </div>
+        </div>
       </div>
       </div>
 
@@ -2073,6 +2128,57 @@ export function FamilyTreeViewerV6({
   );
 }
 
+// Hairline separator between toolbar control groups. Replaces the literal
+// "|" characters, which sat on the text baseline and made the bar read
+// like a log line.
+function ToolbarDivider() {
+  return <span aria-hidden="true" className="h-5 w-px bg-neutral-200" />;
+}
+
+// One generation-depth control: label, slider, live value, and an (i)
+// explaining what it changes.
+function GenerationSlider({
+  label,
+  tip,
+  infoLabel,
+  min,
+  max,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  tip: string;
+  infoLabel: string;
+  min: number;
+  max: number;
+  value: number;
+  disabled: boolean;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <label className="flex items-center gap-1.5">
+        <span className="text-neutral-500">{label}</span>
+        <input
+          type="range"
+          min={min}
+          max={max}
+          value={value}
+          disabled={disabled}
+          aria-label={label}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="w-20 accent-blue-600 disabled:cursor-not-allowed"
+        />
+        <span className="w-4 text-right font-medium tabular-nums text-neutral-800">
+          {value}
+        </span>
+      </label>
+      <InfoButton ariaLabel={infoLabel} text={tip} side="bottom" />
+    </span>
+  );
+}
+
 // Single row in the custom filter dropdown. The label is the click
 // target that selects the mode; the trailing (i) reveals the option's
 // description on hover/focus without dismissing the menu. Tooltip
@@ -2081,21 +2187,23 @@ function FilterOptionRow({
   label,
   count,
   description,
+  infoLabel,
   active,
   onSelect,
 }: {
   label: string;
   count: number | null;
   description: string;
+  infoLabel: string;
   active: boolean;
   onSelect: () => void;
 }) {
   return (
-    <li className="relative flex items-center gap-2 px-2 py-1 hover:bg-neutral-50">
+    <li className="relative flex items-center gap-2 px-3 py-1.5 hover:bg-neutral-50">
       <button
         type="button"
         onClick={onSelect}
-        className={`flex-1 truncate text-left text-xs ${active ? "font-semibold text-blue-600" : "text-neutral-700"}`}
+        className={`flex-1 truncate text-left text-[13px] ${active ? "font-semibold text-blue-600" : "text-neutral-700"}`}
       >
         {label}
         {count != null ? (
@@ -2104,7 +2212,7 @@ function FilterOptionRow({
           </span>
         ) : null}
       </button>
-      <InfoButton text={description} ariaLabel={`About ${label}`} side="right" />
+      <InfoButton text={description} ariaLabel={infoLabel} side="right" />
     </li>
   );
 }
