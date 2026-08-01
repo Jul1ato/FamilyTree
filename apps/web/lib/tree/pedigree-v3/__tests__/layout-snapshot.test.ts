@@ -104,8 +104,11 @@ for (const placement of ["v4", "v5"] as const) {
         const fx = make();
         const first = layoutBlock(fx, placement);
         // Determinism guard: running the pipeline twice on the same
-        // indexes must produce byte-identical output (no hidden state
-        // bleeding between runs, no iteration-order dependence).
+        // indexes must produce byte-identical output — catches hidden
+        // state bleeding between runs. (It cannot catch Map-iteration-
+        // order dependence: both runs share the same insertion order.
+        // The committed snapshot is the guard for that — a different
+        // machine/order would produce a snapshot mismatch.)
         const second = layoutBlock(fx, placement);
         expect(second).toBe(first);
         expect(first).toMatchSnapshot();

@@ -44,8 +44,13 @@ export interface PavItem {
 
 // Weights must be positive for the weighted means to be defined; clamp
 // defensively rather than throwing so a degenerate caller degrades to
-// "this item barely matters" instead of crashing the layout.
+// "this item barely matters" instead of crashing the layout. The upper
+// clamp keeps the merge arithmetic (sums of weight products) far away
+// from Float64 overflow — two ~1e308 weights would sum to Infinity and
+// poison every mean to NaN, defeating the non-finite input guard below.
+// Real callers use weights between 1e-3 and a few hundred.
 const MIN_WEIGHT = 1e-9;
+const MAX_WEIGHT = 1e12;
 
 // Minimizes Σ weight_i * (p_i - desired_i)^2 subject to the ordered
 // min-gap constraints. Order of items is fixed. Returns optimal p[].
@@ -75,7 +80,8 @@ export function solveMinDisplacement(items: PavItem[]): number[] {
     if (i > 0) prefix += item.minGapBefore; // minGapBefore is ignored for i=0
     prefixGap[i] = prefix;
     d[i] = item.desired - prefix;
-    w[i] = item.weight > 0 ? item.weight : MIN_WEIGHT;
+    w[i] =
+      item.weight > 0 ? Math.min(item.weight, MAX_WEIGHT) : MIN_WEIGHT;
   }
 
   // PAV block stack as parallel arrays (no per-block allocations).
@@ -117,6 +123,18 @@ export function solveMinDisplacement(items: PavItem[]): number[] {
     for (; i <= end; i++) {
       positions[i] = blockMean[b] + prefixGap[i];
     }
+  }
+
+  // Feasibility repair: the transform is exact in real arithmetic, but
+  // when |desired| dwarfs the gaps (≳1e15, beyond any layout scale) the
+  // d = desired − prefix subtraction can round the gap away entirely and
+  // the back-transform returns positions that violate the hard min-gap
+  // constraints. One monotone left-to-right pass restores feasibility
+  // unconditionally; at sane scales the worst observed drift is ~1e-11
+  // px, so this is a no-op for every real caller.
+  for (let k = 1; k < n; k++) {
+    const minPos = positions[k - 1] + items[k].minGapBefore;
+    if (positions[k] < minPos) positions[k] = minPos;
   }
   return positions;
 }

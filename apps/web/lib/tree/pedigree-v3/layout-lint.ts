@@ -48,11 +48,12 @@ export function lintLayout(
 
   // TOLERANCE is 0, so membership is exact — Set.has instead of a
   // linear scan (which was O(cards) per check and dominated lint time
-  // on 13k-person layouts). The NaN guard preserves the old scan's
-  // semantics: |NaN - v| <= 0 was always false, but Set.has(NaN) is
-  // true when NaN is stored.
+  // on 13k-person layouts). The non-finite guard preserves the old
+  // scan's semantics exactly: |NaN - v| and |Inf - Inf| are NaN, never
+  // <= 0, so the scan treated NaN AND Infinity probes as absent even
+  // when the set contains them — Set.has alone would say present.
   const has = (set: Set<number>, v: number) =>
-    Number.isNaN(v) ? false : set.has(v);
+    Number.isFinite(v) ? set.has(v) : false;
 
   const brokenEdges: LintReport["brokenEdges"] = [];
 
@@ -217,6 +218,11 @@ export function lintLayout(
     // the second pair (coords 2,3).
     const endX = edge.kind === "drop-bend" ? edge.points[8] : edge.points[2];
     const endY = edge.kind === "drop-bend" ? edge.points[9] : edge.points[3];
+    // NaN endpoints could never match a child under the old strict ===
+    // comparison (NaN === NaN is false), but their string keys WOULD
+    // match — keep them out of the buckets. (±Infinity compared equal
+    // under === and still does as a string key, so it stays.)
+    if (Number.isNaN(endX) || Number.isNaN(endY)) continue;
     const key = `${endX}|${endY}`;
     let t = terminals.get(key);
     if (!t) {
@@ -229,6 +235,9 @@ export function lintLayout(
   for (const [id, pos] of positions) {
     const childTopX = pos.x + HALF_CARD;
     const childTopY = pos.y + STITCH;
+    // A NaN child position never matched any endpoint under ===; skip
+    // before the string-key lookup would falsely match a "NaN" key.
+    if (Number.isNaN(childTopX) || Number.isNaN(childTopY)) continue;
     const t = terminals.get(`${childTopX}|${childTopY}`);
     const drops = t?.drops ?? 0;
     const curves = t?.curves ?? 0;
@@ -275,10 +284,15 @@ export function lintLayout(
   }
   // Same-y is the only case that can collide, so bucket by y first —
   // the global O(buses²) pair scan was measurable at 13k cards. Pair
-  // order within a bucket matches the original edge order.
+  // order within a bucket matches the original edge order (pairs from
+  // different y-groups interleave differently than the old global
+  // scan, but the SET of reported pairs is identical). NaN-y buses are
+  // excluded: under the old `y !== y` check NaN never equaled itself,
+  // while Map's SameValueZero would bucket all NaN buses together.
   const crossFamilyBusCollisions: LintReport["crossFamilyBusCollisions"] = [];
   const busesByY = new Map<number, Array<{ left: number; right: number }>>();
   for (const bus of buses) {
+    if (Number.isNaN(bus.y)) continue;
     const arr = busesByY.get(bus.y);
     if (arr) arr.push(bus);
     else busesByY.set(bus.y, [bus]);

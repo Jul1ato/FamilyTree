@@ -40,7 +40,12 @@ export interface PedigreeV3Layout {
 // NEXT_PUBLIC_PEDIGREE_PLACEMENT env > built-in default.
 export type PlacementVersion = "v4" | "v5";
 
-const DEFAULT_PLACEMENT: PlacementVersion = "v4";
+// Flipped to "v5" after the PAV-solver rollout (all fixtures verified
+// against the frozen v4 golden snapshots); revert path: set this back
+// to "v4", or NEXT_PUBLIC_PEDIGREE_PLACEMENT=v4, or ?placement=v4 on
+// the debug page — placement-v4.ts stays in-tree for one burn-in
+// release.
+const DEFAULT_PLACEMENT: PlacementVersion = "v5";
 
 export function resolvePlacement(
   explicit?: PlacementVersion

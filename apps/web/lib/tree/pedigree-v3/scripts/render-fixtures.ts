@@ -12,8 +12,8 @@
  *   npx tsx lib/tree/pedigree-v3/scripts/render-fixtures.ts
  *
  *   OUT_DIR=/somewhere npx tsx …    # output dir, default /tmp
- *   PLACEMENT=v5 npx tsx …          # reserved pass-through for the
- *                                   # placement refactor; ignored today
+ *   PLACEMENT=v5 npx tsx …          # select placement engine; output
+ *                                   # files get a -v4/-v5 suffix
  *
  * Writes <OUT_DIR>/fixture-<name>.svg and <OUT_DIR>/fixture-<name>.html
  * per fixture, and prints each fixture's lint summary + metrics block.
@@ -39,10 +39,14 @@ import {
 } from "../__tests__/fixtures";
 
 const OUT_DIR = process.env.OUT_DIR ?? "/tmp";
-// Reserved: once the placement refactor lands, PLACEMENT will select
-// which placement engine to run. Accepted-but-ignored today so existing
-// invocations keep working when it starts meaning something.
-const PLACEMENT = process.env.PLACEMENT ?? null;
+// PLACEMENT=v4|v5 selects the placement engine; when set, output
+// filenames get a -v4/-v5 suffix so both variants can sit side by
+// side in OUT_DIR for before/after review. Unset → pipeline default,
+// unsuffixed filenames.
+const PLACEMENT =
+  process.env.PLACEMENT === "v4" || process.env.PLACEMENT === "v5"
+    ? process.env.PLACEMENT
+    : null;
 
 const FIXTURES: Array<
   [string, () => { indexes: TreeIndexes; focal: string }]
@@ -59,25 +63,23 @@ const FIXTURES: Array<
 ];
 
 function main(): void {
-  if (PLACEMENT) {
-    console.log(
-      `PLACEMENT=${PLACEMENT} (reserved — current pipeline always used)`
-    );
-  }
+  if (PLACEMENT) console.log(`PLACEMENT=${PLACEMENT}`);
+  const suffix = PLACEMENT ? `-${PLACEMENT}` : "";
 
   for (const [name, make] of FIXTURES) {
     const fx = make();
     const layout = computePedigreeLayoutV3(fx.indexes, {
       focusedId: fx.focal,
       mode: "everyone",
+      placement: PLACEMENT ?? undefined,
     });
 
     const svg = renderSvg(layout, fx.indexes.personById);
-    const svgPath = join(OUT_DIR, `fixture-${name}.svg`);
+    const svgPath = join(OUT_DIR, `fixture-${name}${suffix}.svg`);
     writeFileSync(svgPath, svg, "utf-8");
 
-    const html = renderHtmlViewer(svg, layout, `fixture: ${name}`);
-    const htmlPath = join(OUT_DIR, `fixture-${name}.html`);
+    const html = renderHtmlViewer(svg, layout, `fixture: ${name}${suffix}`);
+    const htmlPath = join(OUT_DIR, `fixture-${name}${suffix}.html`);
     writeFileSync(htmlPath, html, "utf-8");
 
     const lint = layout.lint;

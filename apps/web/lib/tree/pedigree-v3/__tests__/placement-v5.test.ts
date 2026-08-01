@@ -13,6 +13,7 @@ import {
   childlessAncestorSibling,
   focalWithTwoSiblings,
   widePaternalSide,
+  orphanStackBetweenFamilies,
 } from "./fixtures";
 import type { TreeIndexes } from "../../indexes";
 
@@ -100,11 +101,14 @@ function checkParentCentered(
 // JUSTIFIED-GAP CERTIFICATE (the PAV optimality property that replaces
 // V4's compactness assertion): every ancestor unit is either centered
 // over its placed children (within snap tolerance), or displaced —
-// and a displaced unit must be flush against a neighbor on the side
-// it was pushed FROM. A unit pushed left of its desired center is in
-// a PAV block with someone to its right, so it touches its right
-// neighbor; symmetrically for right. Gaps therefore only ever exist
-// where centering FORCES them — never arbitrarily.
+// and a displaced unit must be flush-CHAINED, on the side it was
+// pushed from, to a unit that actually anchors somewhere (has placed
+// children). A unit pushed left of its desired center is in a PAV
+// block with a real anchor to its right; symmetrically for right.
+// Merely touching SOME card is not enough: ε-weight orphan followers
+// are flush with their anchor by construction, so a chain consisting
+// only of orphans proves nothing — the walk must reach a card whose
+// person has placed children before the flush chain breaks.
 //
 // Units are reconstructed from data: couples = same-row partner pairs
 // sharing a placed child; the rest are singles. Only pure-ancestor
@@ -118,13 +122,15 @@ function checkJustifiedGaps(
 ): void {
   const isAncestor = (id: string) => roles.get(id)?.kind === "ancestor";
 
-  const rowsXs = new Map<number, number[]>();
-  for (const [, pos] of positions) {
-    const arr = rowsXs.get(pos.y);
-    if (arr) arr.push(pos.x);
-    else rowsXs.set(pos.y, [pos.x]);
+  const rowsCards = new Map<number, Map<number, string>>();
+  for (const [id, pos] of positions) {
+    const m = rowsCards.get(pos.y);
+    if (m) m.set(pos.x, id);
+    else rowsCards.set(pos.y, new Map([[pos.x, id]]));
   }
-  for (const xs of rowsXs.values()) xs.sort((a, b) => a - b);
+
+  const hasPlacedKids = (pid: string) =>
+    (indexes.childrenOf.get(pid) ?? []).some((c) => positions.has(c));
 
   const seen = new Set<string>();
   for (const [id, pos] of positions) {
@@ -172,21 +178,30 @@ function checkJustifiedGaps(
     const dev = actual - desired;
     if (Math.abs(dev) <= SNAP_TOL) continue;
 
-    const rowXs = rowsXs.get(pos.y)!;
+    const rowMap = rowsCards.get(pos.y)!;
+    // Walk the flush chain from the unit's outer edge in `dir` until a
+    // card with placed children is found (justifies the displacement)
+    // or the chain breaks (unjustified).
+    const chainReachesAnchor = (edgeX: number, dir: 1 | -1): boolean => {
+      let x = edgeX + dir * SLOT.SLOT_W;
+      while (rowMap.has(x)) {
+        if (hasPlacedKids(rowMap.get(x)!)) return true;
+        x += dir * SLOT.SLOT_W;
+      }
+      return false;
+    };
     const leftEdge = memberXs[0];
     const rightEdge = memberXs[memberXs.length - 1];
-    const flushLeft = rowXs.some((x) => x === leftEdge - SLOT.SLOT_W);
-    const flushRight = rowXs.some((x) => x === rightEdge + SLOT.SLOT_W);
 
     if (dev < 0) {
       expect(
-        flushRight,
-        `${memberIds.join("+")} sits ${-dev}px left of its kids' bbox center but is not flush with a right neighbor — unjustified gap`
+        chainReachesAnchor(rightEdge, 1),
+        `${memberIds.join("+")} sits ${-dev}px left of its kids' bbox center but its right flush chain reaches no anchoring unit — unjustified gap`
       ).toBe(true);
     } else {
       expect(
-        flushLeft,
-        `${memberIds.join("+")} sits ${dev}px right of its kids' bbox center but is not flush with a left neighbor — unjustified gap`
+        chainReachesAnchor(leftEdge, -1),
+        `${memberIds.join("+")} sits ${dev}px right of its kids' bbox center but its left flush chain reaches no anchoring unit — unjustified gap`
       ).toBe(true);
     }
   }
@@ -286,7 +301,13 @@ test("determinism: two runs produce identical positions", () => {
   }
 });
 
-test("integer coordinates on every fixture (crisp-zoom guard)", () => {
+test("half-slot grid alignment on every fixture (crisp-zoom guard)", () => {
+  // Integer-ness alone would be a tautology — placeV5 ends with a
+  // defensive roundPx pass that forces integers no matter what the
+  // solver produced. The real claim is the 130px half-slot grid: the
+  // solver + snap must land every card on it natively (a card off the
+  // grid breaks edge-routing's trunk/drop x-arithmetic), and ROW_H
+  // keeps y on its own grid.
   for (const make of [
     nuclearFamily,
     threeGenPedigree,
@@ -298,8 +319,16 @@ test("integer coordinates on every fixture (crisp-zoom guard)", () => {
   ]) {
     const { positions } = placement(make());
     for (const [id, p] of positions) {
-      expect(Number.isInteger(p.x), `${id}.x=${p.x} integer`).toBe(true);
-      expect(Number.isInteger(p.y), `${id}.y=${p.y} integer`).toBe(true);
+      // Math.abs: a negative multiple's remainder is -0, which toBe
+      // (Object.is) would treat as different from +0.
+      expect(
+        Math.abs(p.x % HALF),
+        `${id}.x=${p.x} on the 130px half-slot grid`
+      ).toBe(0);
+      expect(
+        Math.abs(p.y % SLOT.ROW_H),
+        `${id}.y=${p.y} on the row grid`
+      ).toBe(0);
     }
   }
 });
@@ -373,6 +402,28 @@ test("1.20 regression: focal-line ancestors centered over focal even with siblin
     coupleMidpoint,
     `Parent couple midpoint (${coupleMidpoint}) should equal F's center (${F.x + HALF})`
   ).toBe(F.x + HALF);
+});
+
+// Regression — adversarial-review finding: a stack of childless
+// ancestor-siblings between two families must hug its via-sibling's
+// unit (A2), not whatever unit happens to be nearest in the frozen
+// order. A proximity-based anchor scan glued the stack's far members
+// to the unrelated A1 couple, tearing the sibling group apart.
+test("orphan stacks anchor to their via unit, not the nearest unit", () => {
+  const fx = orphanStackBetweenFamilies();
+  const { positions } = placement(fx);
+
+  const a2a = positions.get("A2a")!;
+  // Left-side orphans stack outward from the A2 couple's left edge in
+  // reverse-alphabetical order: S4 flush against A2a, S1 furthest out.
+  for (let i = 1; i <= 4; i++) {
+    const s = positions.get(`S${i}`)!;
+    expect(s.y, `S${i} in A2a's row`).toBe(a2a.y);
+    expect(
+      s.x,
+      `S${i} flush in the stack against A2a (no split toward A1)`
+    ).toBe(a2a.x - (5 - i) * SLOT.SLOT_W);
+  }
 });
 
 // Regression — screenshot 1.122.png. UN-SKIPPED: this is the V5

@@ -36,13 +36,11 @@ import { computeLayoutMetrics, stableStringify } from "../layout-metrics";
 import { renderSvg, renderHtmlViewer } from "./svg-render";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PAYLOAD_PATH = join(
-  HERE,
-  "..",
-  "__tests__",
-  "fixtures",
-  "julian-payload.json"
-);
+// PAYLOAD_PATH env overrides the default fixture location (the error
+// message below advertises it, so it must actually work).
+const PAYLOAD_PATH =
+  process.env.PAYLOAD_PATH ??
+  join(HERE, "..", "__tests__", "fixtures", "julian-payload.json");
 const OUT_PATH = process.env.OUT ?? "/tmp/julian-spike.svg";
 const HTML_OUT_PATH = OUT_PATH.replace(/\.svg$/, ".html");
 const FOCAL_NAME = process.env.FOCAL_NAME ?? "Julian de Groot";
@@ -204,13 +202,22 @@ function main(): void {
     MODE === "production"
       ? `${MODE} (gensUp=${GENS_UP}, gensDown=${GENS_DOWN})`
       : MODE;
-  console.log(`Running V4 placement + V6 routing on ${modeLabel}…`);
+  // PLACEMENT=v4|v5 selects the placement engine; unset → pipeline
+  // default.
+  const placement =
+    process.env.PLACEMENT === "v4" || process.env.PLACEMENT === "v5"
+      ? process.env.PLACEMENT
+      : undefined;
+  console.log(
+    `Running ${placement ?? "default"} placement + V6 routing on ${modeLabel}…`
+  );
   const t0 = performance.now();
   const layout = computePedigreeLayoutV3(indexes, {
     focusedId: focalId,
     mode: MODE,
     gensUp: GENS_UP,
     gensDown: GENS_DOWN,
+    placement,
   });
   const layoutMs = performance.now() - t0;
   console.log(

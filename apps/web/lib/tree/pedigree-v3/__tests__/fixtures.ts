@@ -270,6 +270,43 @@ export function widePaternalSide(): {
   return { indexes: ix, focal: "F" };
 }
 
+// Fixture — Orphan stack between two families (V5 review finding).
+// Gen -3 has two couples: A1a+A1b (whose 12 children — MGf plus 11
+// childless siblings — spread the gen -2 row wide, pulling A1's
+// desired center far left) and A2a+A2b (parents of MGm). GGG (gen -4)
+// has four childless children S1..S4 — ancestor-siblings at gen -3
+// whose via-sibling is A2a. All four must stack flush against the A2
+// couple. A nearest-unit anchor scan instead glues the stack's far
+// members (S1, S2) to the unrelated A1 couple, tearing the sibling
+// group apart across the row gap.
+export function orphanStackBetweenFamilies(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const b = builder()
+    .add("F").add("Pa").add("Pb")
+    .add("MGf").add("MGm")
+    .add("A1a").add("A1b")
+    .add("A2a").add("A2b")
+    .add("GGG")
+    .partner("Pa", "Pb")
+    .partner("MGf", "MGm")
+    .partner("A1a", "A1b")
+    .partner("A2a", "A2b")
+    .parent("F", "Pa").parent("F", "Pb")
+    .parent("Pa", "MGf").parent("Pa", "MGm")
+    .parent("MGf", "A1a").parent("MGf", "A1b")
+    .parent("MGm", "A2a").parent("MGm", "A2b")
+    .parent("A2a", "GGG");
+  for (let i = 1; i <= 11; i++) {
+    b.add(`B${i}`).parent(`B${i}`, "A1a").parent(`B${i}`, "A1b");
+  }
+  for (let i = 1; i <= 4; i++) {
+    b.add(`S${i}`).parent(`S${i}`, "GGG");
+  }
+  return { indexes: b.build(), focal: "F" };
+}
+
 // Fixture — Large synthetic tree, sized like the real 13k-person HZB
 // import, for perf tests. Fully deterministic (no randomness):
 //   • full ahnentafel to depth 10 (2046 ancestors, 1023 couples)

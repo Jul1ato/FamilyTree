@@ -26,6 +26,7 @@ import {
   SLOT,
   type FilterMode,
   type PedigreeV3Layout,
+  type PlacementVersion,
 } from "./pedigree-v3";
 import { buildGridIndex, type GridIndex } from "./pedigree-v3/spatial-index";
 import type { TreePayload } from "./types";
@@ -40,6 +41,9 @@ type InMsg =
       mode: FilterMode;
       gensUp: number;
       gensDown: number;
+      // Optional placement-algorithm override (V5 rollout A/B);
+      // omitted → pipeline default.
+      placement?: PlacementVersion;
     }
   | { type: "lineage"; id: number; focusedId: string };
 
@@ -89,6 +93,7 @@ self.addEventListener("message", (ev: MessageEvent<InMsg>) => {
       mode: msg.mode,
       gensUp: msg.gensUp,
       gensDown: msg.gensDown,
+      placement: msg.placement,
     });
     // Build a grid spatial index in the same worker tick so the main
     // thread never sees the O(nodes) build cost. Cell size 512 px is

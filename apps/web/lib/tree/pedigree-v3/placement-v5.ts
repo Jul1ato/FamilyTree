@@ -212,6 +212,14 @@ function buildRow(
 ): V5Row {
   const y = g * SLOT.ROW_H;
 
+  // Known limit (adversarial data only): the row solver ignores cards
+  // that earlier passes already placed at this y. On well-formed data
+  // none exist — descendants live at positive gens. A parent-child
+  // CYCLE through the focal can park a descendant card at an ancestor
+  // row, and the PAV units may then land on top of it; the pipeline's
+  // resolveCollisions pass (index.ts) sweeps those apart, which is the
+  // designed safety net for corrupt-data shapes (same reliance as the
+  // `cycle` fixture).
   const idsInGen: string[] = [];
   for (const [id, role] of roles) {
     if (positions.has(id)) continue;
@@ -345,6 +353,12 @@ function buildRow(
   const rightGroups = new Map<V5Unit, V5Unit[]>();
   const leftEdge: V5Unit[] = [];
   const rightEdge: V5Unit[] = [];
+  // The true anchor unit per grouped orphan. anchorIndex resolution
+  // MUST use this, not a nearest-non-orphan scan: in a stack of
+  // orphans between two families, the members farthest from their
+  // via-sibling are NEARER to the neighboring (unrelated) unit, and a
+  // proximity scan glues them to the wrong family.
+  const anchorUnitOf = new Map<V5Unit, V5Unit>();
 
   orphans.sort((a, b) => (a.coreIds[0] < b.coreIds[0] ? -1 : 1));
   for (const o of orphans) {
@@ -362,6 +376,7 @@ function buildRow(
       }
     }
     if (anchor !== undefined) {
+      anchorUnitOf.set(o, anchor);
       const groups = side === "left" ? leftGroups : rightGroups;
       const arr = groups.get(anchor);
       if (arr) arr.push(o);
@@ -381,11 +396,12 @@ function buildRow(
   order.push(...rightEdge);
 
   // Resolve orphan anchors to indices in the frozen order, plus the
-  // flush-packed center-to-center offset toward that anchor. Edge
-  // orphans trail the nearest with-children unit scanning inward.
-  const anchorIndexOf = (o: V5Unit, i: number): number => {
-    // Nearest with-children unit; prefer the direction of the row
-    // interior (right for left-edge stacks, left for right-edge).
+  // flush-packed center-to-center offset toward that anchor. Grouped
+  // orphans use their recorded via-anchor; only edge-fallback orphans
+  // (no anchor in this row) trail the nearest with-children unit.
+  const nearestNonOrphan = (i: number): number => {
+    // Prefer the direction of the row interior (right for left-edge
+    // stacks, left for right-edge).
     for (let d = 1; d < order.length; d++) {
       const r = i + d;
       const l = i - d;
@@ -397,7 +413,8 @@ function buildRow(
   for (let i = 0; i < order.length; i++) {
     const u = order[i];
     if (!u.orphan) continue;
-    const ai = anchorIndexOf(u, i);
+    const au = anchorUnitOf.get(u);
+    const ai = au !== undefined ? order.indexOf(au) : nearestNonOrphan(i);
     u.anchorIndex = ai;
     if (ai === -1) continue;
     let off = (u.width + order[ai].width) / 2;

@@ -238,35 +238,35 @@ export function placeCousinSubtrees(
 ): void {
   // Collision handling has two modes:
   //
-  // V4 (default): a subtree must clear the RIGHTMOST existing card in
+  // V4 (default): a subtree must clear the RIGHTMOST intruding card in
   // every row it touches — even when its target position is entirely
   // in free space to the left. This over-constraint is why uncles'
   // cousin subtrees get shoved right of the focal descendants (the
   // 780px PUncle misalignment in the cousins fixture baseline). Kept
-  // verbatim for V4 so its golden snapshots stay frozen.
+  // as the ORIGINAL verbatim full scan (fresh per subtree, self-
+  // excluding via otherId === cid) so V4's golden snapshots stay
+  // frozen even on re-placement/intermarriage shapes — an incremental
+  // row-max cache is NOT equivalent there, because it can neither
+  // exclude the moving card's own stale position nor forget a
+  // previously-overwritten x. V4 is frozen legacy; it gets parity,
+  // not speed.
   //
   // V5 (trueOverlap): a subtree only shifts right when a card would
   // ACTUALLY overlap an existing card, so cousins center under their
   // parent whenever the space is genuinely free.
   const trueOverlap = opts.trueOverlap === true;
 
-  // V4 path: rightmost occupied x per row, maintained incrementally.
-  // Every intruder demands `otherX + SLOT_W + SIB_GAP - targetX`, so
-  // the binding one is always the row's max x — an O(1) lookup instead
-  // of a scan over all placed cards (quadratic on 13k-person trees).
-  const maxXbyY = new Map<number, number>();
-  // V5 path: sorted occupied xs per row, for true interval queries.
+  // V5 path: sorted occupied xs per row, kept as an EXACT multiset of
+  // the current positions map — entries are removed when a card is
+  // about to be moved and re-inserted at its new x, so stale entries
+  // can never block (or phantom-block) a later subtree.
   const xsByY = new Map<number, number[]>();
-  for (const [, p] of positions) {
-    const m = maxXbyY.get(p.y);
-    if (m === undefined || p.x > m) maxXbyY.set(p.y, p.x);
-    if (trueOverlap) {
+  if (trueOverlap) {
+    for (const [, p] of positions) {
       const arr = xsByY.get(p.y);
       if (arr) arr.push(p.x);
       else xsByY.set(p.y, [p.x]);
     }
-  }
-  if (trueOverlap) {
     for (const arr of xsByY.values()) arr.sort((a, b) => a - b);
   }
 
@@ -317,6 +317,19 @@ export function placeCousinSubtrees(
     arr.splice(lo, 0, x);
   }
 
+  function removeSorted(y: number, x: number): void {
+    const arr = xsByY.get(y);
+    if (!arr) return;
+    let lo = 0;
+    let hi = arr.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid] < x) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo < arr.length && arr[lo] === x) arr.splice(lo, 1);
+  }
+
   // For each ancestor-sibling already placed in Step 2, recurse into
   // their descendant subtree. The ancestor-sibling's x is fixed (set
   // by the ancestor-row pass); we anchor their kids' subtree under them.
@@ -358,6 +371,13 @@ export function placeCousinSubtrees(
     let dx = personCenter - childrenCenter;
 
     if (trueOverlap) {
+      // Cards this subtree is about to move must not block it (or any
+      // later check) at their STALE positions — drop them from the
+      // multiset now; they are re-inserted at their new x below.
+      for (const [cid] of tmpPos) {
+        const old = positions.get(cid);
+        if (old) removeSorted(old.y, old.x);
+      }
       // Shift right only past cards the subtree would actually
       // overlap. Each round either finds the layout free or jumps
       // past at least one existing card, so the loop terminates in at
@@ -372,19 +392,21 @@ export function placeCousinSubtrees(
         dx += need;
       }
     } else {
-      // Compute the translated subtree's leftmost x at each y; shift dx
-      // right if it would overlap any already-placed card. A card at
-      // (targetX, y) must satisfy targetX >= rowMaxX + SLOT_W + SIB_GAP,
-      // and the binding constraint per row is always the rightmost card.
+      // ORIGINAL V4 collision scan, verbatim: every already-placed
+      // card at the same y demands targetX >= otherX + SLOT_W +
+      // SIB_GAP; the card's own stale entry is excluded. Quadratic,
+      // deliberately — see the parity note at the top of the function.
       let collisionShift = 0;
-      for (const [, p] of tmpPos) {
+      for (const [cid, p] of tmpPos) {
         const targetX = p.x + dx;
-        const rowMax = maxXbyY.get(p.y);
-        if (rowMax === undefined) continue;
-        const minLeft = rowMax + SLOT.SLOT_W + SLOT.SIB_GAP;
-        if (targetX < minLeft) {
-          const need = minLeft - targetX;
-          if (need > collisionShift) collisionShift = need;
+        for (const [otherId, otherPos] of positions) {
+          if (otherId === cid) continue;
+          if (otherPos.y !== p.y) continue;
+          const minLeft = otherPos.x + SLOT.SLOT_W + SLOT.SIB_GAP;
+          if (targetX < minLeft) {
+            const need = minLeft - targetX;
+            if (need > collisionShift) collisionShift = need;
+          }
         }
       }
       dx += collisionShift;
@@ -394,8 +416,6 @@ export function placeCousinSubtrees(
       const x = roundPx(p.x + dx);
       const y = roundPx(p.y);
       positions.set(cid, { x, y });
-      const m = maxXbyY.get(y);
-      if (m === undefined || x > m) maxXbyY.set(y, x);
       if (trueOverlap) insertSorted(y, x);
     }
   }

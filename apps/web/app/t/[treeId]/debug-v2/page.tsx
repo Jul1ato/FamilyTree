@@ -56,6 +56,13 @@ export default function PedigreeV2DebugPage() {
   // collided on lane N" — load-bearing for Step 5 spike triage.
   const searchParams = useSearchParams();
   const debugOverlay = searchParams?.get("debug") === "1";
+  // ?placement=v4|v5 — side-by-side A/B of the placement algorithms
+  // during the V5 rollout; omitted → pipeline default.
+  const placementParam = searchParams?.get("placement");
+  const placement =
+    placementParam === "v4" || placementParam === "v5"
+      ? placementParam
+      : undefined;
   const [base, setBase] = useState<BaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Default to extended-family view so the focal-anchored algorithm has
@@ -172,7 +179,11 @@ export default function PedigreeV2DebugPage() {
     // layout. Without one, render an empty-state prompt instead.
     if (focusedId === null) return null;
     const t0 = performance.now();
-    const layout = computePedigreeLayout(base.indexes, { focusedId, mode });
+    const layout = computePedigreeLayout(base.indexes, {
+      focusedId,
+      mode,
+      placement,
+    });
     const t1 = performance.now();
     const gens =
       layout.nodes.size === 0
@@ -189,7 +200,7 @@ export default function PedigreeV2DebugPage() {
       canvasH: Math.round(layout.bbox.h + SLOT.ROW_H * 2),
       gens,
     };
-  }, [base, focusedId, mode]);
+  }, [base, focusedId, mode, placement]);
 
   // Fit-to-screen
   const fitToScreen = useCallback(() => {
