@@ -23,10 +23,14 @@ block after 10 of 13 attempts against the real database.
 > guards it, but the variables still need to be non-sensitive to actually
 > work in production.
 
-**3. Four Supabase toggles (3 min).** Dashboard → Authentication:
+**3. Three Supabase toggles (3 min).** Dashboard → Authentication:
    - Providers → Email → **Minimum password length: 12**
-   - Attack Protection → **Leaked password protection: ON**
    - Sessions → **Refresh token rotation: ON** + **Reuse detection: ON**
+
+   *Leaked-password protection is Pro-only and returns "available on Pro
+   Plans and up" on the free tier. Skip it — the app now does this check
+   itself against HaveIBeenPwned (`lib/auth/pwned-password.ts`), on
+   signup, password reset and password change. No upgrade needed.*
 
 **4. Close three Dependabot PRs (1 min).** The `eslint 10`, `next 16` and
 `typescript 7` ones fail CI for real reasons (breaking majors). Close them.
@@ -85,7 +89,9 @@ The repo's `supabase/config.toml` only affects local dev. Verify in the
 hosted project (Dashboard → Authentication):
 
 - [ ] Password minimum length ≥ 12.
-- [ ] Leaked-password protection (HaveIBeenPwned) ON.
+- [x] Leaked-password protection — Pro-only in Supabase, so implemented
+      app-side instead (`lib/auth/pwned-password.ts`, k-anonymity range
+      API, fails open). Nothing to toggle here.
 - [ ] Email OTP expiry ≤ 3600s.
 - [ ] Refresh-token rotation + reuse detection ON.
 - [x] **Storage → `person-avatars` bucket is PRIVATE** — done 2026-08-01

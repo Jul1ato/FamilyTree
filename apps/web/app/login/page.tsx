@@ -205,6 +205,13 @@ export default async function LoginPage({
         error: "Signup requires a valid invite link.",
       });
     }
+    // Reject known-breached passwords (see lib/auth/pwned-password.ts).
+    // Fails open if HIBP is unreachable.
+    const { rejectIfPwned } = await import("@/lib/auth/pwned-password");
+    const pwnedMessage = await rejectIfPwned(password);
+    if (pwnedMessage) {
+      signupRedirect({ next: nextParam, error: pwnedMessage, email });
+    }
     const captchaToken =
       String(formData.get("cf-turnstile-response") ?? "") || undefined;
     const db = await createSupabaseServerClient();

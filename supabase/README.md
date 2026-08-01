@@ -58,7 +58,7 @@ whenever one changes so drift stays auditable.
 | Setting | Where | Required value | Verified |
 |---|---|---|---|
 | Password min length | Auth → Providers → Email | ≥ 12 | ☐ |
-| Leaked-password protection (HIBP) | Auth → Attack Protection | ON | ☐ |
+| Leaked-password protection (HIBP) | n/a — Pro-only | Done app-side in `lib/auth/pwned-password.ts` | ☑ |
 | CAPTCHA (Turnstile) | Auth → Attack Protection | ON, secret set | ☐ |
 | Email OTP expiry | Auth → Providers → Email | ≤ 3600s | ☐ |
 | Refresh token rotation | Auth → Sessions | ON | ☐ |

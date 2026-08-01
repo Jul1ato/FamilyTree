@@ -59,6 +59,15 @@ export async function changePassword(
     };
   }
 
+  // Reject known-breached passwords before re-auth, so a bad choice is
+  // caught without an unnecessary sign-in round trip. Fails open if HIBP
+  // is unreachable (see lib/auth/pwned-password.ts).
+  const { rejectIfPwned } = await import("@/lib/auth/pwned-password");
+  const pwnedMessage = await rejectIfPwned(parsed.data.next);
+  if (pwnedMessage) {
+    return { ok: false, error: "weak_new", message: pwnedMessage };
+  }
+
   // Re-auth with the current password. signInWithPassword either
   // succeeds (returning the same session — harmless re-issue) or
   // returns invalid_credentials, which we surface as "wrong_current".

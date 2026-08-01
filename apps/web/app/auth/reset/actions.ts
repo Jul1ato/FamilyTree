@@ -16,6 +16,14 @@ export async function applyResetPassword(
     };
   }
 
+  // Reject known-breached passwords (see lib/auth/pwned-password.ts).
+  // Fails open if HIBP is unreachable.
+  const { rejectIfPwned } = await import("@/lib/auth/pwned-password");
+  const pwnedMessage = await rejectIfPwned(newPassword);
+  if (pwnedMessage) {
+    return { ok: false, message: pwnedMessage };
+  }
+
   const db = await createSupabaseServerClient();
   const {
     data: { user },
