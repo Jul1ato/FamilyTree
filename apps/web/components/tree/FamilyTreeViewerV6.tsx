@@ -34,6 +34,7 @@ import {
   useState,
 } from "react";
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import {
   computePedigreeLayoutV3 as computePedigreeLayout,
@@ -389,6 +390,16 @@ export function FamilyTreeViewerV6({
   // setState-during-render pattern below so external URL changes (Next
   // Link to a different focal, deep-link reload, etc.) still take effect.
   const t = useT();
+  // ?placement=v4|v5 — A/B the placement engine on the real tree during
+  // the V5 burn-in (the debug-v2 page has the same flag). Omitted, or
+  // any other value, falls through to the pipeline default. Delete this
+  // together with placement-v4.ts once v5 is locked in.
+  const searchParams = useSearchParams();
+  const placementParam = searchParams?.get("placement");
+  const placement =
+    placementParam === "v4" || placementParam === "v5"
+      ? placementParam
+      : undefined;
   const [serverFocusedId, setServerFocusedId] = useState(focusedId);
   const [currentFocusId, setCurrentFocusId] = useState(focusedId);
   const [base, setBase] = useState<BaseState | null>(null);
@@ -490,7 +501,14 @@ export function FamilyTreeViewerV6({
       setPinnedFamily(null);
       setCurrentFocusId(personId);
       setDrawerOpen(true);
-      window.history.pushState(null, "", `/t/${treeId}/tree-v6/${personId}`);
+      // Carry the query string across focus changes so a ?placement=
+      // A/B session survives clicking from card to card.
+      const qs = window.location.search;
+      window.history.pushState(
+        null,
+        "",
+        `/t/${treeId}/tree-v6/${personId}${qs}`
+      );
     },
     [treeId]
   );
@@ -922,8 +940,9 @@ export function FamilyTreeViewerV6({
       mode,
       gensUp: gensUpDeferred,
       gensDown: gensDownDeferred,
+      placement,
     });
-  }, [base, currentFocusId, mode, gensUpDeferred, gensDownDeferred]);
+  }, [base, currentFocusId, mode, gensUpDeferred, gensDownDeferred, placement]);
 
   // Main-thread fallback when the worker isn't available. Runs the
   // exact same compute as the worker, just on the main thread. Wrapped
@@ -944,6 +963,7 @@ export function FamilyTreeViewerV6({
         mode,
         gensUp: gensUpDeferred,
         gensDown: gensDownDeferred,
+        placement,
       });
       await Promise.resolve();
       if (cancelled) return;
@@ -977,7 +997,7 @@ export function FamilyTreeViewerV6({
     return () => {
       cancelled = true;
     };
-  }, [base, currentFocusId, mode, gensUpDeferred, gensDownDeferred]);
+  }, [base, currentFocusId, mode, gensUpDeferred, gensDownDeferred, placement]);
 
   // ── pan/zoom helpers (premium feel: rubber-band, inertia, tweens) ─
   // All ported from FamilyTreeViewer.tsx so V6 matches the framework
