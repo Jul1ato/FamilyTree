@@ -67,7 +67,10 @@ export default function DateInput({ value, onChange, ariaLabel }: Props) {
 
   return (
     <div
-      className="grid grid-cols-[3rem_1fr_4.5rem] gap-1.5"
+      // minmax(0,…) + min-w-0 on the select: a plain 1fr track can't
+      // shrink below the widest month name, so in a narrow container
+      // the whole group used to overflow instead of compressing.
+      className="grid grid-cols-[3rem_minmax(0,1fr)_4.5rem] gap-1.5"
       role="group"
       aria-label={ariaLabel}
     >
@@ -93,7 +96,7 @@ export default function DateInput({ value, onChange, ariaLabel }: Props) {
           update({ ...parts, month });
           if (month) yearRef.current?.focus();
         }}
-        className={fieldCls}
+        className={`${fieldCls} min-w-0`}
       >
         <option value="">—</option>
         {DUTCH_MONTHS.map((name, i) => (

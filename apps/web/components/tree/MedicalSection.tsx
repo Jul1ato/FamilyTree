@@ -450,7 +450,7 @@ function MedicalConditionForm({
         e.preventDefault();
         save();
       }}
-      className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3 text-xs"
+      className="space-y-3 rounded-md border border-neutral-200 bg-neutral-50 p-3 text-xs"
     >
       <Field label={t("conditionCategoryLabel")}>
         <select
@@ -471,36 +471,43 @@ function MedicalConditionForm({
         <input
           value={form.conditionName}
           onChange={(e) => setForm({ ...form, conditionName: e.target.value })}
+          required
+          maxLength={200}
           className={inputCls}
         />
       </Field>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label={t("conditionOnsetDateLabel")}>
-          <DateInput
-            value={form.onsetDate}
-            onChange={(iso) => setForm({ ...form, onsetDate: iso })}
-            ariaLabel={t("conditionOnsetDateLabel")}
-          />
-        </Field>
-        <Field label={t("conditionOnsetAgeLabel")}>
-          <input
-            type="number"
-            min={0}
-            max={150}
-            value={form.onsetAge ?? ""}
-            onChange={(e) => {
-              const v = e.target.value;
-              setForm({ ...form, onsetAge: v === "" ? null : Number(v) });
-            }}
-            className={inputCls}
-          />
-        </Field>
-      </div>
+      {/* Date and age each get their own row. DateInput is three
+          controls wide, so in the 360px drawer it overflows a half
+          column and collides with whatever sits beside it. */}
+      <Field label={t("conditionOnsetDateLabel")}>
+        <DateInput
+          value={form.onsetDate}
+          onChange={(iso) => setForm({ ...form, onsetDate: iso })}
+          ariaLabel={t("conditionOnsetDateLabel")}
+        />
+      </Field>
+      <Field label={t("conditionOnsetAgeLabel")}>
+        <input
+          type="number"
+          min={0}
+          max={150}
+          step={1}
+          value={form.onsetAge ?? ""}
+          onChange={(e) => {
+            const v = e.target.value;
+            setForm({ ...form, onsetAge: v === "" ? null : Number(v) });
+          }}
+          // max-w rather than w- so it overrides inputCls's w-full
+          // regardless of stylesheet order.
+          className={`${inputCls} max-w-[6rem]`}
+        />
+      </Field>
       <Field label={t("notes")}>
         <textarea
           value={form.notes}
           onChange={(e) => setForm({ ...form, notes: e.target.value })}
           rows={2}
+          maxLength={2000}
           className={inputCls}
         />
       </Field>
@@ -517,7 +524,7 @@ function MedicalConditionForm({
           disabled={pending}
           className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
         >
-          {pending ? t("updating") : t("update")}
+          {pending ? t("saving") : t("save")}
         </button>
         <button
           type="button"
