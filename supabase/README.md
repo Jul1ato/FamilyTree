@@ -60,9 +60,10 @@ whenever one changes so drift stays auditable.
 | Password min length | Auth → Providers → Email | ≥ 12 | ☐ |
 | Leaked-password protection (HIBP) | n/a — Pro-only | Done app-side in `lib/auth/pwned-password.ts` | ☑ |
 | CAPTCHA (Turnstile) | Auth → Attack Protection | ON, secret set | ☐ |
+| Access token expiry | Auth → Sessions → Access Tokens | 3600s | ☑ verified 2026-08-01 |
 | Email OTP expiry | Auth → Providers → Email | ≤ 3600s | ☐ |
-| Refresh token rotation | Auth → Sessions | ON | ☐ |
-| Refresh token reuse detection | Auth → Sessions | ON | ☐ |
+| Refresh token rotation / reuse detection | Auth → Sessions → Refresh Tokens | ON | ☑ verified 2026-08-01 |
+
 | `person-avatars` bucket | Storage → Buckets | **PRIVATE** | ☐ |
 
 Notes:
@@ -71,3 +72,17 @@ Notes:
   the avatar-proxy code is deployed. Flip the bucket only after deploy.
 - Auth rate limits (Auth → Rate Limits) should stay at defaults or
   tighter; the app adds its own per-IP/per-email limits on top.
+
+### Free-tier limitations (do not keep retrying these)
+
+Two hardening options are gated behind Supabase Pro and fail with an
+"available on Pro Plans and above" error on the free tier:
+
+- **Leaked-password protection (HIBP).** Implemented app-side instead —
+  `apps/web/lib/auth/pwned-password.ts` checks signup, password reset and
+  password change against HaveIBeenPwned's k-anonymity range API. No
+  upgrade needed; nothing to enable in the dashboard.
+- **User session controls** (single-session enforcement, session
+  time-box, inactivity timeout). No app-side equivalent — these would
+  need Pro. Refresh-token reuse detection, which matters more, is
+  available and enabled.

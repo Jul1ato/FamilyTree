@@ -25,7 +25,9 @@ block after 10 of 13 attempts against the real database.
 
 **3. Three Supabase toggles (3 min).** Dashboard → Authentication:
    - Providers → Email → **Minimum password length: 12**
-   - Sessions → **Refresh token rotation: ON** + **Reuse detection: ON**
+   - ~~Sessions → refresh token rotation + reuse detection~~ — **already
+     ON**, verified 2026-08-01. Nothing to change on that page; the
+     "User Sessions" block above it is Pro-only, skip it.
 
    *Leaked-password protection is Pro-only and returns "available on Pro
    Plans and up" on the free tier. Skip it — the app now does this check
