@@ -38,6 +38,33 @@ jobs:
       - name: Security regression tests
         run: npx vitest run tests/security
 
+  # The parser is a separate package with its own tsconfig and deps. Without
+  # this job, a Dependabot bump there passes CI while breaking the build —
+  # exactly what TypeScript 7 did (it stopped pulling @types/node in
+  # implicitly, so `Buffer` went undefined and `npm run build` failed).
+  parser:
+    name: Parser build + tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/hzb-parser
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build (type check)
+        run: npm run build
+
+      - name: Tests
+        run: npm test
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest

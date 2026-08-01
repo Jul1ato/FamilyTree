@@ -9,7 +9,12 @@
     "resolveJsonModule": true,
     "declaration": true,
     "outDir": "dist",
-    "rootDir": "src"
+    "rootDir": "src",
+    // TypeScript 7 no longer pulls every @types package into scope
+    // implicitly. This package uses Node globals (Buffer, node:fs), so
+    // the node types have to be requested explicitly or the build fails
+    // with "Cannot find name 'Buffer'".
+    "types": ["node"]
   },
   "include": ["src/**/*"]
 }
