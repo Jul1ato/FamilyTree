@@ -1,11 +1,17 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-// MFA gate for privileged (owner/admin) mutations. Two strengths:
+// MFA gate for privileged (owner/admin) mutations.
 //
-//   requireMfaStepUp(db)                → the account must have a verified
-//     TOTP factor and the session must be AAL2 (the tree layout already
-//     forces the step-up after sign-in when a factor exists).
+// Two-factor is OPTIONAL: an account with no enrolled TOTP factor is let
+// through unchanged, so enabling 2FA is never a prerequisite for managing
+// your own tree. The gate only bites once you have a factor — at which
+// point a privileged action must actually be backed by it, so an attacker
+// holding a stolen session cookie can't sidestep the 2FA you turned on.
+//
+//   requireMfaStepUp(db)                → if a factor exists, the session
+//     must be AAL2 (the tree layout already forces the step-up after
+//     sign-in when a factor exists).
 //
 //   requireMfaStepUp(db, {fresh: true}) → additionally, the TOTP
 //     verification must be recent — destructive actions (member removal,
@@ -18,7 +24,7 @@ const FRESH_WINDOW_S = 15 * 60;
 
 export type MfaStepUpResult =
   | { ok: true }
-  | { ok: false; error: "mfa_enroll" | "mfa_verify"; message: string };
+  | { ok: false; error: "mfa_verify"; message: string };
 
 export async function requireMfaStepUp(
   db: SupabaseClient,
@@ -33,13 +39,10 @@ export async function requireMfaStepUp(
     };
   }
 
+  // No verified TOTP factor on the account — 2FA is optional, so there is
+  // nothing to step up to. Supabase reports nextLevel 'aal1' in that case.
   if (aal.nextLevel !== "aal2") {
-    return {
-      ok: false,
-      error: "mfa_enroll",
-      message:
-        "This action requires two-factor authentication. Enable it under Account → Two-factor authentication first.",
-    };
+    return { ok: true };
   }
 
   if (aal.currentLevel !== "aal2") {

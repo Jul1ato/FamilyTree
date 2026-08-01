@@ -67,27 +67,23 @@ Backups now contain the `auth` schema (password hashes) and are encrypted
 before they touch the `backups` branch. `db-backup.yml` **fails** until
 the recipient key is configured.
 
-Generate the offline recovery key on your own machine:
+**Already done on 2026-08-01** — both key pairs were generated and the
+three repo secrets are set (`BACKUP_AGE_PUBLIC_KEY`,
+`BACKUP_AGE_CI_PUBLIC_KEY`, `BACKUP_AGE_CI_PRIVATE_KEY`). Encrypt/decrypt
+was verified round-trip with both keys.
 
-```bash
-brew install age
-age-keygen -o ~/familytree-backup-key.txt      # keep OFFLINE, back up on paper/USB
-grep 'public key' ~/familytree-backup-key.txt  # -> age1...
-```
+Private keys live in `~/HOME_ALL/Business_Home/familytree-private-data/`:
 
-- [ ] Repo secret `BACKUP_AGE_PUBLIC_KEY` = that `age1...` public key.
-- [ ] Store `~/familytree-backup-key.txt` somewhere offline. **If this is
-      lost, every encrypted backup is unrecoverable.**
+| File | Purpose |
+|---|---|
+| `familytree-backup-key.txt` | **Recovery key.** The only way to read backups if CI is gone. |
+| `familytree-backup-ci-key.txt` | CI-only key, mirrored into the `BACKUP_AGE_CI_PRIVATE_KEY` secret. Disposable. |
 
-Optional but recommended — a CI-only key so `verify-backup.yml` can prove
-restores work without ever touching the offline key:
-
-```bash
-age-keygen -o ci-key.txt
-```
-
-- [ ] Repo secret `BACKUP_AGE_CI_PUBLIC_KEY` = its public key.
-- [ ] Repo secret `BACKUP_AGE_CI_PRIVATE_KEY` = full contents of `ci-key.txt`.
+- [ ] **Move `familytree-backup-key.txt` somewhere genuinely offline**
+      (USB, password manager, printed). Right now it sits on the same
+      laptop as everything else, which is better than plaintext backups
+      but is not real offline storage. **If it is lost, every encrypted
+      backup is unrecoverable.**
 
 Restoring by hand:
 
