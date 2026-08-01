@@ -23,8 +23,11 @@ block after 10 of 13 attempts against the real database.
 > guards it, but the variables still need to be non-sensitive to actually
 > work in production.
 
-**3. Three Supabase toggles (3 min).** Dashboard → Authentication:
-   - Providers → Email → **Minimum password length: 12**
+**3. ~~Supabase toggles~~ — DONE 2026-08-01.**
+   - Minimum password length **12** — set and verified (a 7-char signup
+     is rejected with "Password should be at least 12 characters"). The
+     app's own validation now reads the same number from
+     `lib/auth/password-policy.ts`, so forms and server agree.
    - ~~Sessions → refresh token rotation + reuse detection~~ — **already
      ON**, verified 2026-08-01. Nothing to change on that page; the
      "User Sessions" block above it is Pro-only, skip it.
@@ -90,7 +93,7 @@ done in external dashboards. Check them off as you complete them.
 The repo's `supabase/config.toml` only affects local dev. Verify in the
 hosted project (Dashboard → Authentication):
 
-- [ ] Password minimum length ≥ 12.
+- [x] Password minimum length = 12 — verified 2026-08-01.
 - [x] Leaked-password protection — Pro-only in Supabase, so implemented
       app-side instead (`lib/auth/pwned-password.ts`, k-anonymity range
       API, fails open). Nothing to toggle here.

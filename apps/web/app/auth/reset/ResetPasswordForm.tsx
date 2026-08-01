@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useT } from "@/lib/i18n/context";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
 import { applyResetPassword } from "./actions";
 
 /** Only allow same-origin relative paths (no open redirects / protocol-relative). */
@@ -32,7 +33,7 @@ export function ResetPasswordForm({ next }: { next: string }) {
 
   const mismatch = confirm.length > 0 && confirm !== password;
   const canSubmit =
-    password.length >= 8 && confirm === password && !pending;
+    password.length >= MIN_PASSWORD_LENGTH && confirm === password && !pending;
 
   function submit() {
     if (!canSubmit) return;
@@ -58,7 +59,7 @@ export function ResetPasswordForm({ next }: { next: string }) {
           <input
             type={showPw ? "text" : "password"}
             autoComplete="new-password"
-            minLength={8}
+            minLength={MIN_PASSWORD_LENGTH}
             autoFocus
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -85,7 +86,7 @@ export function ResetPasswordForm({ next }: { next: string }) {
             data-lpignore="true"
             data-bwignore
             data-form-type="other"
-            minLength={8}
+            minLength={MIN_PASSWORD_LENGTH}
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             onKeyDown={(e) => {

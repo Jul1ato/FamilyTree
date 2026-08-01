@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
 
 // ─── Change password ─────────────────────────────────────────────────
 //
@@ -23,7 +24,12 @@ export type ChangePasswordResult =
 
 const ChangePasswordSchema = z.object({
   current: z.string().min(1, "Enter your current password."),
-  next: z.string().min(8, "New password must be at least 8 characters."),
+  next: z
+    .string()
+    .min(
+      MIN_PASSWORD_LENGTH,
+      `New password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+    ),
 });
 
 export async function changePassword(

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useT } from "@/lib/i18n/context";
 import { TurnstileWidget } from "./TurnstileWidget";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
 
 function SubmitButton() {
   const t = useT();
@@ -47,11 +48,11 @@ export function SignUpForm({
 
   function validateFields() {
     const { password, confirm } = readPasswords();
-    const short = password.length > 0 && password.length < 6;
+    const short = password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
     const miss = confirm.length > 0 && password !== confirm;
     setTooShort(short);
     setMismatch(miss);
-    return password.length >= 6 && password === confirm;
+    return password.length >= MIN_PASSWORD_LENGTH && password === confirm;
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -101,7 +102,7 @@ export function SignUpForm({
             type={showPw ? "text" : "password"}
             name="password"
             required
-            minLength={6}
+            minLength={MIN_PASSWORD_LENGTH}
             autoComplete="new-password"
             // Uncontrolled — the browser / password manager owns the value.
             onInput={validateFields}
@@ -129,7 +130,7 @@ export function SignUpForm({
             type={showConfirm ? "text" : "password"}
             name="confirmPassword"
             required
-            minLength={6}
+            minLength={MIN_PASSWORD_LENGTH}
             // Confirm must not get a *second* generated password from managers.
             autoComplete="off"
             data-1p-ignore

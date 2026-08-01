@@ -261,7 +261,7 @@ function PasswordSection() {
 
   const canSubmit =
     current.length > 0 &&
-    next.length >= 8 &&
+    next.length >= MIN_PASSWORD_LENGTH &&
     confirm === next &&
     !pending;
 
