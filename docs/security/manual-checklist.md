@@ -4,11 +4,11 @@
 
 Everything else in this file is either already done or can wait.
 
-**1. Protect the backup key (5 min).** Copy
-`~/HOME_ALL/Business_Home/familytree-private-data/familytree-backup-key.txt`
-into your password manager (or a USB stick). Then delete the folder
-`familytree-private-data/db-backups-plaintext-archive/` — it is the last
-unencrypted copy of your users' password hashes. Details in §6.
+**1. ~~Protect the backup key~~ — DONE 2026-08-01.** Key saved to the
+password manager; `db-backups-plaintext-archive/` deleted after verifying
+all four GitHub archives decrypt to byte-identical plaintext. A full
+recovery drill (fetch from `origin/backups` → age decrypt → gunzip →
+inspect) returned 13,324 person rows, 1 tree, 7 auth users.
 
 **2. Turn rate limiting on (10 min).** It is currently *disabled* — the
 app runs but every limiter fails open. Sign up free at upstash.com, create
@@ -143,10 +143,8 @@ gzip integrity verified), re-committed as `.age`, verified to decrypt
 back to identical bytes, and the plaintext was purged from the branch's
 history with a force-push.
 
-- [ ] The local plaintext archive is a convenience copy — once you trust
-      the `.age` files, **delete
-      `familytree-private-data/db-backups-plaintext-archive/`**; it is
-      the last unencrypted copy of your auth data.
+- [x] Local plaintext archive **deleted 2026-08-01**, after verifying all
+      four GitHub `.age` archives decrypt to byte-identical plaintext.
 - [ ] GitHub may retain the old plaintext blobs as unreachable objects.
       Ask Support to purge them if you want that closed fully.
 
