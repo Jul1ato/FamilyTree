@@ -524,6 +524,44 @@ const en = {
   loadingTree: "Loading tree…",
   computingLayout: "Computing layout…",
 
+  // Tree viewer — toolbar. Customer-facing wording: no engine versions,
+  // no render timings, no "nodes/edges" jargon. The technical readout
+  // lives behind ?diag=1 and stays untranslated on purpose.
+  moreInfoAbout: "More information about {label}",
+  toolbarSearchPlaceholder: "Search for a person…",
+  toolbarViewLabel: "View",
+  toolbarViewClose: "Close family",
+  toolbarViewCloseDesc:
+    "The person in view together with their parents, grandparents and further ancestors, their children and grandchildren, and their brothers, sisters and partners. The clearest overview for most families.",
+  toolbarViewExtended: "Extended family",
+  toolbarViewExtendedDesc:
+    "Everyone connected by blood — including cousins, aunts and uncles — plus the partners they have children with.",
+  toolbarViewDirect: "Direct line only",
+  toolbarViewDirectDesc:
+    "Only the straight line: every ancestor above and every descendant below. Without brothers, sisters, partners or relatives by marriage.",
+  toolbarViewEveryone: "Everyone in the tree",
+  toolbarViewEveryoneDesc:
+    "All persons in this family tree, including branches that are not connected to the person in view. Takes longest to draw on large trees.",
+  toolbarAncestors: "Ancestors",
+  toolbarAncestorsTip:
+    "How many generations of parents, grandparents and further back are shown above the person in view.",
+  toolbarDescendants: "Descendants",
+  toolbarDescendantsTip:
+    "How many generations of children and grandchildren are shown below the person in view.",
+  toolbarGenerationsFixed:
+    "This view always shows every generation, so these settings have no effect here.",
+  toolbarShowHidden: "Hidden persons",
+  toolbarShowHiddenTip:
+    "Visible to owners and administrators only. Also shows persons that are hidden from other members; those appear faded.",
+  toolbarInView: "In view",
+  toolbarPersonsShown: "{count} persons",
+  toolbarGenerationsShown: "{count} generations",
+  toolbarCenter: "Center",
+  toolbarCenterTitle: "Move the view back to the person in view, without changing the zoom",
+  toolbarFit: "Fit to screen",
+  toolbarHint:
+    "Drag to move · scroll or pinch to zoom · click a line to highlight that family",
+
   // Ancestor health report
   healthReportTitle: "Ancestor health report",
   healthReportFor: "For {name}",
@@ -1074,6 +1112,42 @@ const nl: TranslationDict = {
   zoomHint: "Alles passen (0) · Zoom resetten (1) · Zoom (+/−)",
   loadingTree: "Stamboom laden…",
   computingLayout: "Indeling berekenen…",
+
+  // Stamboomweergave — werkbalk
+  moreInfoAbout: "Meer informatie over {label}",
+  toolbarSearchPlaceholder: "Zoek een persoon…",
+  toolbarViewLabel: "Weergave",
+  toolbarViewClose: "Naaste familie",
+  toolbarViewCloseDesc:
+    "De persoon in beeld met ouders, grootouders en verdere voorouders, kinderen en kleinkinderen, en broers, zussen en partners. Het duidelijkste overzicht voor de meeste families.",
+  toolbarViewExtended: "Uitgebreide familie",
+  toolbarViewExtendedDesc:
+    "Iedereen die via bloedverwantschap verbonden is — ook neven, nichten, ooms en tantes — plus de partners met wie zij kinderen hebben.",
+  toolbarViewDirect: "Alleen directe lijn",
+  toolbarViewDirectDesc:
+    "Alleen de rechte lijn: alle voorouders erboven en alle nakomelingen eronder. Zonder broers en zussen, partners of aangetrouwde familie.",
+  toolbarViewEveryone: "Iedereen in de stamboom",
+  toolbarViewEveryoneDesc:
+    "Alle personen in deze stamboom, ook takken die niet met de persoon in beeld verbonden zijn. Duurt bij grote stambomen het langst om te tekenen.",
+  toolbarAncestors: "Voorouders",
+  toolbarAncestorsTip:
+    "Hoeveel generaties ouders, grootouders en verder terug boven de persoon in beeld worden getoond.",
+  toolbarDescendants: "Nakomelingen",
+  toolbarDescendantsTip:
+    "Hoeveel generaties kinderen en kleinkinderen onder de persoon in beeld worden getoond.",
+  toolbarGenerationsFixed:
+    "Deze weergave toont altijd alle generaties, deze instellingen hebben hier geen effect.",
+  toolbarShowHidden: "Verborgen personen",
+  toolbarShowHiddenTip:
+    "Alleen zichtbaar voor eigenaren en beheerders. Toont ook personen die voor andere leden verborgen zijn; die worden vager weergegeven.",
+  toolbarInView: "In beeld",
+  toolbarPersonsShown: "{count} personen",
+  toolbarGenerationsShown: "{count} generaties",
+  toolbarCenter: "Centreren",
+  toolbarCenterTitle: "Zet de weergave terug op de persoon in beeld, zonder de zoom te wijzigen",
+  toolbarFit: "Passend maken",
+  toolbarHint:
+    "Sleep om te verplaatsen · scroll of knijp om te zoomen · klik op een lijn om die familie te markeren",
 
   // Gezondheidsrapport voorouders
   healthReportTitle: "Gezondheidsrapport voorouders",
