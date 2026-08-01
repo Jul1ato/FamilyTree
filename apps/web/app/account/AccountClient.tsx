@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useT } from "@/lib/i18n/context";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
 import { signOutAction } from "@/app/actions/auth";
 import { updateDisplayName, changePassword, changeEmail } from "./actions";
 
