@@ -117,12 +117,14 @@ export function MedicalSection({
   treeId,
   personId,
   editing,
+  onSaved,
 }: {
   treeId: string;
   personId: string;
   // Drawer-wide edit mode. Off = read-only: no add, no per-row edit or
   // delete. The list itself is always visible.
   editing: boolean;
+  onSaved: () => void;
 }) {
   const t = useT();
   // Which person `conditions` holds rows for. Everything below renders
@@ -223,6 +225,7 @@ export function MedicalSection({
       return next;
     });
     setEditingId(null);
+    onSaved();
   }
 
   function handleDeleted(id: string) {

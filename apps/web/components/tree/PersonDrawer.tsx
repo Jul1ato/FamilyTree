@@ -104,6 +104,23 @@ export function PlusIcon({ className }: { className?: string }) {
   );
 }
 
+function CheckIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M3.5 8.5l3 3 6-7" />
+    </svg>
+  );
+}
+
 function CloseIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -216,6 +233,7 @@ export function PersonDrawer({
 }: Props) {
   const t = useT();
   const [editing, setEditing] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
 
   // One events fetch per drawer open, shared by the Life events section
   // and the Death section's burial/cremation fields. Hoisted here so
@@ -225,7 +243,15 @@ export function PersonDrawer({
   // Reset edit mode whenever the focused person changes.
   useEffect(() => {
     setEditing(false); // eslint-disable-line react-hooks/set-state-in-effect
+    setJustSaved(false);
   }, [person?.id]);
+
+  // The "saved" confirmation is a flash, not a state to dismiss.
+  useEffect(() => {
+    if (!justSaved) return;
+    const id = setTimeout(() => setJustSaved(false), 2600);
+    return () => clearTimeout(id);
+  }, [justSaved]);
 
   // Close on Escape.
   useEffect(() => {
@@ -295,24 +321,30 @@ export function PersonDrawer({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {/* One switch for the whole panel. Everything below is
-              read-only until this is pressed; then every section — person
+          {/* One switch for the whole panel: everything below is
+              read-only until this is pressed, then every section — person
               fields, life events, medical, relations — turns editable at
-              once. Deliberately not rendered while editing: the person
-              form's own Update / Cancel is the single way out, so there
-              is no second control that could silently drop unsaved
-              edits. */}
-          {!editing ? (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              disabled={person.notes === null}
-              className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs font-medium text-neutral-700 shadow-sm transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />
-              {t("edit")}
-            </button>
+              once. It does NOT save. Each section keeps its own Save, the
+              way a settings page does, so a change is committed where it
+              was made; this button only leaves edit mode. */}
+          {justSaved ? (
+            <span className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
+              <CheckIcon className="h-3.5 w-3.5" />
+              {t("saved")}
+            </span>
           ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              setJustSaved(false);
+              setEditing((v) => !v);
+            }}
+            disabled={person.notes === null}
+            className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs font-medium text-neutral-700 shadow-sm transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {editing ? null : <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />}
+            {editing ? t("done") : t("edit")}
+          </button>
           <button
             type="button"
             onClick={onClose}
@@ -332,8 +364,7 @@ export function PersonDrawer({
             indexes={indexes}
             canManagePrivacy={canManagePrivacy}
             personEvents={personEvents}
-            onCancel={() => setEditing(false)}
-            onSaved={() => setEditing(false)}
+            onSaved={() => setJustSaved(true)}
             onPatchPerson={onPatchPerson}
             onBulkHide={onBulkHide}
           />
@@ -350,6 +381,7 @@ export function PersonDrawer({
             personId={person.id}
             personEvents={personEvents}
             editing={editing}
+            onSaved={() => setJustSaved(true)}
           />
         </div>
         <div className="border-t border-neutral-100">
@@ -357,6 +389,7 @@ export function PersonDrawer({
             treeId={treeId}
             personId={person.id}
             editing={editing}
+            onSaved={() => setJustSaved(true)}
           />
         </div>
         <RelationsSection
@@ -368,8 +401,10 @@ export function PersonDrawer({
           onFocus={onFocus}
           onPatchRelations={onPatchRelations}
           editing={editing}
+          onSaved={() => setJustSaved(true)}
         />
       </div>
+
     </aside>
   );
 }
@@ -382,6 +417,7 @@ function TimelineSection({
   personId,
   personEvents,
   editing,
+  onSaved,
 }: {
   treeId: string;
   personId: string;
@@ -389,6 +425,7 @@ function TimelineSection({
   // Drawer-wide edit mode. Off = read-only: no add, no per-row edit or
   // delete. The list itself is always visible.
   editing: boolean;
+  onSaved: () => void;
 }) {
   const t = useT();
   const { events, loading, loadedFor, refetch, applySaved, applyDeleted } =
@@ -415,6 +452,7 @@ function TimelineSection({
   function handleSaved(row: LifeEventRow, replacingId: string | null) {
     applySaved(row, replacingId);
     setEditingId(null);
+    onSaved();
   }
 
   function handleDeleted(id: string) {
@@ -902,7 +940,7 @@ function LifeEventForm({
           disabled={pending}
           className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
         >
-          {pending ? t("updating") : t("update")}
+          {pending ? t("saving") : t("save")}
         </button>
         <button
           type="button"
@@ -1153,7 +1191,6 @@ function EditForm({
   indexes,
   canManagePrivacy,
   personEvents,
-  onCancel,
   onSaved,
   onPatchPerson,
   onBulkHide,
@@ -1163,7 +1200,8 @@ function EditForm({
   indexes: TreeIndexes;
   canManagePrivacy: boolean;
   personEvents: PersonEvents;
-  onCancel: () => void;
+  // Fired after a successful write. Does not close edit mode — the
+  // drawer only flashes a confirmation.
   onSaved: () => void;
   onPatchPerson: (updated: TreePerson) => void;
   onBulkHide: (personIds: string[]) => void;
@@ -1301,6 +1339,16 @@ function EditForm({
   // One Save button covers both the person columns and the
   // burial/cremation event. The person write goes first: if it fails
   // (conflict, permissions) we stop rather than half-apply.
+  const sectionDirty = dirty || burialDirty;
+
+  // Put the fields back the way they were loaded, without leaving edit
+  // mode — the header's Klaar does that, and only that.
+  function revert() {
+    setError(null);
+    setForm(initial);
+    setBurial(initialBurial);
+  }
+
   function save() {
     setError(null);
     startTransition(async () => {
@@ -1619,7 +1667,13 @@ function EditForm({
         </section>
       ) : null}
 
-      <div className="space-y-3 border-t border-neutral-100 px-4 py-4">
+      {/* This section's own Save, sitting at the end of the fields it
+          writes — the person columns plus the burial/cremation event.
+          Life events, medical and relations each carry their own, so a
+          change is always committed where it was made. Disabled until
+          something actually changed, so the enabled state is the signal
+          that there is unsaved work here. */}
+      <div className="space-y-3 px-4 pb-4">
         {error ? (
           <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
             {error}
@@ -1630,20 +1684,23 @@ function EditForm({
           <button
             type="button"
             onClick={save}
-            disabled={(!dirty && !burialDirty) || pending}
-            className="inline-flex items-center gap-2 rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
+            disabled={!sectionDirty || pending}
+            className="inline-flex items-center gap-2 rounded-md bg-neutral-900 px-3.5 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
           >
-            {pending && <Spinner size="xs" tone="white" label={t("updating")} />}
-            {pending ? t("updating") : t("update")}
+            {pending && <Spinner size="xs" tone="white" label={t("saving")} />}
+            {pending ? t("saving") : t("save")}
           </button>
           <button
             type="button"
-            onClick={onCancel}
-            disabled={pending}
-            className="rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+            onClick={revert}
+            disabled={!sectionDirty || pending}
+            className="rounded-md border border-neutral-300 bg-white px-3.5 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {t("cancel")}
+            {t("undoChanges")}
           </button>
+          {sectionDirty ? (
+            <span className="text-xs text-neutral-500">{t("unsavedChanges")}</span>
+          ) : null}
         </div>
       </div>
 
@@ -2100,6 +2157,7 @@ function RelationsSection({
   onFocus,
   onPatchRelations,
   editing,
+  onSaved,
 }: {
   treeId: string;
   person: TreePerson;
@@ -2111,6 +2169,7 @@ function RelationsSection({
   // Drawer-wide edit mode, replacing this section's own Edit/Done
   // toggle — one switch for the whole panel.
   editing: boolean;
+  onSaved: () => void;
 }) {
   const router = useRouter();
   const t = useT();
@@ -2272,6 +2331,7 @@ function RelationsSection({
         ]],
         [[p1, p2, 1, null, null, null, null, null]]
       );
+      onSaved();
     });
   }
 
