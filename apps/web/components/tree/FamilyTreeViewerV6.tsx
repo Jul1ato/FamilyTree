@@ -32,6 +32,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -2142,58 +2143,14 @@ export function FamilyTreeViewerV6({
           </button>
         ) : null}
 
-        {/* Viewport controls float over the canvas — the map-app
-            convention — instead of competing for width in the toolbar,
-            where the whole row wrapped on a ~1300px laptop screen.
-            stopPropagation keeps a button press from starting a pan or
-            clearing the pinned family highlight. */}
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-4 right-4 flex items-center gap-1.5 text-[13px]"
-        >
-          <button
-            type="button"
-            onClick={centerOnFocus}
-            title={t("toolbarCenterTitle")}
-            className="rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-neutral-700 shadow-sm hover:bg-neutral-50"
-          >
-            {t("toolbarCenter")}
-          </button>
-          <button
-            type="button"
-            onClick={fitToScreen}
-            title={t("toolbarFitTitle")}
-            className="rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-neutral-700 shadow-sm hover:bg-neutral-50"
-          >
-            {t("toolbarFit")}
-          </button>
-          <div className="flex items-stretch overflow-hidden rounded-md border border-neutral-300 bg-white shadow-sm">
-            <button
-              type="button"
-              onClick={() => zoomBy(0.8)}
-              aria-label={t("zoomOut")}
-              title={t("zoomOut")}
-              className="px-2.5 py-1.5 text-neutral-700 hover:bg-neutral-50"
-            >
-              −
-            </button>
-            <span className="w-px bg-neutral-200" />
-            <span className="flex w-12 items-center justify-center text-xs tabular-nums text-neutral-500">
-              {scaleDisplay}%
-            </span>
-            <span className="w-px bg-neutral-200" />
-            <button
-              type="button"
-              onClick={() => zoomBy(1.25)}
-              aria-label={t("zoomIn")}
-              title={t("zoomIn")}
-              className="px-2.5 py-1.5 text-neutral-700 hover:bg-neutral-50"
-            >
-              +
-            </button>
-          </div>
-        </div>
+        <ViewportControls
+          scaleDisplay={scaleDisplay}
+          onCenter={centerOnFocus}
+          onFit={fitToScreen}
+          onZoomOut={() => zoomBy(0.8)}
+          onZoomIn={() => zoomBy(1.25)}
+          onResetZoom={() => zoomBy(1 / scaleRef.current)}
+        />
       </div>
       </div>
 
@@ -2380,6 +2337,125 @@ function BackTrail({
         </div>
       ) : null}
     </div>
+  );
+}
+
+// ── Viewport controls ────────────────────────────────────────────────
+// Floats over the canvas — the map-app convention — instead of
+// competing for width in the toolbar, where the whole row wrapped on a
+// ~1300px laptop screen.
+//
+// One segmented control, not three slabs. All four buttons answer the
+// same question ("I've lost my place"), so they read as one cluster
+// with a single border and a single shadow instead of three competing
+// ones. The two actions carry icons rather than the words "Centreren"
+// and "Passend maken", which set the width of the old row and parked
+// two labels permanently on top of the tree — the words live on as the
+// tooltip and the accessible name.
+function ViewportControls({
+  scaleDisplay,
+  onCenter,
+  onFit,
+  onZoomIn,
+  onZoomOut,
+  onResetZoom,
+}: {
+  scaleDisplay: number;
+  onCenter: () => void;
+  onFit: () => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onResetZoom: () => void;
+}) {
+  const t = useT();
+  return (
+    <div
+      // stopPropagation keeps a button press from starting a pan or
+      // clearing the pinned family highlight.
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      className="absolute bottom-4 right-4 flex h-8 items-stretch overflow-hidden rounded-lg border border-neutral-200 bg-white/90 text-[12px] shadow-sm backdrop-blur-sm"
+    >
+      <ViewportButton
+        onClick={onCenter}
+        label={t("toolbarCenter")}
+        title={t("toolbarCenterTitle")}
+      >
+        {/* Crosshair — "put the person in view back in the middle". */}
+        <path d="M8 1.5v2.3M8 12.2v2.3M1.5 8h2.3M12.2 8h2.3" />
+        <circle cx="8" cy="8" r="3.1" />
+      </ViewportButton>
+      <ViewportButton
+        onClick={onFit}
+        label={t("toolbarFit")}
+        title={t("toolbarFitTitle")}
+      >
+        {/* Corner brackets — "fit the whole thing in the frame". */}
+        <path d="M5.8 2H2v3.8M10.2 2H14v3.8M14 10.2V14h-3.8M2 10.2V14h3.8" />
+      </ViewportButton>
+
+      {/* Inset so the divider separates the two groups without drawing a
+          full-height line through the control. */}
+      <span aria-hidden="true" className="my-1.5 w-px bg-neutral-200" />
+
+      <ViewportButton onClick={onZoomOut} label={t("zoomOut")}>
+        <path d="M3.6 8h8.8" />
+      </ViewportButton>
+      {/* The readout is also the reset: clicking it goes back to 100%,
+          which is otherwise only reachable by nudging the stepper until
+          it happens to land there. */}
+      <button
+        type="button"
+        onClick={onResetZoom}
+        title={t("zoomResetTitle")}
+        className="w-11 shrink-0 text-center tabular-nums text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-800"
+      >
+        {scaleDisplay}%
+      </button>
+      <ViewportButton onClick={onZoomIn} label={t("zoomIn")}>
+        <path d="M8 3.6v8.8M3.6 8h8.8" />
+      </ViewportButton>
+    </div>
+  );
+}
+
+// One segment of the floating viewport control. Icon-only, so the label
+// has to reach assistive tech some other way: `label` is the short name
+// ("Centreren") and becomes the accessible name, while `title` — when
+// the action needs more than a name — is the sentence that explains it
+// on hover. Without `title` the label does both jobs.
+function ViewportButton({
+  onClick,
+  label,
+  title,
+  children,
+}: {
+  onClick: () => void;
+  label: string;
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={title ?? label}
+      className="flex w-8 shrink-0 items-center justify-center text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-4 w-4"
+      >
+        {children}
+      </svg>
+    </button>
   );
 }
 
