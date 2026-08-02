@@ -122,6 +122,70 @@ function CloseIcon({ className }: { className?: string }) {
   );
 }
 
+// Two rings pulling apart — the relationship ended. Reads better at
+// 12 px than a broken-heart glyph, which turns to mush.
+function SplitRingsIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      className={className}
+      aria-hidden
+    >
+      <circle cx="5" cy="8" r="3.2" />
+      <circle cx="11" cy="8" r="3.2" />
+      <path d="M8 2.5v2M8 11.5v2" />
+    </svg>
+  );
+}
+
+function UndoIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M3 8a5 5 0 1 0 1.6-3.7M3 3.2V6.5h3.3" />
+    </svg>
+  );
+}
+
+// Quiet secondary action under a relation row. Deliberately a real
+// button — the previous dotted-underline text links read as spellcheck
+// squiggles rather than as something you can press.
+function RelationActionButton({
+  icon,
+  label,
+  disabled,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-600 shadow-sm transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <span className="text-neutral-400">{icon}</span>
+      {label}
+    </button>
+  );
+}
+
 export function SectionHeader({
   children,
   action,
@@ -2627,22 +2691,27 @@ function RelationList({
                 />
               ) : isMarking && onMarkEnded ? (
                 // The two-click shortcut: mark ended, optionally with a
-                // date and a place, both blank-able.
-                <div className="mt-1.5 space-y-1.5">
-                  <DateInput
-                    value={markDate}
-                    onChange={setMarkDate}
-                    ariaLabel={t("divorceDateOptional")}
-                  />
-                  <input
-                    type="text"
-                    value={markPlace}
-                    onChange={(e) => setMarkPlace(e.target.value)}
-                    placeholder={t("divorcePlaceOptional")}
-                    disabled={markPending}
-                    className="w-full rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs outline-none focus:border-neutral-400"
-                  />
-                  <div className="flex items-center gap-1.5">
+                // date and a place, both blank-able. Same panel styling
+                // as RelationDetailsForm so the two editors read as one
+                // family of controls rather than two half-finished ones.
+                <div className="mt-1.5 space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-2.5 text-xs">
+                  <Field label={t("divorceDateOptional")}>
+                    <DateInput
+                      value={markDate}
+                      onChange={setMarkDate}
+                      ariaLabel={t("divorceDateOptional")}
+                    />
+                  </Field>
+                  <Field label={t("divorcePlaceOptional")}>
+                    <input
+                      type="text"
+                      value={markPlace}
+                      onChange={(e) => setMarkPlace(e.target.value)}
+                      disabled={markPending}
+                      className={inputCls}
+                    />
+                  </Field>
+                  <div className="flex items-center gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -2652,7 +2721,7 @@ function RelationList({
                         onMarkEnded(p.id, true, date || undefined, place || undefined);
                       }}
                       disabled={markPending}
-                      className="rounded bg-neutral-900 px-2 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed"
+                      className="rounded bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
                     >
                       {t("save")}
                     </button>
@@ -2660,30 +2729,38 @@ function RelationList({
                       type="button"
                       onClick={closeForms}
                       disabled={markPending}
-                      className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+                      className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
                     >
                       {t("cancel")}
                     </button>
                   </div>
                 </div>
               ) : onMarkEnded ? (
-                <div className="mt-1 flex flex-wrap items-center gap-x-3">
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {onUpdateDetails && !readOnlyType ? (
-                    <button
-                      type="button"
+                    <RelationActionButton
+                      icon={<PencilIcon className="h-3 w-3" />}
+                      label={t("editRelation")}
+                      disabled={markPending}
                       onClick={() => {
                         closeForms();
                         setOpenEditId(p.id);
                       }}
-                      disabled={markPending}
-                      className="text-xs text-neutral-500 underline decoration-dotted hover:text-neutral-800 disabled:cursor-not-allowed"
-                    >
-                      {t("editRelation")}
-                    </button>
+                    />
                   ) : null}
                   {readOnlyType ? null : (
-                    <button
-                      type="button"
+                    <RelationActionButton
+                      icon={
+                        marriage?.isEnded ? (
+                          <UndoIcon className="h-3 w-3" />
+                        ) : (
+                          <SplitRingsIcon className="h-3 w-3" />
+                        )
+                      }
+                      label={
+                        marriage?.isEnded ? t("undoDivorced") : t("markDivorced")
+                      }
+                      disabled={markPending}
                       onClick={() => {
                         if (marriage?.isEnded) {
                           onMarkEnded(p.id, false);
@@ -2692,11 +2769,7 @@ function RelationList({
                         closeForms();
                         setOpenMarkId(p.id);
                       }}
-                      disabled={markPending}
-                      className="text-xs text-neutral-500 underline decoration-dotted hover:text-neutral-800 disabled:cursor-not-allowed"
-                    >
-                      {marriage?.isEnded ? t("undoDivorced") : t("markDivorced")}
-                    </button>
+                    />
                   )}
                 </div>
               ) : null}

@@ -105,6 +105,9 @@ interface LayoutState {
 // tldraw.
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
+// "Fit to screen" never zooms *in*. A two-person tree scaled up to the
+// 8× pinch ceiling just to fill the window reads as a bug, not as fitted.
+const FIT_MAX_SCALE = 1;
 // Tween duration for programmatic viewport changes (buttons, fit).
 // 220 ms is short enough to feel responsive, long enough to communicate
 // direction.
@@ -1133,13 +1136,46 @@ export function FamilyTreeViewerV6({
     if (!vp || !layoutState) return;
     const rect = vp.getBoundingClientRect();
     const padding = 40;
-    const availW = rect.width - padding * 2;
-    const availH = rect.height - padding * 2;
-    const sx = availW / layoutState.canvasW;
-    const sy = availH / layoutState.canvasH;
-    const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(sx, sy)));
-    const tx = (rect.width - layoutState.canvasW * s) / 2;
-    const ty = (rect.height - layoutState.canvasH * s) / 2;
+    const availW = Math.max(1, rect.width - padding * 2);
+    const availH = Math.max(1, rect.height - padding * 2);
+
+    // Fit the CARDS, not the canvas box. canvasW/H pad the layout by a
+    // whole SLOT_W / ROW_H on each axis and cards start at slotPad, so
+    // fitting the padded box threw away ~a slot of viewport on every
+    // side and left the tree sitting visibly off-centre.
+    const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+    const contentW = layoutState.layout.bbox.w + SLOT.CARD_W;
+    const contentH = layoutState.layout.bbox.h + SLOT.CARD_H;
+    const ideal = Math.min(availW / contentW, availH / contentH);
+
+    // Centre of the region we want on screen, in canvas coordinates.
+    let s: number;
+    let cx: number;
+    let cy: number;
+    if (ideal >= MIN_SCALE) {
+      s = Math.min(FIT_MAX_SCALE, ideal);
+      cx = slotPad + contentW / 2;
+      cy = contentH / 2;
+    } else {
+      // The whole tree genuinely cannot fit. "Iedereen" on a 13k-person
+      // tree lays out ~2.3 million px wide — an honest fit scale of
+      // 0.06%. The old code clamped that to MIN_SCALE and centred the
+      // *canvas*, which parked the viewport on an arbitrary middle
+      // slice: a ~100 px band of 10 px specks stranded in the vertical
+      // centre and nothing at all above or below it. That is the
+      // "Passend maken wipes the screen" report.
+      //
+      // Generations (height) are always bounded; population (width) is
+      // not. So fit the height, and centre horizontally on the person
+      // the user is actually looking at — the button then always lands
+      // somewhere meaningful instead of in empty space.
+      s = Math.max(MIN_SCALE, Math.min(FIT_MAX_SCALE, availH / contentH));
+      const node = layoutState.layout.nodes.get(currentFocusId);
+      cx = node ? node.x + slotPad + SLOT.CARD_W / 2 : slotPad + contentW / 2;
+      cy = contentH / 2;
+    }
+    const tx = rect.width / 2 - cx * s;
+    const ty = rect.height / 2 - cy * s;
     if (firstFitRef.current) {
       firstFitRef.current = false;
       cancelAnimations();
@@ -1150,14 +1186,13 @@ export function FamilyTreeViewerV6({
     } else {
       animateTo(s, tx, ty);
     }
-  }, [layoutState, applyTransform, animateTo, cancelAnimations]);
+  }, [layoutState, currentFocusId, applyTransform, animateTo, cancelAnimations]);
 
   // Re-center on the focused person at the current scale. Used after a
   // layout change (mode toggle, gens slider) where the focal's
   // coordinates shift due to bbox normalization in pedigree-v3 but the
-  // user's zoom level is meaningful — fitToScreen would clamp scale to
-  // MIN_SCALE on "everyone"/"extended" and render cards as unreadable
-  // specks.
+  // user's chosen zoom level is meaningful and shouldn't be thrown away
+  // — fitToScreen would override it.
   const centerOnFocus = useCallback(() => {
     const vp = viewportRef.current;
     if (!vp || !layoutState) return;
@@ -2076,6 +2111,7 @@ export function FamilyTreeViewerV6({
           <button
             type="button"
             onClick={fitToScreen}
+            title={t("toolbarFitTitle")}
             className="rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-neutral-700 shadow-sm hover:bg-neutral-50"
           >
             {t("toolbarFit")}
