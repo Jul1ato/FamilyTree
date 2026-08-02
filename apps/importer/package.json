@@ -7,7 +7,8 @@
     "ft-import": "src/run.ts"
   },
   "scripts": {
-    "import": "tsx src/run.ts"
+    "import": "tsx src/run.ts",
+    "enrich": "tsx src/enrich.ts"
   },
   "dependencies": {
     "@familytree/hzb-parser": "file:../../packages/hzb-parser",

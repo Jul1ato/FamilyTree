@@ -67,23 +67,21 @@ export async function seedTreeFromParse(
   };
 
   // ── places ────────────────────────────────────────────────────────
+  //
+  // PLAATSEN has no ID column, so places are keyed by name (see the
+  // Place type in the parser). This path only runs on a fresh tree
+  // created by the upload flow, so "insert everything we don't have"
+  // reduces to "insert everything".
   {
-    const bySource = new Map<
-      number,
-      { tree_id: string; source_id: number; name: string }
-    >();
+    const byName = new Map<string, { tree_id: string; name: string }>();
     for (const p of result.places) {
-      if (!p.name) continue;
-      if (!bySource.has(p.id)) {
-        bySource.set(p.id, { tree_id: treeId, source_id: p.id, name: p.name });
-      }
+      if (!p.name || byName.has(p.name)) continue;
+      byName.set(p.name, { tree_id: treeId, name: p.name });
     }
-    const rows = Array.from(bySource.values());
+    const rows = Array.from(byName.values());
     report.placesInserted = rows.length;
     await batched(rows, BATCH, async (chunk) => {
-      const { error } = await db
-        .from("places")
-        .upsert(chunk, { onConflict: "tree_id,source_id" });
+      const { error } = await db.from("places").insert(chunk);
       if (error) throw error;
     });
   }

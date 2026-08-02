@@ -6,7 +6,7 @@ import type { TreePayload, TreePerson } from "@/lib/tree/types";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { collectAncestors, type AncestorLine } from "@/lib/tree/health";
 import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
-import { yearOf } from "@/lib/date";
+import { formatDateEuropean, yearOf } from "@/lib/date";
 import { PersonPicker } from "@/components/tree/PersonPicker";
 import { Spinner } from "@/components/ui/Spinner";
 import { useT } from "@/lib/i18n/context";
@@ -330,6 +330,19 @@ export function HealthReport({
                 <ul className="divide-y divide-neutral-100">
                   {entries.map(({ condition, person, depth, lines }) => {
                     const line = lineLabel(lines, t);
+                    // Age at onset is the most hereditary-relevant field
+                    // the form collects; it was being fetched and then
+                    // dropped on the floor. Same for the onset date.
+                    const onsetParts: string[] = [];
+                    const onsetDate = formatDateEuropean(condition.onsetDate);
+                    if (onsetDate) onsetParts.push(onsetDate);
+                    if (condition.onsetAge != null) {
+                      // Colon matches how the drawer renders the same
+                      // field, so the two views read identically.
+                      onsetParts.push(
+                        `${t("conditionOnsetAgeLabel")}: ${condition.onsetAge}`
+                      );
+                    }
                     return (
                       <li
                         key={condition.id}
@@ -361,9 +374,18 @@ export function HealthReport({
                             </span>
                           ) : null}
                         </span>
-                        {condition.notes ? (
+                        {/* Onset rides the existing full-width line with
+                            the notes rather than becoming another item
+                            on the flex row above. Dutch renders "Leeftijd
+                            bij ontstaan 62" — roughly double the English
+                            — which was enough extra width to wrap the
+                            ml-auto badge group onto its own line and
+                            leave the list with ragged row heights. */}
+                        {onsetParts.length || condition.notes ? (
                           <span className="w-full text-xs text-neutral-500">
-                            {condition.notes}
+                            {[...onsetParts, condition.notes]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </span>
                         ) : null}
                       </li>

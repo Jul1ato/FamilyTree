@@ -7,8 +7,10 @@ import {
   CreatePersonSchema,
   LifeEventEditsSchema,
   RelationEndedSchema,
+  RelationDetailsSchema,
   MedicalConditionEditsSchema,
   type MedicalCategory,
+  type RelationDetails,
 } from "@/lib/validation/schemas";
 import logger from "@/lib/logger";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -782,22 +784,24 @@ export async function removeRelation(
 
 // Mark (or unmark) a partner relation as ended — divorce/separation.
 // Never deletes the relation row; only flips is_ended (+ optional
-// end_date_raw, decoded server-side by the 0037 trigger). Unmarking
-// clears end_date_raw so a re-mark starts from "date unknown" again.
+// end_date_raw, decoded server-side by the 0037 trigger, + optional
+// end place from 0044). Unmarking clears the date and place so a
+// re-mark starts from "unknown" again.
 
 export async function setRelationEnded(
   treeId: string,
   person1Id: string,
   person2Id: string,
   ended: boolean,
-  endDateRaw?: string
+  endDateRaw?: string,
+  endPlace?: string
 ): Promise<RelationMutationResult> {
-  const parsed = RelationEndedSchema.safeParse({ ended, endDateRaw });
+  const parsed = RelationEndedSchema.safeParse({ ended, endDateRaw, endPlace });
   if (!parsed.success) {
     return { ok: false, error: "validation", message: "Invalid divorce date." };
   }
 
-  const db = await createSupabaseServerClient();
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
 
   // Canonicalize the same way addRelation/removeRelation do — partner
   // rows are stored with person1_id < person2_id.
@@ -805,11 +809,21 @@ export async function setRelationEnded(
   let p2 = person2Id;
   if (p1 > p2) [p1, p2] = [p2, p1];
 
+  const placeId =
+    parsed.data.ended && parsed.data.endPlace?.trim()
+      ? await resolveOrCreatePlace(db, treeId, parsed.data.endPlace)
+      : null;
+
   const { error, count } = await db
     .from("relations")
     .update({
       is_ended: parsed.data.ended,
-      end_date_raw: parsed.data.ended ? parsed.data.endDateRaw ?? null : null,
+      end_date_raw: parsed.data.ended ? parsed.data.endDateRaw || null : null,
+      end_place_id: placeId,
+      // resolveOrCreatePlace only returns null on an insert failure, so
+      // keep the typed name rather than dropping it on the floor.
+      end_place_text:
+        parsed.data.ended && !placeId ? parsed.data.endPlace?.trim() ?? "" : "",
     }, { count: "exact" })
     .eq("tree_id", treeId)
     .eq("person1_id", p1)
@@ -824,6 +838,120 @@ export async function setRelationEnded(
         message: "You don't have permission to edit this tree.",
       };
     }
+    return { ok: false, error: "unknown", message: error.message };
+  }
+  if ((count ?? 0) === 0) {
+    return {
+      ok: false,
+      error: "validation",
+      message: "That relation no longer exists. Reload to see the latest.",
+    };
+  }
+
+  revalidateTag(`dashboard:${treeId}`);
+  return { ok: true };
+}
+
+// Full partner-relation editor: type, marriage date + place, and the
+// ending. Distinct from setRelationEnded, which stays as the two-click
+// "Markeer als gescheiden…" shortcut.
+//
+// `dirty` names the fields the form actually touched. Only those reach
+// the UPDATE. That matters because the DB stores Haza-packed integers in
+// marriage_date_raw for imported rows: writing back an untouched field
+// would silently replace a lossless source encoding with the ISO string
+// the form happens to display.
+
+export type RelationDetailField =
+  | "relationshipType"
+  | "marriageDateRaw"
+  | "marriagePlace"
+  | "ended"
+  | "endDateRaw"
+  | "endPlace";
+
+export async function updateRelationDetails(
+  treeId: string,
+  person1Id: string,
+  person2Id: string,
+  details: RelationDetails,
+  dirty: RelationDetailField[]
+): Promise<RelationMutationResult> {
+  const parsed = RelationDetailsSchema.safeParse(details);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "validation",
+      message: parsed.error.issues[0].message,
+    };
+  }
+  const touched = new Set(dirty);
+  if (touched.size === 0) return { ok: true };
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  let p1 = person1Id;
+  let p2 = person2Id;
+  if (p1 > p2) [p1, p2] = [p2, p1];
+
+  const d = parsed.data;
+  const patch: Record<string, unknown> = {};
+
+  if (touched.has("relationshipType")) {
+    patch.relationship_type = d.relationshipType;
+    // marriage_flag predates the type column and still drives the
+    // canvas "tr." label plus the dashboard counts — keep it in sync
+    // rather than leaving two sources of truth.
+    patch.marriage_flag = d.relationshipType === "married";
+  }
+  if (touched.has("marriageDateRaw")) {
+    patch.marriage_date_raw = d.marriageDateRaw.trim() || null;
+  }
+  if (touched.has("marriagePlace")) {
+    patch.marriage_place_id = d.marriagePlace.trim()
+      ? await resolveOrCreatePlace(db, treeId, d.marriagePlace)
+      : null;
+  }
+  if (touched.has("ended")) {
+    patch.is_ended = d.ended;
+    if (!d.ended) {
+      // Unmarking clears the ending's own fields, matching
+      // setRelationEnded's undo. The relation row itself stays.
+      patch.end_date_raw = null;
+      patch.end_place_id = null;
+      patch.end_place_text = "";
+    }
+  }
+  if (d.ended && touched.has("endDateRaw")) {
+    patch.end_date_raw = d.endDateRaw.trim() || null;
+  }
+  if (d.ended && touched.has("endPlace")) {
+    const placeId = d.endPlace.trim()
+      ? await resolveOrCreatePlace(db, treeId, d.endPlace)
+      : null;
+    patch.end_place_id = placeId;
+    patch.end_place_text = placeId ? "" : d.endPlace.trim();
+  }
+
+  if (Object.keys(patch).length === 0) return { ok: true };
+
+  const { error, count } = await db
+    .from("relations")
+    .update(patch, { count: "exact" })
+    .eq("tree_id", treeId)
+    .eq("person1_id", p1)
+    .eq("person2_id", p2)
+    .eq("kind", "partner");
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to edit this tree.",
+      };
+    }
+    logger.error({ err: error, treeId, p1, p2 }, "updateRelationDetails failed");
     return { ok: false, error: "unknown", message: error.message };
   }
   if ((count ?? 0) === 0) {
@@ -1067,6 +1195,9 @@ export async function deletePersonAvatar(
 // "no-store" and patches its local array on a successful mutation.
 
 export interface LifeEventEdits {
+  // Kept in lockstep with the event_kind enum (migrations 0023 + 0046)
+  // and LIFE_EVENT_KIND_ENUM in lib/validation/schemas.ts, which is what
+  // actually validates the value on the way in.
   kind:
     | "baptism"
     | "burial"
@@ -1074,8 +1205,12 @@ export interface LifeEventEdits {
     | "profession"
     | "residence"
     | "marriage_banns"
+    | "church_wedding"
     | "divorce"
     | "witness_baptism"
+    | "marriage_witness"
+    | "stillborn"
+    | "death_circumstance"
     | "alias"
     | "origin"
     | "other";
@@ -1552,7 +1687,7 @@ export type UpdateMedicalConditionResult =
   | { ok: true; condition: MedicalConditionRow }
   | {
       ok: false;
-      error: "validation" | "conflict" | "forbidden" | "unknown";
+      error: "validation" | "conflict" | "not_found" | "forbidden" | "unknown";
       message: string;
     };
 
@@ -1595,8 +1730,14 @@ export async function updateMedicalCondition(
   }
 
   if (!updated) {
-    // Either the row changed under us or RLS hid it. Distinguish via a
-    // direct select — same idiom as updateLifeEvent.
+    // Zero rows matched. Three different causes, and they need three
+    // different messages:
+    //   * the row is gone       → not_found
+    //   * the row is there but the caller is a viewer → forbidden
+    //     (RLS's write USING clause filters it out of the UPDATE while
+    //     the select policy still shows it, so an existence probe alone
+    //     can't tell this apart from a stale timestamp)
+    //   * the row is there and the caller may write → conflict
     const { data: exists } = await db
       .from("medical_conditions")
       .select("updated_at")
@@ -1604,6 +1745,22 @@ export async function updateMedicalCondition(
       .eq("tree_id", treeId)
       .maybeSingle();
     if (!exists) {
+      return {
+        ok: false,
+        error: "not_found",
+        message: "That condition no longer exists. Reload to see the latest.",
+      };
+    }
+    const { data: canWrite, error: roleError } = await db.rpc("can_write_tree", {
+      t: treeId,
+    });
+    // Only a definitive `false` means forbidden. If the probe itself
+    // failed we can't tell, and guessing "forbidden" would accuse an
+    // editor of lacking permission and strand them in a stale form —
+    // conflict at least prompts the refetch that recovers.
+    if (roleError) {
+      logger.error({ err: roleError, treeId, conditionId }, "can_write_tree probe failed");
+    } else if (canWrite !== true) {
       return {
         ok: false,
         error: "forbidden",
@@ -1660,6 +1817,26 @@ export async function deleteMedicalCondition(
     return { ok: false, error: "unknown", message: error.message };
   }
   if ((count ?? 0) === 0) {
+    // A viewer's DELETE is filtered out by the write policy's USING
+    // clause and reports 0 rows with no error — indistinguishable from
+    // "already gone" unless we look. The row still being selectable
+    // means it exists and we simply weren't allowed to remove it.
+    // Reporting not_found here would be worse than a wrong message: the
+    // caller treats it as success and drops the row from the UI while it
+    // is still in the database.
+    const { data: exists } = await db
+      .from("medical_conditions")
+      .select("id")
+      .eq("id", conditionId)
+      .eq("tree_id", treeId)
+      .maybeSingle();
+    if (exists) {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to delete this condition.",
+      };
+    }
     return {
       ok: false,
       error: "not_found",

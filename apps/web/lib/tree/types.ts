@@ -42,14 +42,30 @@ export interface TreePerson {
   updatedAt: string;        // ISO — used as optimistic-lock token by editor
 }
 
-// Relation encoded as a 6-tuple:
-//   [person1_uuid, person2_uuid, kind, marriageDate, marriagePlace, endDate]
+// The partner relationship types, mirroring the
+// `partner_relationship_type` Postgres enum from migration 0043 and the
+// zod mirror in lib/validation/schemas.ts. Keep all three in lockstep.
+export type PartnerRelationshipType =
+  | "married"
+  | "church_married"
+  | "betrothed"
+  | "partnership"
+  | "living_together"
+  | "lat"
+  | "extramarital"
+  | "other";
+
+// Relation encoded as an 8-tuple:
+//   [person1_uuid, person2_uuid, kind,
+//    marriageDate, marriagePlace, endDate, endPlace, relationshipType]
 // kind: 1=partner, 3=parent_child (p1 is child of p2), 9=lives_with
 // marriageDate / marriagePlace are non-null only for kind=1 (partner)
 // and only when present in the Haza source.
 //
 // We collapse "partner" into a single code on the wire — the UI
-// doesn't care about married vs unmarried at layout time.
+// doesn't care about married vs unmarried at layout time. The richer
+// distinction rides along in slot 7 instead, where it only affects
+// labels, never geometry.
 //
 // endDate (slot 5, added in migration 0037) is only meaningful for
 // kind=1 (partner):
@@ -59,9 +75,16 @@ export interface TreePerson {
 // A relation is never deleted to record a divorce/separation — only
 // this flag flips. Undoing a divorce mark flips it back to null.
 //
-// The tuple grew from 3 to 5 slots in migration 0021, then to 6 in
-// migration 0037. Consumers that read slots [3]-[5] must handle
-// `undefined` (legacy IDB-cached payloads) as equivalent to `null`.
+// endPlace (slot 6, migration 0044) is where the divorce was pronounced
+// — usually a court. Non-null only when the relation has ended.
+//
+// relationshipType (slot 7, migration 0044) is the enum above, or null
+// when nothing was ever recorded. Orthogonal to endDate: a divorced
+// marriage is "married" + a non-null endDate.
+//
+// The tuple grew 3 → 5 (migration 0021) → 6 (0037) → 8 (0044).
+// Consumers that read slots [3]-[7] must handle `undefined` (legacy
+// IDB-cached payloads) as equivalent to `null`.
 export type TreeRelation = [
   string,
   string,
@@ -69,6 +92,8 @@ export type TreeRelation = [
   string | null,
   string | null,
   string | null,
+  string | null,
+  PartnerRelationshipType | null,
 ];
 
 export interface TreePayload {

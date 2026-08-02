@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { formatDateEuropean } from "@/lib/date";
 import {
@@ -121,23 +121,40 @@ export function MedicalSection({
   personId: string;
 }) {
   const t = useT();
+  // Which person `conditions` holds rows for. Everything below renders
+  // the list only while this equals personId, which is what guarantees
+  // one person's medical data can never appear under another's name.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [conditions, setConditions] = useState<DrawerMedicalCondition[]>([]);
-  const [loading, setLoading] = useState(false);
+  // Which person the load failed for — an id rather than a boolean, so a
+  // failure on one person can't be mistaken for a failure on the next.
+  const [errorFor, setErrorFor] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  // Bumped by the retry button to re-run the load effect.
+  const [reloadKey, setReloadKey] = useState(0);
   // id of the row currently in edit mode, or "__new__" for the add form.
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [, startDeleteTransition] = useTransition();
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // The person currently on screen, readable from callbacks that were
+  // created for an earlier one. Async work started before a person
+  // switch resolves *after* it, and without this check it would write
+  // the old person's rows into the new person's list.
+  const shownPersonRef = useRef(personId);
+
   const refetch = useCallback(async () => {
+    const target = personId;
     try {
-      const res = await fetch(`/api/persons/${personId}/medical`, {
+      const res = await fetch(`/api/persons/${target}/medical`, {
         cache: "no-store",
       });
       if (!res.ok) return;
       const body = (await res.json()) as { conditions: DrawerMedicalCondition[] };
+      if (shownPersonRef.current !== target) return;
       setConditions(body.conditions ?? []);
+      setLoadedFor(target);
     } catch {
       // Swallow — silent refetch.
     }
@@ -145,33 +162,56 @@ export function MedicalSection({
 
   useEffect(() => {
     let cancelled = false;
+    shownPersonRef.current = personId;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
+    setPending(true);
     setEditingId(null);
+    setDeleteError(null);
     (async () => {
       try {
         const res = await fetch(`/api/persons/${personId}/medical`, {
           cache: "no-store",
         });
-        if (cancelled || !res.ok) return;
+        if (cancelled) return;
+        if (!res.ok) {
+          setErrorFor(personId);
+          return;
+        }
         const body = (await res.json()) as { conditions: DrawerMedicalCondition[] };
         if (cancelled) return;
         setConditions(body.conditions ?? []);
         setLoadedFor(personId);
+        setErrorFor(null);
       } catch {
-        // Silent — section just won't render. The drawer is still usable.
+        if (!cancelled) setErrorFor(personId);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setPending(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [personId]);
+  }, [personId, reloadKey]);
 
-  if (loadedFor !== personId) return null;
+  // Both are compared against personId rather than reset on every run:
+  // clearing them at the top of the effect only takes effect a render
+  // later, which briefly attributed the previous person's error — and an
+  // empty list — to this one.
+  const ready = loadedFor === personId;
+  const failed = !ready && errorFor === personId;
+
+  // Invisible until this person's rows are in, so the drawer doesn't
+  // flash an empty medical section. A failed load is the exception:
+  // returning null there hid the whole section — no header, no Add
+  // button, no hint anything was wrong, and no way to record a condition
+  // until the drawer was reopened.
+  if (!ready && !failed) return null;
 
   function handleSaved(row: MedicalConditionRow, replacingId: string | null) {
+    // A save started before a person switch still resolves into this
+    // callback. Without the guard the saved row lands in the list of
+    // whoever is on screen now.
+    if (shownPersonRef.current !== personId) return;
     setConditions((prev) => {
       const next = prev.filter((x) => x.id !== row.id && x.id !== replacingId);
       next.push(rowToDrawerCondition(row));
@@ -191,16 +231,25 @@ export function MedicalSection({
     setDeletingId(id);
     startDeleteTransition(async () => {
       const result = await deleteMedicalCondition(treeId, id);
+      // Cleared before the guard so a row can't be left spinning forever
+      // if the user navigates away mid-delete and comes back.
+      setDeletingId(null);
+      // Same guard as handleSaved: a delete that resolves after a person
+      // switch would otherwise raise its error banner over whoever is on
+      // screen now. The list self-corrects on the refetch that runs when
+      // this person is opened again.
+      if (shownPersonRef.current !== personId) return;
       if (result.ok || result.error === "not_found") {
         handleDeleted(id);
       } else {
         setDeleteError(result.message);
       }
-      setDeletingId(null);
     });
   }
 
-  const showAddButton = editingId !== "__new__";
+  // No adding while the list is unknown — a new row would sit in a list
+  // we couldn't read, which reads as "this is everything" when it isn't.
+  const showAddButton = !failed && editingId !== "__new__";
 
   return (
     <section className="px-4 pt-3 pb-4">
@@ -228,7 +277,22 @@ export function MedicalSection({
         </div>
       ) : null}
 
-      {conditions.length === 0 && editingId !== "__new__" ? (
+      {failed ? (
+        <div className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
+          {t("medicalLoadFailed")}{" "}
+          {/* The banner stays put while the retry runs — clearing the
+              error first would drop the section out of the tree mid
+              fetch, which reads as the button having broken the page. */}
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            disabled={pending}
+            className="font-medium underline underline-offset-2 hover:text-amber-900 disabled:no-underline disabled:opacity-60"
+          >
+            {pending ? t("loading") : t("retryLoad")}
+          </button>
+        </div>
+      ) : conditions.length === 0 && editingId !== "__new__" ? (
         <button
           type="button"
           onClick={() => setEditingId("__new__")}
@@ -283,17 +347,15 @@ export function MedicalSection({
           ) : null}
         </ol>
       )}
-      {loading ? (
-        <div className="mt-2 text-xs text-neutral-400">{t("loading")}</div>
-      ) : null}
-      {conditions.length > 0 ? (
-        <Link
-          href={`/t/${treeId}/health/${personId}`}
-          className="mt-3 inline-block text-[11px] text-neutral-500 hover:text-neutral-800"
-        >
-          {t("viewHealthReport")}
-        </Link>
-      ) : null}
+      {/* Always offered: the report is about this person's *ancestors*,
+          so it's most useful exactly when they have no conditions of
+          their own — which is when the link used to be hidden. */}
+      <Link
+        href={`/t/${treeId}/health/${personId}`}
+        className="mt-3 inline-block text-[11px] text-neutral-500 hover:text-neutral-800"
+      >
+        {t("viewHealthReport")}
+      </Link>
     </section>
   );
 }
@@ -422,7 +484,8 @@ function MedicalConditionForm({
       );
       if (result.ok) {
         onSaved(result.condition);
-      } else if (result.error === "conflict") {
+      } else if (result.error === "conflict" || result.error === "not_found") {
+        // Both mean the local copy is stale; refetching is the fix.
         setError(result.message);
         onConflict();
       } else {

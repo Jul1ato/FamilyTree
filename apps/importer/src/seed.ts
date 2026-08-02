@@ -1,10 +1,13 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import {
+  HazaDate,
   LifeEvent,
   ParseResult,
   Person,
   Relation,
   RelationType,
+  partnerRelationshipTypeFor,
+  relationshipTypeRaw,
 } from "@familytree/hzb-parser";
 
 // ─── Helpers ──────────────────────────────────────────────────────────
@@ -81,15 +84,16 @@ export async function upsertTree(
 
 // ─── Places ───────────────────────────────────────────────────────────
 
-// The parser yields two places-shaped things:
-//   1. PLAATSEN master rows with a source_id. These go in first, keyed
-//      on (tree_id, source_id), so a re-run is idempotent.
-//   2. Free-text birth/death/marriage place strings on persons and
-//      relations. Many of these are identical to a PLAATSEN name — we
-//      resolve them via a name lookup. Names that don't exist in
-//      PLAATSEN (happens occasionally — user added freeform locales
-//      like "Gorcumplein 8") get inserted with a null source_id so
-//      FK columns on persons/relations can still point somewhere.
+// Places are identified by name. The PLAATSEN master table in the .hzb
+// has no ID column at all (its first column is PLAATS, the name), so
+// there is no source_id to key on — an earlier version read a
+// non-existent ID column, gave every row the id 0, and the upsert kept
+// exactly one of the 2,533 places.
+//
+// We therefore merge two name sources — the PLAATSEN master list and the
+// free-text birth/death/marriage strings on persons and relations — and
+// insert whatever isn't in the table yet. Matching on name makes re-runs
+// idempotent without a source_id.
 //
 // Returns a name→uuid map used by upsertPersons / upsertRelations to
 // populate the *_place_id columns.
@@ -99,44 +103,28 @@ export async function upsertPlaces(
   treeId: string,
   result: ParseResult
 ): Promise<Map<string, string>> {
-  // 1. PLAATSEN master rows. The source can contain duplicate IDs;
-  // Postgres upsert refuses to touch the same conflict key twice in
-  // one statement, so dedupe by source_id first.
-  const bySource = new Map<number, { tree_id: string; source_id: number; name: string }>();
-  for (const p of result.places) {
-    if (!p.name) continue;
-    if (!bySource.has(p.id)) {
-      bySource.set(p.id, { tree_id: treeId, source_id: p.id, name: p.name });
-    }
-  }
-  const masterRows = Array.from(bySource.values());
-  console.log(`places: upserting ${masterRows.length} master rows...`);
-  await batched(masterRows, BATCH, async (chunk) => {
-    const { error } = await db
-      .from("places")
-      .upsert(chunk, { onConflict: "tree_id,source_id" });
-    if (error) throw error;
-  });
-
-  // 2. Fetch name→id for everything currently in the places table.
   let nameMap = await fetchPlaceIdsByName(db, treeId);
 
-  // 3. Collect names referenced by persons / relations that aren't
-  // represented yet. Insert them with null source_id.
-  const referenced = new Set<string>();
+  const wanted = new Set<string>();
+  for (const p of result.places) {
+    if (p.name) wanted.add(p.name);
+  }
   for (const p of result.persons) {
-    if (p.birthPlace) referenced.add(p.birthPlace);
-    if (p.deathPlace) referenced.add(p.deathPlace);
+    if (p.birthPlace) wanted.add(p.birthPlace);
+    if (p.deathPlace) wanted.add(p.deathPlace);
   }
   for (const r of result.relations) {
-    if (r.marriagePlace) referenced.add(r.marriagePlace);
+    if (r.marriagePlace) wanted.add(r.marriagePlace);
   }
+
   const missing: Array<{ tree_id: string; name: string }> = [];
-  for (const name of referenced) {
+  for (const name of wanted) {
     if (!nameMap.has(name)) missing.push({ tree_id: treeId, name });
   }
+  console.log(
+    `places: ${wanted.size} distinct names in source, ${missing.length} not yet in the tree...`
+  );
   if (missing.length > 0) {
-    console.log(`places: inserting ${missing.length} name-only rows (no PLAATSEN source)...`);
     await batched(missing, BATCH, async (chunk) => {
       const { error } = await db.from("places").insert(chunk);
       if (error) throw error;
@@ -243,12 +231,64 @@ async function fetchPersonIdMap(
 
 // ─── Relations ────────────────────────────────────────────────────────
 
+// Everything we know about how (and where) a relationship ended, keyed
+// by the source RELATIE.ID. Three independent signals in the .hzb, in
+// priority order:
+//
+//   1. RELATIE.PERIODETOT — the end date on the relation row itself
+//      (68 rows in the real file).
+//   2. a scheiding event, VERMELDING soort 29 (78 rows, 59 dated, 15
+//      with a place, one naming the court).
+//   3. a relatie-einde event, VERMELDING soort 30 (9 rows).
+//
+// Crucially this is the ONLY thing that marks a relation as ended.
+// RELATIE=12 (LAT) and HUWELIJK='R' (informal relationship) describe
+// what the relationship *is*, not that it stopped; treating them as end
+// markers ended 22 live relationships and still missed every real
+// divorce that had no PERIODETOT.
+export interface RelationEndInfo {
+  date: HazaDate | null;
+  placeText: string;
+}
+
+export function buildRelationEndInfo(
+  result: ParseResult
+): Map<number, RelationEndInfo> {
+  const out = new Map<number, RelationEndInfo>();
+
+  const put = (id: number, date: HazaDate | null, placeText: string) => {
+    const existing = out.get(id);
+    if (!existing) {
+      out.set(id, { date, placeText });
+      return;
+    }
+    // Fill-only merge: never let a later, weaker signal overwrite a
+    // date or place we already have.
+    if (!existing.date?.raw && date?.raw) existing.date = date;
+    if (!existing.placeText && placeText) existing.placeText = placeText;
+  };
+
+  for (const r of result.relations) {
+    if (r.periodEnd.raw) put(r.id, r.periodEnd, "");
+  }
+  // Earliest divorce first, so a relation with several rows takes the
+  // first one — same rule as the 0037 / 0044 SQL backfills.
+  const divorces = result.events
+    .filter((e) => e.kind === "divorce" && e.relationId !== null)
+    .sort((a, b) => (a.date.decoded ?? "9999").localeCompare(b.date.decoded ?? "9999"));
+  for (const e of divorces) put(e.relationId!, e.date, e.placeText);
+  for (const e of result.relationEnds) put(e.relationId, e.date, e.placeText);
+
+  return out;
+}
+
 export async function upsertRelations(
   db: SupabaseClient,
   treeId: string,
   relations: Relation[],
   personMap: Map<number, string>,
-  placeMap: Map<string, string>
+  placeMap: Map<string, string>,
+  endInfo: Map<number, RelationEndInfo> = new Map()
 ): Promise<{ inserted: number; skipped: number }> {
   const rows: Array<Record<string, unknown>> = [];
   let skipped = 0;
@@ -272,6 +312,12 @@ export async function upsertRelations(
         [person1_id, person2_id] = [person2_id, person1_id];
       }
     }
+    // An ending is only ever asserted by hard evidence — see
+    // buildRelationEndInfo.
+    const ended = endInfo.get(r.id) ?? null;
+    const endPlaceId = ended?.placeText
+      ? placeMap.get(ended.placeText) ?? null
+      : null;
     rows.push({
       tree_id: treeId,
       source_id: r.id,
@@ -279,12 +325,7 @@ export async function upsertRelations(
       person2_id,
       kind,
       marriage_flag: r.marriage === "H",
-      // Ex-partner markers from the source: RELATIE=12 and/or
-      // HUWELIJK="R" both mean the relationship ended (verified against
-      // the real file: 9 rawType=12 rows, 28 marriage=R rows). Existing
-      // DBs are covered by the 0037 backfill from divorce life_events;
-      // this protects future re-imports.
-      is_ended: r.rawType === "12" || r.marriage === "R",
+      is_ended: ended !== null,
       // The _raw column is the source of truth; the relations trigger
       // from 0021 re-computes marriage_date from it on every write.
       // We still set marriage_date explicitly so that a DB without the
@@ -293,6 +334,12 @@ export async function upsertRelations(
       marriage_date: r.period.decoded,
       marriage_date_raw: r.period.raw || null,
       marriage_place_id: r.marriagePlace ? placeMap.get(r.marriagePlace) ?? null : null,
+      end_date: ended?.date?.decoded ?? null,
+      end_date_raw: ended?.date?.raw || null,
+      end_place_id: endPlaceId,
+      end_place_text: endPlaceId ? "" : ended?.placeText ?? "",
+      relationship_type: partnerRelationshipTypeFor(r.rawType, r.marriage),
+      relationship_type_raw: relationshipTypeRaw(r.rawType, r.marriage),
       notes: r.notes,
     });
   }

@@ -12,6 +12,7 @@ export {
   looksLikeHzb,
 } from "./tables.js";
 export { parseHazaDate } from "./dates.js";
+export type { HazaDate } from "./dates.js";
 export { parseCsvRow } from "./csv.js";
 
 export function parseHzbBuffer(buffer: Buffer): ParseResult {
