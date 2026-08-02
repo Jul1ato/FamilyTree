@@ -1155,7 +1155,7 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex items-baseline justify-between gap-3 border-b border-neutral-100 px-3 py-1.5 last:border-b-0">
       <dt className="shrink-0 text-xs text-neutral-500">{label}</dt>
       <dd
-        className={`min-w-0 truncate text-right text-sm ${
+        className={`min-w-0 break-words text-right text-sm ${
           value ? "text-neutral-900" : "text-neutral-300"
         }`}
       >
@@ -2641,22 +2641,6 @@ function RelationList({
                       </span>
                     ) : null}
                   </span>
-                  {showTypeLine ? (
-                    <span className="mt-0.5 block text-xs text-neutral-600">
-                      <span className="font-medium">
-                        {relationshipTypeText(type, t)}
-                      </span>
-                      {marriageDate ? ` · ${marriageDate}` : null}
-                      {marriagePlace ? ` · ${marriagePlace}` : null}
-                    </span>
-                  ) : null}
-                  {marriage?.isEnded ? (
-                    <span className="mt-0.5 block text-xs text-neutral-500">
-                      <span className="font-medium">{endedLabel}</span>
-                      {endedDate ? ` · ${endedDate}` : null}
-                      {marriage.endPlace ? ` · ${marriage.endPlace}` : null}
-                    </span>
-                  ) : null}
                 </button>
                 {onRemove ? (
                   <button
@@ -2670,6 +2654,60 @@ function RelationList({
                   </button>
                 ) : null}
               </div>
+
+              {/* Same label-left / value-right shape as the person card.
+                  It used to be one dot-separated run — "Gehuwd · 09 aug
+                  2003 · Kolobrzeg – Poland" — which states three facts
+                  without saying which is which: the reader has to guess
+                  that the date is the wedding and not, say, the divorce. */}
+              {showTypeLine || marriage?.isEnded ? (
+                <dl className="mt-1.5 divide-y divide-neutral-100 border-t border-neutral-100 pt-0.5">
+                  {showTypeLine ? (
+                    <RelationDetailRow
+                      label={t("relTypeLabel")}
+                      value={relationshipTypeText(type, t)}
+                    />
+                  ) : null}
+                  {marriageDate ? (
+                    <RelationDetailRow
+                      label={t("marriageDateLabel")}
+                      value={marriageDate}
+                    />
+                  ) : null}
+                  {marriagePlace ? (
+                    <RelationDetailRow
+                      label={t("marriagePlaceLabel")}
+                      value={marriagePlace}
+                    />
+                  ) : null}
+                  {marriage?.isEnded ? (
+                    <RelationDetailRow
+                      label={t("relStatusLabel")}
+                      value={endedLabel}
+                    />
+                  ) : null}
+                  {marriage?.isEnded && endedDate ? (
+                    <RelationDetailRow
+                      label={
+                        isMarriageType(type)
+                          ? t("divorceDateLabel")
+                          : t("endDateLabel")
+                      }
+                      value={endedDate}
+                    />
+                  ) : null}
+                  {marriage?.isEnded && marriage.endPlace ? (
+                    <RelationDetailRow
+                      label={
+                        isMarriageType(type)
+                          ? t("divorcePlaceLabel")
+                          : t("endPlaceLabel")
+                      }
+                      value={marriage.endPlace}
+                    />
+                  ) : null}
+                </dl>
+              ) : null}
 
               {isEditing && onUpdateDetails ? (
                 <RelationDetailsForm
@@ -2705,6 +2743,20 @@ function RelationList({
           })}
         </ul>
       )}
+    </div>
+  );
+}
+
+// One labelled fact about a relation. Mirrors the person card's Row,
+// with the padding pulled in because it sits inside a list item that
+// already has its own.
+function RelationDetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-1">
+      <dt className="shrink-0 text-xs text-neutral-500">{label}</dt>
+      <dd className="min-w-0 break-words text-right text-xs text-neutral-800">
+        {value}
+      </dd>
     </div>
   );
 }
