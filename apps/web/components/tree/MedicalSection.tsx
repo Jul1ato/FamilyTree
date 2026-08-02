@@ -16,10 +16,14 @@ import { Spinner } from "@/components/ui/Spinner";
 import DateInput from "./DateInput";
 import {
   Field,
+  FormError,
   PencilIcon,
   PlusIcon,
   SectionHeader,
   TrashIcon,
+  btnDangerCls,
+  btnPrimaryCls,
+  btnSecondaryCls,
   inputCls,
 } from "./PersonDrawer";
 
@@ -590,31 +594,24 @@ function MedicalConditionForm({
         />
       </Field>
 
-      {error ? (
-        <div className="rounded border border-red-200 bg-red-50 p-2 text-[11px] text-red-800">
-          {error}
-        </div>
-      ) : null}
+      {error ? <FormError>{error}</FormError> : null}
 
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
-        >
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button type="submit" disabled={pending} className={btnPrimaryCls}>
+          {pending ? <Spinner size="xs" tone="white" label={t("saving")} /> : null}
           {pending ? t("saving") : t("save")}
         </button>
         <button
           type="button"
           onClick={onCancel}
           disabled={pending}
-          className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+          className={btnSecondaryCls}
         >
           {t("cancel")}
         </button>
         {!isCreate ? (
           confirmingDelete ? (
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ml-auto flex items-center gap-1.5">
               <span className="text-[11px] text-neutral-600">
                 {t("confirmDeleteCondition")}
               </span>
@@ -622,7 +619,7 @@ function MedicalConditionForm({
                 type="button"
                 onClick={doDelete}
                 disabled={pending}
-                className="rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700"
+                className="inline-flex h-8 items-center rounded-md bg-red-600 px-2.5 text-[11px] font-medium text-white shadow-sm transition-colors hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-200 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {t("yesDelete")}
               </button>
@@ -630,7 +627,7 @@ function MedicalConditionForm({
                 type="button"
                 onClick={() => setConfirmingDelete(false)}
                 disabled={pending}
-                className="rounded border border-neutral-300 px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-50"
+                className={btnSecondaryCls}
               >
                 {t("cancel")}
               </button>
@@ -640,7 +637,7 @@ function MedicalConditionForm({
               type="button"
               onClick={() => setConfirmingDelete(true)}
               disabled={pending}
-              className="ml-auto rounded border border-red-200 px-3 py-1.5 text-xs text-red-700 hover:bg-red-50"
+              className={`${btnDangerCls} ml-auto`}
             >
               {t("deleteConditionTitle")}
             </button>

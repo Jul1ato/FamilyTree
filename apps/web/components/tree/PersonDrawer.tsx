@@ -234,6 +234,14 @@ export function PersonDrawer({
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  // Mirrors the person form's dirty state so leaving edit mode — via
+  // Klaar, the × or Escape — can't quietly drop typed-but-unsaved work.
+  const [formDirty, setFormDirty] = useState(false);
+  // Which exit the user asked for while the form was dirty, held until
+  // they confirm. null = no guard showing.
+  const [leaveIntent, setLeaveIntent] = useState<null | "exitEdit" | "closeDrawer">(
+    null
+  );
 
   // One events fetch per drawer open, shared by the Life events section
   // and the Death section's burial/cremation fields. Hoisted here so
@@ -244,6 +252,7 @@ export function PersonDrawer({
   useEffect(() => {
     setEditing(false); // eslint-disable-line react-hooks/set-state-in-effect
     setJustSaved(false);
+    setLeaveIntent(null);
   }, [person?.id]);
 
   // The "saved" confirmation is a flash, not a state to dismiss.
@@ -253,15 +262,33 @@ export function PersonDrawer({
     return () => clearTimeout(id);
   }, [justSaved]);
 
-  // Close on Escape.
+  // Nothing left to lose → nothing left to warn about. Covers the user
+  // who answers the guard by scrolling down and pressing Save (or Undo)
+  // instead of picking one of its two buttons.
+  useEffect(() => {
+    if (!formDirty) setLeaveIntent(null); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [formDirty]);
+
+  // Close on Escape — unless there are unsaved edits, in which case the
+  // first Escape dismisses the guard and the drawer stays put. Losing a
+  // half-typed record to a stray keypress is not a recoverable mistake.
   useEffect(() => {
     if (!person) return;
     const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (leaveIntent) {
+        setLeaveIntent(null);
+        return;
+      }
+      if (editing && formDirty) {
+        setLeaveIntent("closeDrawer");
+        return;
+      }
+      onClose();
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [person, onClose]);
+  }, [person, onClose, editing, formDirty, leaveIntent]);
 
   // Lazy-load the fields omitted from the slim tree payload: notes, raw
   // birth / death strings. Fires once per distinct person.id when the
@@ -320,14 +347,14 @@ export function PersonDrawer({
             {person.nickname ? ` · "${person.nickname}"` : null}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
           {/* One switch for the whole panel: everything below is
               read-only until this is pressed, then every section — person
               fields, life events, medical, relations — turns editable at
               once. It does NOT save. Each section keeps its own Save, the
               way a settings page does, so a change is committed where it
               was made; this button only leaves edit mode. */}
-          {justSaved ? (
+          {justSaved && !formDirty ? (
             <span className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
               <CheckIcon className="h-3.5 w-3.5" />
               {t("saved")}
@@ -336,25 +363,83 @@ export function PersonDrawer({
           <button
             type="button"
             onClick={() => {
+              if (editing && formDirty) {
+                setLeaveIntent("exitEdit");
+                return;
+              }
               setJustSaved(false);
+              setLeaveIntent(null);
               setEditing((v) => !v);
             }}
             disabled={person.notes === null}
-            className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs font-medium text-neutral-700 shadow-sm transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className={btnSecondaryCls}
           >
-            {editing ? null : <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />}
+            {editing ? (
+              <CheckIcon className="h-3.5 w-3.5 text-neutral-400" />
+            ) : (
+              <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />
+            )}
             {editing ? t("done") : t("edit")}
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              if (editing && formDirty) {
+                setLeaveIntent("closeDrawer");
+                return;
+              }
+              onClose();
+            }}
             aria-label="Close"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
           >
             <CloseIcon className="h-4 w-4" />
           </button>
         </div>
       </header>
+
+      {/* Leave guard. Only reachable by asking to leave edit mode with
+          unsaved fields, so it costs nothing in the normal flow. */}
+      {leaveIntent && editing && formDirty ? (
+        <div
+          role="alert"
+          className="border-b border-amber-200 bg-amber-50 px-4 py-3"
+        >
+          <div className="text-xs font-semibold text-amber-900">
+            {t("unsavedLeaveTitle")}
+          </div>
+          <div className="mt-0.5 text-[11px] leading-snug text-amber-800">
+            {t("unsavedLeaveHelp")}
+          </div>
+          <div className="mt-2.5 flex items-center gap-2">
+            {/* No autoFocus: the banner can be raised by Escape while
+                the caret is in a field, and yanking focus out of a
+                half-typed note to answer a warning is its own small
+                data-loss. The banner is loud enough to find. */}
+            <button
+              type="button"
+              onClick={() => setLeaveIntent(null)}
+              className={btnPrimaryCls}
+            >
+              {t("keepEditing")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const intent = leaveIntent;
+                setLeaveIntent(null);
+                setFormDirty(false);
+                setEditing(false);
+                setJustSaved(false);
+                if (intent === "closeDrawer") onClose();
+              }}
+              className={btnSecondaryCls}
+            >
+              {t("discardAndClose")}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {editing && person.notes !== null ? (
@@ -364,7 +449,7 @@ export function PersonDrawer({
             indexes={indexes}
             canManagePrivacy={canManagePrivacy}
             personEvents={personEvents}
-            onSaved={() => setJustSaved(true)}
+            onDirtyChange={setFormDirty}
             onPatchPerson={onPatchPerson}
             onBulkHide={onBulkHide}
           />
@@ -928,31 +1013,24 @@ function LifeEventForm({
         />
       </Field>
 
-      {error ? (
-        <div className="rounded border border-red-200 bg-red-50 p-2 text-[11px] text-red-800">
-          {error}
-        </div>
-      ) : null}
+      {error ? <FormError>{error}</FormError> : null}
 
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
-        >
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button type="submit" disabled={pending} className={btnPrimaryCls}>
+          {pending ? <Spinner size="xs" tone="white" label={t("saving")} /> : null}
           {pending ? t("saving") : t("save")}
         </button>
         <button
           type="button"
           onClick={onCancel}
           disabled={pending}
-          className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+          className={btnSecondaryCls}
         >
           {t("cancel")}
         </button>
         {!isCreate ? (
           confirmingDelete ? (
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ml-auto flex items-center gap-1.5">
               <span className="text-[11px] text-neutral-600">
                 {t("confirmDeleteEvent")}
               </span>
@@ -960,7 +1038,7 @@ function LifeEventForm({
                 type="button"
                 onClick={doDelete}
                 disabled={pending}
-                className="rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700"
+                className="inline-flex h-8 items-center rounded-md bg-red-600 px-2.5 text-[11px] font-medium text-white shadow-sm transition-colors hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-200 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {t("yesDelete")}
               </button>
@@ -968,7 +1046,7 @@ function LifeEventForm({
                 type="button"
                 onClick={() => setConfirmingDelete(false)}
                 disabled={pending}
-                className="rounded border border-neutral-300 px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-50"
+                className={btnSecondaryCls}
               >
                 {t("cancel")}
               </button>
@@ -978,7 +1056,7 @@ function LifeEventForm({
               type="button"
               onClick={() => setConfirmingDelete(true)}
               disabled={pending}
-              className="ml-auto rounded border border-red-200 px-3 py-1.5 text-xs text-red-700 hover:bg-red-50"
+              className={`${btnDangerCls} ml-auto`}
             >
               {t("deleteEventTitle")}
             </button>
@@ -1191,7 +1269,7 @@ function EditForm({
   indexes,
   canManagePrivacy,
   personEvents,
-  onSaved,
+  onDirtyChange,
   onPatchPerson,
   onBulkHide,
 }: {
@@ -1200,15 +1278,19 @@ function EditForm({
   indexes: TreeIndexes;
   canManagePrivacy: boolean;
   personEvents: PersonEvents;
-  // Fired after a successful write. Does not close edit mode — the
-  // drawer only flashes a confirmation.
-  onSaved: () => void;
+  // Reports whether this form holds unsaved edits, so the drawer's
+  // header can stop "Klaar" from silently throwing them away.
+  onDirtyChange: (dirty: boolean) => void;
   onPatchPerson: (updated: TreePerson) => void;
   onBulkHide: (personIds: string[]) => void;
 }) {
   const t = useT();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Short-lived "Opgeslagen" next to the Save button. A successful save
+  // otherwise announces itself only by the button going quiet, which is
+  // indistinguishable from a click that didn't register.
+  const [savedFlash, setSavedFlash] = useState(false);
 
   // The drawer only mounts EditForm when person.notes !== null (see
   // PersonDrawer), so `notes` is safe to coerce here. Wrapped in
@@ -1341,16 +1423,32 @@ function EditForm({
   // (conflict, permissions) we stop rather than half-apply.
   const sectionDirty = dirty || burialDirty;
 
+  // Keep the drawer's leave-guard in step with this form. setState
+  // setters are referentially stable, so the cleanup only runs when the
+  // form really unmounts — which is exactly when the guard should lift.
+  useEffect(() => {
+    onDirtyChange(sectionDirty);
+  }, [sectionDirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
+  useEffect(() => {
+    if (!savedFlash) return;
+    const id = setTimeout(() => setSavedFlash(false), 2600);
+    return () => clearTimeout(id);
+  }, [savedFlash]);
+
   // Put the fields back the way they were loaded, without leaving edit
   // mode — the header's Klaar does that, and only that.
   function revert() {
     setError(null);
+    setSavedFlash(false);
     setForm(initial);
     setBurial(initialBurial);
   }
 
   function save() {
     setError(null);
+    setSavedFlash(false);
     startTransition(async () => {
       try {
         if (dirty) {
@@ -1380,28 +1478,44 @@ function EditForm({
             setError(result.message || t("treeErrorBody"));
             return;
           }
-          const deathRaw = form.deathDateRaw.trim() || null;
-          const birthPlace = form.birthPlace.trim() || null;
-          const deathPlace = form.deathPlace.trim() || null;
-          // Patch local state immediately — no server round-trip needed.
-          onPatchPerson({
-            ...person,
+          // What actually landed in the row: trimmed, and deceased if a
+          // death date was given. The form is re-seeded from this same
+          // object so the dirty check settles — typing a trailing space
+          // used to leave the panel claiming unsaved work forever,
+          // because the saved value was trimmed and the field wasn't.
+          const saved: PersonEdits = {
+            ...form,
             name: form.name.trim(),
             firstName: form.firstName.trim(),
             middleName: form.middleName.trim(),
             surname: form.surname.trim(),
             nickname: form.nickname.trim(),
-            gender: form.gender,
-            birthRaw: form.birthDateRaw.trim() || null,
-            birth: parsableDate(form.birthDateRaw),
-            birthPlace,
-            deathRaw,
-            death: parsableDate(form.deathDateRaw),
-            deathPlace,
-            alive: deathRaw ? false : form.alive,
-            notes: form.notes,
-            isPlaceholder: form.isPlaceholder,
-            hidden: form.hidden ?? person.hidden ?? false,
+            birthDateRaw: form.birthDateRaw.trim(),
+            deathDateRaw: form.deathDateRaw.trim(),
+            birthPlace: form.birthPlace.trim(),
+            deathPlace: form.deathPlace.trim(),
+            alive: form.deathDateRaw.trim() ? false : form.alive,
+          };
+          setForm(saved);
+          // Patch local state immediately — no server round-trip needed.
+          onPatchPerson({
+            ...person,
+            name: saved.name,
+            firstName: saved.firstName,
+            middleName: saved.middleName,
+            surname: saved.surname,
+            nickname: saved.nickname,
+            gender: saved.gender,
+            birthRaw: saved.birthDateRaw || null,
+            birth: parsableDate(saved.birthDateRaw),
+            birthPlace: saved.birthPlace || null,
+            deathRaw: saved.deathDateRaw || null,
+            death: parsableDate(saved.deathDateRaw),
+            deathPlace: saved.deathPlace || null,
+            alive: saved.alive,
+            notes: saved.notes,
+            isPlaceholder: saved.isPlaceholder,
+            hidden: saved.hidden ?? person.hidden ?? false,
             updatedAt: result.updatedAt || person.updatedAt || "",
           });
         }
@@ -1411,7 +1525,10 @@ function EditForm({
           setError(burialError);
           return;
         }
-        onSaved();
+        // Confirmation lives in the save bar, not the panel header: the
+        // bar is by definition on screen when you press its button, and
+        // two "saved" badges for one click reads as a glitch.
+        setSavedFlash(true);
       } catch {
         setError(t("treeErrorBody"));
       }
@@ -1667,43 +1784,63 @@ function EditForm({
         </section>
       ) : null}
 
-      {/* This section's own Save, sitting at the end of the fields it
-          writes — the person columns plus the burial/cremation event.
-          Life events, medical and relations each carry their own, so a
-          change is always committed where it was made. Disabled until
-          something actually changed, so the enabled state is the signal
-          that there is unsaved work here. */}
-      <div className="space-y-3 px-4 pb-4">
-        {error ? (
-          <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
-            {error}
-          </div>
-        ) : null}
+      {/* This section's own Save, covering the fields it writes — the
+          person columns plus the burial/cremation event. Life events,
+          medical and relations each carry their own, so a change is
+          always committed where it was made.
+
+          It sticks to the bottom edge of the panel for as long as those
+          fields are on screen. The person form is taller than the
+          drawer, so an action row parked at its end meant scrolling
+          past privacy controls to find out whether a name change had
+          been saved. Once you scroll into Life events the bar releases
+          with the rest of the form — from there on, those sections'
+          own Save buttons are the ones that apply. */}
+      <div className="sticky bottom-0 z-10 space-y-2 border-t border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur-sm">
+        {error ? <FormError>{error}</FormError> : null}
 
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={save}
             disabled={!sectionDirty || pending}
-            className="inline-flex items-center gap-2 rounded-md bg-neutral-900 px-3.5 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
+            className={btnPrimaryCls}
           >
-            {pending && <Spinner size="xs" tone="white" label={t("saving")} />}
+            {pending ? (
+              <Spinner size="xs" tone="white" label={t("saving")} />
+            ) : null}
             {pending ? t("saving") : t("save")}
           </button>
           <button
             type="button"
             onClick={revert}
             disabled={!sectionDirty || pending}
-            className="rounded-md border border-neutral-300 bg-white px-3.5 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
+            className={btnSecondaryCls}
           >
             {t("undoChanges")}
           </button>
-          {sectionDirty ? (
-            <span className="text-xs text-neutral-500">{t("unsavedChanges")}</span>
-          ) : null}
+          {/* Status sits where the eye already is — next to the button
+              you just pressed — rather than only in the panel header,
+              which is a screen away from the fields being edited. */}
+          <span className="ml-auto shrink-0" aria-live="polite">
+            {pending ? null : sectionDirty ? (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
+                {t("unsavedChanges")}
+              </span>
+            ) : savedFlash ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-green-700">
+                <CheckIcon className="h-3.5 w-3.5" />
+                {t("changesSaved")}
+              </span>
+            ) : null}
+          </span>
         </div>
       </div>
 
+      {/* Danger zone, kept below the save bar and visually quarantined
+          so "delete this person" is never the nearest button to the
+          fields you were just typing in. */}
       <div className="border-t border-neutral-100 px-4 py-4">
         <div className="rounded-md border border-red-200 bg-red-50/60 p-3">
           <DeletePersonButton
@@ -1733,6 +1870,7 @@ function AvatarUpload({
   person: TreePerson;
   onPatchPerson: (updated: TreePerson) => void;
 }) {
+  const t = useT();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   // Track the specific failing avatarPath instead of a boolean so new
@@ -1812,22 +1950,31 @@ function AvatarUpload({
           </span>
         )}
       </div>
-      <div className="flex items-center gap-3">
+      {/* Real buttons, not underlined text. The links read as hyperlinks
+          in a form full of inputs, and their labels were hardcoded
+          English inside an otherwise Dutch panel. */}
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={pending}
-          className="text-xs text-neutral-600 underline hover:text-neutral-900 disabled:cursor-not-allowed"
+          className={btnSecondaryCls}
         >
-          {pending ? "Uploading…" : avatarUrl ? "Change photo" : "Add photo"}
+          {pending ? (
+            <Spinner size="xs" tone="neutral" label={t("uploadingPhoto")} />
+          ) : null}
+          {pending
+            ? t("uploadingPhoto")
+            : avatarUrl
+            ? t("changePhoto")
+            : t("addPhoto")}
         </button>
+        {/* Deliberately not styled as danger: dropping a portrait is
+            undone by uploading another one, and a red button this close
+            to the top of the panel pulls the eye away from the fields. */}
         {person.avatarPath && !pending ? (
-          <button
-            type="button"
-            onClick={handleRemove}
-            className="text-xs text-red-500 underline hover:text-red-700"
-          >
-            Remove
+          <button type="button" onClick={handleRemove} className={btnSecondaryCls}>
+            {t("removePhoto")}
           </button>
         ) : null}
       </div>
@@ -1919,7 +2066,7 @@ function HideFamilySection({
           setError(null);
           setOpen(true);
         }}
-        className="mt-2 rounded border border-neutral-300 bg-white px-3 py-1 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+        className={`${btnSecondaryCls} mt-2.5`}
       >
         {t("hideFamilyButton")}
       </button>
@@ -1964,7 +2111,7 @@ function HideFamilySection({
                 type="button"
                 onClick={() => setOpen(false)}
                 disabled={pending}
-                className="rounded border border-neutral-300 px-3 py-1 text-xs"
+                className={btnSecondaryCls}
               >
                 {t("cancel")}
               </button>
@@ -1972,7 +2119,7 @@ function HideFamilySection({
                 type="button"
                 onClick={runHide}
                 disabled={pending || familyCount === 0}
-                className="rounded bg-neutral-900 px-3 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
+                className={btnPrimaryCls}
               >
                 {pending
                   ? t("working")
@@ -2056,7 +2203,7 @@ function DeletePersonButton({
           setError(null);
           setConfirming(true);
         }}
-        className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-200"
+        className={btnDangerCls}
       >
         {t("deleteThisPerson")}
       </button>
@@ -2116,7 +2263,7 @@ function DeletePersonButton({
                 type="button"
                 onClick={() => setConfirming(false)}
                 disabled={pending}
-                className="rounded border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+                className={btnSecondaryCls}
               >
                 {t("cancel")}
               </button>
@@ -2124,7 +2271,7 @@ function DeletePersonButton({
                 type="button"
                 onClick={doDelete}
                 disabled={!namesMatch || pending}
-                className="rounded bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300 flex items-center gap-1"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-red-600 px-3 text-xs font-medium text-white shadow-sm transition-colors hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {pending && <Spinner size="xs" tone="white" label={t("deleting")} />}
                 {pending ? t("deleting") : t("yesDelete")}
@@ -2884,18 +3031,25 @@ function RelationDetailsForm({
         <button
           type="submit"
           disabled={pending || dirty.length === 0}
-          className="rounded bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
+          className={btnPrimaryCls}
         >
-          {t("save")}
+          {pending ? <Spinner size="xs" tone="white" label={t("saving")} /> : null}
+          {pending ? t("saving") : t("save")}
         </button>
         <button
           type="button"
           onClick={onCancel}
           disabled={pending}
-          className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+          className={btnSecondaryCls}
         >
           {t("cancel")}
         </button>
+        {dirty.length > 0 && !pending ? (
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-amber-700">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
+            {t("unsavedChanges")}
+          </span>
+        ) : null}
       </div>
     </form>
   );
@@ -2909,6 +3063,35 @@ function RelationDetailsForm({
 
 export const inputCls =
   "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200";
+
+// Every action in this panel draws from these three. Before, each form
+// carried its own hand-rolled variant — different heights, radii and
+// disabled treatments sitting one under the other in a 360 px column,
+// which is what made the sidebar read as unfinished.
+//
+// Disabled keeps the fill and drops to 40% opacity rather than swapping
+// in a flat grey: a greyed-out slab with white-on-grey text reads as
+// broken, an opacity fade reads as "not yet".
+export const btnPrimaryCls =
+  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-neutral-900 px-3 text-xs font-medium text-white shadow-sm transition-colors hover:bg-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none";
+
+export const btnSecondaryCls =
+  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-700 shadow-sm transition-colors hover:bg-neutral-50 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none";
+
+export const btnDangerCls =
+  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-red-300 bg-white px-3 text-xs font-medium text-red-600 shadow-sm transition-colors hover:border-red-400 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none";
+
+/** Inline error note, styled the same wherever a save can fail. */
+export function FormError({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      role="alert"
+      className="rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] leading-snug text-red-800"
+    >
+      {children}
+    </div>
+  );
+}
 
 // Returns a displayable date string if it looks like a real date, else null.
 // Mirrors the same logic in lib/tree/fetch.ts.
