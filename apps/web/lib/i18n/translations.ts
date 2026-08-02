@@ -463,6 +463,12 @@ const en = {
   markDivorced: "Mark as divorced…",
   undoDivorced: "Undo divorce",
   divorceYearOptional: "Year of divorce (optional)",
+  // Read-view labels: the editor's "(optional)" wording is a hint for
+  // someone typing, not a label for someone reading.
+  divorceDateLabel: "Date of divorce",
+  divorcePlaceLabel: "Place of divorce",
+  endDateLabel: "Ended on",
+  endPlaceLabel: "Ended at",
   divorceDateOptional: "Date of divorce (optional)",
   divorcePlaceOptional: "Place of divorce (optional)",
   editRelation: "Edit relationship…",
@@ -1063,6 +1069,10 @@ const nl: TranslationDict = {
   markDivorced: "Markeer als gescheiden…",
   undoDivorced: "Scheiding ongedaan maken",
   divorceYearOptional: "Jaar van scheiding (optioneel)",
+  divorceDateLabel: "Scheidingsdatum",
+  divorcePlaceLabel: "Scheidingsplaats",
+  endDateLabel: "Einddatum",
+  endPlaceLabel: "Eindplaats",
   divorceDateOptional: "Datum van scheiding (optioneel)",
   divorcePlaceOptional: "Plaats van scheiding (optioneel)",
   editRelation: "Relatie bewerken…",
