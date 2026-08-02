@@ -6,17 +6,7 @@ import { placeV5 } from "../placement-v5";
 import { resolveCollisions } from "../collision-resolution";
 import { computeLayoutMetrics } from "../layout-metrics";
 import { SLOT } from "../types";
-import {
-  nuclearFamily,
-  threeGenPedigree,
-  cousins,
-  deepPedigree,
-  childlessAncestorSibling,
-  focalWithTwoSiblings,
-  widePaternalSide,
-  eightFamiliesOneGen,
-} from "./fixtures";
-import type { TreeIndexes } from "../../indexes";
+import { FIXTURE_REGISTRY, fixturePairsFor } from "./fixtures";
 
 // Full-pipeline hardening for placement:"v5" (M4). The placement-v5
 // suite checks the algorithm in isolation; this file proves the
@@ -28,16 +18,7 @@ import type { TreeIndexes } from "../../indexes";
 // cards on one slot under BOTH algorithms, by design relying on
 // resolveCollisions (see placement-v5.test.ts).
 
-const FIXTURES: Array<[string, () => { indexes: TreeIndexes; focal: string }]> = [
-  ["nuclearFamily", nuclearFamily],
-  ["threeGenPedigree", threeGenPedigree],
-  ["cousins", cousins],
-  ["deepPedigree", deepPedigree],
-  ["childlessAncestorSibling", childlessAncestorSibling],
-  ["focalWithTwoSiblings", focalWithTwoSiblings],
-  ["widePaternalSide", widePaternalSide],
-  ["eightFamiliesOneGen", eightFamiliesOneGen],
-];
+const FIXTURES = fixturePairsFor("pipeline");
 
 test("v5 pipeline: lint-clean on every fixture", () => {
   for (const [name, make] of FIXTURES) {
@@ -145,11 +126,39 @@ test("v5 metrics never regress against the v4 baseline", () => {
 // Where V4 was measurably broken, V5 must be measurably better — not
 // merely equal. These two fixtures carry the baseline numbers the M0
 // snapshots locked in (cousins max=780, deepPedigree max=1820).
+// Curated subset, not the whole registry: this asserts strict `<`, so a
+// fixture only belongs here once V4 is known to be measurably wrong on
+// it. Drawn from the registry by name so a rename can't silently drop a
+// fixture out of the strictest test in the suite.
+//
+// The three V5.1 additions are the reproduced screenshot cases:
+//   descendantWithSpouse          — Case A, couple midpoint half a slot
+//                                   off its children
+//   twoAdjacentDescendantFamilies — Case B, a neighbour's spouse
+//                                   insertion dragging this family off
+//   cousinSpouseInAncestorRow     — Case D, the cross-canvas bus
+// Case D is only sound here because the fixture is designed dodge-free
+// (asserted in placement-v5.test.ts): a dodge-bound cousin block cannot
+// center, so it could tie V4 and the strict `<` would prove nothing.
+//
+// `secondMarriage` (Case C) is deliberately NOT here: V4 already gets
+// the member order right, so its improvement is in the trunk, and the
+// metric's blood-card fallback (layout-metrics.ts:101) muddies that
+// comparison. Its exactness is asserted directly instead.
+const STRICTLY_BEATS = [
+  "cousins",
+  "deepPedigree",
+  "descendantWithSpouse",
+  "twoAdjacentDescendantFamilies",
+  "cousinSpouseInAncestorRow",
+].map((name) => {
+  const entry = FIXTURE_REGISTRY.find((f) => f.name === name);
+  if (!entry) throw new Error(`unknown fixture in STRICTLY_BEATS: ${name}`);
+  return [entry.name, entry.make] as const;
+});
+
 test("v5 strictly improves the known-bad fixtures", () => {
-  for (const [name, make] of [
-    ["cousins", cousins],
-    ["deepPedigree", deepPedigree],
-  ] as const) {
+  for (const [name, make] of STRICTLY_BEATS) {
     const fx = make();
     const run = (placement: "v4" | "v5") => {
       const layout = computePedigreeLayoutV3(fx.indexes, {

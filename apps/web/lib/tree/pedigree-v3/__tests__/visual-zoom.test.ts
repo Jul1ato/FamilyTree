@@ -23,6 +23,12 @@ function pipeline(fx: { indexes: TreeIndexes; focal: string }) {
   return { positions, edges };
 }
 
+// Deliberately NOT drawn from FIXTURE_REGISTRY (__tests__/fixtures.ts).
+// This file exercises `placeV4`, which is frozen legacy — it must not
+// gain coverage as a side effect of someone adding a V5 fixture to the
+// registry, because a new fixture failing here would say nothing about
+// the change that introduced it. Hand-written on purpose; same for
+// layout-lint.test.ts.
 const FIXTURES = [
   { name: "nuclear", build: nuclearFamily },
   { name: "3-gen", build: threeGenPedigree },

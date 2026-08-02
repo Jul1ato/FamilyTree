@@ -25,18 +25,7 @@ import { join } from "node:path";
 import { computePedigreeLayoutV3 } from "../index";
 import { computeLayoutMetrics, stableStringify } from "../layout-metrics";
 import { renderSvg, renderHtmlViewer } from "./svg-render";
-import type { TreeIndexes } from "../../indexes";
-import {
-  nuclearFamily,
-  threeGenPedigree,
-  cousins,
-  deepPedigree,
-  cycle,
-  childlessAncestorSibling,
-  focalWithTwoSiblings,
-  widePaternalSide,
-  eightFamiliesOneGen,
-} from "../__tests__/fixtures";
+import { fixturePairsFor } from "../__tests__/fixtures";
 
 const OUT_DIR = process.env.OUT_DIR ?? "/tmp";
 // PLACEMENT=v4|v5 selects the placement engine; when set, output
@@ -48,19 +37,7 @@ const PLACEMENT =
     ? process.env.PLACEMENT
     : null;
 
-const FIXTURES: Array<
-  [string, () => { indexes: TreeIndexes; focal: string }]
-> = [
-  ["nuclearFamily", nuclearFamily],
-  ["threeGenPedigree", threeGenPedigree],
-  ["cousins", cousins],
-  ["deepPedigree", deepPedigree],
-  ["cycle", cycle],
-  ["childlessAncestorSibling", childlessAncestorSibling],
-  ["focalWithTwoSiblings", focalWithTwoSiblings],
-  ["widePaternalSide", widePaternalSide],
-  ["eightFamiliesOneGen", eightFamiliesOneGen],
-];
+const FIXTURES = fixturePairsFor("render");
 
 function main(): void {
   if (PLACEMENT) console.log(`PLACEMENT=${PLACEMENT}`);

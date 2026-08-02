@@ -11,9 +11,16 @@ import { largeSyntheticTree } from "./fixtures";
 //   • production mode (what the viewer computes per focus change,
 //     bounded by gensUp/gensDown) — the render-spike gate: ≤ 150 ms.
 //   • everyone mode over the FULL 12.4k graph — never a per-click
-//     path, but must stay debuggable: ≤ 600 ms (measured ~340 ms
-//     standalone; headroom is for CI variance and the shared vitest
-//     process). Actual numbers are logged so drift is visible.
+//     path, but must stay debuggable: ≤ 600 ms. Measured ~340 ms when
+//     this budget was written; V5.1 brought it to ~100 ms by removing
+//     the Step-7 spouse-insertion row shuffles. Actual numbers are
+//     logged so drift is visible.
+//
+// Read the headroom with care. The Step-6 collision scan is O(cousin
+// cards × row length), i.e. QUADRATIC in a wide pedigree, so 6x time
+// headroom is only ~2.4x headroom in person count (√6): a tree around
+// 30k persons would breach the everyone budget. This test asserts a
+// fixed n and so can never detect that drift on its own.
 test("13k-person tree lays out within budget under v5", () => {
   const fx = largeSyntheticTree();
 

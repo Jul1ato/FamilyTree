@@ -5,14 +5,25 @@ import { solveMinDisplacement } from "./pav";
 import type { PavItem } from "./pav";
 import {
   HALF_CARD,
-  placeDescendantOf,
-  placeFocalGenSiblings,
-  placeCousinSubtrees,
   placeSpouses,
   partnersShareAPlacedChild,
   unionPlacedChildren,
   bboxCenter,
 } from "./placement-shared";
+import {
+  buildSpousesByOf,
+  formUnit,
+  placeCousinSubtreesV5,
+  placeDescendantUnitV5,
+  writeUnit,
+} from "./placement-descendants-v5";
+import type {
+  DescendantCtx,
+  V5PlacementDiag,
+} from "./placement-descendants-v5";
+
+export type { V5PlacementDiag } from "./placement-descendants-v5";
+export { makeV5PlacementDiag } from "./placement-descendants-v5";
 
 // ─────────────────────────────────────────────────────────────────────
 // V5 — PAV constraint-solver placement for ancestor rows.
@@ -41,12 +52,14 @@ import {
 // the exported invariant — parents exactly centered when feasible —
 // holds regardless of where iteration stopped.
 //
-// Reused from V4 unchanged (placement-shared.ts): descendant subtree
-// R-T placement, symmetric focal-gen siblings (1.20 fix), cousin
-// subtree anchoring, peripheral-spouse insertion for the focal row
-// and below. Ancestor-row spouses are handled better here: they join
-// their partner's unit at formation time instead of shifting a
-// solved row afterwards.
+// V5.1 extends the "spouses join their unit at formation time"
+// insight from ancestor rows to EVERY row. Descendant subtrees, the
+// focal row and cousin subtrees are now placed as units by
+// placement-descendants-v5.ts instead of by the shared V4 passes, and
+// `placeSpouses` is demoted from "the step that positions most
+// spouses" to a diagnosed fallback (see Step 7). placement-shared.ts
+// is deliberately untouched — it still feeds the frozen V4 engine and
+// every golden snapshot.
 // ─────────────────────────────────────────────────────────────────────
 
 // Followers (units with no placed children — typically ancestor-
@@ -103,16 +116,45 @@ export function placeV5(
   allowed: Set<string>,
   gen: Map<string, number>,
   roles: Map<string, LineageRole>,
-  focalId: string
+  focalId: string,
+  diag?: V5PlacementDiag
 ): Map<string, { x: number; y: number }> {
   const positions = new Map<string, { x: number; y: number }>();
 
   if (!allowed.has(focalId)) return positions;
 
-  // ── Step 1: focal's descendants (recursive R-T), focal → x=0 ─────
-  const tmpPositions = new Map<string, { x: number; y: number }>();
+  if (diag) {
+    for (const id of allowed) {
+      if (!roles.has(id)) diag.unclassifiedAllowedIds.push(id);
+    }
+    diag.unclassifiedAllowedIds.sort();
+  }
+
+  // spouse(of=X) inverted once for the whole run — every unit
+  // formation below reads it, and re-scanning `roles` per node would
+  // be the one genuinely quadratic thing in this pass.
+  const spousesOf = buildSpousesByOf(roles, allowed);
+  // Shared by Steps 1 and 2. Step 6 deliberately does NOT get it — it
+  // gives each ancestor-sibling subtree a fresh set, because those
+  // subtrees are laid out on independent x=0 scaffolds. Double
+  // absorption is prevented there by a different mechanism: `formUnit`
+  // tests `isPlaced` against the committed positions, and
+  // `buildSpousesByOf` maps each spouse to exactly one blood id.
   const visited = new Set<string>();
-  placeDescendantOf(focalId, 0, tmpPositions, visited, indexes, allowed, gen);
+
+  // ── Step 1: focal's descendants as UNITS (V5.1), focal → x=0 ─────
+  const tmpPositions = new Map<string, { x: number; y: number }>();
+  placeDescendantUnitV5(focalId, 0, {
+    writePos: tmpPositions,
+    committedPos: positions, // empty here; the union view is a no-op
+    visited,
+    indexes,
+    allowed,
+    gen,
+    spousesOf,
+    placedOrder: [],
+    diag,
+  });
 
   const focalPos = tmpPositions.get(focalId);
   const focalDx = focalPos ? -focalPos.x : 0;
@@ -120,9 +162,19 @@ export function placeV5(
     positions.set(id, { x: roundPx(p.x + focalDx), y: roundPx(p.y) });
   }
 
-  // ── Step 2: focal-gen siblings (shared 1.20 fix) ──────────────────
+  // ── Step 2: focal-gen siblings as units (V5.1 + shared 1.20 fix) ──
   const focalGen = gen.get(focalId) ?? 0;
-  placeFocalGenSiblings(focalGen, indexes, allowed, gen, roles, positions);
+  placeFocalGenSiblingsV5(focalGen, gen, roles, {
+    writePos: positions,
+    committedPos: positions,
+    visited,
+    indexes,
+    allowed,
+    gen,
+    spousesOf,
+    placedOrder: [], // formUnit-only pass: no recursion, so no reclaim
+    diag,
+  });
 
   // ── Step 3: ancestor rows bottom-up — build frozen unit orders and
   // solve each row with PAV as we go (the initial UP pass).
@@ -172,20 +224,65 @@ export function placeV5(
     snapRow(row, positions);
   }
 
-  // ── Step 6: cousins (shared) ──────────────────────────────────────
+  // ── Step 6: cousins as units (V5.1) ───────────────────────────────
   // Anchored once, under the ancestor-siblings' FINAL positions, so
-  // cousin subtrees never lag a sweep. trueOverlap: only dodge cards
-  // the subtree would actually hit — V4's right-of-row-max rule shoved
-  // cousins across the canvas even when their spot was free.
-  placeCousinSubtrees(indexes, allowed, gen, roles, positions, {
-    trueOverlap: true,
-  });
+  // cousin subtrees never lag a sweep. Only dodges cards the subtree
+  // would actually hit — V4's right-of-row-max rule shoved cousins
+  // across the canvas even when their spot was free — and anchors on
+  // the real parents-set trunk rather than the blood card.
+  placeCousinSubtreesV5(
+    indexes,
+    allowed,
+    gen,
+    roles,
+    positions,
+    spousesOf,
+    diag
+  );
 
-  // ── Step 7: remaining spouses (shared) ────────────────────────────
-  // Ancestor-row spouses were absorbed into units in Step 3 and are
-  // skipped here (already positioned); this handles spouses of focal,
-  // focal-row siblings, descendants and cousins exactly as V4 did.
+  // ── Step 7: spouse FALLBACK (shared, V4 code) ─────────────────────
+  // Steps 1, 2, 3 and 6 absorb every spouse of a focal / descendant /
+  // focal-gen sibling / ancestor / cousin at unit-formation time, so on
+  // well-formed data this is a no-op. What legitimately remains:
+  // ancestor-gen spouses that failed buildRow's filters (:242-243) —
+  // either an own-gen mismatch, which happens when the spouse sits in
+  // their own bloodline chain or inherited a different partner's gen
+  // (layering.ts:69-77 takes partnerGens[0]), or a partner who is not
+  // an unplaced ancestor / ancestor-sibling of that row. A shifting
+  // insertion is an acceptable last resort there.
+  //
+  // NOT part of this contract: spouse-of-spouse chains. They never
+  // reach here — classifyLineage iterates a roles snapshot taken before
+  // spouses are inserted (lineage-roles.ts:97), so they get no role at
+  // all and placeSpouses, which iterates roles, cannot see them. Diag
+  // counts them as `unclassifiedAllowedIds`.
+  //
+  // The diff around the call is observation-only, and needs both
+  // halves: new keys are the spouses the fallback placed, while
+  // x-value changes to PRE-EXISTING keys are the damage it did to
+  // already-solved rows — invisible to a key-set diff.
+  const beforeXs = diag
+    ? new Map(Array.from(positions, ([id, p]) => [id, p.x]))
+    : null;
   placeSpouses(indexes, allowed, roles, positions);
+  if (diag && beforeXs) {
+    for (const id of positions.keys()) {
+      if (!beforeXs.has(id)) diag.fallbackSpouseIds.push(id);
+    }
+    diag.fallbackSpouseIds.sort();
+    for (const [id, x0] of beforeXs) {
+      const p = positions.get(id);
+      if (!p) continue;
+      const d = Math.abs(p.x - x0);
+      if (d === 0) continue;
+      diag.fallbackShifts.count++;
+      if (d > diag.fallbackShifts.maxAbsDx) diag.fallbackShifts.maxAbsDx = d;
+      diag.fallbackShifts.byRow.set(
+        p.y,
+        (diag.fallbackShifts.byRow.get(p.y) ?? 0) + 1
+      );
+    }
+  }
 
   // Final integer rounding pass (defensive)
   for (const [id, p] of positions) {
@@ -193,6 +290,94 @@ export function placeV5(
   }
 
   return positions;
+}
+
+// ── Step 2 — focal-gen siblings, spouse-aware ───────────────────────
+// V5-only replacement for `placeFocalGenSiblings`
+// (placement-shared.ts:117-178), reproduced loop-for-loop: same
+// alphabetical sort, same ⌊N/2⌋-left / ⌈N/2⌉-right split BY UNIT COUNT,
+// same reverse-iteration left walk and place-then-increment right walk,
+// same whole-row anchors, same empty-row degenerate branch. Byte-
+// identical output whenever no sibling has a spouse — which is every
+// pre-V5.1 snapshot fixture.
+//
+// The one change: a sibling is a UNIT (blood + married-in spouses)
+// rather than a bare card, so the cursor advances by the unit's width.
+// That is what stops a left sibling's spouse insertion from shoving
+// focal off its own children (the focal-row flavor of Case B).
+//
+// Units come from `formUnit`, which does NOT recurse: the left walk
+// needs every width BEFORE it places anything, and siblings' children
+// are `cousin`-role people that Step 6 owns — pulling them in here
+// would silently move subtree ownership between passes.
+// `positions` is not a parameter: this writes to `ctx.writePos`, and
+// taking the map twice would let the two silently diverge — reading
+// state from one while writing to the other.
+function placeFocalGenSiblingsV5(
+  focalGen: number,
+  gen: Map<string, number>,
+  roles: Map<string, LineageRole>,
+  ctx: DescendantCtx
+): void {
+  const positions = ctx.writePos;
+  const y = focalGen * SLOT.ROW_H;
+  const idsToPlace: string[] = [];
+  for (const [id, role] of roles) {
+    if (positions.has(id)) continue;
+    if (role.kind !== "ancestor-sibling") continue;
+    if ((gen.get(id) ?? 0) !== focalGen) continue;
+    idsToPlace.push(id);
+  }
+  if (idsToPlace.length === 0) return;
+
+  // Row anchors are read ONCE, from all cards at exactly this y, before
+  // anything is placed — same as the shared version.
+  const existing: { id: string; x: number }[] = [];
+  for (const [id, pos] of positions) {
+    if (pos.y === y) existing.push({ id, x: pos.x });
+  }
+  existing.sort((a, b) => a.x - b.x);
+
+  const sortedIds = idsToPlace.slice().sort();
+  const half = Math.floor(sortedIds.length / 2);
+  const leftSibs = sortedIds.slice(0, half);
+  const rightSibs = sortedIds.slice(half);
+
+  if (existing.length === 0) {
+    // No focal-row anchor — degenerate case. Anchor the first unit at 0
+    // and stack outward.
+    let cursor = 0;
+    for (const id of sortedIds) {
+      const unit = formUnit(id, ctx);
+      writeUnit(unit, cursor, y, positions);
+      for (const m of unit.members) ctx.visited.add(m);
+      cursor += unit.width + SLOT.SIB_GAP;
+    }
+  } else {
+    const leftAnchor = existing[0].x;
+    const rightAnchor = existing[existing.length - 1].x + SLOT.SLOT_W;
+
+    // Left-side siblings: place leftward, in REVERSE alphabetical order
+    // so the alphabetically-first sibling ends furthest left. Decrement
+    // by THIS unit's width, then place — with variable widths the order
+    // of those two operations is the whole correctness of the walk.
+    let cursor = leftAnchor;
+    for (let i = leftSibs.length - 1; i >= 0; i--) {
+      const unit = formUnit(leftSibs[i], ctx);
+      cursor -= unit.width + SLOT.SIB_GAP;
+      writeUnit(unit, cursor, y, positions);
+      for (const m of unit.members) ctx.visited.add(m);
+    }
+
+    // Right-side siblings: place rightward, in alphabetical order.
+    cursor = rightAnchor + SLOT.SIB_GAP;
+    for (const id of rightSibs) {
+      const unit = formUnit(id, ctx);
+      writeUnit(unit, cursor, y, positions);
+      for (const m of unit.members) ctx.visited.add(m);
+      cursor += unit.width + SLOT.SIB_GAP;
+    }
+  }
 }
 
 // ── Row construction ────────────────────────────────────────────────
@@ -288,9 +473,25 @@ function buildRow(
       members = [...leftSp, coreIds[0], coreIds[1], ...rightSp];
       coreRefOffset = (leftSp.length + 1) * SLOT.SLOT_W;
     } else {
-      const rightSp = takeSpouses(coreIds[0]);
-      members = [coreIds[0], ...rightSp];
-      coreRefOffset = HALF_CARD;
+      // Single core with married-in spouses. The order must match
+      // `formUnit` in placement-descendants-v5.ts: [s2…sk, core, s1].
+      //
+      // It used to be [core, ...allSpouses], which breaks an ORDINARY
+      // second marriage — not adversarial data. If the core has a
+      // childless spouse sorting before the one they actually
+      // co-parent with, the childless one is wedged between them: the
+      // real couple ends up 520 px apart, violating couple atomicity,
+      // and the co-parent's trunk is drawn from a card two slots away.
+      // (V4 got this right by accident — it inserts spouses last, on
+      // the side opposite an existing partner.) With this order both
+      // spouses of a k=2 core sit adjacent to it, as they should.
+      const sp = takeSpouses(coreIds[0]);
+      members =
+        sp.length === 0
+          ? [coreIds[0]]
+          : [...sp.slice(1), coreIds[0], sp[0]];
+      coreRefOffset =
+        Math.max(sp.length - 1, 0) * SLOT.SLOT_W + HALF_CARD;
     }
     return {
       members,
@@ -315,6 +516,12 @@ function buildRow(
     let partner: string | undefined;
     const partners = (indexes.partnersOf.get(id) ?? []).filter(
       (p) =>
+        // p !== id: corrupt data can record someone as their own
+        // partner. Without this the "couple" is [id, id], makeUnit
+        // emits the same id in two slots, and writeRow's second write
+        // overwrites the first — leaving a permanent empty slot in the
+        // row and pushing the real spouse an extra 260 px out.
+        p !== id &&
         inGenSet.has(p) &&
         !consumed.has(p) &&
         allowed.has(p) &&

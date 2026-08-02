@@ -24,6 +24,10 @@ function pipeline(fx: { indexes: TreeIndexes; focal: string }) {
 }
 
 describe("layout-lint on healthy fixtures", () => {
+  // Deliberately NOT drawn from FIXTURE_REGISTRY (__tests__/fixtures.ts):
+  // this runs `placeV4`, frozen legacy, which must not gain coverage as
+  // a side effect of a V5 fixture landing in the registry. Same for
+  // visual-zoom.test.ts.
   for (const { name, build } of [
     { name: "nuclear", build: nuclearFamily },
     { name: "3-gen", build: threeGenPedigree },

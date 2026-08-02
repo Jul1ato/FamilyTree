@@ -3,17 +3,7 @@ import { computePedigreeLayoutV3 } from "../index";
 import type { EdgeKind } from "../edge-routing";
 import { computeLayoutMetrics, stableStringify } from "../layout-metrics";
 import type { TreeIndexes } from "../../indexes";
-import {
-  nuclearFamily,
-  threeGenPedigree,
-  cousins,
-  deepPedigree,
-  cycle,
-  childlessAncestorSibling,
-  focalWithTwoSiblings,
-  widePaternalSide,
-  eightFamiliesOneGen,
-} from "./fixtures";
+import { fixturePairsFor } from "./fixtures";
 
 // Milestone 0 — golden snapshots of the full-pipeline output
 // (computePedigreeLayoutV3) for every synthetic fixture, under BOTH
@@ -83,19 +73,9 @@ function layoutBlock(
   return lines.join("\n");
 }
 
-const FIXTURES: Array<
-  [string, () => { indexes: TreeIndexes; focal: string }]
-> = [
-  ["nuclearFamily", nuclearFamily],
-  ["threeGenPedigree", threeGenPedigree],
-  ["cousins", cousins],
-  ["deepPedigree", deepPedigree],
-  ["cycle", cycle],
-  ["childlessAncestorSibling", childlessAncestorSibling],
-  ["focalWithTwoSiblings", focalWithTwoSiblings],
-  ["widePaternalSide", widePaternalSide],
-  ["eightFamiliesOneGen", eightFamiliesOneGen],
-];
+// Every registry fixture is snapshotted under both engines (M0a
+// consolidation — this used to be a hand-written list that drifted).
+const FIXTURES = fixturePairsFor("snapshot");
 
 for (const placement of ["v4", "v5"] as const) {
   describe(`layout snapshots (${placement})`, () => {
