@@ -325,14 +325,32 @@ export function PersonDrawer({
             {person.nickname ? ` · "${person.nickname}"` : null}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-200"
-        >
-          <CloseIcon className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {/* Edit lives in the header, not as a full-width slab at the
+              bottom of the read view — down there it was both oversized
+              and a whole timeline + medical section away from what you
+              were reading. Hidden while editing; the form has its own
+              Update/Cancel pair. */}
+          {!editing ? (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              disabled={person.notes === null}
+              className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs font-medium text-neutral-700 shadow-sm transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />
+              {t("edit")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+          >
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -353,7 +371,6 @@ export function PersonDrawer({
             treeId={treeId}
             person={person}
             personEvents={personEvents}
-            onEdit={() => setEditing(true)}
           />
         )}
         <RelationsSection
@@ -995,12 +1012,10 @@ function ReadView({
   treeId,
   person,
   personEvents,
-  onEdit,
 }: {
   treeId: string;
   person: TreePerson;
   personEvents: PersonEvents;
-  onEdit: () => void;
 }) {
   const t = useT();
   const events = personEvents.events;
@@ -1016,7 +1031,6 @@ function ReadView({
   const avatarUrl = imgBroken
     ? null
     : person.avatarUrl ?? avatarPublicUrl(person.avatarPath);
-  const detailsLoaded = person.notes !== null;
 
   function statusLabel(): string {
     if (person.alive === true) return t("statusLiving");
@@ -1027,7 +1041,12 @@ function ReadView({
 
   return (
     <>
-      <div className="space-y-4 px-4 pt-4 pb-3 text-sm">
+      {/* A record card, not a form. The old layout squeezed first /
+          middle / last name into three columns of a 360 px panel under
+          shouting uppercase labels, which is what made reading a person
+          feel like reading a spreadsheet. Label left, value right, one
+          line each. */}
+      <div className="space-y-3 px-4 pt-4 pb-3">
         {avatarUrl ? (
           <div className="flex justify-center pb-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1039,41 +1058,55 @@ function ReadView({
             />
           </div>
         ) : null}
-        <Row label={t("fullName")} value={person.name} />
-        <div className="grid grid-cols-3 gap-2">
-          <Row label={t("firstName")} value={person.firstName} small />
-          <Row label={t("middleName")} value={person.middleName} small />
-          <Row label={t("surname")} value={person.surname} small />
-        </div>
-        <Row label={t("nickname")} value={person.nickname} />
-        <div className="grid grid-cols-2 gap-2">
-          <Row label={t("birth")} value={formatDateEuropean(person.birth) ?? ""} small />
-          <Row label={t("death")} value={formatDateEuropean(person.death) ?? ""} small />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Row label={t("birthPlace")} value={person.birthPlace ?? ""} small />
-          <Row label={t("deathPlace")} value={person.deathPlace ?? ""} small />
-        </div>
-        {burial ? (
-          <Row
-            label={
-              burial.kind === "cremation" ? t("crematedLabel") : t("buriedLabel")
-            }
-            value={burialSummary(burial)}
-          />
+        {person.hidden ? (
+          // Previously only discoverable by opening the edit form and
+          // looking at a checkbox.
+          <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+            {t("personHiddenBadge")}
+          </div>
         ) : null}
-        {circumstances.length > 0 ? (
-          <Row
-            label={t("eventDeathCircumstance")}
-            value={circumstances
-              .map((e) => capitalizeFirst(e.specification ?? "") || t("eventDeathCircumstance"))
-              .join(" · ")}
-          />
+        <dl className="overflow-hidden rounded-lg border border-neutral-200">
+          <Row label={t("fullName")} value={person.name} />
+          <Row label={t("firstName")} value={person.firstName} />
+          <Row label={t("middleName")} value={person.middleName} />
+          <Row label={t("surname")} value={person.surname} />
+          <Row label={t("birth")} value={formatDateEuropean(person.birth) ?? ""} />
+          <Row label={t("birthPlace")} value={person.birthPlace ?? ""} />
+          <Row label={t("death")} value={formatDateEuropean(person.death) ?? ""} />
+          <Row label={t("deathPlace")} value={person.deathPlace ?? ""} />
+          {burial ? (
+            <Row
+              label={
+                burial.kind === "cremation" ? t("crematedLabel") : t("buriedLabel")
+              }
+              value={burialSummary(burial)}
+            />
+          ) : null}
+          {circumstances.length > 0 ? (
+            <Row
+              label={t("eventDeathCircumstance")}
+              value={circumstances
+                .map((e) => capitalizeFirst(e.specification ?? "") || t("eventDeathCircumstance"))
+                .join(" · ")}
+            />
+          ) : null}
+          <Row label={t("status")} value={statusLabel()} />
+        </dl>
+        {/* Notes are free text and can run to paragraphs — a truncating
+            one-line row would hide most of it, so it gets its own block.
+            `notes` is null until the detail fetch lands. */}
+        {person.notes ? (
+          <div>
+            <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">
+              {t("notes")}
+            </div>
+            <div className="whitespace-pre-wrap rounded-lg border border-neutral-200 bg-neutral-50 p-2.5 text-sm text-neutral-800">
+              {person.notes}
+            </div>
+          </div>
         ) : null}
-        <Row label={t("status")} value={statusLabel()} />
-        <Row label={t("notes")} value={person.notes ?? ""} multiline />
         {person.isPlaceholder ? (
-          <div className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
             {t("placeholderNotice")}
           </div>
         ) : null}
@@ -1091,45 +1124,24 @@ function ReadView({
         <MedicalSection treeId={treeId} personId={person.id} />
       </div>
 
-      <div className="border-t border-neutral-100 px-4 py-4">
-        <button
-          type="button"
-          onClick={onEdit}
-          disabled={!detailsLoaded}
-          className="w-full rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {t("edit")}
-        </button>
-      </div>
     </>
   );
 }
 
-function Row({
-  label,
-  value,
-  small,
-  multiline,
-}: {
-  label: string;
-  value: string;
-  small?: boolean;
-  multiline?: boolean;
-}) {
+// One line of the record card. Empty values still render a dimmed dash
+// rather than disappearing — in genealogy "we don't know" is itself
+// information, and a silently missing row reads as "not a field here".
+function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <div className="text-xs font-medium uppercase tracking-wide text-neutral-500">
-        {label}
-      </div>
-      <div
-        className={[
-          small ? "text-sm" : "text-sm",
-          multiline ? "whitespace-pre-wrap" : "truncate",
-          !value ? "text-neutral-400" : "",
-        ].join(" ")}
+    <div className="flex items-baseline justify-between gap-3 border-b border-neutral-100 px-3 py-1.5 last:border-b-0">
+      <dt className="shrink-0 text-xs text-neutral-500">{label}</dt>
+      <dd
+        className={`min-w-0 truncate text-right text-sm ${
+          value ? "text-neutral-900" : "text-neutral-300"
+        }`}
       >
         {value || "—"}
-      </div>
+      </dd>
     </div>
   );
 }
