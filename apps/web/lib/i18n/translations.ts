@@ -594,6 +594,7 @@ const en = {
   toolbarFit: "Fit to screen",
   toolbarFitTitle:
     "Zoom out until the whole tree is in view. In the larger views the tree is too wide for that, so it centres on the person in view instead",
+  zoomResetTitle: "Back to actual size (100%)",
   toolbarHint:
     "Drag to move · scroll or pinch to zoom · click a line to highlight that family",
 
@@ -1208,6 +1209,7 @@ const nl: TranslationDict = {
   toolbarFit: "Passend maken",
   toolbarFitTitle:
     "Zoom uit tot de hele stamboom in beeld past. In de grotere weergaven is de stamboom daarvoor te breed; dan wordt op de persoon in beeld gecentreerd",
+  zoomResetTitle: "Terug naar werkelijke grootte (100%)",
   toolbarHint:
     "Sleep om te verplaatsen · scroll of knijp om te zoomen · klik op een lijn om die familie te markeren",
 
