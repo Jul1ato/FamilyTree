@@ -45,7 +45,8 @@ export type EdgeKind =
   | "drop"
   // Surgical L-bend variant of `drop`: emitted only when a drop's natural
   // x (= child card center) coincides in y with another family's vertical
-  // (typically a single-parent trunk on the 260-stride grid). The drop is
+  // (a single-parent trunk, or — since placement moved to the 130
+  // half-slot grid — a couple midpoint just as easily). The drop is
   // drawn as a 4-segment polyline that detours through (cx + Δ) for the
   // top STUB_LEN px, then returns to cx and runs straight down to the
   // child. Visually: a tiny "step" near the bus, but the drop still
@@ -304,10 +305,13 @@ function routeEdgesCore(
     } else {
       // 2 parents (already capped). Section 1.4a: trunkX = midpoint of
       // the two card centers; parentBottomY = lower partner's bottom
-      // (cross-gen-safe). On the 260-stride grid this midpoint lands on
-      // a slot boundary (multiple of SLOT_W), so it can never coincide
-      // with a drop x (slot center) — only single-parent trunks compete
-      // with drops for slot-center x's.
+      // (cross-gen-safe).
+      //
+      // This midpoint used to land on a slot boundary (a multiple of
+      // SLOT_W) and so could never coincide with a drop x. That was
+      // true of the old 260-stride grid only: placement now snaps to
+      // the 130 half-slot grid, so couple midpoints and drop x's share
+      // one grid and can collide. Pass 2 below is what catches it.
       const p1 = positions.get(parents[0])!;
       const p2 = positions.get(parents[1])!;
       trunkX = roundPx((p1.x + HALF_CARD + p2.x + HALF_CARD) / 2);
@@ -374,11 +378,19 @@ function routeEdgesCore(
   // ── Pass 2 — collision detection. Index every vertical (trunks +
   // drops) by x. Where ≥2 families have a vertical at the same x with
   // overlapping y-ranges, the drop side(s) of the collision are flagged
-  // for L-bend rewriting in pass 3. Trunk-trunk collisions are
-  // structurally impossible on a uniform 260-stride grid (couple
-  // midpoints land at slot boundaries; single-parent trunks at slot
-  // centers; two of the same kind require two cards at the same slot,
-  // which placement disallows). So only drop-vs-trunk needs L-bend.
+  // for L-bend rewriting in pass 3. Only drop-vs-trunk is remediated.
+  //
+  // STALE RATIONALE (kept as a warning, not as a reason): this used to
+  // say trunk-trunk collisions were "structurally impossible on a
+  // uniform 260-stride grid", because couple midpoints landed on slot
+  // boundaries and single-parent trunks on slot centers. Placement now
+  // snaps cards to the 130 half-slot grid, so both kinds share one grid
+  // and CAN coincide — measured at 1552 of 4177 couple trunks off the
+  // 260 boundary across the fixture suite. Two trunks at the same x
+  // with overlapping y are therefore reachable; pass 3 visits the pair
+  // but remediates only the drop side, so a trunk-trunk pair is
+  // silently discarded. Pre-existing and unchanged, but do not delete
+  // a check on the strength of the old claim.
   interface VerticalRef {
     x: number;
     yMin: number;
@@ -471,10 +483,12 @@ function routeEdgesCore(
       }
       // L-bend: detour through cx + Δ for the top STUB_LEN px, then
       // return to cx and run straight to the child. Δ is +BEND_STUB_X
-      // (always rightward) — deterministic and ensures the offset x
-      // (slot.x + 130 + 6 = slot.x + 136 mod 260) lies on neither slot
-      // boundaries nor slot centers, so the stub itself can't coincide
-      // with another family's trunk or drop.
+      // (always rightward) — deterministic, and since every card x and
+      // hence every trunk/drop x is a multiple of 130, an offset of 6
+      // px lands off that grid entirely, so the stub itself can't
+      // coincide with another family's vertical. (The old wording said
+      // "slot.x + 136 mod 260"; the reasoning survives the 130 snap,
+      // the arithmetic does not.)
       const offsetX = roundPx(cx + BEND_STUB_X);
       edges.push({
         kind: "drop-bend",
