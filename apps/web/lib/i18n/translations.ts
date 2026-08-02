@@ -405,6 +405,7 @@ const en = {
   statusDeceased: "Deceased",
   statusUnknown: "Unknown",
   placeholderNotice: "Flagged as N.N. placeholder — hidden from the visual tree.",
+  personHiddenBadge: "Hidden from other members of this tree.",
   edit: "Edit",
 
   // PersonDrawer — edit form
@@ -1001,6 +1002,7 @@ const nl: TranslationDict = {
   statusDeceased: "Overleden",
   statusUnknown: "Onbekend",
   placeholderNotice: "Gemarkeerd als N.N. plaatshouder — verborgen in de visuele boom.",
+  personHiddenBadge: "Verborgen voor andere leden van deze stamboom.",
   edit: "Bewerken",
 
   // PersonDrawer — edit form
