@@ -23,7 +23,6 @@ import {
   deletePerson,
   deletePersonAvatar,
   removeRelation,
-  setRelationEnded,
   updateLifeEvent,
   updateRelationDetails,
   uploadPersonAvatar,
@@ -122,42 +121,7 @@ function CloseIcon({ className }: { className?: string }) {
   );
 }
 
-// Two rings pulling apart — the relationship ended. Reads better at
-// 12 px than a broken-heart glyph, which turns to mush.
-function SplitRingsIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      className={className}
-      aria-hidden
-    >
-      <circle cx="5" cy="8" r="3.2" />
-      <circle cx="11" cy="8" r="3.2" />
-      <path d="M8 2.5v2M8 11.5v2" />
-    </svg>
-  );
-}
 
-function UndoIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <path d="M3 8a5 5 0 1 0 1.6-3.7M3 3.2V6.5h3.3" />
-    </svg>
-  );
-}
 
 // Quiet secondary action under a relation row. Deliberately a real
 // button — the previous dotted-underline text links read as spellcheck
@@ -165,11 +129,15 @@ function UndoIcon({ className }: { className?: string }) {
 function RelationActionButton({
   icon,
   label,
+  title,
   disabled,
   onClick,
 }: {
   icon: React.ReactNode;
   label: string;
+  // Long, explicit wording ("Relatie bewerken…") that would wrap if it
+  // were the visible label in a 360 px drawer.
+  title?: string;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -177,6 +145,7 @@ function RelationActionButton({
     <button
       type="button"
       onClick={onClick}
+      title={title}
       disabled={disabled}
       className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-600 shadow-sm transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 disabled:cursor-not-allowed disabled:opacity-50"
     >
@@ -326,11 +295,13 @@ export function PersonDrawer({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {/* Edit lives in the header, not as a full-width slab at the
-              bottom of the read view — down there it was both oversized
-              and a whole timeline + medical section away from what you
-              were reading. Hidden while editing; the form has its own
-              Update/Cancel pair. */}
+          {/* One switch for the whole panel. Everything below is
+              read-only until this is pressed; then every section — person
+              fields, life events, medical, relations — turns editable at
+              once. Deliberately not rendered while editing: the person
+              form's own Update / Cancel is the single way out, so there
+              is no second control that could silently drop unsaved
+              edits. */}
           {!editing ? (
             <button
               type="button"
@@ -367,12 +338,27 @@ export function PersonDrawer({
             onBulkHide={onBulkHide}
           />
         ) : (
-          <ReadView
-            treeId={treeId}
-            person={person}
-            personEvents={personEvents}
-          />
+          <ReadView person={person} personEvents={personEvents} />
         )}
+        {/* Timeline and medical were previously duplicated — one copy
+            inside ReadView, another inside EditForm, each with its own
+            fetch and its own row state. The drawer owns them once now,
+            so switching modes no longer remounts them. */}
+        <div className="border-t border-neutral-100">
+          <TimelineSection
+            treeId={treeId}
+            personId={person.id}
+            personEvents={personEvents}
+            editing={editing}
+          />
+        </div>
+        <div className="border-t border-neutral-100">
+          <MedicalSection
+            treeId={treeId}
+            personId={person.id}
+            editing={editing}
+          />
+        </div>
         <RelationsSection
           treeId={treeId}
           person={person}
@@ -381,6 +367,7 @@ export function PersonDrawer({
           indexes={indexes}
           onFocus={onFocus}
           onPatchRelations={onPatchRelations}
+          editing={editing}
         />
       </div>
     </aside>
@@ -394,10 +381,14 @@ function TimelineSection({
   treeId,
   personId,
   personEvents,
+  editing,
 }: {
   treeId: string;
   personId: string;
   personEvents: PersonEvents;
+  // Drawer-wide edit mode. Off = read-only: no add, no per-row edit or
+  // delete. The list itself is always visible.
+  editing: boolean;
 }) {
   const t = useT();
   const { events, loading, loadedFor, refetch, applySaved, applyDeleted } =
@@ -445,7 +436,7 @@ function TimelineSection({
     });
   }
 
-  const showAddButton = editingId !== "__new__";
+  const showAddButton = editing && editingId !== "__new__";
 
   return (
     <section className="px-4 pt-3 pb-4">
@@ -474,14 +465,18 @@ function TimelineSection({
       ) : null}
 
       {events.length === 0 && editingId !== "__new__" ? (
-        <button
-          type="button"
-          onClick={() => setEditingId("__new__")}
-          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
-        >
-          <PlusIcon className="h-3.5 w-3.5" />
-          {t("addEvent")}
-        </button>
+        editing ? (
+          <button
+            type="button"
+            onClick={() => setEditingId("__new__")}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+          >
+            <PlusIcon className="h-3.5 w-3.5" />
+            {t("addEvent")}
+          </button>
+        ) : (
+          <div className="text-xs text-neutral-400">{t("noEventsYet")}</div>
+        )
       ) : (
         <ol className="divide-y divide-neutral-100">
           {events.map((e) =>
@@ -489,7 +484,7 @@ function TimelineSection({
             // marriage witness — visible since migration 0045) belong to
             // the couple, not to this person. They render read-only and
             // are edited from the Relations section instead.
-            editingId === e.id && !e.relationId ? (
+            editing && editingId === e.id && !e.relationId ? (
               <li key={e.id} className="py-2">
                 <LifeEventForm
                   treeId={treeId}
@@ -509,7 +504,7 @@ function TimelineSection({
               <TimelineRow
                 key={e.id}
                 event={e}
-                readOnly={!!e.relationId}
+                readOnly={!editing || !!e.relationId}
                 onEdit={() => setEditingId(e.id)}
                 onDelete={() => handleRowDelete(e.id)}
                 deleting={deletingId === e.id}
@@ -1009,11 +1004,9 @@ function timelineDetails(e: DrawerLifeEvent): string | null {
 }
 
 function ReadView({
-  treeId,
   person,
   personEvents,
 }: {
-  treeId: string;
   person: TreePerson;
   personEvents: PersonEvents;
 }) {
@@ -1046,7 +1039,8 @@ function ReadView({
           shouting uppercase labels, which is what made reading a person
           feel like reading a spreadsheet. Label left, value right, one
           line each. */}
-      <div className="space-y-3 px-4 pt-4 pb-3">
+      <section className="space-y-3 px-4 pt-3 pb-3">
+        <SectionHeader>{t("personSection")}</SectionHeader>
         {avatarUrl ? (
           <div className="flex justify-center pb-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1110,20 +1104,7 @@ function ReadView({
             {t("placeholderNotice")}
           </div>
         ) : null}
-      </div>
-
-      <div className="border-t border-neutral-100">
-        <TimelineSection
-          treeId={treeId}
-          personId={person.id}
-          personEvents={personEvents}
-        />
-      </div>
-
-      <div className="border-t border-neutral-100">
-        <MedicalSection treeId={treeId} personId={person.id} />
-      </div>
-
+      </section>
     </>
   );
 }
@@ -1638,18 +1619,6 @@ function EditForm({
         </section>
       ) : null}
 
-      <div className="border-t border-neutral-100">
-        <TimelineSection
-          treeId={treeId}
-          personId={person.id}
-          personEvents={personEvents}
-        />
-      </div>
-
-      <div className="border-t border-neutral-100">
-        <MedicalSection treeId={treeId} personId={person.id} />
-      </div>
-
       <div className="space-y-3 border-t border-neutral-100 px-4 py-4">
         {error ? (
           <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
@@ -2130,6 +2099,7 @@ function RelationsSection({
   indexes,
   onFocus,
   onPatchRelations,
+  editing,
 }: {
   treeId: string;
   person: TreePerson;
@@ -2138,12 +2108,14 @@ function RelationsSection({
   indexes: TreeIndexes;
   onFocus: (id: string) => void;
   onPatchRelations: (add: TreeRelation[], remove: TreeRelation[]) => void;
+  // Drawer-wide edit mode, replacing this section's own Edit/Done
+  // toggle — one switch for the whole panel.
+  editing: boolean;
 }) {
   const router = useRouter();
   const t = useT();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
   const [secondParentPrompt, setSecondParentPrompt] = useState<SecondParentPrompt | null>(null);
 
   // Collect the ids we must NOT offer in any picker: the person
@@ -2269,47 +2241,7 @@ function RelationsSection({
     });
   }
 
-  function handleSetEnded(
-    partnerId: string,
-    ended: boolean,
-    endDateRaw?: string,
-    endPlace?: string
-  ) {
-    setError(null);
-    let p1 = person.id, p2 = partnerId;
-    if (p1 > p2) [p1, p2] = [p2, p1];
-    const marriage = indexes.partnerMarriage.get(partnerEdgeKey(person.id, partnerId)) ?? null;
-    startTransition(async () => {
-      const result = await setRelationEnded(
-        treeId,
-        person.id,
-        partnerId,
-        ended,
-        endDateRaw,
-        endPlace
-      );
-      if (!result.ok) { setError(result.message); return; }
-      // Optimistic patch: preserve the marriage date/place and type
-      // slots so that info doesn't flicker while the next refetch
-      // confirms it.
-      onPatchRelations(
-        [[
-          p1,
-          p2,
-          1,
-          marriage?.date ?? null,
-          marriage?.place ?? null,
-          ended ? endDateRaw ?? "" : null,
-          ended ? endPlace?.trim() || null : null,
-          marriage?.relationshipType ?? null,
-        ]],
-        [[p1, p2, 1, null, null, null, null, null]]
-      );
-    });
-  }
-
-  // The full relation editor — type, marriage date/place, and the
-  // ending — as opposed to the two-click "mark as divorced" shortcut.
+  // The relation editor: type, marriage date/place, and status.
   function handleUpdateDetails(
     partnerId: string,
     details: RelationDetails,
@@ -2345,22 +2277,7 @@ function RelationsSection({
 
   return (
     <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
-      <SectionHeader
-        action={
-          <button
-            type="button"
-            onClick={() => {
-              setEditing((v) => !v);
-              setError(null);
-            }}
-            className="text-xs font-medium text-neutral-600 hover:text-neutral-900"
-          >
-            {editing ? t("done") : t("edit")}
-          </button>
-        }
-      >
-        {t("relationsSection")}
-      </SectionHeader>
+      <SectionHeader>{t("relationsSection")}</SectionHeader>
 
       {error ? (
         <div className="mb-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
@@ -2375,16 +2292,20 @@ function RelationsSection({
         onRemove={editing ? (id) => handleRemove(id, "parent_child", "parent") : null}
         disabled={pending}
       />
-      <div className="mt-2">
-        <PersonPicker
-          persons={allPersons}
-          excludeIds={alreadyRelatedIds}
-          onPick={handleAddParent}
-          onCreate={(name, gender) => handleCreate("parent", name, gender)}
-          placeholder={t("addParent")}
-          disabled={pending}
-        />
-      </div>
+      {/* Adding is editing — the pickers stay out of the read-only
+          view along with the remove and edit controls. */}
+      {editing ? (
+        <div className="mt-2">
+          <PersonPicker
+            persons={allPersons}
+            excludeIds={alreadyRelatedIds}
+            onPick={handleAddParent}
+            onCreate={(name, gender) => handleCreate("parent", name, gender)}
+            placeholder={t("addParent")}
+            disabled={pending}
+          />
+        </div>
+      ) : null}
 
       <div className="mt-4" />
       <RelationList
@@ -2396,20 +2317,21 @@ function RelationsSection({
         marriageByPartnerId={(partnerId) =>
           indexes.partnerMarriage.get(partnerEdgeKey(person.id, partnerId)) ?? null
         }
-        onMarkEnded={handleSetEnded}
-        onUpdateDetails={handleUpdateDetails}
+        onUpdateDetails={editing ? handleUpdateDetails : undefined}
         markPending={pending}
       />
-      <div className="mt-2">
-        <PersonPicker
-          persons={allPersons}
-          excludeIds={alreadyRelatedIds}
-          onPick={(id) => handleAdd(id, "partner")}
-          onCreate={(name, gender) => handleCreate("partner", name, gender)}
-          placeholder={t("addPartner")}
-          disabled={pending}
-        />
-      </div>
+      {editing ? (
+        <div className="mt-2">
+          <PersonPicker
+            persons={allPersons}
+            excludeIds={alreadyRelatedIds}
+            onPick={(id) => handleAdd(id, "partner")}
+            onCreate={(name, gender) => handleCreate("partner", name, gender)}
+            placeholder={t("addPartner")}
+            disabled={pending}
+          />
+        </div>
+      ) : null}
 
       <div className="mt-4" />
       <RelationList
@@ -2419,16 +2341,18 @@ function RelationsSection({
         onRemove={editing ? (id) => handleRemove(id, "parent_child", "child") : null}
         disabled={pending}
       />
-      <div className="mt-2">
-        <PersonPicker
-          persons={allPersons}
-          excludeIds={alreadyRelatedIds}
-          onPick={handleAddChild}
-          onCreate={(name, gender) => handleCreate("child", name, gender)}
-          placeholder={t("addChild")}
-          disabled={pending}
-        />
-      </div>
+      {editing ? (
+        <div className="mt-2">
+          <PersonPicker
+            persons={allPersons}
+            excludeIds={alreadyRelatedIds}
+            onPick={handleAddChild}
+            onCreate={(name, gender) => handleCreate("child", name, gender)}
+            placeholder={t("addChild")}
+            disabled={pending}
+          />
+        </div>
+      ) : null}
 
       {secondParentPrompt ? (
         <SecondParentPromptModal
@@ -2582,7 +2506,6 @@ function RelationList({
   onRemove,
   disabled,
   marriageByPartnerId,
-  onMarkEnded,
   onUpdateDetails,
   markPending,
 }: {
@@ -2596,16 +2519,8 @@ function RelationList({
   // person and that partner, or null. A function (not a Map) so the
   // partners list doesn't need to know about edge-key internals.
   marriageByPartnerId?: (id: string) => PartnerEdgeInfo | null;
-  // Only set for the partners list — marks/unmarks a relation as ended
-  // (divorce/separation). Always available, independent of `onRemove`'s
-  // Edit-mode gate, since it's non-destructive.
-  onMarkEnded?: (
-    partnerId: string,
-    ended: boolean,
-    endDateRaw?: string,
-    endPlace?: string
-  ) => void;
-  // The full editor behind "Relatie bewerken…".
+  // Only set for the partners list, and only while the drawer is in edit
+  // mode — the full relation editor (type, dates, places, status).
   onUpdateDetails?: (
     partnerId: string,
     details: RelationDetails,
@@ -2614,16 +2529,10 @@ function RelationList({
   markPending?: boolean;
 }) {
   const t = useT();
-  const [openMarkId, setOpenMarkId] = useState<string | null>(null);
-  const [markDate, setMarkDate] = useState("");
-  const [markPlace, setMarkPlace] = useState("");
   const [openEditId, setOpenEditId] = useState<string | null>(null);
 
   function closeForms() {
-    setOpenMarkId(null);
     setOpenEditId(null);
-    setMarkDate("");
-    setMarkPlace("");
   }
 
   return (
@@ -2647,7 +2556,6 @@ function RelationList({
               ? t("divorcedAbbr")
               : t("endedAbbr");
             const readOnlyType = isReadOnlyRelation(marriage);
-            const isMarking = openMarkId === p.id;
             const isEditing = openEditId === p.id;
             // A typed relation is worth showing even with no date, so
             // the reader can tell "samenw." from "tr.".
@@ -2704,88 +2612,23 @@ function RelationList({
                     onUpdateDetails(p.id, details, dirtyFields);
                   }}
                 />
-              ) : isMarking && onMarkEnded ? (
-                // The two-click shortcut: mark ended, optionally with a
-                // date and a place, both blank-able. Same panel styling
-                // as RelationDetailsForm so the two editors read as one
-                // family of controls rather than two half-finished ones.
-                <div className="mt-1.5 space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-2.5 text-xs">
-                  <Field label={t("divorceDateOptional")}>
-                    <DateInput
-                      value={markDate}
-                      onChange={setMarkDate}
-                      ariaLabel={t("divorceDateOptional")}
-                    />
-                  </Field>
-                  <Field label={t("divorcePlaceOptional")}>
-                    <input
-                      type="text"
-                      value={markPlace}
-                      onChange={(e) => setMarkPlace(e.target.value)}
-                      disabled={markPending}
-                      className={inputCls}
-                    />
-                  </Field>
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const date = markDate.trim();
-                        const place = markPlace.trim();
-                        closeForms();
-                        onMarkEnded(p.id, true, date || undefined, place || undefined);
-                      }}
-                      disabled={markPending}
-                      className="rounded bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
-                    >
-                      {t("save")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={closeForms}
-                      disabled={markPending}
-                      className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
-                    >
-                      {t("cancel")}
-                    </button>
-                  </div>
-                </div>
-              ) : onMarkEnded ? (
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  {onUpdateDetails && !readOnlyType ? (
-                    <RelationActionButton
-                      icon={<PencilIcon className="h-3 w-3" />}
-                      label={t("editRelation")}
-                      disabled={markPending}
-                      onClick={() => {
-                        closeForms();
-                        setOpenEditId(p.id);
-                      }}
-                    />
-                  ) : null}
-                  {readOnlyType ? null : (
-                    <RelationActionButton
-                      icon={
-                        marriage?.isEnded ? (
-                          <UndoIcon className="h-3 w-3" />
-                        ) : (
-                          <SplitRingsIcon className="h-3 w-3" />
-                        )
-                      }
-                      label={
-                        marriage?.isEnded ? t("undoDivorced") : t("markDivorced")
-                      }
-                      disabled={markPending}
-                      onClick={() => {
-                        if (marriage?.isEnded) {
-                          onMarkEnded(p.id, false);
-                          return;
-                        }
-                        closeForms();
-                        setOpenMarkId(p.id);
-                      }}
-                    />
-                  )}
+              ) : onUpdateDetails && !readOnlyType ? (
+                // One button. Marking a divorce used to be a second
+                // button with its own cut-down form beside it; the
+                // editor's Status dropdown now covers that, and at 360 px
+                // the two long labels wrapped onto separate lines and
+                // read as a stack of slabs.
+                <div className="mt-1.5">
+                  <RelationActionButton
+                    icon={<PencilIcon className="h-3 w-3" />}
+                    label={t("edit")}
+                    title={t("editRelation")}
+                    disabled={markPending}
+                    onClick={() => {
+                      closeForms();
+                      setOpenEditId(p.id);
+                    }}
+                  />
                 </div>
               ) : null}
             </li>

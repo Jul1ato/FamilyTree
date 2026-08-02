@@ -116,9 +116,13 @@ function conditionToEdits(c: DrawerMedicalCondition): MedicalConditionEdits {
 export function MedicalSection({
   treeId,
   personId,
+  editing,
 }: {
   treeId: string;
   personId: string;
+  // Drawer-wide edit mode. Off = read-only: no add, no per-row edit or
+  // delete. The list itself is always visible.
+  editing: boolean;
 }) {
   const t = useT();
   // Which person `conditions` holds rows for. Everything below renders
@@ -249,7 +253,7 @@ export function MedicalSection({
 
   // No adding while the list is unknown — a new row would sit in a list
   // we couldn't read, which reads as "this is everything" when it isn't.
-  const showAddButton = !failed && editingId !== "__new__";
+  const showAddButton = editing && !failed && editingId !== "__new__";
 
   return (
     <section className="px-4 pt-3 pb-4">
@@ -293,18 +297,22 @@ export function MedicalSection({
           </button>
         </div>
       ) : conditions.length === 0 && editingId !== "__new__" ? (
-        <button
-          type="button"
-          onClick={() => setEditingId("__new__")}
-          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
-        >
-          <PlusIcon className="h-3.5 w-3.5" />
-          {t("addCondition")}
-        </button>
+        editing ? (
+          <button
+            type="button"
+            onClick={() => setEditingId("__new__")}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+          >
+            <PlusIcon className="h-3.5 w-3.5" />
+            {t("addCondition")}
+          </button>
+        ) : (
+          <div className="text-xs text-neutral-400">{t("noConditionsYet")}</div>
+        )
       ) : (
         <ol className="divide-y divide-neutral-100">
           {conditions.map((c) =>
-            editingId === c.id ? (
+            editing && editingId === c.id ? (
               <li key={c.id} className="py-2">
                 <MedicalConditionForm
                   treeId={treeId}
@@ -323,6 +331,7 @@ export function MedicalSection({
               <ConditionRow
                 key={c.id}
                 condition={c}
+                readOnly={!editing}
                 onEdit={() => setEditingId(c.id)}
                 onDelete={() => handleRowDelete(c.id)}
                 deleting={deletingId === c.id}
@@ -362,11 +371,14 @@ export function MedicalSection({
 
 function ConditionRow({
   condition: c,
+  readOnly,
   onEdit,
   onDelete,
   deleting,
 }: {
   condition: DrawerMedicalCondition;
+  // Drawer is not in edit mode — show the row, hide its controls.
+  readOnly?: boolean;
   onEdit: () => void;
   onDelete: () => void;
   deleting: boolean;
@@ -393,7 +405,7 @@ function ConditionRow({
           <span className="ml-1 text-neutral-600">· {metaParts.join(" · ")}</span>
         ) : null}
       </div>
-      {confirming ? (
+      {readOnly ? null : confirming ? (
         <div className="flex shrink-0 items-center gap-1 pt-0.5">
           <button
             type="button"
