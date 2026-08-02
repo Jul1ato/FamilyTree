@@ -546,6 +546,13 @@ const en = {
   // FamilyTreeViewer — canvas
   noNodesFound: "No ancestors or descendants found for this person.",
   showDetails: "Show details",
+  // Backlinks — the "Back to …" pill over the canvas. "backTo" is the
+  // quiet prefix in front of the name; the {name} variants are the
+  // tooltip and screen-reader text.
+  backTo: "Back to",
+  backToPerson: "Back to {name}",
+  visitTrailTitle: "Recently viewed",
+  visitTrailOpen: "Show recently viewed persons",
   zoomHint: "Fit all (0) · Reset zoom (1) · Zoom (+/−)",
   loadingTree: "Loading tree…",
   computingLayout: "Computing layout…",
@@ -1158,6 +1165,10 @@ const nl: TranslationDict = {
   // FamilyTreeViewer — canvas
   noNodesFound: "Geen voorouders of nakomelingen gevonden voor deze persoon.",
   showDetails: "Details tonen",
+  backTo: "Terug naar",
+  backToPerson: "Terug naar {name}",
+  visitTrailTitle: "Onlangs bekeken",
+  visitTrailOpen: "Toon onlangs bekeken personen",
   zoomHint: "Alles passen (0) · Zoom resetten (1) · Zoom (+/−)",
   loadingTree: "Stamboom laden…",
   computingLayout: "Indeling berekenen…",
