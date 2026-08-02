@@ -2,22 +2,39 @@ import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { TreePayload, TreePerson, TreeRelation } from "./types";
+import type {
+  PartnerRelationshipType,
+  TreePayload,
+  TreePerson,
+  TreeRelation,
+} from "./types";
 import { avatarPublicUrl } from "./avatar-url";
 
 // Shape the (slim) RPC returns, and the shape we normalize it into.
 // The slim variant omits notes / birth_date_raw / death_date_raw — those
 // are loaded lazily via get_person_details when the drawer opens.
-// Relations ship as 6-tuples since migration 0037:
-//   [person1_id, person2_id, kind, marriage_date, marriage_place_name, end_date]
-// with the last three always null for non-partner rows. end_date is ""
-// (not null) when the relation ended but the date is unknown. Old DB
-// functions may still return 3- or 5-tuples; the normalizer handles all
-// via destructuring (missing slots read as `undefined`).
+// Relations ship as 8-tuples since migration 0044:
+//   [person1_id, person2_id, kind, marriage_date, marriage_place_name,
+//    end_date, end_place_name, relationship_type]
+// with everything after `kind` always null for non-partner rows.
+// end_date is "" (not null) when the relation ended but the date is
+// unknown. Old DB functions may still return 3-, 5- or 6-tuples; the
+// normalizer handles all via destructuring (missing slots read as
+// `undefined`).
 type RawRelationTuple =
   | [string, string, string]
   | [string, string, string, string | null, string | null]
-  | [string, string, string, string | null, string | null, string | null];
+  | [string, string, string, string | null, string | null, string | null]
+  | [
+      string,
+      string,
+      string,
+      string | null,
+      string | null,
+      string | null,
+      string | null,
+      string | null,
+    ];
 type RawRpcResult = {
   persons: RawPersonRow[] | null;
   relations: RawRelationTuple[] | null;
@@ -59,7 +76,25 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
 
   const relations: TreeRelation[] = [];
   for (const tuple of raw.relations ?? []) {
-    const [p1, p2, kindStr, marriageDate, marriagePlace, rawEndDate] = tuple;
+    const [
+      p1,
+      p2,
+      kindStr,
+      marriageDate,
+      marriagePlace,
+      rawEndDate,
+      endPlace,
+      relationshipType,
+    ] = tuple as [
+      string,
+      string,
+      string,
+      (string | null)?,
+      (string | null)?,
+      (string | null)?,
+      (string | null)?,
+      (string | null)?,
+    ];
     let code: 1 | 3 | 9;
     if (kindStr === "partner") code = 1;
     else if (kindStr === "parent_child") code = 3;
@@ -77,6 +112,8 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
       displayableDate(marriageDate ?? null, null),
       marriagePlace ?? null,
       endDate,
+      endPlace ?? null,
+      (relationshipType as PartnerRelationshipType | null | undefined) ?? null,
     ]);
   }
 

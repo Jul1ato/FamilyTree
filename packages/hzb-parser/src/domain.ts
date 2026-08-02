@@ -23,6 +23,12 @@ export interface Person {
   alive: "J" | "N" | "";
   notes: string;
   isPlaceholder: boolean; // "N.N." or blank name
+  // PERSOON.OVERLIJDEN = 'B' (251 persons in the real file): the value
+  // in PERIODETOT is the *burial* date, not the date of death. We keep
+  // the provenance flag but never reshuffle the date automatically —
+  // silently moving a date between fields would skew the data. The
+  // enrichment tool reports these so a human can decide.
+  deathDateIsBurial: boolean;
   rawRow: string[]; // preserved for debugging / audit
 }
 
@@ -31,19 +37,35 @@ export interface Relation {
   person1: number;
   person2: number;
   type: RelationType;
-  rawType: string; // original RELATIE column value
-  // HUWELIJK column. Observed values in the real file: "H" = married,
-  // "R" = ex-partner / divorced, "K" and "I" = rare variants (church /
-  // informal?), "" = none. Only "H" and "R" carry meaning downstream:
-  // "H" → marriage_flag, "R" → is_ended (migration 0037).
+  rawType: string; // original RELATIE column value, keyed to SOORTRELATIE.ID
+  // HUWELIJK column — the *ceremony* recorded for this relation, not its
+  // status. Counts in the real file:
+  //   "H" (2661) huwelijk        — civil marriage
+  //   "K" (33)   huwelijk kerk   — church marriage only
+  //   "I" (25)   ondertrouw      — banns / betrothal only
+  //   "R" (28)   relatie         — an explicitly informal relationship
+  //   ""  (19280)                — none recorded
+  // "R" is NOT a divorce marker. It only ever co-occurs with RELATIE
+  // 9 / 12 / 2 (samenwonend, LAT, partner) and says "this was never a
+  // marriage". Reading it as "ended" mislabeled 22 live relationships;
+  // see partnerRelationshipTypeFor and the importer's is_ended rule.
   marriage: "H" | "R" | "K" | "I" | "";
   marriagePlace: string;
-  period: HazaDate;
+  period: HazaDate;     // RELATIE.PERIODE — start (marriage) date
+  // RELATIE.PERIODETOT — the date the relationship ended. 68 rows in the
+  // real file, every one of them also backed by a scheiding (soort 29)
+  // or relatie-einde (soort 30) event. Never read before this parser
+  // version, so 68 divorces/separations were invisible.
+  periodEnd: HazaDate;
   notes: string;
 }
 
+// A place from the PLAATSEN master list. Deliberately has no id: the
+// PLAATSEN table has no ID column at all (its first column is PLAATS,
+// the name). An earlier version read `col.ID` — which is `undefined` —
+// and gave all 2,533 rows the id 0, so the importer's dedupe-by-source-id
+// kept exactly one of them.
 export interface Place {
-  id: number;
   name: string;
 }
 
@@ -76,11 +98,88 @@ export type EventKind =
   | "profession"
   | "residence"
   | "marriage_banns"
+  | "church_wedding"
   | "divorce"
   | "witness_baptism"
+  | "marriage_witness"
+  | "stillborn"
+  | "death_circumstance"
   | "alias"
   | "origin"
   | "other";
+
+// Partner relationship types, mirroring the `partner_relationship_type`
+// Postgres enum from migration 0043. Keep the two in lockstep.
+export type PartnerRelationshipType =
+  | "married"
+  | "church_married"
+  | "betrothed"
+  | "partnership"
+  | "living_together"
+  | "lat"
+  | "extramarital"
+  | "other";
+
+/**
+ * Derive a partner relationship type from the two Haza source columns.
+ *
+ * Shared by the importer (fresh seed) and the enrichment tool (fill-only
+ * backfill of an existing tree) so both can never disagree.
+ *
+ * HUWELIJK records the ceremony and wins when it names one: H = civil
+ * marriage, K = church marriage, I = banns/betrothal. Otherwise RELATIE
+ * (a SOORTRELATIE.ID) carries the semantics: 1 "is gehuwd met",
+ * 2 "is partner van", 9 "woont samen met", 10 "heeft een homofiele
+ * relatie met", 11 "heeft een buitenechtelijke relatie met",
+ * 12 "heeft een LAT-relatie met". HUWELIJK=R ("relatie") is the last
+ * resort — it only says the relation was never a marriage.
+ *
+ * Returns null when the source records nothing usable. Null means "never
+ * recorded" downstream, which is the only state enrichment may fill.
+ */
+export function partnerRelationshipTypeFor(
+  rawType: string,
+  marriage: Relation["marriage"]
+): PartnerRelationshipType | null {
+  if (marriage === "H") return "married";
+  if (marriage === "K") return "church_married";
+  if (marriage === "I") return "betrothed";
+
+  switch (rawType.trim()) {
+    case "1":
+      return "married";
+    case "2":
+    case "10":
+      return "partnership";
+    case "9":
+      return "living_together";
+    case "11":
+      return "extramarital";
+    case "12":
+      return "lat";
+  }
+
+  if (marriage === "R") return "partnership";
+  return null;
+}
+
+// Raw source codes preserved alongside the mapped enum, so an audit can
+// always trace a stored type back to the .hzb without re-parsing.
+export function relationshipTypeRaw(
+  rawType: string,
+  marriage: Relation["marriage"]
+): string {
+  return `RELATIE=${rawType.trim()};HUWELIJK=${marriage}`;
+}
+
+// A relationship ending recorded only as a VERMELDING soort-30
+// ("relatie einde") row. Not an event kind of its own — it maps onto the
+// relation's end date, exactly like RELATIE.PERIODETOT does.
+export interface RelationEnd {
+  relationId: number;
+  date: HazaDate;
+  placeText: string;
+}
 
 export interface LifeEvent {
   id: number;
@@ -105,6 +204,12 @@ export interface ParseResult {
   relations: Relation[];
   places: Place[];
   events: LifeEvent[];
+  // Endings recorded only as soort-30 rows (9 in the real file).
+  relationEnds: RelationEnd[];
+  // SOORTRELATIE.ID → its Dutch label ("is gehuwd met", "heeft een
+  // LAT-relatie met", …). Used by the enrichment report so a proposed
+  // relationship_type can be shown next to the source wording.
+  relationTypeLabels: Record<string, string>;
   report: QualityReport;
   tables: HzbTable[]; // kept for further extraction (sources, occupations)
 }
@@ -308,6 +413,7 @@ function mapPersoon(table: HzbTable, memoSection: string): {
         cell(row, col.NOTITIES).trim() ||
         resolveMemo(memoSection, cell(row, col.XMEMO)),
       isPlaceholder: isPlaceholderName(nickFix.name),
+      deathDateIsBurial: cell(row, col.OVERLIJDEN).trim().toUpperCase() === "B",
       rawRow: row,
     };
 
@@ -407,13 +513,19 @@ function mapRelatie(
     //   RELATIE=2  → partner (2)
     //   RELATIE=3  → child-of (3)       (p1 is child of p2)
     //   RELATIE=9  → lives-with (9)
-    //   RELATIE=11 → partner (2)        informal/historic partner
-    //                                   (e.g. Maurits van Nassau's mistresses)
-    //   RELATIE=12 → partner (2)        typically marriage=R = ex-partner /
-    //                                   divorced; still a partner edge for
-    //                                   layout, but UI can badge as "former"
+    //   RELATIE=11 → partner (2)        "heeft een buitenechtelijke relatie
+    //                                   met" — extramarital, still live
+    //   RELATIE=12 → partner (2)        "heeft een LAT-relatie met" — living
+    //                                   apart together. An ACTIVE relationship;
+    //                                   an earlier reading of this code (and of
+    //                                   HUWELIJK=R) as "divorced" wrongly ended
+    //                                   22 live relations.
     //   RELATIE="" + HUWELIJK=H → married (1)
     //   RELATIE="" otherwise     → child-of (3), the dominant empty case
+    //
+    // Note this `type` is only about graph shape (partner / child-of /
+    // lives-with). The richer married-vs-LAT-vs-cohabiting distinction is
+    // a separate axis — see partnerRelationshipTypeFor.
     let type: RelationType;
     if (rawType === "1") type = 1;
     else if (rawType === "2") type = 2;
@@ -450,6 +562,7 @@ function mapRelatie(
       marriage,
       marriagePlace,
       period: parseHazaDate(cell(row, col.PERIODE)),
+      periodEnd: parseHazaDate(cell(row, col.PERIODETOT)),
       notes: resolveMemo(memoSection, cell(row, col.XMEMO)),
     });
   }
@@ -457,14 +570,45 @@ function mapRelatie(
   return { relations, duplicateRowCount, orphans, unknownTypes };
 }
 
+// PLAATSEN is a name-keyed master list — there is no ID column (the
+// columns are PLAATS, VOORZ, LOKAAL, AFKORTING, POSTCODE, …). Names are
+// therefore the identity, and duplicates collapse.
 function mapPlaatsen(table: HzbTable): Place[] {
   const col = indexColumns(table.columns);
   const nameCol = col.PLAATS ?? col.NAAM;
+  const seen = new Set<string>();
   const out: Place[] = [];
+  for (const row of table.rows) {
+    const name = cell(row, nameCol).trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push({ name });
+  }
+  return out;
+}
+
+// SOORTRELATIE.ID → label ("is gehuwd met", "woont samen met", …).
+function mapSoortRelatie(table: HzbTable): Record<string, string> {
+  const col = indexColumns(table.columns);
+  const out: Record<string, string> = {};
+  for (const row of table.rows) {
+    const id = cell(row, col.ID).trim();
+    const label = cell(row, col.RELATIE).trim();
+    if (id && label) out[id] = label;
+  }
+  return out;
+}
+
+// SOORT.ID → label ("verongelukt", "huwelijksgetuige", …). Used to give
+// otherwise-unlabeled event rows a human-readable specification.
+function mapSoortNames(table: HzbTable): Map<number, string> {
+  const col = indexColumns(table.columns);
+  const out = new Map<number, string>();
   for (const row of table.rows) {
     const id = Number(cell(row, col.ID));
     if (!Number.isFinite(id)) continue;
-    out.push({ id, name: cell(row, nameCol).trim() });
+    const label = cell(row, col.SOORT).trim();
+    if (label) out.set(id, label);
   }
   return out;
 }
@@ -474,9 +618,11 @@ function mapPlaatsen(table: HzbTable): Place[] {
 // outside this map land in "other". Types that duplicate PERSOON /
 // RELATIE fields are mapped to `null` so the caller drops them.
 //
-//   1 geboorte / 3 overlijden / 5 vermelding / 7 in leven /
-//   11 doodgeboren / 13-23 various deaths / 26 huwelijk / 28-30
-//   relatie begin/scheiding/einde — covered elsewhere or redundant.
+//   1 geboorte / 3 overlijden / 5 vermelding / 7 in leven / 26 huwelijk
+//   / 28 relatie begin — covered by PERSOON / RELATIE columns.
+//   30 relatie einde is dropped as an *event* but harvested separately
+//   into ParseResult.relationEnds, since it maps onto the relation's
+//   end date rather than onto a timeline row.
 //
 // Everything else maps into a clean enum value.
 function eventKindForSoort(soortId: number): EventKind | null {
@@ -491,63 +637,149 @@ function eventKindForSoort(soortId: number): EventKind | null {
       return "witness_baptism";
     case 10: // herkomst
       return "origin";
+    case 11: // doodgeboren
+      return "stillborn";
+    // 13-23: verongelukt, gesneuveld, vermoord, verdronken, vermist,
+    // zelfmoord, terechtgesteld, jong overleden, ongehuwd overleden,
+    // aangifte overlijden, doodverklaard. The manner of death exists
+    // nowhere else in the model — PERSOON only stores a date and place.
+    // The specific SOORT label is carried in `specification`.
+    case 13: case 14: case 15: case 16: case 17: case 18:
+    case 19: case 20: case 21: case 22: case 23:
+      return "death_circumstance";
     case 24: // ondertrouw
     case 25: // ondertrouw kerk
       return "marriage_banns";
-    case 27: // huwelijk kerk — captured separately from civil marriage
-      return "marriage_banns";
+    case 27: // huwelijk kerk — the ceremony, NOT the banns (24/25)
+      return "church_wedding";
     case 29: // scheiding
       return "divorce";
+    case 31: // huwelijksgetuige
+      return "marriage_witness";
     case 43: // vermelding alias
       return "alias";
     case 44: // vermelding beroep
       return "profession";
     case 45: // vermelding woonplaats
       return "residence";
-    // Redundant with PERSOON/RELATIE — drop.
+    // Redundant with PERSOON/RELATIE, or handled out-of-band — drop.
     case 1:  // geboorte
     case 3:  // overlijden
     case 5:  // vermelding (generic)
     case 7:  // in leven
     case 8:  // legitimatie — edge case, skip
-    case 11: // doodgeboren
-    case 13: case 14: case 15: case 16: case 17: case 18:
-    case 19: case 20: case 21: case 22: case 23: // various deaths
     case 26: // huwelijk
-    case 28: case 30: // relatie begin/einde
+    case 28: // relatie begin
+    case 30: // relatie einde — harvested into relationEnds instead
       return null;
     default:
       return "other";
   }
 }
 
+// Kinds whose own label says nothing specific, so the SOORT name is
+// folded into `specification` to make the timeline row readable
+// ("Gebeurtenis · aangifte geboorte", "Omstandigheden overlijden ·
+// verdronken").
+const KINDS_NEEDING_SOORT_LABEL = new Set<EventKind>([
+  "other",
+  "death_circumstance",
+]);
+
+// Witness rows name the witness in VERMELDING.NAAM rather than pointing
+// at a person row — all 174 doopgetuige and all 29 huwelijksgetuige rows
+// in the real file carry one. Without it the row is content-free.
+const WITNESS_KINDS = new Set<EventKind>(["witness_baptism", "marriage_witness"]);
+
+// Compose the stored `specification` from the source qualifier plus,
+// where the row would otherwise be unlabeled, the SOORT name or the
+// witness name. Lossless: every non-empty source part survives.
+function specificationFor(
+  kind: EventKind,
+  rawSpecification: string,
+  soortName: string,
+  personName: string
+): string {
+  const parts: string[] = [];
+  if (WITNESS_KINDS.has(kind) && personName) parts.push(personName);
+  else if (KINDS_NEEDING_SOORT_LABEL.has(kind) && soortName) parts.push(soortName);
+  if (rawSpecification) parts.push(rawSpecification);
+  return parts.join(" · ");
+}
+
 function mapVermelding(
   table: HzbTable,
   validPersonIds: Set<number>,
-  validRelationIds: Set<number>
-): LifeEvent[] {
+  validRelationIds: Set<number>,
+  soortNames: Map<number, string>,
+  memoSection: string
+): { events: LifeEvent[]; relationEnds: RelationEnd[] } {
   const col = indexColumns(table.columns);
 
+  // Some rows attach to another VERMELDING row instead of directly to a
+  // person: all 174 doopgetuige rows have blank PERSOON/RELATIE and a
+  // HOORTBIJ pointing at the baptism they witnessed. Without following
+  // that link they resolve to nothing and get dropped as orphans, which
+  // is why the witness_baptism kind has always been empty despite the
+  // source naming every witness.
+  const endpointById = new Map<number, { person: number | null; relation: number | null }>();
+  const hoortBijById = new Map<number, number>();
+  for (const row of table.rows) {
+    const id = Number(cell(row, col.ID));
+    if (!Number.isFinite(id)) continue;
+    endpointById.set(id, {
+      person: resolveRef(cell(row, col.PERSOON), validPersonIds),
+      relation: resolveRef(cell(row, col.RELATIE), validRelationIds),
+    });
+    const parent = Number(cell(row, col.HOORTBIJ).trim());
+    if (Number.isFinite(parent) && parent > 0) hoortBijById.set(id, parent);
+  }
+
+  // Walk HOORTBIJ until an endpoint is found. Bounded and cycle-guarded:
+  // the column is user-editable and nothing in the format forbids a loop.
+  function inheritedEndpoint(id: number): { person: number | null; relation: number | null } {
+    const seen = new Set<number>([id]);
+    let cursor = hoortBijById.get(id);
+    for (let hop = 0; cursor !== undefined && hop < 4; hop++) {
+      if (seen.has(cursor)) break;
+      seen.add(cursor);
+      const endpoint = endpointById.get(cursor);
+      if (endpoint && (endpoint.person !== null || endpoint.relation !== null)) {
+        return endpoint;
+      }
+      cursor = hoortBijById.get(cursor);
+    }
+    return { person: null, relation: null };
+  }
+
   const out: LifeEvent[] = [];
+  const relationEnds: RelationEnd[] = [];
   for (const row of table.rows) {
     const id = Number(cell(row, col.ID));
     if (!Number.isFinite(id)) continue;
     const soortId = Number(cell(row, col.SOORT));
     if (!Number.isFinite(soortId)) continue;
+
+    // soort 30 "relatie einde" is not a timeline row — it is the end
+    // date of the relation itself. Harvest it before the kind filter.
+    if (soortId === 30) {
+      const endRelation = Number(cell(row, col.RELATIE).trim());
+      if (Number.isFinite(endRelation) && validRelationIds.has(endRelation)) {
+        relationEnds.push({
+          relationId: endRelation,
+          date: parseHazaDate(cell(row, col.DATUM)),
+          placeText: cell(row, col.PLAATS).trim(),
+        });
+      }
+      continue;
+    }
+
     const kind = eventKindForSoort(soortId);
     if (kind === null) continue; // redundant or uninteresting — drop
 
-    const personRaw = cell(row, col.PERSOON).trim();
-    const relationRaw = cell(row, col.RELATIE).trim();
-    const personId = personRaw ? Number(personRaw) : NaN;
-    const relationId = relationRaw ? Number(relationRaw) : NaN;
-
-    const personMatch = Number.isFinite(personId) && validPersonIds.has(personId)
-      ? personId
-      : null;
-    const relationMatch = Number.isFinite(relationId) && validRelationIds.has(relationId)
-      ? relationId
-      : null;
+    const own = endpointById.get(id) ?? { person: null, relation: null };
+    const { person: personMatch, relation: relationMatch } =
+      own.person !== null || own.relation !== null ? own : inheritedEndpoint(id);
 
     // At least one endpoint must resolve; orphaned events get dropped
     // (matches how orphan relations are handled upstream).
@@ -577,13 +809,41 @@ function mapVermelding(
       houseNumber: cell(row, col.NUMMER).trim(),
       profession: cell(row, col.BEROEP).trim(),
       residence: cell(row, col.WOONPLAATS).trim(),
-      specification: cell(row, col.SPECIFICATIE_1).trim(),
+      specification: specificationFor(
+        kind,
+        cell(row, col.SPECIFICATIE_1).trim(),
+        soortNames.get(soortId) ?? "",
+        cell(row, col.NAAM).trim()
+      ),
       ageAtEvent: Number.isFinite(age) ? age : null,
       isPrimary,
-      info: cell(row, col.INFO).trim(),
+      // INFO is a memo pointer ("offset:length") into the trailing memo
+      // blob, exactly like PERSOON.XMEMO — not inline text. Storing the
+      // pointer verbatim put strings like "1553:39" in the timeline
+      // instead of the user's own sentence ("Rouwdienst om 11.30 uur in
+      // de Ned. Herv. Kerk…"). Falls back to the literal cell for any
+      // file that does store text inline.
+      info: resolveMemoOrLiteral(memoSection, cell(row, col.INFO)),
     });
   }
-  return out;
+  return { events: out, relationEnds };
+}
+
+// A VERMELDING FK cell: blank, "0" and ids we didn't keep all mean
+// "no endpoint here".
+function resolveRef(raw: string, valid: Set<number>): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) && valid.has(n) ? n : null;
+}
+
+const MEMO_POINTER_RE = /^\d+:\d+$/;
+
+function resolveMemoOrLiteral(memoSection: string, raw: string): string {
+  const trimmed = raw.trim();
+  if (!MEMO_POINTER_RE.test(trimmed)) return trimmed;
+  return resolveMemo(memoSection, trimmed);
 }
 
 export function buildDomain(
@@ -594,6 +854,8 @@ export function buildDomain(
   const relatieTable = tables.find((t) => t.name === "RELATIE");
   const plaatsenTable = tables.find((t) => t.name === "PLAATSEN");
   const vermeldingTable = tables.find((t) => t.name === "VERMELDING");
+  const soortTable = tables.find((t) => t.name === "SOORT");
+  const soortRelatieTable = tables.find((t) => t.name === "SOORTRELATIE");
 
   if (!persoonTable) throw new Error("Missing PERSOON table");
   if (!relatieTable) throw new Error("Missing RELATIE table");
@@ -618,9 +880,19 @@ export function buildDomain(
   // Life events — the VERMELDING table. Filtered to non-redundant kinds
   // and to rows that resolve to a valid person or relation.
   const validRelationIds = new Set(relations.map((r) => r.id));
-  const events = vermeldingTable
-    ? mapVermelding(vermeldingTable, validPersonIds, validRelationIds)
-    : [];
+  const soortNames = soortTable ? mapSoortNames(soortTable) : new Map<number, string>();
+  const { events, relationEnds } = vermeldingTable
+    ? mapVermelding(
+        vermeldingTable,
+        validPersonIds,
+        validRelationIds,
+        soortNames,
+        memoSection
+      )
+    : { events: [] as LifeEvent[], relationEnds: [] as RelationEnd[] };
+  const relationTypeLabels = soortRelatieTable
+    ? mapSoortRelatie(soortRelatieTable)
+    : {};
 
   // Flag persons with >2 biological/child-of parents. These are real in
   // the source (unfinished merges) — we preserve them all, but downstream
@@ -652,5 +924,14 @@ export function buildDomain(
     unknownRelationTypes: unknownTypes,
   };
 
-  return { persons, relations, places, events, report, tables };
+  return {
+    persons,
+    relations,
+    places,
+    events,
+    relationEnds,
+    relationTypeLabels,
+    report,
+    tables,
+  };
 }

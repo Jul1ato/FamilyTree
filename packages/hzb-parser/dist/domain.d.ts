@@ -16,6 +16,7 @@ export interface Person {
     alive: "J" | "N" | "";
     notes: string;
     isPlaceholder: boolean;
+    deathDateIsBurial: boolean;
     rawRow: string[];
 }
 export interface Relation {
@@ -27,10 +28,10 @@ export interface Relation {
     marriage: "H" | "R" | "K" | "I" | "";
     marriagePlace: string;
     period: HazaDate;
+    periodEnd: HazaDate;
     notes: string;
 }
 export interface Place {
-    id: number;
     name: string;
 }
 export interface QualityReport {
@@ -55,7 +56,32 @@ export interface QualityReport {
     placeholders: number;
     unknownRelationTypes: Record<string, number>;
 }
-export type EventKind = "baptism" | "burial" | "cremation" | "profession" | "residence" | "marriage_banns" | "divorce" | "witness_baptism" | "alias" | "origin" | "other";
+export type EventKind = "baptism" | "burial" | "cremation" | "profession" | "residence" | "marriage_banns" | "church_wedding" | "divorce" | "witness_baptism" | "marriage_witness" | "stillborn" | "death_circumstance" | "alias" | "origin" | "other";
+export type PartnerRelationshipType = "married" | "church_married" | "betrothed" | "partnership" | "living_together" | "lat" | "extramarital" | "other";
+/**
+ * Derive a partner relationship type from the two Haza source columns.
+ *
+ * Shared by the importer (fresh seed) and the enrichment tool (fill-only
+ * backfill of an existing tree) so both can never disagree.
+ *
+ * HUWELIJK records the ceremony and wins when it names one: H = civil
+ * marriage, K = church marriage, I = banns/betrothal. Otherwise RELATIE
+ * (a SOORTRELATIE.ID) carries the semantics: 1 "is gehuwd met",
+ * 2 "is partner van", 9 "woont samen met", 10 "heeft een homofiele
+ * relatie met", 11 "heeft een buitenechtelijke relatie met",
+ * 12 "heeft een LAT-relatie met". HUWELIJK=R ("relatie") is the last
+ * resort — it only says the relation was never a marriage.
+ *
+ * Returns null when the source records nothing usable. Null means "never
+ * recorded" downstream, which is the only state enrichment may fill.
+ */
+export declare function partnerRelationshipTypeFor(rawType: string, marriage: Relation["marriage"]): PartnerRelationshipType | null;
+export declare function relationshipTypeRaw(rawType: string, marriage: Relation["marriage"]): string;
+export interface RelationEnd {
+    relationId: number;
+    date: HazaDate;
+    placeText: string;
+}
 export interface LifeEvent {
     id: number;
     personId: number | null;
@@ -78,6 +104,8 @@ export interface ParseResult {
     relations: Relation[];
     places: Place[];
     events: LifeEvent[];
+    relationEnds: RelationEnd[];
+    relationTypeLabels: Record<string, string>;
     report: QualityReport;
     tables: HzbTable[];
 }

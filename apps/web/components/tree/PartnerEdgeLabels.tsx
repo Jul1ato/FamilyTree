@@ -61,7 +61,10 @@ function PartnerEdgeLabelsImpl({ nodes, relations, width, height }: Props) {
         text = endYear ? `${t("divorcedAbbr")} ${endYear}` : t("divorcedAbbr");
       } else {
         const year = yearOf(marriageDate);
-        if (year) text = `m. ${year}`;
+        // t("marriedAbbr") is "tr." in Dutch — the hardcoded "m." here
+        // meant the canvas stayed English while the drawer next to it
+        // said "tr.".
+        if (year) text = `${t("marriedAbbr")} ${year}`;
       }
       if (text) labels.push({ key: `${p1}|${p2}`, x: cx, y: cy, text });
 

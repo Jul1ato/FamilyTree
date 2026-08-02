@@ -2,8 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { TreePerson, TreeRelation } from "@/lib/tree/types";
-import { partnerEdgeKey, type TreeIndexes } from "@/lib/tree/indexes";
+import type {
+  PartnerRelationshipType,
+  TreePerson,
+  TreeRelation,
+} from "@/lib/tree/types";
+import {
+  partnerEdgeKey,
+  type PartnerEdgeInfo,
+  type TreeIndexes,
+} from "@/lib/tree/indexes";
 import { computeFamilyToHide } from "@/lib/tree/hide-family";
 import { formatDateEuropean, yearOf } from "@/lib/date";
 import {
@@ -17,16 +25,26 @@ import {
   removeRelation,
   setRelationEnded,
   updateLifeEvent,
+  updateRelationDetails,
   uploadPersonAvatar,
   type LifeEventEdits,
   type LifeEventRow,
   type PersonEdits,
+  type RelationDetailField,
   type RelationKind,
   type UpdatePersonResult,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
+import type { RelationDetails } from "@/lib/validation/schemas";
 import { PersonPicker } from "./PersonPicker";
 import { MedicalSection } from "./MedicalSection";
 import DateInput from "./DateInput";
+import {
+  deathCircumstances,
+  primaryBurialEvent,
+  usePersonEvents,
+  type DrawerLifeEvent,
+  type PersonEvents,
+} from "./usePersonEvents";
 import { useT } from "@/lib/i18n/context";
 import { compressImageForUpload } from "@/lib/image";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
@@ -166,6 +184,11 @@ export function PersonDrawer({
   const t = useT();
   const [editing, setEditing] = useState(false);
 
+  // One events fetch per drawer open, shared by the Life events section
+  // and the Death section's burial/cremation fields. Hoisted here so
+  // toggling read ↔ edit doesn't refetch.
+  const personEvents = usePersonEvents(person?.id ?? null);
+
   // Reset edit mode whenever the focused person changes.
   useEffect(() => {
     setEditing(false); // eslint-disable-line react-hooks/set-state-in-effect
@@ -255,6 +278,7 @@ export function PersonDrawer({
             person={person}
             indexes={indexes}
             canManagePrivacy={canManagePrivacy}
+            personEvents={personEvents}
             onCancel={() => setEditing(false)}
             onSaved={() => setEditing(false)}
             onPatchPerson={onPatchPerson}
@@ -264,6 +288,7 @@ export function PersonDrawer({
           <ReadView
             treeId={treeId}
             person={person}
+            personEvents={personEvents}
             onEdit={() => setEditing(true)}
           />
         )}
@@ -281,65 +306,21 @@ export function PersonDrawer({
   );
 }
 
-// Shape returned by GET /api/persons/[id]/events — mirrors the object
-// emitted by get_person_events. After migration 0025 the RPC also
-// returns updatedAt + the raw date strings + place_id so the edit form
-// can round-trip cleanly. Older fields are tolerated as nullable for
-// back-compat with pre-0025 deployments that haven't applied the
-// migration yet.
-interface DrawerLifeEvent {
-  id: string;
-  personId?: string | null;
-  kind: string;
-  eventDate: string | null;
-  eventDateRaw?: string | null;
-  eventDateEnd?: string | null;
-  eventDateEndRaw?: string | null;
-  placeId?: string | null;
-  placeName: string | null;
-  placeText: string | null;
-  area?: string | null;
-  houseNumber?: string | null;
-  profession: string | null;
-  residence: string | null;
-  specification?: string | null;
-  ageAtEvent: number | null;
-  isPrimary?: boolean | null;
-  info: string | null;
-  // Always present after 0025; left optional so a stale fetch from a
-  // pre-0025 deployment doesn't blow up the type. The form falls back
-  // to "" which makes any update fail the compare-and-set with a
-  // graceful conflict message — preferable to a runtime crash.
-  updatedAt?: string;
-}
-
-// Sort key used by the RPC: event_date asc nulls last, then source_id.
-// We mirror that here so optimistic insert/update lands at the same
-// position the RPC would have returned.
-function compareEvents(a: DrawerLifeEvent, b: DrawerLifeEvent): number {
-  const ad = a.eventDate;
-  const bd = b.eventDate;
-  if (ad === bd) return 0;
-  if (ad === null) return 1;
-  if (bd === null) return -1;
-  return ad < bd ? -1 : 1;
-}
-
-// Lazy-loaded life-events timeline. Fetches once per distinct person
-// id when the drawer is open. Events stay in local state keyed on the
-// current person id so clicking a different person re-fetches rather
-// than showing stale data.
+// Life-events timeline. The fetch itself lives in usePersonEvents, one
+// level up, because the Death section's burial/cremation fields read
+// the same rows.
 function TimelineSection({
   treeId,
   personId,
+  personEvents,
 }: {
   treeId: string;
   personId: string;
+  personEvents: PersonEvents;
 }) {
   const t = useT();
-  const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const [events, setEvents] = useState<DrawerLifeEvent[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { events, loading, loadedFor, refetch, applySaved, applyDeleted } =
+    personEvents;
   // id of the row currently in edit mode, or "__new__" for the add form.
   const [editingId, setEditingId] = useState<string | null>(null);
   // id of the event currently being deleted (for inline spinner state).
@@ -347,57 +328,25 @@ function TimelineSection({
   const [, startDeleteTransition] = useTransition();
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const refetch = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/persons/${personId}/events`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const body = (await res.json()) as { events: DrawerLifeEvent[] };
-      setEvents(body.events ?? []);
-    } catch {
-      // Swallow — silent refetch.
-    }
+  // Drop any open form when the drawer moves to another person.
+  useEffect(() => {
+    setEditingId(null); // eslint-disable-line react-hooks/set-state-in-effect
   }, [personId]);
 
-  useEffect(() => {
-    let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
-    setEditingId(null);
-    (async () => {
-      try {
-        const res = await fetch(`/api/persons/${personId}/events`, { cache: "no-store" });
-        if (cancelled || !res.ok) return;
-        const body = (await res.json()) as { events: DrawerLifeEvent[] };
-        if (cancelled) return;
-        setEvents(body.events ?? []);
-        setLoadedFor(personId);
-      } catch {
-        // Silent — timeline just won't render. The drawer is still usable.
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [personId]);
+  const professionSuggestions = useMemo(
+    () => [...new Set(events.map((e) => e.profession).filter((p): p is string => !!p))].sort(),
+    [events]
+  );
 
   if (loadedFor !== personId) return null;
 
   function handleSaved(row: LifeEventRow, replacingId: string | null) {
-    setEvents((prev) => {
-      const next = prev.filter((x) => x.id !== row.id && x.id !== replacingId);
-      next.push(rowToDrawerEvent(row));
-      next.sort(compareEvents);
-      return next;
-    });
+    applySaved(row, replacingId);
     setEditingId(null);
   }
 
   function handleDeleted(id: string) {
-    setEvents((prev) => prev.filter((x) => x.id !== id));
+    applyDeleted(id);
     setEditingId(null);
   }
 
@@ -455,12 +404,17 @@ function TimelineSection({
       ) : (
         <ol className="divide-y divide-neutral-100">
           {events.map((e) =>
-            editingId === e.id ? (
+            // Relation-linked rows (divorce, church wedding, banns,
+            // marriage witness — visible since migration 0045) belong to
+            // the couple, not to this person. They render read-only and
+            // are edited from the Relations section instead.
+            editingId === e.id && !e.relationId ? (
               <li key={e.id} className="py-2">
                 <LifeEventForm
                   treeId={treeId}
                   personId={personId}
                   event={e}
+                  professionSuggestions={professionSuggestions}
                   onCancel={() => setEditingId(null)}
                   onSaved={(row) => handleSaved(row, e.id)}
                   onDeleted={() => handleDeleted(e.id)}
@@ -474,6 +428,7 @@ function TimelineSection({
               <TimelineRow
                 key={e.id}
                 event={e}
+                readOnly={!!e.relationId}
                 onEdit={() => setEditingId(e.id)}
                 onDelete={() => handleRowDelete(e.id)}
                 deleting={deletingId === e.id}
@@ -486,6 +441,7 @@ function TimelineSection({
                 treeId={treeId}
                 personId={personId}
                 event={null}
+                professionSuggestions={professionSuggestions}
                 onCancel={() => setEditingId(null)}
                 onSaved={(row) => handleSaved(row, null)}
                 onDeleted={() => setEditingId(null)}
@@ -507,11 +463,14 @@ function TimelineSection({
 
 function TimelineRow({
   event: e,
+  readOnly,
   onEdit,
   onDelete,
   deleting,
 }: {
   event: DrawerLifeEvent;
+  // Relation-linked events are shown but not editable here.
+  readOnly?: boolean;
   onEdit: () => void;
   onDelete: () => void;
   deleting: boolean;
@@ -527,6 +486,11 @@ function TimelineRow({
         <span className="font-medium text-neutral-800">
           {eventKindLabel(e.kind, t)}
         </span>
+        {e.relationOtherPersonName ? (
+          <span className="ml-1 text-neutral-600">
+            {t("eventWithPartner", { name: e.relationOtherPersonName })}
+          </span>
+        ) : null}
         {e.isPrimary ? (
           <span className="ml-1 rounded bg-neutral-200 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
             {t("primaryBadge")}
@@ -538,7 +502,7 @@ function TimelineRow({
           </span>
         ) : null}
       </div>
-      {confirming ? (
+      {readOnly ? null : confirming ? (
         <div className="flex shrink-0 items-center gap-1 pt-0.5">
           <button
             type="button"
@@ -583,33 +547,8 @@ function TimelineRow({
   );
 }
 
-// Convert a server-shaped LifeEventRow into the drawer's view shape.
-// They are nearly identical — kept as a separate fn so changes to the
-// wire shape stay localized.
-function rowToDrawerEvent(row: LifeEventRow): DrawerLifeEvent {
-  return {
-    id: row.id,
-    personId: row.personId,
-    kind: row.kind,
-    eventDate: row.eventDate,
-    eventDateRaw: row.eventDateRaw,
-    eventDateEnd: row.eventDateEnd,
-    eventDateEndRaw: row.eventDateEndRaw,
-    placeId: row.placeId,
-    placeName: row.placeName,
-    placeText: row.placeText,
-    area: row.area,
-    houseNumber: row.houseNumber,
-    profession: row.profession,
-    residence: row.residence,
-    specification: row.specification,
-    ageAtEvent: row.ageAtEvent,
-    isPrimary: row.isPrimary,
-    info: row.info,
-    updatedAt: row.updatedAt,
-  };
-}
-
+// Mirrors the event_kind enum (migrations 0023 + 0046) and the zod
+// mirror in lib/validation/schemas.ts.
 const LIFE_EVENT_KINDS: LifeEventEdits["kind"][] = [
   "baptism",
   "burial",
@@ -617,8 +556,12 @@ const LIFE_EVENT_KINDS: LifeEventEdits["kind"][] = [
   "profession",
   "residence",
   "marriage_banns",
+  "church_wedding",
   "divorce",
   "witness_baptism",
+  "marriage_witness",
+  "stillborn",
+  "death_circumstance",
   "alias",
   "origin",
   "other",
@@ -670,6 +613,7 @@ function LifeEventForm({
   treeId,
   personId,
   event,
+  professionSuggestions = [],
   onCancel,
   onSaved,
   onDeleted,
@@ -678,6 +622,10 @@ function LifeEventForm({
   treeId: string;
   personId: string;
   event: DrawerLifeEvent | null;
+  // Job titles already recorded for this person, offered as a datalist.
+  // People typically hold the same job across several profession rows,
+  // and retyping it by hand is where inconsistent spellings come from.
+  professionSuggestions?: string[];
   onCancel: () => void;
   onSaved: (row: LifeEventRow) => void;
   onDeleted: () => void;
@@ -789,8 +737,16 @@ function LifeEventForm({
           <input
             value={form.profession}
             onChange={(e) => setForm({ ...form, profession: e.target.value })}
+            list={professionSuggestions.length ? "profession-suggestions" : undefined}
             className={inputCls}
           />
+          {professionSuggestions.length ? (
+            <datalist id="profession-suggestions">
+              {professionSuggestions.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          ) : null}
         </Field>
         <Field label={t("eventResidenceLabel")}>
           <input
@@ -930,8 +886,12 @@ function eventKindLabel(
     case "profession": return t("eventProfession");
     case "residence": return t("eventResidence");
     case "marriage_banns": return t("eventMarriageBanns");
+    case "church_wedding": return t("eventChurchWedding");
     case "divorce": return t("eventDivorce");
     case "witness_baptism": return t("eventWitnessBaptism");
+    case "marriage_witness": return t("eventMarriageWitness");
+    case "stillborn": return t("eventStillborn");
+    case "death_circumstance": return t("eventDeathCircumstance");
     case "alias": return t("eventAlias");
     case "origin": return t("eventOrigin");
     default: return t("eventOther");
@@ -970,13 +930,21 @@ function timelineDetails(e: DrawerLifeEvent): string | null {
 function ReadView({
   treeId,
   person,
+  personEvents,
   onEdit,
 }: {
   treeId: string;
   person: TreePerson;
+  personEvents: PersonEvents;
   onEdit: () => void;
 }) {
   const t = useT();
+  const events = personEvents.events;
+  // Burial/cremation and manner-of-death both live in life_events, not
+  // on the person row — they'd otherwise only be findable by scrolling
+  // the timeline, which is exactly the complaint that started this.
+  const burial = primaryBurialEvent(events);
+  const circumstances = deathCircumstances(events);
   // Track the specific failing avatarPath instead of a boolean so a
   // new upload's path doesn't inherit the old broken state.
   const [brokenPath, setBrokenPath] = useState<string | null>(null);
@@ -1022,6 +990,22 @@ function ReadView({
           <Row label={t("birthPlace")} value={person.birthPlace ?? ""} small />
           <Row label={t("deathPlace")} value={person.deathPlace ?? ""} small />
         </div>
+        {burial ? (
+          <Row
+            label={
+              burial.kind === "cremation" ? t("crematedLabel") : t("buriedLabel")
+            }
+            value={burialSummary(burial)}
+          />
+        ) : null}
+        {circumstances.length > 0 ? (
+          <Row
+            label={t("eventDeathCircumstance")}
+            value={circumstances
+              .map((e) => capitalizeFirst(e.specification ?? "") || t("eventDeathCircumstance"))
+              .join(" · ")}
+          />
+        ) : null}
         <Row label={t("status")} value={statusLabel()} />
         <Row label={t("notes")} value={person.notes ?? ""} multiline />
         {person.isPlaceholder ? (
@@ -1032,7 +1016,11 @@ function ReadView({
       </div>
 
       <div className="border-t border-neutral-100">
-        <TimelineSection treeId={treeId} personId={person.id} />
+        <TimelineSection
+          treeId={treeId}
+          personId={person.id}
+          personEvents={personEvents}
+        />
       </div>
 
       <div className="border-t border-neutral-100">
@@ -1082,11 +1070,32 @@ function Row({
   );
 }
 
+// The burial/cremation sub-form inside the Death section. Backed by a
+// life_events row rather than person columns (a person can be buried,
+// cremated, reburied, have ashes scattered — a pair of columns would
+// model that badly), but presented as three ordinary fields so grandpa
+// never has to know that.
+interface BurialForm {
+  kind: "" | "burial" | "cremation";
+  dateRaw: string;
+  place: string;
+}
+
+function burialFormFor(event: DrawerLifeEvent | null): BurialForm {
+  if (!event) return { kind: "", dateRaw: "", place: "" };
+  return {
+    kind: event.kind === "cremation" ? "cremation" : "burial",
+    dateRaw: event.eventDate ?? event.eventDateRaw ?? "",
+    place: event.placeName ?? event.placeText ?? "",
+  };
+}
+
 function EditForm({
   treeId,
   person,
   indexes,
   canManagePrivacy,
+  personEvents,
   onCancel,
   onSaved,
   onPatchPerson,
@@ -1096,6 +1105,7 @@ function EditForm({
   person: TreePerson;
   indexes: TreeIndexes;
   canManagePrivacy: boolean;
+  personEvents: PersonEvents;
   onCancel: () => void;
   onSaved: () => void;
   onPatchPerson: (updated: TreePerson) => void;
@@ -1158,33 +1168,113 @@ function EditForm({
     [form, initial]
   );
 
+  // ── Burial / cremation ────────────────────────────────────────────
+  //
+  // Only rendered once the events fetch has landed. Acting on an
+  // unloaded (empty) list would read "no burial on record" and delete
+  // one that exists — so the fields stay hidden until `eventsReady`,
+  // and the save path is additionally gated on `burialDirty`.
+  const eventsReady = personEvents.loadedFor === person.id;
+  const burialEvent = eventsReady ? primaryBurialEvent(personEvents.events) : null;
+  const initialBurial = useMemo(() => burialFormFor(burialEvent), [burialEvent]);
+  const [burial, setBurial] = useState<BurialForm>(initialBurial);
+  // Re-seed once the fetch lands (or the person changes) — but never
+  // over user input, hence the dirty guard.
+  const burialDirty =
+    burial.kind !== initialBurial.kind ||
+    burial.dateRaw !== initialBurial.dateRaw ||
+    burial.place !== initialBurial.place;
+  const seededForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!eventsReady) return;
+    const key = `${person.id}|${burialEvent?.id ?? "none"}`;
+    if (seededForRef.current === key) return;
+    seededForRef.current = key;
+    setBurial(initialBurial);
+  }, [eventsReady, person.id, burialEvent?.id, initialBurial]);
+
+  // Writes the burial/cremation life_events row to match the sub-form.
+  // Returns an error message, or null on success / nothing to do.
+  async function saveBurial(): Promise<string | null> {
+    if (!eventsReady || !burialDirty) return null;
+
+    // Cleared: the user picked "—" over an existing row. Removing the
+    // event is the only way to undo a mis-entry, and it is an explicit
+    // action — the select had to be changed by hand.
+    if (burial.kind === "") {
+      if (!burialEvent) return null;
+      const result = await deleteLifeEvent(treeId, burialEvent.id);
+      if (!result.ok && result.error !== "not_found") return result.message;
+      personEvents.applyDeleted(burialEvent.id);
+      return null;
+    }
+
+    // Start from the existing row so fields this sub-form doesn't show
+    // (age, notes, area…) survive the write.
+    const base: LifeEventEdits = burialEvent
+      ? eventToEdits(burialEvent)
+      : emptyLifeEventEdits();
+    const edits: LifeEventEdits = {
+      ...base,
+      kind: burial.kind,
+      eventDateRaw: burial.dateRaw.trim(),
+      placeText: burial.place.trim(),
+    };
+
+    if (!burialEvent) {
+      const result = await createLifeEvent(treeId, person.id, edits);
+      if (!result.ok) return result.message;
+      personEvents.applySaved(result.event, null);
+      return null;
+    }
+    const result = await updateLifeEvent(
+      treeId,
+      burialEvent.id,
+      burialEvent.updatedAt ?? "",
+      edits
+    );
+    if (!result.ok) {
+      if (result.error === "conflict") await personEvents.refetch();
+      return result.message;
+    }
+    personEvents.applySaved(result.event, burialEvent.id);
+    return null;
+  }
+
+  // One Save button covers both the person columns and the
+  // burial/cremation event. The person write goes first: if it fails
+  // (conflict, permissions) we stop rather than half-apply.
   function save() {
     setError(null);
     startTransition(async () => {
       try {
-        // Route Handler (not Server Action) — avoids Next soft-refreshing
-        // the /t/... layout after save, which caused Application errors.
-        const res = await fetch(`/api/persons/${person.id}/update`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            treeId,
-            expectedUpdatedAt: person.updatedAt,
-            edits: form,
-          }),
-        });
-        let result: UpdatePersonResult;
-        try {
-          result = (await res.json()) as UpdatePersonResult;
-        } catch {
-          setError(t("treeErrorBody"));
-          return;
-        }
-        if (!result || typeof result !== "object" || !("ok" in result)) {
-          setError(t("treeErrorBody"));
-          return;
-        }
-        if (result.ok) {
+        if (dirty) {
+          // Route Handler (not Server Action) — avoids Next soft-refreshing
+          // the /t/... layout after save, which caused Application errors.
+          const res = await fetch(`/api/persons/${person.id}/update`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              treeId,
+              expectedUpdatedAt: person.updatedAt,
+              edits: form,
+            }),
+          });
+          let result: UpdatePersonResult;
+          try {
+            result = (await res.json()) as UpdatePersonResult;
+          } catch {
+            setError(t("treeErrorBody"));
+            return;
+          }
+          if (!result || typeof result !== "object" || !("ok" in result)) {
+            setError(t("treeErrorBody"));
+            return;
+          }
+          if (!result.ok) {
+            setError(result.message || t("treeErrorBody"));
+            return;
+          }
           const deathRaw = form.deathDateRaw.trim() || null;
           const birthPlace = form.birthPlace.trim() || null;
           const deathPlace = form.deathPlace.trim() || null;
@@ -1209,10 +1299,14 @@ function EditForm({
             hidden: form.hidden ?? person.hidden ?? false,
             updatedAt: result.updatedAt || person.updatedAt || "",
           });
-          onSaved();
-        } else {
-          setError(result.message || t("treeErrorBody"));
         }
+
+        const burialError = await saveBurial();
+        if (burialError) {
+          setError(burialError);
+          return;
+        }
+        onSaved();
       } catch {
         setError(t("treeErrorBody"));
       }
@@ -1370,6 +1464,52 @@ function EditForm({
               <option value="deceased">{t("statusDeceasedOption")}</option>
             </select>
           </Field>
+
+          {/* Burial / cremation. Someone can die in a Rotterdam hospital
+              and be buried in the village they came from — the death
+              place alone can't express that. Hidden until the events
+              fetch lands so an empty list is never mistaken for
+              "nothing on record". */}
+          {eventsReady ? (
+            <>
+              <Field label={t("burialKindLabel")}>
+                <select
+                  value={burial.kind}
+                  onChange={(e) =>
+                    setBurial({
+                      ...burial,
+                      kind: e.target.value as BurialForm["kind"],
+                    })
+                  }
+                  className={inputCls}
+                >
+                  <option value="">—</option>
+                  <option value="burial">{t("buriedLabel")}</option>
+                  <option value="cremation">{t("crematedLabel")}</option>
+                </select>
+              </Field>
+              {burial.kind ? (
+                <>
+                  <Field label={t("eventDateStart")}>
+                    <DateInput
+                      value={burial.dateRaw}
+                      onChange={(iso) => setBurial({ ...burial, dateRaw: iso })}
+                      ariaLabel={t("burialKindLabel")}
+                    />
+                  </Field>
+                  <Field label={t("eventPlaceLabel")}>
+                    <input
+                      value={burial.place}
+                      onChange={(e) =>
+                        setBurial({ ...burial, place: e.target.value })
+                      }
+                      className={inputCls}
+                    />
+                  </Field>
+                </>
+              ) : null}
+            </>
+          ) : null}
         </div>
       </section>
 
@@ -1423,7 +1563,11 @@ function EditForm({
       ) : null}
 
       <div className="border-t border-neutral-100">
-        <TimelineSection treeId={treeId} personId={person.id} />
+        <TimelineSection
+          treeId={treeId}
+          personId={person.id}
+          personEvents={personEvents}
+        />
       </div>
 
       <div className="border-t border-neutral-100">
@@ -1441,7 +1585,7 @@ function EditForm({
           <button
             type="button"
             onClick={save}
-            disabled={!dirty || pending}
+            disabled={(!dirty && !burialDirty) || pending}
             className="inline-flex items-center gap-2 rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:bg-neutral-300"
           >
             {pending && <Spinner size="xs" tone="white" label={t("updating")} />}
@@ -1957,7 +2101,7 @@ function RelationsSection({
     startTransition(async () => {
       const result = await addRelation(treeId, prompt.childId, partnerId, "parent_child");
       if (result.ok) {
-        onPatchRelations([[prompt.childId, partnerId, 3, null, null, null]], []);
+        onPatchRelations([[prompt.childId, partnerId, 3, null, null, null, null, null]], []);
       } else {
         setError(result.message);
       }
@@ -1976,7 +2120,7 @@ function RelationsSection({
       // Null marriage date/place/endDate on locally-added relations — the
       // next payload refresh will fill them in if the user edits them via
       // the drawer, or leave them null for now.
-      onPatchRelations([[p1, p2, kindCode(kind), null, null, null]], []);
+      onPatchRelations([[p1, p2, kindCode(kind), null, null, null, null, null]], []);
     });
   }
 
@@ -1985,7 +2129,7 @@ function RelationsSection({
       setError(null);
       const result = await addRelation(treeId, person.id, otherId, "parent_child");
       if (!result.ok) { setError(result.message); return; }
-      onPatchRelations([[person.id, otherId, 3, null, null, null]], []);
+      onPatchRelations([[person.id, otherId, 3, null, null, null, null, null]], []);
     });
   }
 
@@ -1994,7 +2138,7 @@ function RelationsSection({
       setError(null);
       const result = await addRelation(treeId, otherId, person.id, "parent_child");
       if (!result.ok) { setError(result.message); return; }
-      onPatchRelations([[otherId, person.id, 3, null, null, null]], []);
+      onPatchRelations([[otherId, person.id, 3, null, null, null, null, null]], []);
       const candidates = candidatePartnersFor(otherId);
       if (candidates.length > 0) {
         const child = allPersons.find((p) => p.id === otherId);
@@ -2045,20 +2189,33 @@ function RelationsSection({
       if ((kind === "partner" || kind === "lives_with") && p1 > p2) [p1, p2] = [p2, p1];
       const result = await removeRelation(treeId, p1, p2, kind);
       if (!result.ok) { setError(result.message); return; }
-      onPatchRelations([], [[p1, p2, kindCode(kind), null, null, null]]);
+      onPatchRelations([], [[p1, p2, kindCode(kind), null, null, null, null, null]]);
     });
   }
 
-  function handleSetEnded(partnerId: string, ended: boolean, endDateRaw?: string) {
+  function handleSetEnded(
+    partnerId: string,
+    ended: boolean,
+    endDateRaw?: string,
+    endPlace?: string
+  ) {
     setError(null);
     let p1 = person.id, p2 = partnerId;
     if (p1 > p2) [p1, p2] = [p2, p1];
     const marriage = indexes.partnerMarriage.get(partnerEdgeKey(person.id, partnerId)) ?? null;
     startTransition(async () => {
-      const result = await setRelationEnded(treeId, person.id, partnerId, ended, endDateRaw);
+      const result = await setRelationEnded(
+        treeId,
+        person.id,
+        partnerId,
+        ended,
+        endDateRaw,
+        endPlace
+      );
       if (!result.ok) { setError(result.message); return; }
-      // Optimistic patch: preserve the marriage date/place slots so the
-      // "m." info doesn't flicker while the next refetch confirms it.
+      // Optimistic patch: preserve the marriage date/place and type
+      // slots so that info doesn't flicker while the next refetch
+      // confirms it.
       onPatchRelations(
         [[
           p1,
@@ -2067,8 +2224,45 @@ function RelationsSection({
           marriage?.date ?? null,
           marriage?.place ?? null,
           ended ? endDateRaw ?? "" : null,
+          ended ? endPlace?.trim() || null : null,
+          marriage?.relationshipType ?? null,
         ]],
-        [[p1, p2, 1, null, null, null]]
+        [[p1, p2, 1, null, null, null, null, null]]
+      );
+    });
+  }
+
+  // The full relation editor — type, marriage date/place, and the
+  // ending — as opposed to the two-click "mark as divorced" shortcut.
+  function handleUpdateDetails(
+    partnerId: string,
+    details: RelationDetails,
+    dirtyFields: RelationDetailField[]
+  ) {
+    setError(null);
+    let p1 = person.id, p2 = partnerId;
+    if (p1 > p2) [p1, p2] = [p2, p1];
+    startTransition(async () => {
+      const result = await updateRelationDetails(
+        treeId,
+        person.id,
+        partnerId,
+        details,
+        dirtyFields
+      );
+      if (!result.ok) { setError(result.message); return; }
+      onPatchRelations(
+        [[
+          p1,
+          p2,
+          1,
+          parsableDate(details.marriageDateRaw),
+          details.marriagePlace.trim() || null,
+          details.ended ? parsableDate(details.endDateRaw) ?? "" : null,
+          details.ended ? details.endPlace.trim() || null : null,
+          details.relationshipType,
+        ]],
+        [[p1, p2, 1, null, null, null, null, null]]
       );
     });
   }
@@ -2127,6 +2321,7 @@ function RelationsSection({
           indexes.partnerMarriage.get(partnerEdgeKey(person.id, partnerId)) ?? null
         }
         onMarkEnded={handleSetEnded}
+        onUpdateDetails={handleUpdateDetails}
         markPending={pending}
       />
       <div className="mt-2">
@@ -2241,6 +2436,66 @@ function SecondParentPromptModal({
   );
 }
 
+// Every relationship type the drawer can set, in the order the select
+// offers them. Mirrors the partner_relationship_type enum (0043).
+const RELATIONSHIP_TYPES: PartnerRelationshipType[] = [
+  "married",
+  "church_married",
+  "betrothed",
+  "partnership",
+  "living_together",
+  "lat",
+  "extramarital",
+  "other",
+];
+
+function relationshipTypeLabel(
+  type: PartnerRelationshipType,
+  t: ReturnType<typeof useT>
+): string {
+  switch (type) {
+    case "married": return t("relTypeMarried");
+    case "church_married": return t("relTypeChurchMarried");
+    case "betrothed": return t("relTypeBetrothed");
+    case "partnership": return t("relTypePartnership");
+    case "living_together": return t("relTypeLivingTogether");
+    case "lat": return t("relTypeLat");
+    case "extramarital": return t("relTypeExtramarital");
+    default: return t("relTypeOther");
+  }
+}
+
+// Short prefix shown inline next to a partner's name, the way a
+// genealogy chart abbreviates it: "tr. 1948", "otr. 1947", "samenw.".
+// A relation with no recorded type keeps the historical "tr."/"m."
+// reading, which is what the marriage date on it implies.
+function relationshipTypeAbbr(
+  type: PartnerRelationshipType | null,
+  t: ReturnType<typeof useT>
+): string {
+  switch (type) {
+    case "church_married": return t("relAbbrChurchMarried");
+    case "betrothed": return t("relAbbrBetrothed");
+    case "partnership": return t("relAbbrPartnership");
+    case "living_together": return t("relAbbrLivingTogether");
+    case "lat": return t("relAbbrLat");
+    case "extramarital": return t("relAbbrExtramarital");
+    case "other": return t("relAbbrPartnership");
+    default: return t("marriedAbbr");
+  }
+}
+
+// Only a marriage can be "divorced". Everything else just ended.
+function isMarriageType(type: PartnerRelationshipType | null): boolean {
+  return type === null || type === "married" || type === "church_married";
+}
+
+// lives_with is its own DB relation kind, so its type is fixed and the
+// editor would have nothing meaningful to change.
+function isReadOnlyType(type: PartnerRelationshipType | null): boolean {
+  return type === "living_together";
+}
+
 function RelationList({
   title,
   people,
@@ -2249,6 +2504,7 @@ function RelationList({
   disabled,
   marriageByPartnerId,
   onMarkEnded,
+  onUpdateDetails,
   markPending,
 }: {
   title: string;
@@ -2257,21 +2513,39 @@ function RelationList({
   onRemove: ((id: string) => void) | null;
   disabled?: boolean;
   // Only set for the partners list. Given a partner id, returns the
-  // marriage edge metadata (date/place/ended) between the focused person
-  // and that partner, or null. A function (not a Map) so the partners
-  // list doesn't need to know about edge-key internals.
-  marriageByPartnerId?: (
-    id: string
-  ) => { date: string | null; place: string | null; isEnded: boolean; endDate: string | null } | null;
+  // partner edge metadata (type/date/place/ended) between the focused
+  // person and that partner, or null. A function (not a Map) so the
+  // partners list doesn't need to know about edge-key internals.
+  marriageByPartnerId?: (id: string) => PartnerEdgeInfo | null;
   // Only set for the partners list — marks/unmarks a relation as ended
   // (divorce/separation). Always available, independent of `onRemove`'s
   // Edit-mode gate, since it's non-destructive.
-  onMarkEnded?: (partnerId: string, ended: boolean, endDateRaw?: string) => void;
+  onMarkEnded?: (
+    partnerId: string,
+    ended: boolean,
+    endDateRaw?: string,
+    endPlace?: string
+  ) => void;
+  // The full editor behind "Relatie bewerken…".
+  onUpdateDetails?: (
+    partnerId: string,
+    details: RelationDetails,
+    dirty: RelationDetailField[]
+  ) => void;
   markPending?: boolean;
 }) {
   const t = useT();
   const [openMarkId, setOpenMarkId] = useState<string | null>(null);
-  const [markYear, setMarkYear] = useState("");
+  const [markDate, setMarkDate] = useState("");
+  const [markPlace, setMarkPlace] = useState("");
+  const [openEditId, setOpenEditId] = useState<string | null>(null);
+
+  function closeForms() {
+    setOpenMarkId(null);
+    setOpenEditId(null);
+    setMarkDate("");
+    setMarkPlace("");
+  }
 
   return (
     <div>
@@ -2284,10 +2558,21 @@ function RelationList({
         <ul className="space-y-1">
           {people.map((p) => {
             const marriage = marriageByPartnerId?.(p.id) ?? null;
+            const type = marriage?.relationshipType ?? null;
             const marriageDate = marriage ? formatDateEuropean(marriage.date) : null;
             const marriagePlace = marriage?.place ?? null;
-            const endedYear = marriage?.isEnded ? yearOf(marriage.endDate) : null;
-            const isOpen = openMarkId === p.id;
+            const endedDate = marriage?.isEnded
+              ? formatDateEuropean(marriage.endDate) ?? yearOf(marriage.endDate)
+              : null;
+            const endedAbbr = isMarriageType(type)
+              ? t("divorcedAbbr")
+              : t("endedAbbr");
+            const readOnlyType = isReadOnlyType(type);
+            const isMarking = openMarkId === p.id;
+            const isEditing = openEditId === p.id;
+            // A typed relation is worth showing even with no date, so
+            // the reader can tell "samenw." from "tr.".
+            const showTypeLine = !!(marriageDate || marriagePlace || type);
             return (
             <li
               key={p.id}
@@ -2303,15 +2588,17 @@ function RelationList({
                   {yearOf(p.birth) ? (
                     <span className="ml-2 text-xs text-neutral-500">{yearOf(p.birth)}</span>
                   ) : null}
-                  {marriageDate || marriagePlace ? (
+                  {showTypeLine ? (
                     <span className="ml-2 text-xs text-neutral-500">
-                      {marriageDate ? `${t("marriedAbbr")} ${marriageDate}` : t("marriedAbbr")}
+                      {relationshipTypeAbbr(type, t)}
+                      {marriageDate ? ` ${marriageDate}` : null}
                       {marriagePlace ? ` · ${marriagePlace}` : null}
                     </span>
                   ) : null}
                   {marriage?.isEnded ? (
                     <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600">
-                      {endedYear ? `${t("divorcedAbbr")} ${endedYear}` : t("divorcedAbbr")}
+                      {endedDate ? `${endedAbbr} ${endedDate}` : endedAbbr}
+                      {marriage.endPlace ? ` · ${marriage.endPlace}` : null}
                     </span>
                   ) : null}
                 </button>
@@ -2327,24 +2614,42 @@ function RelationList({
                   </button>
                 ) : null}
               </div>
-              {onMarkEnded ? (
-                isOpen ? (
-                  <div className="mt-1.5 flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={markYear}
-                      onChange={(e) => setMarkYear(e.target.value)}
-                      placeholder={t("divorceYearOptional")}
-                      disabled={markPending}
-                      className="w-28 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs outline-none focus:border-neutral-400"
-                    />
+
+              {isEditing && onUpdateDetails ? (
+                <RelationDetailsForm
+                  initial={marriage}
+                  pending={!!markPending}
+                  onCancel={closeForms}
+                  onSave={(details, dirtyFields) => {
+                    closeForms();
+                    onUpdateDetails(p.id, details, dirtyFields);
+                  }}
+                />
+              ) : isMarking && onMarkEnded ? (
+                // The two-click shortcut: mark ended, optionally with a
+                // date and a place, both blank-able.
+                <div className="mt-1.5 space-y-1.5">
+                  <DateInput
+                    value={markDate}
+                    onChange={setMarkDate}
+                    ariaLabel={t("divorceDateOptional")}
+                  />
+                  <input
+                    type="text"
+                    value={markPlace}
+                    onChange={(e) => setMarkPlace(e.target.value)}
+                    placeholder={t("divorcePlaceOptional")}
+                    disabled={markPending}
+                    className="w-full rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs outline-none focus:border-neutral-400"
+                  />
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
-                        setOpenMarkId(null);
-                        onMarkEnded(p.id, true, markYear.trim() || undefined);
-                        setMarkYear("");
+                        const date = markDate.trim();
+                        const place = markPlace.trim();
+                        closeForms();
+                        onMarkEnded(p.id, true, date || undefined, place || undefined);
                       }}
                       disabled={markPending}
                       className="rounded bg-neutral-900 px-2 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed"
@@ -2353,28 +2658,47 @@ function RelationList({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setOpenMarkId(null);
-                        setMarkYear("");
-                      }}
+                      onClick={closeForms}
                       disabled={markPending}
                       className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
                     >
                       {t("cancel")}
                     </button>
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      marriage?.isEnded ? onMarkEnded(p.id, false) : setOpenMarkId(p.id)
-                    }
-                    disabled={markPending}
-                    className="mt-1 text-xs text-neutral-500 underline decoration-dotted hover:text-neutral-800 disabled:cursor-not-allowed"
-                  >
-                    {marriage?.isEnded ? t("undoDivorced") : t("markDivorced")}
-                  </button>
-                )
+                </div>
+              ) : onMarkEnded ? (
+                <div className="mt-1 flex flex-wrap items-center gap-x-3">
+                  {onUpdateDetails && !readOnlyType ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeForms();
+                        setOpenEditId(p.id);
+                      }}
+                      disabled={markPending}
+                      className="text-xs text-neutral-500 underline decoration-dotted hover:text-neutral-800 disabled:cursor-not-allowed"
+                    >
+                      {t("editRelation")}
+                    </button>
+                  ) : null}
+                  {readOnlyType ? null : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (marriage?.isEnded) {
+                          onMarkEnded(p.id, false);
+                          return;
+                        }
+                        closeForms();
+                        setOpenMarkId(p.id);
+                      }}
+                      disabled={markPending}
+                      className="text-xs text-neutral-500 underline decoration-dotted hover:text-neutral-800 disabled:cursor-not-allowed"
+                    >
+                      {marriage?.isEnded ? t("undoDivorced") : t("markDivorced")}
+                    </button>
+                  )}
+                </div>
               ) : null}
             </li>
             );
@@ -2382,6 +2706,134 @@ function RelationList({
         </ul>
       )}
     </div>
+  );
+}
+
+// Inline editor for a single partner edge. Every field tracks whether
+// the user touched it, and only touched fields are sent — see
+// updateRelationDetails for why that matters (imported rows store
+// Haza-packed date integers that the form displays as ISO).
+function RelationDetailsForm({
+  initial,
+  pending,
+  onCancel,
+  onSave,
+}: {
+  initial: PartnerEdgeInfo | null;
+  pending: boolean;
+  onCancel: () => void;
+  onSave: (details: RelationDetails, dirty: RelationDetailField[]) => void;
+}) {
+  const t = useT();
+  const start = useMemo<RelationDetails>(
+    () => ({
+      relationshipType: initial?.relationshipType ?? null,
+      marriageDateRaw: initial?.date ?? "",
+      marriagePlace: initial?.place ?? "",
+      ended: !!initial?.isEnded,
+      endDateRaw: initial?.endDate ?? "",
+      endPlace: initial?.endPlace ?? "",
+    }),
+    [initial]
+  );
+  const [form, setForm] = useState<RelationDetails>(start);
+
+  const dirty: RelationDetailField[] = [];
+  if (form.relationshipType !== start.relationshipType) dirty.push("relationshipType");
+  if (form.marriageDateRaw !== start.marriageDateRaw) dirty.push("marriageDateRaw");
+  if (form.marriagePlace !== start.marriagePlace) dirty.push("marriagePlace");
+  if (form.ended !== start.ended) dirty.push("ended");
+  if (form.endDateRaw !== start.endDateRaw) dirty.push("endDateRaw");
+  if (form.endPlace !== start.endPlace) dirty.push("endPlace");
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(form, dirty);
+      }}
+      className="mt-1.5 space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-2.5 text-xs"
+    >
+      <Field label={t("relTypeLabel")}>
+        <select
+          value={form.relationshipType ?? ""}
+          onChange={(e) =>
+            setForm({
+              ...form,
+              relationshipType:
+                e.target.value === ""
+                  ? null
+                  : (e.target.value as PartnerRelationshipType),
+            })
+          }
+          className={inputCls}
+        >
+          <option value="">—</option>
+          {RELATIONSHIP_TYPES.map((k) => (
+            <option key={k} value={k}>
+              {relationshipTypeLabel(k, t)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label={t("marriageDateLabel")}>
+        <DateInput
+          value={form.marriageDateRaw}
+          onChange={(iso) => setForm({ ...form, marriageDateRaw: iso })}
+          ariaLabel={t("marriageDateLabel")}
+        />
+      </Field>
+      <Field label={t("marriagePlaceLabel")}>
+        <input
+          value={form.marriagePlace}
+          onChange={(e) => setForm({ ...form, marriagePlace: e.target.value })}
+          className={inputCls}
+        />
+      </Field>
+      <label className="flex items-center gap-2 pt-0.5">
+        <input
+          type="checkbox"
+          checked={form.ended}
+          onChange={(e) => setForm({ ...form, ended: e.target.checked })}
+        />
+        <span>{t("relEndedCheckbox")}</span>
+      </label>
+      {form.ended ? (
+        <>
+          <Field label={t("divorceDateOptional")}>
+            <DateInput
+              value={form.endDateRaw}
+              onChange={(iso) => setForm({ ...form, endDateRaw: iso })}
+              ariaLabel={t("divorceDateOptional")}
+            />
+          </Field>
+          <Field label={t("divorcePlaceOptional")}>
+            <input
+              value={form.endPlace}
+              onChange={(e) => setForm({ ...form, endPlace: e.target.value })}
+              className={inputCls}
+            />
+          </Field>
+        </>
+      ) : null}
+      <div className="flex items-center gap-2 pt-0.5">
+        <button
+          type="submit"
+          disabled={pending || dirty.length === 0}
+          className="rounded bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
+        >
+          {t("save")}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={pending}
+          className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+        >
+          {t("cancel")}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -2411,4 +2863,17 @@ function kindCode(kind: RelationKind): 1 | 3 | 9 {
   if (kind === "partner") return 1;
   if (kind === "parent_child") return 3;
   return 9; // lives_with
+}
+
+function capitalizeFirst(s: string): string {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+// "12 maart 1975 · Crooswijk" — whichever halves are known.
+function burialSummary(e: DrawerLifeEvent): string {
+  const parts = [
+    formatDateEuropean(e.eventDate) ?? "",
+    e.placeName ?? e.placeText ?? "",
+  ].filter(Boolean);
+  return parts.join(" · ");
 }

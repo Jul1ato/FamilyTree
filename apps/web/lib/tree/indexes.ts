@@ -1,7 +1,21 @@
-import type { TreePayload } from "./types";
+import type { PartnerRelationshipType, TreePayload } from "./types";
 
 // Build the lookup indexes the BFS + layout code needs. Runs once
 // per tree load on the client, memoized via useMemo.
+
+// Metadata for one partner edge. isEnded/endDate/endPlace record a
+// divorce or separation (migrations 0037 + 0044) — a relation is never
+// deleted to record one, only flagged. relationshipType (0044) says what
+// the relationship *was*, which is orthogonal: a divorced marriage is
+// `{ relationshipType: "married", isEnded: true }`.
+export interface PartnerEdgeInfo {
+  date: string | null;
+  place: string | null;
+  isEnded: boolean;
+  endDate: string | null;
+  endPlace: string | null;
+  relationshipType: PartnerRelationshipType | null;
+}
 
 export interface TreeIndexes {
   personById: Map<string, import("./types").TreePerson>;
@@ -10,13 +24,11 @@ export interface TreeIndexes {
   partnersOf: Map<string, string[]>;
   // Marriage metadata per partner edge, keyed by the sorted id pair
   // "<minId>|<maxId>" so lookup from either side hits the same entry.
-  // Only populated for partner (kind=1) edges that have marriage data
-  // or an ended flag. isEnded/endDate come from migration 0037 — a
-  // relation is never deleted to record a divorce, only flagged.
-  partnerMarriage: Map<
-    string,
-    { date: string | null; place: string | null; isEnded: boolean; endDate: string | null }
-  >;
+  // Populated for partner (kind=1) edges that carry any metadata, and
+  // for every lives_with (kind=9) edge — those get a synthetic
+  // "living_together" entry so the drawer can label them, even though
+  // the DB stores their type in `kind` rather than relationship_type.
+  partnerMarriage: Map<string, PartnerEdgeInfo>;
 }
 
 export function partnerEdgeKey(a: string, b: string): string {
@@ -38,25 +50,43 @@ export function buildIndexes(payload: TreePayload): TreeIndexes {
   const childrenOf = new Map<string, string[]>();
   const parentsOf = new Map<string, string[]>();
   const partnersOf = new Map<string, string[]>();
-  const partnerMarriage = new Map<
-    string,
-    { date: string | null; place: string | null; isEnded: boolean; endDate: string | null }
-  >();
+  const partnerMarriage = new Map<string, PartnerEdgeInfo>();
 
   for (const rel of payload.relations) {
-    const [p1, p2, kind, marriageDate, marriagePlace, endDate] = rel;
+    // Slots 6 and 7 read as `undefined` on payloads cached in IndexedDB
+    // before migration 0044 — treated as null throughout.
+    const [p1, p2, kind, marriageDate, marriagePlace, endDate, endPlace, relationshipType] =
+      rel;
     if (kind === 3) {
       push(parentsOf, p1, p2);
       push(childrenOf, p2, p1);
     } else if (kind === 1 || kind === 9) {
       push(partnersOf, p1, p2);
       push(partnersOf, p2, p1);
-      if (kind === 1 && (marriageDate || marriagePlace || endDate != null)) {
+      if (kind === 9) {
+        // lives_with is its own relation kind in the DB and can't be
+        // retyped from the drawer, so the type is implied by the kind.
+        partnerMarriage.set(partnerEdgeKey(p1, p2), {
+          date: null,
+          place: null,
+          isEnded: false,
+          endDate: null,
+          endPlace: null,
+          relationshipType: "living_together",
+        });
+      } else if (
+        marriageDate ||
+        marriagePlace ||
+        endDate != null ||
+        relationshipType
+      ) {
         partnerMarriage.set(partnerEdgeKey(p1, p2), {
           date: marriageDate ?? null,
           place: marriagePlace ?? null,
           isEnded: endDate != null,
           endDate: endDate || null,
+          endPlace: endPlace ?? null,
+          relationshipType: relationshipType ?? null,
         });
       }
     }

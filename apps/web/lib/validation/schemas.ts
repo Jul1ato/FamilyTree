@@ -27,8 +27,9 @@ export const CreatePersonSchema = z.object({
   gender: z.enum(["M", "V", "X"]),
 });
 
-// Mirrors the `event_kind` Postgres enum from migration 0023. Keep these
-// in lockstep — the server cast to event_kind will reject anything else.
+// Mirrors the `event_kind` Postgres enum from migration 0023, extended
+// by 0046. Keep these in lockstep — the server cast to event_kind will
+// reject anything else.
 export const LIFE_EVENT_KIND_ENUM = z.enum([
   "baptism",
   "burial",
@@ -36,8 +37,12 @@ export const LIFE_EVENT_KIND_ENUM = z.enum([
   "profession",
   "residence",
   "marriage_banns",
+  "church_wedding",
   "divorce",
   "witness_baptism",
+  "marriage_witness",
+  "stillborn",
+  "death_circumstance",
   "alias",
   "origin",
   "other",
@@ -83,7 +88,10 @@ export type MedicalCategory = z.infer<typeof MEDICAL_CATEGORY_ENUM>;
 
 export const MedicalConditionEditsSchema = z.object({
   category:      MEDICAL_CATEGORY_ENUM,
-  conditionName: z.string().min(1).max(200),
+  // trim() before min(1): the write path trims too, so validating the
+  // untrimmed value let "   " through and stored a nameless condition
+  // that renders as a blank row in the drawer and the health report.
+  conditionName: z.string().trim().min(1).max(200),
   onsetAge:      z.number().int().min(0).max(150).nullable(),
   onsetDate:     z.string().regex(/^(\d{4}(-\d{2}){0,2})?$/),
   notes:         z.string().max(2000),
@@ -110,10 +118,50 @@ export const RequestAccessSchema = z.object({
   treeId: z.string().uuid(),
 });
 
+// Dates typed in the app. DateInput emits ISO YYYY[-MM[-DD]]; the older
+// free-text inputs emit DD-MM-YYYY. `decode_haza_date` has accepted ISO
+// since migration 0036, so both round-trip through the raw column.
+//
+// The divorce field used to be a bare year input validated with
+// /^(\d{4}|\d{2}-\d{2}-\d{4})$/. Widening it is what lets the divorce
+// form use the same day/month/year DateInput as every other date.
+export const FLEX_DATE_RE = /^(\d{4}(-\d{2}){0,2}|\d{2}-\d{2}-\d{4})$/;
+
+// Mirrors the `partner_relationship_type` Postgres enum from migration
+// 0043. Keep in lockstep with lib/tree/types.ts and both i18n
+// dictionaries; adding a value later needs its own migration
+// (`alter type ... add value`).
+export const PARTNER_RELATIONSHIP_TYPE_ENUM = z.enum([
+  "married",
+  "church_married",
+  "betrothed",
+  "partnership",
+  "living_together",
+  "lat",
+  "extramarital",
+  "other",
+]);
+export type PartnerRelationshipType = z.infer<typeof PARTNER_RELATIONSHIP_TYPE_ENUM>;
+
 // Marking a partner relation as ended (divorce/separation) — see
-// migration 0037. endDateRaw accepts the same plain formats the
-// person date inputs already use; omitted/empty means "date unknown".
+// migrations 0037 (date) and 0044 (place). Both are optional: grandpa's
+// two-click flow is "mark it, save" with neither filled in.
 export const RelationEndedSchema = z.object({
   ended:       z.boolean(),
-  endDateRaw:  z.string().regex(/^(\d{4}|\d{2}-\d{2}-\d{4})$/).optional(),
+  endDateRaw:  z.string().regex(FLEX_DATE_RE).optional(),
+  endPlace:    z.string().max(200).optional(),
 });
+
+// The full relation editor. Every field is optional-by-nullability
+// rather than optional-by-absence: the server tracks which ones the
+// form actually touched via a separate `dirty` set, so an untouched
+// Haza-packed marriage_date_raw is never rewritten as ISO.
+export const RelationDetailsSchema = z.object({
+  relationshipType: PARTNER_RELATIONSHIP_TYPE_ENUM.nullable(),
+  marriageDateRaw:  z.string().regex(FLEX_DATE_RE).or(z.literal("")),
+  marriagePlace:    z.string().max(200),
+  ended:            z.boolean(),
+  endDateRaw:       z.string().regex(FLEX_DATE_RE).or(z.literal("")),
+  endPlace:         z.string().max(200),
+});
+export type RelationDetails = z.infer<typeof RelationDetailsSchema>;

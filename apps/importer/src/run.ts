@@ -4,6 +4,7 @@ import { parseHzbFile } from "@familytree/hzb-parser";
 import { loadEnv, requireEnv } from "./env.js";
 import { serviceClient } from "./supabase.js";
 import {
+  buildRelationEndInfo,
   upsertLifeEvents,
   upsertPersons,
   upsertPlaces,
@@ -70,7 +71,16 @@ async function main() {
 
   console.log("\n5) upserting relations");
   const tRel = Date.now();
-  const rel = await upsertRelations(db, treeId, result.relations, personMap, placeMap);
+  const endInfo = buildRelationEndInfo(result);
+  console.log(`   ${endInfo.size} relations have end evidence in the source`);
+  const rel = await upsertRelations(
+    db,
+    treeId,
+    result.relations,
+    personMap,
+    placeMap,
+    endInfo
+  );
   console.log(
     `   inserted=${rel.inserted} orphans-skipped=${rel.skipped} in ${Date.now() - tRel} ms`
   );
