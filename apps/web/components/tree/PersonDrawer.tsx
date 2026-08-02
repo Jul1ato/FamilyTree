@@ -2527,22 +2527,16 @@ function relationshipTypeLabel(
 
 // Short prefix shown inline next to a partner's name, the way a
 // genealogy chart abbreviates it: "tr. 1948", "otr. 1947", "samenw.".
-// A relation with no recorded type keeps the historical "tr."/"m."
-// reading, which is what the marriage date on it implies.
-function relationshipTypeAbbr(
+// Spelled out, for the drawer. The "tr." / "samenw." abbreviations are
+// a concession to the canvas edge labels, which have no room; the
+// relations list does, and "Kerkelijk getrouwd" beats "kerk.tr.".
+// A relation with no recorded type keeps the historical married
+// reading, which is what a marriage date on it implies.
+function relationshipTypeText(
   type: PartnerRelationshipType | null,
   t: ReturnType<typeof useT>
 ): string {
-  switch (type) {
-    case "church_married": return t("relAbbrChurchMarried");
-    case "betrothed": return t("relAbbrBetrothed");
-    case "partnership": return t("relAbbrPartnership");
-    case "living_together": return t("relAbbrLivingTogether");
-    case "lat": return t("relAbbrLat");
-    case "extramarital": return t("relAbbrExtramarital");
-    case "other": return t("relAbbrPartnership");
-    default: return t("marriedAbbr");
-  }
+  return type ? relationshipTypeLabel(type, t) : t("relTypeMarried");
 }
 
 // Only a marriage can be "divorced". Everything else just ended.
@@ -2612,39 +2606,54 @@ function RelationList({
             const endedDate = marriage?.isEnded
               ? formatDateEuropean(marriage.endDate) ?? yearOf(marriage.endDate)
               : null;
-            const endedAbbr = isMarriageType(type)
-              ? t("divorcedAbbr")
-              : t("endedAbbr");
+            const endedLabel = isMarriageType(type)
+              ? t("relStatusDivorced")
+              : t("relStatusEnded");
             const readOnlyType = isReadOnlyRelation(marriage);
             const isEditing = openEditId === p.id;
             // A typed relation is worth showing even with no date, so
-            // the reader can tell "samenw." from "tr.".
+            // the reader can tell a partnership from a marriage.
             const showTypeLine = !!(marriageDate || marriagePlace || type);
             return (
             <li
               key={p.id}
               className="rounded-md border border-neutral-200 px-2 py-1 text-sm hover:bg-neutral-50"
             >
-              <div className="flex items-center justify-between">
+              {/* Stacked, not one truncated line. Name, marriage and
+                  divorce all used to share a single `truncate` row, so
+                  in a 360 px drawer a partner showed as "Jan van
+                  Rozen 1912 tr. 12-03-19…" and the place, the divorce
+                  date and the divorce place were simply never readable.
+                  Only the name truncates now; the detail lines wrap. */}
+              <div className="flex items-start justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => onFocus(p.id)}
-                  className="flex-1 truncate text-left"
+                  className="min-w-0 flex-1 text-left"
                 >
-                  <span>{p.name || t("unnamed")}</span>
-                  {yearOf(p.birth) ? (
-                    <span className="ml-2 text-xs text-neutral-500">{yearOf(p.birth)}</span>
-                  ) : null}
+                  <span className="flex items-baseline gap-2">
+                    <span className="truncate text-neutral-900">
+                      {p.name || t("unnamed")}
+                    </span>
+                    {yearOf(p.birth) ? (
+                      <span className="shrink-0 text-xs text-neutral-500">
+                        {yearOf(p.birth)}
+                      </span>
+                    ) : null}
+                  </span>
                   {showTypeLine ? (
-                    <span className="ml-2 text-xs text-neutral-500">
-                      {relationshipTypeAbbr(type, t)}
-                      {marriageDate ? ` ${marriageDate}` : null}
+                    <span className="mt-0.5 block text-xs text-neutral-600">
+                      <span className="font-medium">
+                        {relationshipTypeText(type, t)}
+                      </span>
+                      {marriageDate ? ` · ${marriageDate}` : null}
                       {marriagePlace ? ` · ${marriagePlace}` : null}
                     </span>
                   ) : null}
                   {marriage?.isEnded ? (
-                    <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600">
-                      {endedDate ? `${endedAbbr} ${endedDate}` : endedAbbr}
+                    <span className="mt-0.5 block text-xs text-neutral-500">
+                      <span className="font-medium">{endedLabel}</span>
+                      {endedDate ? ` · ${endedDate}` : null}
                       {marriage.endPlace ? ` · ${marriage.endPlace}` : null}
                     </span>
                   ) : null}
