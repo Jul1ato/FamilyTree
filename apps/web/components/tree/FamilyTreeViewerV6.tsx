@@ -2224,11 +2224,19 @@ export function FamilyTreeViewerV6({
 // work here, but nothing on the page says so, and it doesn't name the
 // person waiting behind it.
 //
-// So: a floating pill, top-left of the canvas, matching the zoom
-// controls bottom-right. It names the previous person and goes back
-// there. When the detour ran deeper than one hop, the chevron opens the
-// rest of the trail, so returning from three levels down is one click
-// rather than three.
+// So: a quiet line of text, top-left of the canvas, naming the previous
+// person and going back there. When the detour ran deeper than one hop,
+// the caret opens the rest of the trail, so returning from three levels
+// down is one click rather than three.
+//
+// Deliberately *not* styled like the zoom controls opposite it. This is
+// a way back out, not a thing to do — it should be findable when looked
+// for and invisible when not, so it stays flat and muted until the
+// pointer arrives, and only then borrows the floating-control look
+// (white fill, hairline border, shadow) to say "this is clickable".
+// The translucent backdrop is the one thing it keeps at rest: cards and
+// connector lines pass underneath it, and grey-on-grey text over a card
+// is unreadable.
 function BackTrail({
   trail,
   onJump,
@@ -2275,9 +2283,21 @@ function BackTrail({
       // click) or clearing the pinned family highlight.
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="ft-fade-in absolute left-3 top-3 z-10 text-[13px]"
+      className="ft-fade-in group absolute left-3 top-3 z-10 text-[12px]"
     >
-      <div className="flex items-stretch overflow-hidden rounded-md border border-neutral-300 bg-white shadow-sm">
+      <div
+        className={`flex items-stretch overflow-hidden rounded-md border transition-colors duration-150 ${
+          // Open keeps the raised look so the pill still reads as the
+          // menu's anchor while the menu is down.
+          open
+            ? "border-neutral-200 bg-white shadow-sm"
+            : // neutral-50/95 is the canvas colour: invisible over empty
+              // canvas, but opaque enough to mask a card that pans
+              // underneath — at 60% white the card's own text read
+              // straight through this one.
+              "border-transparent bg-neutral-50/95 backdrop-blur-[2px] group-hover:border-neutral-200 group-hover:bg-white group-hover:shadow-sm"
+        }`}
+      >
         <button
           type="button"
           onClick={() => {
@@ -2285,28 +2305,31 @@ function BackTrail({
             onJump(previous.id);
           }}
           title={t("backToPerson", { name: previous.name })}
-          className="flex min-w-0 max-w-[15rem] items-center gap-1.5 px-2.5 py-1.5 text-neutral-700 transition-colors hover:bg-neutral-50"
+          className="flex min-w-0 max-w-[13rem] items-center gap-1 px-2 py-1 text-neutral-500 transition-colors hover:text-neutral-800"
         >
           <svg
             aria-hidden="true"
             viewBox="0 0 16 16"
             fill="none"
             stroke="currentColor"
-            strokeWidth={1.8}
+            strokeWidth={1.6}
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="h-3.5 w-3.5 shrink-0 text-neutral-400"
+            className="h-3 w-3 shrink-0 text-neutral-400"
           >
             <path d="M9.5 3 5 8l4.5 5" />
           </svg>
-          <span className="shrink-0 text-neutral-500">{t("backTo")}</span>
-          <span className="truncate font-medium text-neutral-800">
-            {previous.name}
-          </span>
+          <span className="shrink-0 text-neutral-400">{t("backTo")}</span>
+          <span className="truncate">{previous.name}</span>
         </button>
         {steps.length > 1 ? (
           <>
-            <span aria-hidden="true" className="w-px bg-neutral-200" />
+            {/* Divider earns its ink only once the group is raised —
+                a hairline over the bare canvas is just noise. */}
+            <span
+              aria-hidden="true"
+              className={`w-px transition-colors ${open ? "bg-neutral-200" : "bg-transparent group-hover:bg-neutral-200"}`}
+            />
             <button
               type="button"
               onClick={() => setOpen((o) => !o)}
@@ -2314,13 +2337,13 @@ function BackTrail({
               aria-expanded={open}
               aria-label={t("visitTrailOpen")}
               title={t("visitTrailOpen")}
-              className="flex items-center px-2 text-neutral-500 transition-colors hover:bg-neutral-50"
+              className="flex items-center px-1.5 text-neutral-400 transition-colors hover:text-neutral-700"
             >
               <svg
                 aria-hidden="true"
                 viewBox="0 0 10 6"
                 fill="currentColor"
-                className="h-1.5 w-2.5 text-neutral-400"
+                className="h-1 w-2"
               >
                 <path d="M0 0h10L5 6z" />
               </svg>
