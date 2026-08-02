@@ -16,11 +16,18 @@
  *   FOCAL_ID=<uuid> npm run spike            # override name-based focal lookup
  *   FOCAL_NAME="..." npm run spike           # override default name match
  *   OUT=/tmp/whatever.svg npm run spike      # override output path
+ *   PLACEMENT=v4|v5 npm run spike            # select placement engine;
+ *                                            # output gets a -v4/-v5 suffix
+ *                                            # so both can sit side by side
+ *   PAYLOAD_PATH=/tmp/other.json npm run spike   # override fixture location
+ *   MODE=… GENS_UP=… GENS_DOWN=… npm run spike   # slice selection
  *
  * The script expects a TreePayload-shaped JSON at:
  *   apps/web/lib/tree/pedigree-v3/__tests__/fixtures/julian-payload.json
  * Capture from `/api/trees/<treeId>/payload?since=` while logged in,
- * dump the `.payload` field to that file, and re-run.
+ * dump the `.payload` field to that file, and re-run. NOTE: the
+ * `__tests__/fixtures/` directory does not exist in a fresh checkout —
+ * create it. .gitignore already covers the payload file.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -41,7 +48,17 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PAYLOAD_PATH =
   process.env.PAYLOAD_PATH ??
   join(HERE, "..", "__tests__", "fixtures", "julian-payload.json");
-const OUT_PATH = process.env.OUT ?? "/tmp/julian-spike.svg";
+// PLACEMENT=v4|v5 selects the placement engine; unset → pipeline
+// default. Resolved up here because the output path depends on it: a
+// fixed path meant a v4 run silently overwrote the v5 one, which is
+// exactly backwards for a script whose whole purpose is A/B review.
+const PLACEMENT =
+  process.env.PLACEMENT === "v4" || process.env.PLACEMENT === "v5"
+    ? process.env.PLACEMENT
+    : undefined;
+const OUT_PATH =
+  process.env.OUT ??
+  (PLACEMENT ? `/tmp/julian-spike-${PLACEMENT}.svg` : "/tmp/julian-spike.svg");
 const HTML_OUT_PATH = OUT_PATH.replace(/\.svg$/, ".html");
 const FOCAL_NAME = process.env.FOCAL_NAME ?? "Julian de Groot";
 const FOCAL_ID = process.env.FOCAL_ID ?? null;
@@ -202,12 +219,7 @@ function main(): void {
     MODE === "production"
       ? `${MODE} (gensUp=${GENS_UP}, gensDown=${GENS_DOWN})`
       : MODE;
-  // PLACEMENT=v4|v5 selects the placement engine; unset → pipeline
-  // default.
-  const placement =
-    process.env.PLACEMENT === "v4" || process.env.PLACEMENT === "v5"
-      ? process.env.PLACEMENT
-      : undefined;
+  const placement = PLACEMENT;
   console.log(
     `Running ${placement ?? "default"} placement + V6 routing on ${modeLabel}…`
   );

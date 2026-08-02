@@ -390,6 +390,486 @@ export function largeSyntheticTree(): {
   return { indexes: b.build(), focal, personCount: count };
 }
 
+// ─────────────────────────────────────────────────────────────────────
+// V5.1 fixtures — spouse-bearing descendant / focal / cousin shapes.
+//
+// Every SNAPSHOTTED fixture above this line has no spouse roles and
+// (apart from `cycle`) no downward edges from the focal, which is why
+// the V5.1 placement change leaves those goldens byte-identical. That
+// claim is about the goldens only — `largeSyntheticTree` is NOT in the
+// registry and has spouses everywhere, and its layout did change
+// substantially under V5.1 (dead space −46%, drop-bends 908→240,
+// misalignment mean −35%, 338 ms → 126 ms, overlaps still zero).
+//
+// The fixtures below are the ones that exercise the change: each
+// reproduces one of the production screenshot cases traced in the V5.1
+// plan, or closes a coverage gap that mutation testing proved real.
+//
+// Naming convention inside these fixtures: `F` is the focal, `FS` its
+// spouse, `D*` blood descendants, `S*` married-in spouses, `K*`/`G*`
+// grandchildren/great-grandchildren.
+//
+// PARITY NOTE (why some fixtures center exactly and others land 65 px
+// off): a unit centers exactly when (firstChildRootCenter +
+// lastChildRootCenter) / 130 is EVEN. An all-leaf child strip always
+// satisfies that (root centers are leftX + 130 + 260i), so Cases A/B/C
+// are exact; only a NESTED child unit can make the sum odd, which is
+// what `nestedOddParityStrip` exists to prove.
+// ─────────────────────────────────────────────────────────────────────
+
+// Case A — a descendant couple whose midpoint sat half a slot off its
+// children. Focal F + spouse FS have one child D; D + spouse DS have
+// two children K1, K2. Pre-V5.1 `placeDescendantOf` centered the BLOOD
+// CARD over the children and Step 7 then appended each spouse to the
+// right, moving both couple midpoints +130 px off their kids' trunk.
+export function descendantWithSpouse(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("FS").add("D").add("DS").add("K1").add("K2")
+    .partner("F", "FS")
+    .partner("D", "DS")
+    .parent("D", "F").parent("D", "FS")
+    .parent("K1", "D").parent("K1", "DS")
+    .parent("K2", "D").parent("K2", "DS")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Case B — two adjacent descendant families. Focal F + spouse FS have
+// two children D1 and D2, each married with two children of their own.
+// Pre-V5.1, D2's spouse insertion shifted D1's whole family sideways
+// (they share a row) while their children stayed put, so BOTH couples
+// ended up off their trunks — the "+1.5 slots, children flush against
+// the neighbour family" screenshot.
+export function twoAdjacentDescendantFamilies(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("FS")
+    .add("D1").add("S1").add("D2").add("S2")
+    .add("K1a").add("K1b").add("K2a").add("K2b")
+    .partner("F", "FS")
+    .partner("D1", "S1")
+    .partner("D2", "S2")
+    .parent("D1", "F").parent("D1", "FS")
+    .parent("D2", "F").parent("D2", "FS")
+    .parent("K1a", "D1").parent("K1a", "S1")
+    .parent("K1b", "D1").parent("K1b", "S1")
+    .parent("K2a", "D2").parent("K2a", "S2")
+    .parent("K2b", "D2").parent("K2b", "S2")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Case C — a second marriage. D has two spouses, SA (alphabetically
+// first) and SB; only the SA marriage has children. Pre-V5.1 Step 7
+// put SA on the right of D and then inserted SB on the LEFT, pushing
+// everything left of D outward — the "children block's left edge sits
+// on the drop line" screenshot.
+//
+// Asserts V5.1's member order [SB, D, SA] (= [s2…sk, blood, s1]) and,
+// because the kids share a single parents-set, exact centering.
+export function secondMarriage(): { indexes: TreeIndexes; focal: string } {
+  const ix = builder()
+    .add("F").add("D").add("SA").add("SB").add("K1").add("K2")
+    .partner("D", "SA")
+    .partner("D", "SB")
+    .parent("D", "F")
+    .parent("K1", "D").parent("K1", "SA")
+    .parent("K2", "D").parent("K2", "SA")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// k=3 marriages — pins the member order [SB, SC, D, SA] and the
+// (j−k−1)·130 trunk offsets, which are otherwise untested (production
+// data has them, no other fixture does). Excluded from the couple-
+// atomicity test: with three spouses the outer one structurally cannot
+// sit adjacent to the blood card, exactly as today's placeSpouses
+// output does not either.
+export function thirdMarriage(): { indexes: TreeIndexes; focal: string } {
+  const ix = builder()
+    .add("F").add("D").add("SA").add("SB").add("SC").add("K1").add("K2")
+    .partner("D", "SA")
+    .partner("D", "SB")
+    .partner("D", "SC")
+    .parent("D", "F")
+    .parent("K1", "D").parent("K1", "SA")
+    .parent("K2", "D").parent("K2", "SA")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Case D — a cousin whose spouse lands in a PAV-SOLVED ancestor row.
+// GUnc is an ancestor-sibling at gen −2; his child Cous is a cousin at
+// gen −1, i.e. the same row as focal's parents Dad+Mom. Pre-V5.1 the
+// cousin subtree was placed at Step 6 and then Step 7 inserted CousS
+// next to Cous, shifting every card beyond it — including the solved,
+// snapped Dad+Mom couple — by 260 px. That is the cross-canvas blue
+// bus in the screenshots.
+//
+// GUnc is MARRIED (to GUncS, Cous's other parent) for two reasons.
+// First, it reproduces the second half of the Case D defect: `buildRow`
+// absorbs the great-uncle's spouse to his right, so the real couple
+// midpoint is `uncleCenter + 130`, while legacy anchored the cousin
+// subtree on `uncleCenter` alone (placement-shared.ts:370) — a
+// systematic 130 px bus offset on every married uncle. Second, it makes
+// the symmetric spot genuinely free: the couple's trunk sits a slot
+// further left, so the cousin unit clears focal's parents instead of
+// colliding with them. `cousinDodgePx` is asserted to be 0, which is
+// what makes the strict-improvement enrolment sound — a dodge-bound
+// block cannot center, so it could tie V4 and the strict `<` would be
+// asserting nothing.
+export function cousinSpouseInAncestorRow(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("Dad").add("Mom")
+    .add("GP1").add("GP2")
+    .add("GGP1").add("GGP2")
+    .add("GUnc").add("GUncS").add("Cous").add("CousS")
+    .partner("Dad", "Mom")
+    .partner("GP1", "GP2")
+    .partner("GGP1", "GGP2")
+    .partner("GUnc", "GUncS")
+    .partner("Cous", "CousS")
+    .parent("F", "Dad").parent("F", "Mom")
+    .parent("Dad", "GP1").parent("Dad", "GP2")
+    .parent("GP1", "GGP1").parent("GP1", "GGP2")
+    .parent("GUnc", "GGP1").parent("GUnc", "GGP2")
+    .parent("Cous", "GUnc").parent("Cous", "GUncS")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Focal-row Case B — focal with THREE siblings, the alphabetically
+// first of which is married. Three siblings means ⌊3/2⌋ = 1 goes to
+// the LEFT of the focal group, so S1's variable-width unit exercises
+// the left walk's "decrement by THIS unit's width, then place" order.
+// With ≤2 siblings the split can leave the left walk untested and a
+// decrement-order bug invisible.
+export function focalSiblingWithSpouse(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("S1").add("S1sp").add("S2").add("S3")
+    .add("P1").add("P2")
+    .partner("P1", "P2")
+    .partner("S1", "S1sp")
+    .parent("F", "P1").parent("F", "P2")
+    .parent("S1", "P1").parent("S1", "P2")
+    .parent("S2", "P1").parent("S2", "P2")
+    .parent("S3", "P1").parent("S3", "P2")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Intermarriage — the spouse of one descendant is the blood descendant
+// of another. F's children are D1 and D2; D1's partner is D2's child
+// K2. Classification precedence (blood beats spouse) keeps K2 a
+// descendant, so it must be placed exactly once, by its own blood
+// path. Guards the union-view absorption check and the degenerate-
+// child handling; enrolled in the resolveCollisions canary because a
+// double placement shows up there as an overlap.
+export function intermarriage(): { indexes: TreeIndexes; focal: string } {
+  const ix = builder()
+    .add("F").add("D1").add("D2").add("K2")
+    .partner("D1", "K2")
+    .parent("D1", "F")
+    .parent("D2", "F")
+    .parent("K2", "D2")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Nested odd-parity strip — the one shape that legitimately lands 65 px
+// off. D's child strip is [K1 (leaf), K2 (a unit with two children of
+// its own)]; K2's root center sits at 520 while K1's sits at 130, and
+// (130 + 520) / 130 = 5 is ODD, so the exact target falls between two
+// grid points and the always-snap-130 policy rounds it. The residual is
+// bounded by SNAP_TOL, never zero — this fixture is what stops the
+// centering invariant from being quietly over-claimed.
+export function nestedOddParityStrip(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("D").add("DS")
+    .add("K1").add("K2")
+    .add("G1").add("G2")
+    .partner("D", "DS")
+    .parent("D", "F")
+    .parent("K1", "D").parent("K1", "DS")
+    .parent("K2", "D").parent("K2", "DS")
+    .parent("G1", "K2")
+    .parent("G2", "K2")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Adversarial Step-7 leftover — the ONE shape the fallback still owns.
+// Sp is married to BOTH Ch (focal's sibling, gen 0) and Anc (focal's
+// parent, gen −1), with the Ch edge recorded first. Layering's
+// peripheral-spouse pass takes `partnerGens[0]` (layering.ts:69-77,
+// first partner wins), so Sp lands at gen 0 while its role is
+// spouse(of=Anc) — classification runs Anc before Ch, so Anc claims it.
+// buildRow's `gen(spouse) === g` filter then refuses to absorb Sp into
+// the gen −1 row, and no descendant / focal-sibling / cousin unit owns
+// it either. `placeSpouses` legitimately places it, so the diag canary
+// must report exactly ["Sp"] here and [] everywhere else — an empty
+// list on this fixture would mean the canary can't detect anything.
+//
+// `Mo` and `Unc` are the second half of the instrument. Anc already has
+// a placed partner (Mo) to its right, so the fallback picks the LEFT
+// side and shifts everything left of Anc — which is Unc, a card the
+// ancestor row had already solved and snapped. That damage is invisible
+// to a key-set diff (the key is unchanged, only its x moved), so this
+// is the fixture that proves `fallbackShifts` actually observes it
+// rather than always reporting zero.
+export function crossGenSpouseFallback(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("Anc").add("Mo").add("Ch").add("Sp")
+    .add("GG").add("Unc")
+    .partner("Ch", "Sp")
+    .partner("Anc", "Sp")
+    .partner("Anc", "Mo")
+    .parent("F", "Anc").parent("F", "Mo")
+    .parent("Ch", "Anc").parent("Ch", "Mo")
+    .parent("Anc", "GG")
+    .parent("Unc", "GG")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// The left-bound reclaim, in the shape that actually needs it. Focal
+// F + spouse FS have two children: A (a leaf) and B (married to BS,
+// with one child C). B's unit is 2 slots wide but its child strip is
+// only 1 slot, so exact centering puts B's left edge 130 px LEFT of
+// where the flush cursor left it — on top of A, which is already
+// placed. Only the reclaim's whole-subtree translation prevents that.
+//
+// This exists because the obvious two-family fixture does NOT exercise
+// it: there every unit lands exactly on its cursor, so the deficit is
+// never positive. A couple with one child in a non-first sibling slot
+// is the single most common shape in real genealogy data, and deleting
+// the reclaim left the entire suite green until this landed.
+export function wideCoupleAfterLeafSibling(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("FS").add("A").add("B").add("BS").add("C")
+    .partner("F", "FS")
+    .partner("B", "BS")
+    .parent("A", "F").parent("A", "FS")
+    .parent("B", "F").parent("B", "FS")
+    .parent("C", "B").parent("C", "BS")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Children by BOTH marriages — the shape the weighted mean exists for,
+// and the first fixture in the suite to have one. D has children by SA
+// (three) and by SB (one), so the unit has TWO trunks 260 px apart and
+// one degree of freedom: it cannot satisfy both, and lands at the
+// child-count-weighted mean, leaning toward the larger family.
+//
+// `secondMarriage` / `thirdMarriage` do not cover this — despite the
+// names, every child there is by one spouse, so `groupChildrenByFamily`
+// only ever returns a single group. Until this fixture existed, the
+// group comparator and the vote weighting were both unreachable.
+//
+// SB is registered as a partner BEFORE SA on purpose: role order then
+// yields [SB, SA], so the member order is only [SB, D, SA] if
+// `buildSpousesByOf` actually sorts. Without the sort it silently
+// mirrors to [SA, D, SB].
+export function childrenByTwoMarriages(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("D").add("SA").add("SB")
+    .add("K1").add("K2").add("K3").add("K4")
+    .partner("D", "SB")
+    .partner("D", "SA")
+    .parent("D", "F")
+    .parent("K1", "D").parent("K1", "SA")
+    .parent("K2", "D").parent("K2", "SA")
+    .parent("K3", "D").parent("K3", "SA")
+    .parent("K4", "D").parent("K4", "SB")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// An ancestor with TWO spouses, one of them childless — an ordinary
+// second marriage, not adversarial data. M is focal's parent; Zco
+// co-parents focal's half-sibling; Aspouse is M's other, childless
+// spouse and sorts first.
+//
+// `buildRow.makeUnit` used to append every spouse to the right of the
+// core, which wedged the childless Aspouse between M and Zco: the real
+// couple ended up 520 px apart and Half's trunk was drawn from a card
+// two slots away. The registry had no ancestor-with-two-spouses shape,
+// so the couple-atomicity suite never saw it.
+export function ancestorSecondMarriage(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("M").add("Aspouse").add("Zco").add("Half")
+    .partner("M", "Aspouse")
+    .partner("M", "Zco")
+    .parent("F", "M")
+    .parent("Half", "M").parent("Half", "Zco")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// A cousin strip whose scaffold center lands on the 65 grid, so the
+// cousin translation `dx` is off-grid (−845) before snapping. U is
+// married so the strip clears the focal row entirely and the collision
+// dodge does NOT bind — which matters, because the dodge happens to
+// re-grid dx whenever it fires, and would have hidden a missing snap.
+// Without `snapDeltaToGrid` here, this whole subtree renders half a
+// slot off the grid and breaks edge-routing's trunk/drop arithmetic.
+export function cousinOddParityStrip(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("Dad").add("Mom").add("GP1").add("GP2")
+    .add("U").add("US").add("C1").add("C2").add("G1").add("G2")
+    .partner("Dad", "Mom")
+    .partner("GP1", "GP2")
+    .partner("U", "US")
+    .parent("F", "Dad").parent("F", "Mom")
+    .parent("Dad", "GP1").parent("Dad", "GP2")
+    .parent("U", "GP1").parent("U", "GP2")
+    .parent("C1", "U").parent("C2", "U")
+    .parent("G1", "C2").parent("G2", "C2")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Pedigree collapse — the ONLY shape that makes a child degenerate.
+// D2 is both F's child and D1's child, so D1's recursion places D2
+// before F's loop reaches it. That is the branch legacy handled by
+// teleporting the sibling cursor to the far-away card and corrupting
+// the parent midpoint through it; V5.1 excludes the child from the
+// centering vote AND leaves the cursor alone, which is what keeps D3
+// packed after D1's subtree instead of on top of it.
+//
+// Adversarial by nature: D1 and D2 are one generation apart in the data
+// but the same generation from the focal, so SOME overlap is
+// unavoidable — V4 produces the same overlap AND puts three cards off
+// the 130 grid (−195 / −65 / 65). V5.1 at least stays on the grid.
+// Excluded from the pipeline group for the same reason as `cycle`: the
+// resolveCollisions pass is the designed net for corrupt shapes, so the
+// canary that asserts it is a no-op cannot apply.
+export function collapsedSiblingBranch(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("D1").add("D2").add("D3").add("E")
+    .parent("D1", "F").parent("D2", "F").parent("D3", "F")
+    .parent("D2", "D1")
+    .parent("E", "D1")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// ── Corrupt / re-entrant shapes, NOT in the registry ────────────────
+// These three have their own dedicated tests. They are kept out of the
+// registry because each is either corrupt data or produces a layout
+// whose whole point is one specific assertion — enrolling them in the
+// snapshot and metrics suites would add noise, not coverage.
+
+// Self-partner edge: A is recorded as their own partner. `buildRow`'s
+// couple filter used to match A against itself, producing the "couple"
+// [A, A] — one id in two slots. `writeRow`'s second write overwrites
+// the first, so the unit keeps its full 3-slot width but leaves a
+// permanent empty slot, pushing A's real spouse C a slot further out
+// (A and C 520 px apart instead of adjacent).
+//
+// K deliberately has THREE parents: that is what makes C a `spouse`
+// role rather than a third ancestor (classifyLineage assigns sides to
+// only the first two parents), so C gets absorbed into A's unit and the
+// phantom slot lands BETWEEN them where it is visible. With only two
+// parents the hole falls on the outside edge and nothing moves.
+export function selfPartnerEdge(): { indexes: TreeIndexes; focal: string } {
+  const ix = builder()
+    .add("K").add("A").add("B").add("C")
+    .parent("K", "A").parent("K", "B").parent("K", "C")
+    .partner("A", "C")
+    .partner("A", "A")
+    .build();
+  return { indexes: ix, focal: "K" };
+}
+
+// A cousin subtree that re-enters territory Step 1 already committed.
+// Z is BOTH the focal's grandchild (via D) and a cousin's child (via
+// Cous), so Step 6's recursion reaches Z again — and, without the
+// isPlaced guard, re-places it. Z's spouse ZS is correctly not
+// re-absorbed, so the couple splits: the blood card walks off and the
+// partner stays behind.
+export function cousinSubtreeReentry(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("Dad").add("Mom").add("GP1").add("GP2")
+    .add("Unc").add("Cous")
+    .add("D").add("Ds").add("Z").add("ZS").add("ZK0").add("ZK1")
+    .partner("Dad", "Mom").partner("GP1", "GP2")
+    .partner("D", "Ds").partner("Z", "ZS")
+    .parent("F", "Dad").parent("F", "Mom")
+    .parent("Dad", "GP1").parent("Dad", "GP2")
+    .parent("Unc", "GP1").parent("Unc", "GP2")
+    .parent("Cous", "Unc")
+    .parent("D", "F")
+    .parent("Z", "D").parent("Z", "Ds").parent("Z", "Cous")
+    .parent("ZK0", "Z").parent("ZK0", "ZS")
+    .parent("ZK1", "Z").parent("ZK1", "ZS")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Two mirror-image cousin strips, one per side of the focal, each with
+// an odd-parity child strip so the cousin translation lands on the 65
+// grid and has to be snapped. The residuals must come out mirrored
+// (−r / +r); plain Math.round ties toward +∞ and would send both the
+// same way, leaning one block inward and its twin outward.
+export function mirroredCousinStrips(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const b = builder()
+    .add("F").add("Dad").add("Mom")
+    .partner("Dad", "Mom")
+    .parent("F", "Dad").parent("F", "Mom");
+  for (const [side, gp1, gp2, unc, uncS, c1, c2, g1, g2] of [
+    ["Dad", "LGP1", "LGP2", "UL", "ULS", "LC1", "LC2", "LG1", "LG2"],
+    ["Mom", "RGP1", "RGP2", "UR", "URS", "RC1", "RC2", "RG1", "RG2"],
+  ] as const) {
+    b.add(gp1).add(gp2).add(unc).add(uncS).add(c1).add(c2).add(g1).add(g2)
+      .partner(gp1, gp2).partner(unc, uncS)
+      .parent(side, gp1).parent(side, gp2)
+      .parent(unc, gp1).parent(unc, gp2)
+      .parent(c1, unc).parent(c2, unc)
+      .parent(g1, c2).parent(g2, c2);
+  }
+  return { indexes: b.build(), focal: "F" };
+}
+
 // Fixture 6 — 8 sibling families in one generation, 4 kids each.
 // All parents at the same y. Pre-V6: every family's busY =
 // (parentBottom + childTop) / 2, identical for all 8 → all buses overlap
@@ -412,4 +892,129 @@ export function eightFamiliesOneGen(): { indexes: TreeIndexes; focal: string } {
     }
   }
   return { indexes: b.build(), focal: "K0_0" };
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// THE fixture registry (V5.1 M0a).
+//
+// Before this existed, every suite kept its own hand-written fixture
+// list and they drifted: nine separate arrays, several of which had
+// silently missed fixtures added years apart. Adding a fixture here now
+// enrols it everywhere at once; opting one out of a specific suite is a
+// documented `exclude` entry rather than an invisible omission.
+//
+// The two V4-ONLY lists (visual-zoom.test.ts, layout-lint.test.ts —
+// both call placeV4 directly) stay hand-written on purpose: V4 is
+// frozen legacy and must not gain coverage as a side effect of a V5
+// fixture landing here.
+// ─────────────────────────────────────────────────────────────────────
+
+export type FixtureMake = () => { indexes: TreeIndexes; focal: string };
+
+// Test groups a fixture can be excluded from.
+//   snapshot     — layout-snapshot.test.ts golden blocks (v4 + v5)
+//   pipeline     — pipeline-v5.test.ts lint / integer / collision canary
+//                  / metrics-never-regress
+//   grid         — placement-v5.test.ts half-slot grid alignment
+//   atomicity    — placement-v5.test.ts couple atomicity
+//   determinism  — placement-v5.test.ts repeat-run equality
+//   render       — scripts/render-fixtures.ts
+//   diagCanary   — placement-v5.test.ts Step-7 fallback canary
+export type FixtureGroup =
+  | "snapshot"
+  | "pipeline"
+  | "grid"
+  | "atomicity"
+  | "determinism"
+  | "render"
+  | "diagCanary";
+
+export interface FixtureEntry {
+  name: string;
+  make: FixtureMake;
+  /** group → reason it is excluded. Absent group = included. */
+  exclude?: Partial<Record<FixtureGroup, string>>;
+}
+
+const CYCLE_EXCLUSION =
+  "corrupted gen map stacks both cards on one slot under BOTH engines, " +
+  "by design relying on the pipeline's resolveCollisions pass";
+
+export const FIXTURE_REGISTRY: FixtureEntry[] = [
+  { name: "nuclearFamily", make: nuclearFamily },
+  { name: "threeGenPedigree", make: threeGenPedigree },
+  { name: "cousins", make: cousins },
+  { name: "deepPedigree", make: deepPedigree },
+  {
+    name: "cycle",
+    make: cycle,
+    exclude: {
+      pipeline: CYCLE_EXCLUSION,
+      grid: CYCLE_EXCLUSION,
+      atomicity: CYCLE_EXCLUSION,
+      determinism: "covered by its own named test",
+    },
+  },
+  { name: "childlessAncestorSibling", make: childlessAncestorSibling },
+  { name: "focalWithTwoSiblings", make: focalWithTwoSiblings },
+  { name: "widePaternalSide", make: widePaternalSide },
+  { name: "orphanStackBetweenFamilies", make: orphanStackBetweenFamilies },
+  { name: "eightFamiliesOneGen", make: eightFamiliesOneGen },
+
+  // ── V5.1 spouse-bearing shapes ────────────────────────────────────
+  { name: "descendantWithSpouse", make: descendantWithSpouse },
+  {
+    name: "twoAdjacentDescendantFamilies",
+    make: twoAdjacentDescendantFamilies,
+  },
+  { name: "secondMarriage", make: secondMarriage },
+  {
+    name: "thirdMarriage",
+    make: thirdMarriage,
+    exclude: {
+      atomicity:
+        "k=3: the outer spouse structurally cannot sit adjacent to the " +
+        "blood card in a single row — same geometry as legacy placeSpouses",
+    },
+  },
+  { name: "cousinSpouseInAncestorRow", make: cousinSpouseInAncestorRow },
+  { name: "focalSiblingWithSpouse", make: focalSiblingWithSpouse },
+  { name: "intermarriage", make: intermarriage },
+  { name: "nestedOddParityStrip", make: nestedOddParityStrip },
+  { name: "wideCoupleAfterLeafSibling", make: wideCoupleAfterLeafSibling },
+  { name: "childrenByTwoMarriages", make: childrenByTwoMarriages },
+  { name: "ancestorSecondMarriage", make: ancestorSecondMarriage },
+  { name: "cousinOddParityStrip", make: cousinOddParityStrip },
+  {
+    name: "collapsedSiblingBranch",
+    make: collapsedSiblingBranch,
+    exclude: {
+      pipeline:
+        "pedigree collapse puts a person one gen apart in the data but the " +
+        "same gen from the focal, so the row genuinely overlaps under BOTH " +
+        "engines — resolveCollisions is the designed net, so the canary " +
+        "asserting it is a no-op cannot apply (same reason as `cycle`)",
+    },
+  },
+  {
+    name: "crossGenSpouseFallback",
+    make: crossGenSpouseFallback,
+    exclude: {
+      diagCanary:
+        "this fixture IS the adversarial Step-7 leftover — it has its " +
+        "own test asserting fallbackSpouseIds === ['Sp']",
+    },
+  },
+];
+
+/** Registry entries enrolled in `group`, in registry order. */
+export function fixturesFor(group: FixtureGroup): FixtureEntry[] {
+  return FIXTURE_REGISTRY.filter((f) => f.exclude?.[group] === undefined);
+}
+
+/** `[name, make]` tuples for `group` — the shape the suites iterate. */
+export function fixturePairsFor(
+  group: FixtureGroup
+): Array<[string, FixtureMake]> {
+  return fixturesFor(group).map((f) => [f.name, f.make]);
 }
