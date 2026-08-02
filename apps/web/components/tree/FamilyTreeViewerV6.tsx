@@ -36,6 +36,7 @@ import {
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
+import { appendToTrail, trailFromHistoryState } from "@/lib/tree/visit-trail";
 import {
   computePedigreeLayoutV3 as computePedigreeLayout,
   computeRelatedSet,
@@ -405,6 +406,18 @@ export function FamilyTreeViewerV6({
       : undefined;
   const [serverFocusedId, setServerFocusedId] = useState(focusedId);
   const [currentFocusId, setCurrentFocusId] = useState(focusedId);
+  // Visit trail — the breadcrumb behind the "Back to …" control. Oldest
+  // first, person in view last. `trailRef` mirrors it so
+  // `navigateToFocus` can read the current trail without taking it as a
+  // dependency (its identity is baked into every card's onClick).
+  const [trail, setTrail] = useState<string[]>([focusedId]);
+  const trailRef = useRef<string[]>(trail);
+  // Same trick for the focal: lets navigateToFocus short-circuit a click
+  // on the person already in view without re-creating the callback.
+  const currentFocusIdRef = useRef(currentFocusId);
+  useEffect(() => {
+    currentFocusIdRef.current = currentFocusId;
+  }, [currentFocusId]);
   const [base, setBase] = useState<BaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<FilterMode>("production");
@@ -491,6 +504,15 @@ export function FamilyTreeViewerV6({
     setCurrentFocusId(focusedId);
     setHoveredFamily(null);
     setPinnedFamily(null);
+    // Keep the trail when it already ends at the new focal — that's the
+    // popstate case, where our own handler restored the right breadcrumb
+    // moments before the prop caught up. A prop change to anywhere else
+    // is a genuine route entry (deep link, Link from another page), so
+    // the trail starts over at that person.
+    if (trailRef.current[trailRef.current.length - 1] !== focusedId) {
+      trailRef.current = [focusedId];
+      setTrail([focusedId]);
+    }
   }
 
   // Focus is URL-driven but client-rendered: `pushState` updates the
@@ -502,13 +524,26 @@ export function FamilyTreeViewerV6({
     (personId: string) => {
       setHoveredFamily(null);
       setPinnedFamily(null);
+      // Re-clicking the person already in view: re-open the drawer, but
+      // don't stack a duplicate history entry for a focal that didn't
+      // move.
+      if (personId === currentFocusIdRef.current) {
+        setDrawerOpen(true);
+        return;
+      }
       setCurrentFocusId(personId);
       setDrawerOpen(true);
+      const nextTrail = appendToTrail(trailRef.current, personId);
+      trailRef.current = nextTrail;
+      setTrail(nextTrail);
       // Carry the query string across focus changes so a ?placement=
       // A/B session survives clicking from card to card.
       const qs = window.location.search;
+      // The trail rides in the history entry's state, so browser
+      // back/forward restore the breadcrumb that belonged to *that*
+      // entry rather than whatever the user clicked most recently.
       window.history.pushState(
-        null,
+        { ftTrail: nextTrail },
         "",
         `/t/${treeId}/tree-v6/${personId}${qs}`
       );
@@ -522,10 +557,17 @@ export function FamilyTreeViewerV6({
   // and apply it. UUID length check is a sanity guard against
   // unexpected URL shapes.
   useEffect(() => {
-    const onPopState = () => {
+    const onPopState = (e: PopStateEvent) => {
       const parts = window.location.pathname.split("/");
       const id = parts[parts.length - 1];
-      if (id && id.length === 36) setCurrentFocusId(id);
+      if (!id || id.length !== 36) return;
+      setCurrentFocusId(id);
+      // Restore the breadcrumb stored on the entry we landed on. Entries
+      // Next.js wrote itself (the initial load) carry no trail — those
+      // restart at the person in the URL.
+      const restored = trailFromHistoryState(e.state, id);
+      trailRef.current = restored;
+      setTrail(restored);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -1654,6 +1696,14 @@ export function FamilyTreeViewerV6({
   }
 
   const focusedPerson = base.indexes.personById.get(currentFocusId);
+  // Backlinks: resolve the trail to people, minus the person in view.
+  // A person the payload no longer knows (deleted in another tab, or
+  // dropped by a "show hidden" toggle) is skipped rather than rendered
+  // as a link that goes nowhere.
+  const trailPeople = trail.slice(0, -1).flatMap((id) => {
+    const p = base.indexes.personById.get(id);
+    return p ? [{ id, name: p.name || t("unnamed") }] : [];
+  });
   const activeFilter =
     FILTER_OPTIONS.find((o) => o.value === mode) ?? FILTER_OPTIONS[0];
   // Only the "close family" view walks a bounded number of generations —
@@ -2076,6 +2126,8 @@ export function FamilyTreeViewerV6({
           {cardsView}
         </div>
 
+        <BackTrail trail={trailPeople} onJump={navigateToFocus} />
+
         {!drawerOpen && focusedPerson ? (
           <button
             type="button"
@@ -2159,6 +2211,150 @@ export function FamilyTreeViewerV6({
           onPatchRelations={patchRelations}
           onBulkHide={onBulkHide}
         />
+      ) : null}
+    </div>
+  );
+}
+
+// ── Backlinks ────────────────────────────────────────────────────────
+// Clicking a card (or a relative inside the drawer) swaps the entire
+// canvas, so "who was I just looking at?" is easy to lose — the jump
+// often starts on the far right of the screen and lands on a tree that
+// looks nothing like the one before it. The browser's back button does
+// work here, but nothing on the page says so, and it doesn't name the
+// person waiting behind it.
+//
+// So: a floating pill, top-left of the canvas, matching the zoom
+// controls bottom-right. It names the previous person and goes back
+// there. When the detour ran deeper than one hop, the chevron opens the
+// rest of the trail, so returning from three levels down is one click
+// rather than three.
+function BackTrail({
+  trail,
+  onJump,
+}: {
+  // Oldest first; the person currently in view is not included.
+  trail: ReadonlyArray<{ id: string; name: string }>;
+  onJump: (personId: string) => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  // Same dismiss contract as the toolbar's filter dropdown: outside
+  // click or Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      const node = rootRef.current;
+      if (node && !node.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const previous = trail[trail.length - 1];
+  // Nothing visited yet in this session — no back, no pill.
+  if (!previous) return null;
+  // Most recent first, so reading down the menu walks backwards in time
+  // and the row number is "how many steps back".
+  const steps = trail.slice().reverse();
+
+  return (
+    <div
+      ref={rootRef}
+      // Same guard the other floating controls use: keep the press from
+      // starting a pan (which would capture the pointer and eat the
+      // click) or clearing the pinned family highlight.
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      className="ft-fade-in absolute left-3 top-3 z-10 text-[13px]"
+    >
+      <div className="flex items-stretch overflow-hidden rounded-md border border-neutral-300 bg-white shadow-sm">
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            onJump(previous.id);
+          }}
+          title={t("backToPerson", { name: previous.name })}
+          className="flex min-w-0 max-w-[15rem] items-center gap-1.5 px-2.5 py-1.5 text-neutral-700 transition-colors hover:bg-neutral-50"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-3.5 w-3.5 shrink-0 text-neutral-400"
+          >
+            <path d="M9.5 3 5 8l4.5 5" />
+          </svg>
+          <span className="shrink-0 text-neutral-500">{t("backTo")}</span>
+          <span className="truncate font-medium text-neutral-800">
+            {previous.name}
+          </span>
+        </button>
+        {steps.length > 1 ? (
+          <>
+            <span aria-hidden="true" className="w-px bg-neutral-200" />
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              aria-haspopup="menu"
+              aria-expanded={open}
+              aria-label={t("visitTrailOpen")}
+              title={t("visitTrailOpen")}
+              className="flex items-center px-2 text-neutral-500 transition-colors hover:bg-neutral-50"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 10 6"
+                fill="currentColor"
+                className="h-1.5 w-2.5 text-neutral-400"
+              >
+                <path d="M0 0h10L5 6z" />
+              </svg>
+            </button>
+          </>
+        ) : null}
+      </div>
+
+      {open ? (
+        <div className="ft-fade-in absolute left-0 top-full z-30 mt-1 w-64 overflow-hidden rounded-md border border-neutral-200 bg-white py-1 shadow-lg">
+          <p className="px-3 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400">
+            {t("visitTrailTitle")}
+          </p>
+          <ul role="menu">
+            {steps.map((p, i) => (
+              <li key={p.id} role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    onJump(p.id);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-neutral-50"
+                >
+                  <span className="w-3 shrink-0 text-right text-[11px] tabular-nums text-neutral-400">
+                    {i + 1}
+                  </span>
+                  <span className="truncate text-neutral-700">{p.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </div>
   );
