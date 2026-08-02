@@ -40,6 +40,7 @@ describe("buildIndexes: legacy tuple widths", () => {
       endDate: null,
       endPlace: null,
       relationshipType: null,
+      isLivesWithKind: false,
     });
   });
 
@@ -83,6 +84,7 @@ describe("buildIndexes: legacy tuple widths", () => {
       endDate: "1975-03-12",
       endPlace: "Rotterdam",
       relationshipType: "married",
+      isLivesWithKind: false,
     });
   });
 
@@ -95,6 +97,19 @@ describe("buildIndexes: legacy tuple widths", () => {
     expect(idx.partnerMarriage.get(partnerEdgeKey("a", "b"))?.relationshipType).toBe(
       "lat"
     );
+  });
+
+  test('a partner row typed "living_together" is still an editable partner', () => {
+    // HZB RELATIE=9 maps to relationship_type='living_together' on a
+    // kind=1 partner row. That is NOT the same as DB kind 9, and the
+    // drawer must not confuse the two — keying "can I edit this?" off
+    // the type string would strip the buttons from a real partner edge.
+    const idx = buildIndexes(
+      payload([["a", "b", 1, null, null, null, null, "living_together"]])
+    );
+    const edge = idx.partnerMarriage.get(partnerEdgeKey("a", "b"))!;
+    expect(edge.relationshipType).toBe("living_together");
+    expect(edge.isLivesWithKind).toBe(false);
   });
 });
 
@@ -111,6 +126,7 @@ describe("buildIndexes: lives_with", () => {
       endDate: null,
       endPlace: null,
       relationshipType: "living_together",
+      isLivesWithKind: true,
     });
   });
 });

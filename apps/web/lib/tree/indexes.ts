@@ -15,6 +15,13 @@ export interface PartnerEdgeInfo {
   endDate: string | null;
   endPlace: string | null;
   relationshipType: PartnerRelationshipType | null;
+  // True only for DB relation kind 9 (lives_with). Those rows store
+  // their type in `kind`, so the drawer's editor — which updates
+  // `relations` filtered on kind='partner' — cannot touch them.
+  // Distinct from `relationshipType === "living_together"`, which a
+  // real partner row legitimately carries when the HZB import read
+  // RELATIE=9; those ARE editable and must keep their buttons.
+  isLivesWithKind: boolean;
 }
 
 export interface TreeIndexes {
@@ -73,6 +80,7 @@ export function buildIndexes(payload: TreePayload): TreeIndexes {
           endDate: null,
           endPlace: null,
           relationshipType: "living_together",
+          isLivesWithKind: true,
         });
       } else if (
         marriageDate ||
@@ -87,6 +95,7 @@ export function buildIndexes(payload: TreePayload): TreeIndexes {
           endDate: endDate || null,
           endPlace: endPlace ?? null,
           relationshipType: relationshipType ?? null,
+          isLivesWithKind: false,
         });
       }
     }
