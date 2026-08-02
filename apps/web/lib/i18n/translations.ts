@@ -462,7 +462,12 @@ const en = {
   divorceDateOptional: "Date of divorce (optional)",
   divorcePlaceOptional: "Place of divorce (optional)",
   editRelation: "Edit relationship…",
-  relEndedCheckbox: "Ended",
+  relStatusLabel: "Status",
+  relStatusActive: "Still together",
+  // Only a marriage can be "divorced" — see isMarriageType. Everything
+  // else (partnership, cohabiting, LAT) simply ended.
+  relStatusDivorced: "Divorced",
+  relStatusEnded: "Ended",
   marriageDateLabel: "Date of marriage",
   marriagePlaceLabel: "Place of marriage",
   // Relationship types — mirrors the partner_relationship_type enum
@@ -1053,7 +1058,10 @@ const nl: TranslationDict = {
   divorceDateOptional: "Datum van scheiding (optioneel)",
   divorcePlaceOptional: "Plaats van scheiding (optioneel)",
   editRelation: "Relatie bewerken…",
-  relEndedCheckbox: "Beëindigd",
+  relStatusLabel: "Status",
+  relStatusActive: "Nog samen",
+  relStatusDivorced: "Gescheiden",
+  relStatusEnded: "Beëindigd",
   marriageDateLabel: "Trouwdatum",
   marriagePlaceLabel: "Trouwplaats",
   // Soorten relaties — spiegelt de partner_relationship_type enum

@@ -2554,10 +2554,13 @@ function isMarriageType(type: PartnerRelationshipType | null): boolean {
   return type === null || type === "married" || type === "church_married";
 }
 
-// lives_with is its own DB relation kind, so its type is fixed and the
-// editor would have nothing meaningful to change.
-function isReadOnlyType(type: PartnerRelationshipType | null): boolean {
-  return type === "living_together";
+// lives_with (DB relation kind 9) stores its type in `kind`, and both
+// server actions filter on kind='partner' — so an edit from here would
+// match zero rows. Key off the kind, NOT off relationshipType: a real
+// partner row can legitimately be typed "living_together" (HZB
+// RELATIE=9) and those must stay editable.
+function isReadOnlyRelation(info: PartnerEdgeInfo | null): boolean {
+  return info?.isLivesWithKind === true;
 }
 
 function RelationList({
@@ -2631,7 +2634,7 @@ function RelationList({
             const endedAbbr = isMarriageType(type)
               ? t("divorcedAbbr")
               : t("endedAbbr");
-            const readOnlyType = isReadOnlyType(type);
+            const readOnlyType = isReadOnlyRelation(marriage);
             const isMarking = openMarkId === p.id;
             const isEditing = openEditId === p.id;
             // A typed relation is worth showing even with no date, so
@@ -2863,14 +2866,26 @@ function RelationDetailsForm({
           className={inputCls}
         />
       </Field>
-      <label className="flex items-center gap-2 pt-0.5">
-        <input
-          type="checkbox"
-          checked={form.ended}
-          onChange={(e) => setForm({ ...form, ended: e.target.checked })}
-        />
-        <span>{t("relEndedCheckbox")}</span>
-      </label>
+      {/* Status is deliberately its OWN field, not a value in the type
+          dropdown above. "Divorced" is what happened to a relationship,
+          not what kind it was: folding it into the type would throw away
+          whether the couple were married at the town hall, in church, or
+          living apart together — and the canvas keys its dashed line and
+          "gesch. 1975" label off this flag, not off the type. */}
+      <Field label={t("relStatusLabel")}>
+        <select
+          value={form.ended ? "ended" : "active"}
+          onChange={(e) => setForm({ ...form, ended: e.target.value === "ended" })}
+          className={inputCls}
+        >
+          <option value="active">{t("relStatusActive")}</option>
+          <option value="ended">
+            {isMarriageType(form.relationshipType)
+              ? t("relStatusDivorced")
+              : t("relStatusEnded")}
+          </option>
+        </select>
+      </Field>
       {form.ended ? (
         <>
           <Field label={t("divorceDateOptional")}>
