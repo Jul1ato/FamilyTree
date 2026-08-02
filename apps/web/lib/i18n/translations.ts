@@ -411,6 +411,8 @@ const en = {
   // PersonDrawer — edit form
   updating: "Updating…",
   update: "Update",
+  undoChanges: "Undo changes",
+  unsavedChanges: "Unsaved changes",
   genderMaleOption: "Male",
   genderFemaleOption: "Female",
   genderUnknownOption: "Unknown / non-binary",
@@ -1009,6 +1011,8 @@ const nl: TranslationDict = {
   // PersonDrawer — edit form
   updating: "Opslaan…",
   update: "Opslaan",
+  undoChanges: "Wijzigingen ongedaan maken",
+  unsavedChanges: "Niet opgeslagen",
   genderMaleOption: "Man",
   genderFemaleOption: "Vrouw",
   genderUnknownOption: "Onbekend / non-binair",
