@@ -443,6 +443,7 @@ const en = {
   updatedAt: "updated {datetime} UTC",
 
   // PersonDrawer — relations section
+  personSection: "Person",
   relationsSection: "Relations",
   done: "Done",
   parentsLabel: "Parents",
@@ -1040,6 +1041,7 @@ const nl: TranslationDict = {
   updatedAt: "bijgewerkt {datetime} UTC",
 
   // PersonDrawer — relations section
+  personSection: "Persoon",
   relationsSection: "Relaties",
   done: "Klaar",
   parentsLabel: "Ouders",
