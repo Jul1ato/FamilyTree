@@ -6,8 +6,12 @@ import {
   createMedicalCondition,
   deleteMedicalCondition,
   updateMedicalCondition,
+  uploadMedicalDocument,
+  updateMedicalDocument,
+  deleteMedicalDocument,
   type MedicalConditionEdits,
   type MedicalConditionRow,
+  type MedicalDocumentRow,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import type { MedicalCategory } from "@/lib/validation/schemas";
 import { useT } from "@/lib/i18n/context";
@@ -39,6 +43,43 @@ interface DrawerMedicalCondition {
   onsetDate: string | null;
   notes: string | null;
   updatedAt?: string;
+}
+
+// Attachments hanging off one condition (0049). Owner/admin only — the
+// list endpoint returns [] for everyone else, so an editor's drawer never
+// learns that a document exists. storagePath is deliberately absent from
+// the wire format: the file is only ever reachable through
+// /api/medical-docs/{id}.
+interface DrawerMedicalDocument {
+  id: string;
+  conditionId: string;
+  fileName: string;
+  title: string | null;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const DOCUMENT_ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
+
+function rowToDrawerDocument(row: MedicalDocumentRow): DrawerMedicalDocument {
+  return {
+    id: row.id,
+    conditionId: row.conditionId,
+    fileName: row.fileName,
+    title: row.title,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 const MEDICAL_CATEGORIES: MedicalCategory[] = [
@@ -121,6 +162,7 @@ export function MedicalSection({
   treeId,
   personId,
   editing,
+  canManagePrivacy,
   onSaved,
 }: {
   treeId: string;
@@ -128,6 +170,10 @@ export function MedicalSection({
   // Drawer-wide edit mode. Off = read-only: no add, no per-row edit or
   // delete. The list itself is always visible.
   editing: boolean;
+  // Owner/admin. Gates the document attachments entirely — not just the
+  // controls, the whole existence of them. The server enforces the same
+  // boundary, so this is presentation, not security.
+  canManagePrivacy: boolean;
   onSaved: () => void;
 }) {
   const t = useT();
@@ -136,6 +182,7 @@ export function MedicalSection({
   // one person's medical data can never appear under another's name.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [conditions, setConditions] = useState<DrawerMedicalCondition[]>([]);
+  const [documents, setDocuments] = useState<DrawerMedicalDocument[]>([]);
   // Which person the load failed for — an id rather than a boolean, so a
   // failure on one person can't be mistaken for a failure on the next.
   const [errorFor, setErrorFor] = useState<string | null>(null);
@@ -157,18 +204,35 @@ export function MedicalSection({
   const refetch = useCallback(async () => {
     const target = personId;
     try {
-      const res = await fetch(`/api/persons/${target}/medical`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const body = (await res.json()) as { conditions: DrawerMedicalCondition[] };
+      // Both lists, not just the conditions: this runs after a conflict,
+      // which means another admin changed something, and reloading only
+      // half of it can leave documents in state whose condition is gone.
+      const [condRes, docRes] = await Promise.all([
+        fetch(`/api/persons/${target}/medical`, { cache: "no-store" }),
+        canManagePrivacy
+          ? fetch(`/api/persons/${target}/medical-documents`, {
+              cache: "no-store",
+            })
+          : Promise.resolve(null),
+      ]);
+      if (!condRes.ok) return;
+      const body = (await condRes.json()) as {
+        conditions: DrawerMedicalCondition[];
+      };
       if (shownPersonRef.current !== target) return;
       setConditions(body.conditions ?? []);
       setLoadedFor(target);
+      if (docRes?.ok) {
+        const docBody = (await docRes.json()) as {
+          documents: DrawerMedicalDocument[];
+        };
+        if (shownPersonRef.current !== target) return;
+        setDocuments(docBody.documents ?? []);
+      }
     } catch {
       // Swallow — silent refetch.
     }
-  }, [personId]);
+  }, [personId, canManagePrivacy]);
 
   useEffect(() => {
     let cancelled = false;
@@ -177,6 +241,7 @@ export function MedicalSection({
     setPending(true);
     setEditingId(null);
     setDeleteError(null);
+    setDocuments([]);
     (async () => {
       try {
         const res = await fetch(`/api/persons/${personId}/medical`, {
@@ -198,10 +263,35 @@ export function MedicalSection({
         if (!cancelled) setPending(false);
       }
     })();
+
+    // Attachments are a second, independent request. Not part of the load
+    // above on purpose: a failure here must not blank the conditions list
+    // or raise the "medical data unavailable" banner — the conditions are
+    // the record, the documents are extra. Owner/admin only, and the
+    // endpoint enforces that itself; skipping the fetch for everyone else
+    // just avoids a guaranteed-empty round trip.
+    if (canManagePrivacy) {
+      (async () => {
+        try {
+          const res = await fetch(`/api/persons/${personId}/medical-documents`, {
+            cache: "no-store",
+          });
+          if (cancelled || !res.ok) return;
+          const body = (await res.json()) as {
+            documents: DrawerMedicalDocument[];
+          };
+          if (cancelled) return;
+          setDocuments(body.documents ?? []);
+        } catch {
+          // Silent: the condition rows simply show no attachments.
+        }
+      })();
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [personId, reloadKey]);
+  }, [personId, reloadKey, canManagePrivacy]);
 
   // Both are compared against personId rather than reset on every run:
   // clearing them at the top of the effect only takes effect a render
@@ -243,7 +333,37 @@ export function MedicalSection({
 
   function handleDeleted(id: string) {
     setConditions((prev) => prev.filter((x) => x.id !== id));
+    setDocuments((prev) => prev.filter((d) => d.conditionId !== id));
     setEditingId(null);
+  }
+
+  function handleDocSaved(row: MedicalDocumentRow) {
+    if (shownPersonRef.current !== personId) return;
+    setDocuments((prev) => {
+      const next = prev.filter((d) => d.id !== row.id);
+      next.push(rowToDrawerDocument(row));
+      // Same total order the RPC uses (created_at, id), so an optimistic
+      // insert lands where the next refetch would put it.
+      next.sort((a, b) =>
+        a.createdAt === b.createdAt
+          ? a.id < b.id
+            ? -1
+            : 1
+          : a.createdAt < b.createdAt
+            ? -1
+            : 1
+      );
+      return next;
+    });
+  }
+
+  function handleDocDeleted(id: string) {
+    // Guarded like every other mutation callback here. The filter is on a
+    // uuid so a stray call would be a no-op anyway, but the invariant this
+    // file states — nothing writes into a list belonging to a person who
+    // is no longer on screen — is worth keeping literally true.
+    if (shownPersonRef.current !== personId) return;
+    setDocuments((prev) => prev.filter((d) => d.id !== id));
   }
 
   function handleRowDelete(id: string) {
@@ -261,6 +381,16 @@ export function MedicalSection({
       if (shownPersonRef.current !== personId) return;
       if (result.ok || result.error === "not_found") {
         handleDeleted(id);
+      } else if (result.error === "conflict") {
+        // The 0049 trigger refused: documents are still attached. An
+        // owner/admin is looking at those documents and their delete
+        // buttons right now, so telling them to "ask an admin" would be
+        // absurd; an editor cannot see them at all and needs exactly that.
+        setDeleteError(
+          canManagePrivacy
+            ? t("medDocConditionHasDocumentsOwner")
+            : t("medDocConditionHasDocuments")
+        );
       } else {
         setDeleteError(result.message);
       }
@@ -334,6 +464,7 @@ export function MedicalSection({
                   treeId={treeId}
                   personId={personId}
                   condition={c}
+                  canManagePrivacy={canManagePrivacy}
                   onCancel={() => setEditingId(null)}
                   onSaved={(row) => handleSaved(row, c.id)}
                   onDeleted={() => handleDeleted(c.id)}
@@ -346,11 +477,17 @@ export function MedicalSection({
             ) : (
               <ConditionRow
                 key={c.id}
+                treeId={treeId}
+                personId={personId}
                 condition={c}
                 readOnly={!editing}
                 onEdit={() => setEditingId(c.id)}
                 onDelete={() => handleRowDelete(c.id)}
                 deleting={deletingId === c.id}
+                canManagePrivacy={canManagePrivacy}
+                documents={documents.filter((d) => d.conditionId === c.id)}
+                onDocSaved={handleDocSaved}
+                onDocDeleted={handleDocDeleted}
               />
             )
           )}
@@ -360,6 +497,7 @@ export function MedicalSection({
                 treeId={treeId}
                 personId={personId}
                 condition={null}
+                canManagePrivacy={canManagePrivacy}
                 onCancel={() => setEditingId(null)}
                 onSaved={(row) => handleSaved(row, null)}
                 onDeleted={() => setEditingId(null)}
@@ -377,18 +515,30 @@ export function MedicalSection({
 }
 
 function ConditionRow({
+  treeId,
+  personId,
   condition: c,
   readOnly,
   onEdit,
   onDelete,
   deleting,
+  canManagePrivacy,
+  documents,
+  onDocSaved,
+  onDocDeleted,
 }: {
+  treeId: string;
+  personId: string;
   condition: DrawerMedicalCondition;
   // Drawer is not in edit mode — show the row, hide its controls.
   readOnly?: boolean;
   onEdit: () => void;
   onDelete: () => void;
   deleting: boolean;
+  canManagePrivacy: boolean;
+  documents: DrawerMedicalDocument[];
+  onDocSaved: (row: MedicalDocumentRow) => void;
+  onDocDeleted: (id: string) => void;
 }) {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
@@ -471,7 +621,282 @@ function ConditionRow({
           <RelationDetailRow label={t("notes")} value={c.notes} />
         ) : null}
       </dl>
+
+      {canManagePrivacy ? (
+        <ConditionDocuments
+          treeId={treeId}
+          personId={personId}
+          conditionId={c.id}
+          documents={documents}
+          editing={!readOnly}
+          onSaved={onDocSaved}
+          onDeleted={onDocDeleted}
+        />
+      ) : null}
     </li>
+  );
+}
+
+// Attachments under one condition.
+//
+// The open link is a plain <a target="_blank">, never an <img> or an
+// <iframe>. /api/medical-docs answers a stale 2FA session with a 302 to
+// the challenge page, and a subresource fetch would swallow that redirect
+// and render a broken tile instead of asking for the code.
+function ConditionDocuments({
+  treeId,
+  personId,
+  conditionId,
+  documents,
+  editing,
+  onSaved,
+  onDeleted,
+}: {
+  treeId: string;
+  personId: string;
+  conditionId: string;
+  documents: DrawerMedicalDocument[];
+  editing: boolean;
+  onSaved: (row: MedicalDocumentRow) => void;
+  onDeleted: (id: string) => void;
+}) {
+  const t = useT();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  // busyId marks which document a rename or delete is working on;
+  // `uploading` is separate because an upload has no id yet. Between them
+  // the shared `pending` from useTransition never has to stand in for
+  // "which of the three things is running", which it cannot express.
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [titleDraft, setTitleDraft] = useState("");
+
+  // Every call below is wrapped, for the reason PhotoGallerySection spells
+  // out: a server action REJECTS outright on a dropped connection, a 500,
+  // or a stale action id after a deploy. Without the catch the spinner
+  // runs forever and nothing is ever shown — and on the upload path the
+  // input keeps the same file, so re-picking it fires no change event and
+  // the Attach button is dead until the drawer is reopened.
+  function upload(file: File) {
+    setError(null);
+    setUploading(true);
+    const form = new FormData();
+    // Deliberately the original bytes. compressImageForUpload() is used
+    // for the photo gallery and must not be used here — a re-encoded scan
+    // of a diagnosis is a different document.
+    form.set("file", file);
+    form.set("title", "");
+    startTransition(async () => {
+      try {
+        const result = await uploadMedicalDocument(
+          treeId,
+          personId,
+          conditionId,
+          form
+        );
+        if (result.ok) {
+          onSaved(result.document);
+        } else {
+          setError(result.message);
+        }
+      } catch {
+        setError(t("medDocActionFailed"));
+      } finally {
+        setUploading(false);
+      }
+    });
+  }
+
+  function saveTitle(doc: DrawerMedicalDocument) {
+    setError(null);
+    setBusyId(doc.id);
+    startTransition(async () => {
+      try {
+        const result = await updateMedicalDocument(
+          treeId,
+          doc.id,
+          doc.updatedAt,
+          { title: titleDraft }
+        );
+        if (result.ok) {
+          onSaved(result.document);
+          setRenamingId(null);
+        } else {
+          setError(result.message);
+        }
+      } catch {
+        setError(t("medDocActionFailed"));
+      } finally {
+        setBusyId(null);
+      }
+    });
+  }
+
+  function remove(id: string) {
+    setError(null);
+    setBusyId(id);
+    startTransition(async () => {
+      try {
+        const result = await deleteMedicalDocument(treeId, id);
+        if (result.ok || result.error === "not_found") {
+          onDeleted(id);
+          setConfirmingId(null);
+        } else {
+          setError(result.message);
+        }
+      } catch {
+        setError(t("medDocActionFailed"));
+      } finally {
+        setBusyId(null);
+      }
+    });
+  }
+
+  if (!editing && documents.length === 0) return null;
+
+  return (
+    <div className="mt-2 border-t border-neutral-100 pt-2">
+      <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-neutral-400">
+        {t("medDocsHeading")}
+      </p>
+
+      {documents.length > 0 ? (
+        <ul className="space-y-1">
+          {documents.map((d) => (
+            <li key={d.id} className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                {renamingId === d.id ? (
+                  <div className="flex items-center gap-1">
+                    <input
+                      value={titleDraft}
+                      onChange={(e) => setTitleDraft(e.target.value)}
+                      maxLength={200}
+                      aria-label={t("medDocTitleLabel")}
+                      className={inputCls}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => saveTitle(d)}
+                      disabled={pending}
+                      className={btnPrimaryCls}
+                    >
+                      {busyId === d.id ? (
+                        <Spinner size="xs" tone="white" label={t("saving")} />
+                      ) : null}
+                      {t("save")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRenamingId(null)}
+                      disabled={pending}
+                      className={btnSecondaryCls}
+                    >
+                      {t("cancel")}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <a
+                      href={`/api/medical-docs/${d.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={t("medDocOpen")}
+                      className="block truncate text-[12px] text-neutral-800 underline-offset-2 hover:underline"
+                    >
+                      {d.title ?? d.fileName}
+                    </a>
+                    <span className="text-[10px] text-neutral-400">
+                      {formatBytes(d.sizeBytes)}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {editing && renamingId !== d.id ? (
+                confirmingId === d.id ? (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="text-[10px] text-neutral-600">
+                      {t("medDocDeleteConfirm")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => remove(d.id)}
+                      disabled={pending}
+                      className="rounded bg-red-600 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-red-700 disabled:bg-red-300"
+                    >
+                      {busyId === d.id ? (
+                        <Spinner size="xs" tone="white" />
+                      ) : (
+                        t("yesDelete")
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingId(null)}
+                      disabled={pending}
+                      className="rounded border border-neutral-300 bg-white px-2 py-0.5 text-[10px] text-neutral-700 hover:bg-neutral-50"
+                    >
+                      {t("cancel")}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenamingId(d.id);
+                        setTitleDraft(d.title ?? "");
+                      }}
+                      title={t("medDocTitleLabel")}
+                      aria-label={t("medDocTitleLabel")}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+                    >
+                      <PencilIcon className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingId(d.id)}
+                      title={t("medDocDelete")}
+                      aria-label={t("medDocDelete")}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded text-neutral-400 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <TrashIcon className="h-3 w-3" />
+                    </button>
+                  </div>
+                )
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {editing ? (
+        <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-[11px] text-neutral-500 hover:text-neutral-800">
+          <PlusIcon className="h-3 w-3" />
+          {uploading ? t("saving") : t("medDocUpload")}
+          <input
+            type="file"
+            accept={DOCUMENT_ACCEPT}
+            disabled={uploading}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              // Cleared synchronously, before the action runs. Doing it
+              // after the await means a rejected upload leaves the same
+              // file selected, and picking it again fires no change event.
+              e.target.value = "";
+              if (f) upload(f);
+            }}
+            className="hidden"
+          />
+        </label>
+      ) : null}
+
+      {error ? (
+        <p className="mt-1 text-[10px] text-red-700">{error}</p>
+      ) : null}
+    </div>
   );
 }
 
@@ -479,6 +904,7 @@ function MedicalConditionForm({
   treeId,
   personId,
   condition,
+  canManagePrivacy,
   onCancel,
   onSaved,
   onDeleted,
@@ -487,6 +913,7 @@ function MedicalConditionForm({
   treeId: string;
   personId: string;
   condition: DrawerMedicalCondition | null;
+  canManagePrivacy: boolean;
   onCancel: () => void;
   onSaved: (row: MedicalConditionRow) => void;
   onDeleted: () => void;
@@ -538,6 +965,12 @@ function MedicalConditionForm({
       const result = await deleteMedicalCondition(treeId, condition.id);
       if (result.ok || result.error === "not_found") {
         onDeleted();
+      } else if (result.error === "conflict") {
+        setError(
+          canManagePrivacy
+            ? t("medDocConditionHasDocumentsOwner")
+            : t("medDocConditionHasDocuments")
+        );
       } else {
         setError(result.message);
       }

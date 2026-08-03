@@ -478,6 +478,7 @@ export function PersonDrawer({
           treeId={treeId}
           personId={person.id}
           editing={editing}
+          canManagePrivacy={canManagePrivacy}
           onSaved={() => setJustSaved(true)}
         />
         {/* Lazy-loaded per person like the two above, and mounted by the

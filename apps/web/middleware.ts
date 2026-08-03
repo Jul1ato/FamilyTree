@@ -30,6 +30,29 @@ function buildCsp(nonce: string): string {
   ].join("; ");
 }
 
+// The medical-document proxy serves a PDF or an image as the top-level
+// document, and the app CSP breaks that: Chrome renders PDFs through an
+// internal plugin that `object-src 'none'` blocks outright, so the tab
+// shows an empty frame with a console error and no way forward.
+//
+// The answer is a narrower policy for that one path, not no policy. This
+// one allows exactly the plugin and nothing else — no scripts, no
+// stylesheets, no network, no framing — which is a stricter document
+// policy than the app's own. Combined with the route's nosniff and its
+// server-side Content-Type allowlist, an unexpected payload still cannot
+// execute anything on our origin.
+const DOCUMENT_VIEWER_PATHS = [/^\/api\/medical-docs\//];
+
+const DOCUMENT_VIEWER_CSP = [
+  "default-src 'none'",
+  "object-src 'self'",
+  "img-src 'self' blob: data:",
+  "style-src 'unsafe-inline'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
 // Paths that handle their own auth freshness via ensureFreshSession()
 // inside the route/layout. Skipping updateSession() here saves the
 // supabase.auth.getUser() network round-trip (~50-150ms) on every
@@ -72,7 +95,13 @@ export async function middleware(request: NextRequest) {
   const response = skipSessionRefresh
     ? NextResponse.next({ request })
     : await updateSession(request);
-  response.headers.set("Content-Security-Policy", csp);
+  const isDocumentViewer = DOCUMENT_VIEWER_PATHS.some((r) =>
+    r.test(request.nextUrl.pathname)
+  );
+  response.headers.set(
+    "Content-Security-Policy",
+    isDocumentViewer ? DOCUMENT_VIEWER_CSP : csp
+  );
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");

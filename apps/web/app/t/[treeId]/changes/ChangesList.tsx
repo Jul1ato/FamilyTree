@@ -21,6 +21,7 @@ export interface ChangeRow {
     | "relation"
     | "life_event"
     | "medical_condition"
+    | "medical_document"
     | "photo"
     | "tree";
   entity_id: string | null;
@@ -173,6 +174,15 @@ function sentenceTemplate(row: ChangeRow, t: ReturnType<typeof useT>): string {
     if (action === "insert") return t("changesMedicalAdded");
     if (action === "delete") return t("changesMedicalRemoved");
     return t("changesMedicalUpdated");
+  }
+  // Only owners and admins ever receive these rows — list_tree_changes
+  // (0049) drops them for everyone else, because "added a document to
+  // Anna" is itself the medical fact. The sentence therefore never names
+  // the file, only that something was attached.
+  if (type === "medical_document") {
+    if (action === "insert") return t("changesMedDocAdded");
+    if (action === "delete") return t("changesMedDocRemoved");
+    return t("changesMedDocUpdated");
   }
   if (type === "tree") return t("changesImported");
 

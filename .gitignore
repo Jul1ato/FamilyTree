@@ -35,3 +35,5 @@ parse-report.json
 # Testing
 coverage/
 apps/web/lib/tree/pedigree-v3/__tests__/fixtures/julian-payload.json
+# Vercel CLI link metadata (project/org ids)
+.vercel
