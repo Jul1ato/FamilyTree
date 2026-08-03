@@ -132,6 +132,12 @@ export const treePayloadRateLimit = makeLimiter("api-tree-payload", 120, 60);
 export const personReadRateLimit = makeLimiter("api-person-read", 240, 60);
 export const personUpdateRateLimit = makeLimiter("api-person-update", 60, 60);
 export const profileLocaleRateLimit = makeLimiter("api-profile-locale", 10, 60);
+export const profileDigestRateLimit = makeLimiter("api-profile-digest", 10, 60);
+
+// Undo from the change feed. Half the person-update budget: every revert
+// is a full person write plus two log reads, and there is no legitimate
+// reason to undo more than a handful of edits a minute by hand.
+export const changeRevertRateLimit = makeLimiter("api-change-revert", 30, 60);
 
 // Gallery uploads. Generous enough to add a batch of photos to one
 // person in a sitting, tight enough that a scripted loop can't fill the

@@ -11,6 +11,8 @@ type Props = {
   email: string;
   provider: string;
   displayName: string | null;
+  /** Inverse of profiles.digest_opt_out — the checkbox reads positively. */
+  digestEnabled: boolean;
   // Server-rendered slot for the MFA section (which needs the
   // server-fetched factor list). null for OAuth users.
   mfaSlot?: React.ReactNode;
@@ -20,6 +22,7 @@ export function AccountClient({
   email,
   provider,
   displayName,
+  digestEnabled,
   mfaSlot,
 }: Props) {
   const t = useT();
@@ -100,6 +103,9 @@ export function AccountClient({
           </LangChip>
         </div>
       </Section>
+
+      {/* Weekly digest */}
+      <DigestSection initial={digestEnabled} />
 
       {/* Session */}
       <Section title={t("session")}>
@@ -350,6 +356,71 @@ function PasswordSection() {
         <p className="mt-2 text-xs text-emerald-700">{message}</p>
       ) : null}
       {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
+    </Section>
+  );
+}
+
+/**
+ * The only checkbox on this page — everything else is a chip, a text
+ * field or a button — so it's styled here rather than promoted to a
+ * shared control on the strength of one use.
+ *
+ * Optimistic: the box flips immediately and only rolls back if the save
+ * fails. A preference toggle that waits on a round-trip feels broken.
+ */
+function DigestSection({ initial }: { initial: boolean }) {
+  const t = useT();
+  const [enabled, setEnabled] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function toggle(next: boolean) {
+    setEnabled(next);
+    setError(null);
+    setSaving(true);
+    try {
+      const res = await fetch("/api/profile/digest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: next }),
+      });
+      // fetch follows redirects, so an expired session bounced to /login
+      // arrives as a 200 page of HTML. Only the route's own answer means
+      // the preference was actually stored.
+      const body = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+      if (!res.ok || body?.ok !== true) throw new Error("save failed");
+    } catch {
+      setEnabled(!next);
+      setError(t("accountDigestFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Section title={t("accountDigestTitle")}>
+      <label className="flex cursor-pointer items-start gap-2.5">
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={saving}
+          onChange={(e) => toggle(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
+        />
+        <span className="min-w-0">
+          <span className="block text-sm text-neutral-800">
+            {t("accountDigestLabel")}
+          </span>
+          <span className="mt-0.5 block text-xs text-neutral-500">
+            {t("accountDigestHint")}
+          </span>
+        </span>
+      </label>
+      {error ? (
+        <p role="status" className="mt-2 text-xs text-red-700">
+          {error}
+        </p>
+      ) : null}
     </Section>
   );
 }

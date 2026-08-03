@@ -51,6 +51,14 @@ export async function updateSession(request: NextRequest) {
     // not a user session. Must stay public or signup confirmation fails with
     // "Failed to reach hook after maximum retries".
     pathname.startsWith("/api/auth/") ||
+    // Weekly digest cron — a GitHub Actions curl with a Bearer secret and
+    // no cookie jar. A redirect here is silent: curl reports 307, the
+    // route never runs, and the week looks like a week with no changes.
+    pathname.startsWith("/api/cron/") ||
+    // Unsubscribe — followed from a mail client, which has no session and
+    // no way to get one. Bouncing it to /login would also copy the
+    // unsubscribe HMAC into the login URL.
+    pathname.startsWith("/api/digest/") ||
     pathname.startsWith("/invite/") ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico";
