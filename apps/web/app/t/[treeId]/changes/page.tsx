@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
-import { ChangesList, feedHref, type ChangeRow } from "./ChangesList";
+import { ChangesList, feedHref } from "./ChangesList";
+import type { ChangeRow } from "@/lib/changes/types";
 
 const PAGE_SIZE = 50;
 
@@ -38,7 +39,10 @@ function asTimestamp(v: string | string[] | undefined): string | null {
  * cheap enough to run per request.
  *
  * The RPC gates on membership itself (raising 42501 for outsiders), so
- * there is no service-role client here and no second membership probe.
+ * there is no service-role client here for the feed rows. The one
+ * membership query below is about the Revert button, not access: the
+ * role decides whether a row offers an undo at all. The revert route
+ * re-checks it, so this is presentation only.
  */
 export default async function ChangesPage({
   params,
@@ -59,15 +63,36 @@ export default async function ChangesPage({
   const beforeIdRaw = asUuid(sp.beforeId);
   const hasCursor = beforeRaw !== null && beforeIdRaw !== null;
 
-  const { data, error } = await db.rpc("list_tree_changes", {
-    p_tree_id: treeId,
-    p_person_id: person,
-    p_before_created: hasCursor ? beforeRaw : null,
-    p_before_id: hasCursor ? beforeIdRaw : null,
-    p_limit: PAGE_SIZE,
-  });
+  // Role only decides whether rows offer an undo — the layout has
+  // already established that this visitor is a member at all, and the
+  // revert route re-checks before it writes anything.
+  async function memberRole(): Promise<string | null> {
+    const {
+      data: { session },
+    } = await db.auth.getSession();
+    if (!session) return null;
+    const { data } = await db
+      .from("memberships")
+      .select("role")
+      .eq("tree_id", treeId)
+      .eq("user_id", session.user.id)
+      .maybeSingle();
+    return (data as { role?: string } | null)?.role ?? null;
+  }
+
+  const [{ data, error }, role] = await Promise.all([
+    db.rpc("list_tree_changes", {
+      p_tree_id: treeId,
+      p_person_id: person,
+      p_before_created: hasCursor ? beforeRaw : null,
+      p_before_id: hasCursor ? beforeIdRaw : null,
+      p_limit: PAGE_SIZE,
+    }),
+    memberRole(),
+  ]);
 
   const rows = (data ?? []) as ChangeRow[];
+  const canWrite = role === "owner" || role === "admin" || role === "editor";
 
   // A short page means we've reached the beginning of history. Only
   // build a cursor when a full page came back.
@@ -127,6 +152,7 @@ export default async function ChangesPage({
           rows={rows}
           personId={person}
           isFirstPage={!hasCursor}
+          canWrite={canWrite}
         />
       )}
 

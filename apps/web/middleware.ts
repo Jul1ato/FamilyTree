@@ -69,8 +69,18 @@ const DOCUMENT_VIEWER_CSP = [
 const AUTH_REFRESH_SKIP = [
   /^\/api\/trees\/[0-9a-f-]{36}\/payload\b/,
   /^\/api\/persons\/[0-9a-f-]{36}\b/,
+  // Undo from the change feed — same treatment as the person update it
+  // ultimately calls. It authenticates in-route and answers 403 for a
+  // signed-out caller; a redirect to /login would be followed by fetch()
+  // and come back as a 200 HTML page, which reads as "undo succeeded".
+  /^\/api\/changes\//,
   // Avatar proxy — authenticates in-route (ensureFreshSession + membership).
   /^\/api\/avatars\//,
+  // Cron and unsubscribe authenticate on a shared secret and an HMAC
+  // respectively. Neither carries a session cookie, so refreshing one is
+  // a guaranteed-useless round-trip on every call.
+  /^\/api\/cron\//,
+  /^\/api\/digest\//,
   /^\/t\/[0-9a-f-]{36}(\/|$)/,
   // /trees (list) and its sub-routes: the page handler owns its own
   // freshness via ensureFreshSession(). Skipping updateSession() here

@@ -4,49 +4,29 @@ import { Fragment, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useLocale, useT } from "@/lib/i18n/context";
 import {
-  eventKindLabel,
   readableDiff,
   relationKindLabel,
   EMPTY_VALUE,
 } from "@/lib/changes/field-labels";
-
-/** One row of list_tree_changes (migration 0047). */
-export interface ChangeRow {
-  id: string;
-  actor_id: string | null;
-  actor_name: string | null;
-  is_self: boolean;
-  entity_type:
-    | "person"
-    | "relation"
-    | "life_event"
-    | "medical_condition"
-    | "medical_document"
-    | "photo"
-    | "tree";
-  entity_id: string | null;
-  person_id: string | null;
-  person_name: string | null;
-  related_person_id: string | null;
-  related_person_name: string | null;
-  entity_label: string | null;
-  action: "insert" | "update" | "delete" | "import";
-  changes: Record<string, { o?: unknown; n?: unknown; changed?: boolean }> | null;
-  is_sensitive: boolean;
-  created_at: string;
-}
+import { actorName, sentenceLabel, sentenceTemplate } from "@/lib/changes/sentence";
+import { revertibleKeys } from "@/lib/changes/revert";
+import type { ChangeRow } from "@/lib/changes/types";
+import { RevertButton } from "./RevertButton";
 
 export function ChangesList({
   treeId,
   rows,
   personId,
   isFirstPage,
+  canWrite,
 }: {
   treeId: string;
   rows: ChangeRow[];
   /** Set when the feed is filtered to one person's history. */
   personId: string | null;
   isFirstPage: boolean;
+  /** Owner/admin/editor — decides whether rows offer a Revert button. */
+  canWrite: boolean;
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -109,6 +89,7 @@ export function ChangesList({
                     <Timestamp iso={row.created_at} />
                   </div>
                   <Details row={row} treeId={treeId} />
+                  <RowActions row={row} treeId={treeId} canWrite={canWrite} />
                 </div>
               </li>
             ))}
@@ -160,68 +141,10 @@ function Sentence({ row, treeId }: { row: ChangeRow; treeId: string }) {
   // Kept capitalised: it lands inside parentheses ("a life event
   // (Baptism)"), which sidesteps the article problem entirely — "a
   // alias event" and "a event event" were both reachable before.
-  const label =
-    row.entity_type === "life_event" ? eventKindLabel(row.entity_label, t) : "";
+  const label = sentenceLabel(row, t);
 
   const template = sentenceTemplate(row, t);
   return <>{fill(template, { actor, person, related, label })}</>;
-}
-
-function sentenceTemplate(row: ChangeRow, t: ReturnType<typeof useT>): string {
-  const { entity_type: type, action } = row;
-
-  if (type === "medical_condition") {
-    if (action === "insert") return t("changesMedicalAdded");
-    if (action === "delete") return t("changesMedicalRemoved");
-    return t("changesMedicalUpdated");
-  }
-  // Only owners and admins ever receive these rows — list_tree_changes
-  // (0049) drops them for everyone else, because "added a document to
-  // Anna" is itself the medical fact. The sentence therefore never names
-  // the file, only that something was attached.
-  if (type === "medical_document") {
-    if (action === "insert") return t("changesMedDocAdded");
-    if (action === "delete") return t("changesMedDocRemoved");
-    return t("changesMedDocUpdated");
-  }
-  if (type === "tree") return t("changesImported");
-
-  if (type === "person") {
-    if (action === "insert") return t("changesPersonInsert");
-    if (action === "delete") return t("changesPersonDelete");
-    return t("changesPersonUpdate");
-  }
-  if (type === "relation") {
-    // person1 is the CHILD on a parent_child edge (0001_init.sql), so
-    // the generic "linked {person} and {related}" states the
-    // relationship backwards. Say who became whose parent instead.
-    if (row.entity_label === "parent_child") {
-      if (action === "insert") return t("changesParentInsert");
-      if (action === "delete") return t("changesParentDelete");
-      return t("changesParentUpdate");
-    }
-    if (action === "insert") return t("changesRelationInsert");
-    if (action === "delete") return t("changesRelationDelete");
-    return t("changesRelationUpdate");
-  }
-  if (type === "life_event") {
-    // "other" has no useful label of its own — "a life event (Event)"
-    // reads like a bug. Drop the parenthetical for it.
-    const vague = !row.entity_label || row.entity_label === "other";
-    if (action === "insert") {
-      return vague ? t("changesEventInsertPlain") : t("changesEventInsert");
-    }
-    if (action === "delete") {
-      return vague ? t("changesEventDeletePlain") : t("changesEventDelete");
-    }
-    return vague ? t("changesEventUpdatePlain") : t("changesEventUpdate");
-  }
-  if (type === "photo") {
-    if (action === "insert") return t("changesPhotoInsert");
-    if (action === "delete") return t("changesPhotoDelete");
-    return t("changesPhotoUpdate");
-  }
-  return t("changesGeneric");
 }
 
 /**
@@ -238,14 +161,6 @@ function fill(template: string, nodes: Record<string, ReactNode>): ReactNode[] {
     }
     return part ? <Fragment key={i}>{part}</Fragment> : null;
   });
-}
-
-function actorName(row: ChangeRow, t: ReturnType<typeof useT>): string {
-  if (row.is_self) return t("changesYou");
-  if (row.actor_name) return row.actor_name;
-  // actor_id survives the account; it's only nulled when the auth user
-  // is deleted outright.
-  return row.actor_id ? t("changesSomeone") : t("changesFormerMember");
 }
 
 function PersonRef({
@@ -366,6 +281,52 @@ function Details({ row, treeId }: { row: ChangeRow; treeId: string }) {
         </span>
       ))}
     </div>
+  );
+}
+
+// ─── Row actions ──────────────────────────────────────────────────────
+
+/**
+ * Undo affordance under a row. Only person edits are revertible in v1:
+ * a delete already has its Trash link, and relation/life-event diffs
+ * store names where the write path needs ids.
+ *
+ * The check runs client-side purely to decide what to draw — the route
+ * re-derives the same set from the log row before it writes anything.
+ */
+function RowActions({
+  row,
+  treeId,
+  canWrite,
+}: {
+  row: ChangeRow;
+  treeId: string;
+  canWrite: boolean;
+}) {
+  if (!canWrite) return null;
+  if (row.entity_type !== "person" || row.action !== "update") return null;
+  if (row.is_sensitive || !row.person_id) return null;
+
+  const fields = revertibleKeys(row.changes);
+  if (fields.length === 0) return null;
+
+  // notes/avatar_path are logged as "changed", never with their old
+  // value, so a revert can't restore them — say so before the click
+  // rather than leaving the reader to notice afterwards.
+  //
+  // Keyed on the marker itself, not on "some field was dropped": other
+  // things get dropped too (an unmapped column, a clipped value), and
+  // blaming those on notes and photos would be a plain untruth.
+  const partial = Object.values(row.changes ?? {}).some(
+    (entry) => (entry as { changed?: boolean } | null)?.changed === true
+  );
+
+  return (
+    <RevertButton
+      treeId={treeId}
+      changeId={row.id}
+      partial={partial}
+    />
   );
 }
 

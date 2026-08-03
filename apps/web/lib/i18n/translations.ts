@@ -709,6 +709,57 @@ const en = {
   changesDeletedRestoreHint: "Find it in the trash",
   changesToday: "Today",
   changesYesterday: "Yesterday",
+  // Undo. Deliberately "put back" rather than "revert": the audience is
+  // a family, not a team of engineers, and the feed is the only place
+  // most of them will ever meet the word.
+  changesRevert: "Undo this change",
+  changesRevertConfirm: "Put the earlier values back?",
+  changesRevertCancel: "Cancel",
+  changesRevertPending: "Undoing…",
+  changesRevertFailed: "Couldn't undo this change. Try again.",
+  changesRevertConflict:
+    "Someone has edited these fields again since. Reload the history and undo the newest change first.",
+  changesRevertForbidden: "You don't have permission to undo this change.",
+  changesRevertNoEffect:
+    "This one can't be undone on its own: a death date always means deceased, so the status won't change while the date is there. Remove the death date first.",
+  changesRevertAlready: "This change has already been undone.",
+  changesRevertPersonGone:
+    "This person has since been deleted. Restore them from the trash first.",
+  changesRevertTooFast: "That's a lot of undoing at once. Wait a minute and try again.",
+  changesRevertDone: "Undone.",
+  changesRevertPartialNote:
+    "Notes and photos aren't stored in the history, so those stay as they are.",
+
+  // ── Weekly digest email ──
+  // Rendered on a cron with no browser and no cookie, so every string
+  // here is resolved from profiles.locale rather than the UI language.
+  digestSubject: "{tree}: {count} changes this week",
+  digestSubjectSingle: "{tree}: one change this week",
+  digestHeadline: "This week in {tree}",
+  digestIntro: "Here's what your family changed over the past week.",
+  digestCounts: "{added} added · {edited} edited · {removed} removed",
+  digestActors: "Most active: {names}",
+  digestMore: "…and {count} more changes",
+  digestMoreSingle: "…and one more change",
+  digestCta: "Open the full history",
+  digestUnsubscribe: "Turn these emails off",
+  digestFooter:
+    "You're getting this because you're a member of {tree}. One email a week, only when something changed.",
+  digestUnsubConfirmTitle: "Turn off the weekly digest?",
+  digestUnsubConfirmBody:
+    "You'll stop getting the weekly summary of changes. Everything else about your account stays as it is.",
+  digestUnsubConfirmButton: "Yes, turn it off",
+  digestUnsubTitle: "Weekly digest turned off",
+  digestUnsubBody:
+    "You won't get the weekly summary any more. You can turn it back on from your account settings whenever you like.",
+  digestUnsubInvalidTitle: "That link didn't work",
+  digestUnsubInvalidBody:
+    "The unsubscribe link is incomplete or has been altered. Open your account settings to change the setting there instead.",
+  accountDigestTitle: "Weekly digest",
+  accountDigestLabel: "Email me a weekly summary of changes",
+  accountDigestHint:
+    "One email on Monday morning per tree, and only in weeks when something actually changed.",
+  accountDigestFailed: "Couldn't save that. Try again.",
   // Relation kinds — mirrors the relation_kind enum (migration 0001).
   relKindPartner: "Partners",
   relKindParentChild: "Parent and child",
@@ -1424,6 +1475,53 @@ const nl: TranslationDict = {
   changesDeletedRestoreHint: "Te vinden in de prullenbak",
   changesToday: "Vandaag",
   changesYesterday: "Gisteren",
+  changesRevert: "Deze wijziging ongedaan maken",
+  changesRevertConfirm: "De eerdere gegevens terugzetten?",
+  changesRevertCancel: "Annuleren",
+  changesRevertPending: "Bezig…",
+  changesRevertFailed: "Ongedaan maken is niet gelukt. Probeer het opnieuw.",
+  changesRevertConflict:
+    "Deze gegevens zijn daarna opnieuw aangepast. Ververs de geschiedenis en maak eerst de nieuwste wijziging ongedaan.",
+  changesRevertForbidden:
+    "Je hebt geen rechten om deze wijziging ongedaan te maken.",
+  changesRevertNoEffect:
+    "Deze kan niet los ongedaan gemaakt worden: een overlijdensdatum betekent altijd overleden, dus de status verandert niet zolang die datum er staat. Haal eerst de overlijdensdatum weg.",
+  changesRevertAlready: "Deze wijziging is al ongedaan gemaakt.",
+  changesRevertPersonGone:
+    "Deze persoon is daarna verwijderd. Zet hem of haar eerst terug uit de prullenbak.",
+  changesRevertTooFast:
+    "Dat zijn er veel achter elkaar. Wacht een minuut en probeer het opnieuw.",
+  changesRevertDone: "Ongedaan gemaakt.",
+  changesRevertPartialNote:
+    "Notities en foto's staan niet in de geschiedenis; die blijven zoals ze nu zijn.",
+
+  digestSubject: "{tree}: {count} wijzigingen deze week",
+  digestSubjectSingle: "{tree}: één wijziging deze week",
+  digestHeadline: "Deze week in {tree}",
+  digestIntro: "Dit heeft je familie de afgelopen week aangepast.",
+  digestCounts: "{added} toegevoegd · {edited} bijgewerkt · {removed} verwijderd",
+  digestActors: "Meest actief: {names}",
+  digestMore: "…en nog {count} wijzigingen",
+  digestMoreSingle: "…en nog één wijziging",
+  digestCta: "Bekijk de hele geschiedenis",
+  digestUnsubscribe: "Deze e-mails uitzetten",
+  digestFooter:
+    "Je krijgt dit omdat je lid bent van {tree}. Eén e-mail per week, alleen als er iets veranderd is.",
+  digestUnsubConfirmTitle: "Wekelijkse samenvatting uitzetten?",
+  digestUnsubConfirmBody:
+    "Je krijgt de wekelijkse samenvatting dan niet meer. Verder verandert er niets aan je account.",
+  digestUnsubConfirmButton: "Ja, zet hem uit",
+  digestUnsubTitle: "Wekelijkse samenvatting uitgezet",
+  digestUnsubBody:
+    "Je krijgt de wekelijkse samenvatting niet meer. Je kunt hem altijd weer aanzetten bij je accountinstellingen.",
+  digestUnsubInvalidTitle: "Deze link werkt niet",
+  digestUnsubInvalidBody:
+    "De afmeldlink is onvolledig of aangepast. Pas de instelling aan bij je accountinstellingen.",
+  accountDigestTitle: "Wekelijkse samenvatting",
+  accountDigestLabel: "Stuur me elke week een samenvatting van de wijzigingen",
+  accountDigestHint:
+    "Eén e-mail op maandagochtend per stamboom, en alleen in weken waarin er echt iets is veranderd.",
+  accountDigestFailed: "Opslaan is niet gelukt. Probeer het opnieuw.",
   relKindPartner: "Partners",
   relKindParentChild: "Ouder en kind",
   relKindLivesWith: "Samenwonend",
