@@ -190,6 +190,15 @@ export default async function TreeLayout({
           >
             {t("navHealth")}
           </Link>
+          {/* No prefetch={true} here, unlike its neighbours: this page
+              is deliberately uncached and runs list_tree_changes per
+              request, and the link sits in the viewport on every page
+              in the tree — a full RSC prefetch would fire that query on
+              essentially every page view. The default still prefetches
+              as far as loading.tsx. */}
+          <Link href={`/t/${treeId}/changes`} className="hover:text-neutral-900">
+            {t("navChanges")}
+          </Link>
           <Link
             href={`/t/${treeId}/trash`}
             className="hover:text-neutral-900"

@@ -135,6 +135,7 @@ export async function createTreeFromHzb(
   try {
     const svc = serviceSupabase();
     const report = await seedTreeFromParse(svc, treeId, parsed);
+    await recordImportInChangeLog(svc, treeId, user.id, report);
     revalidatePath("/trees");
     return { ok: true, treeId, report, elapsedMs: Date.now() - t0 };
   } catch (err) {
@@ -148,5 +149,46 @@ export async function createTreeFromHzb(
       error: "unknown",
       message: "Import failed. The file may be corrupted or unsupported.",
     };
+  }
+}
+
+// The change_log trigger (migration 0047) deliberately ignores every
+// service-role write, or a 13k-person import would land 13k rows in the
+// history feed. That leaves a tree whose history starts out blank with
+// no explanation of where the people came from, so write the one row
+// the trigger skipped: "Julian imported this tree — 12,892 people".
+//
+// Best-effort, exactly like recordAuthEvent: an audit row must never be
+// the reason a successful import reports failure.
+async function recordImportInChangeLog(
+  svc: ReturnType<typeof serviceSupabase>,
+  treeId: string,
+  userId: string,
+  report: SeedReport
+): Promise<void> {
+  try {
+    const { data: profile } = await svc
+      .from("profiles")
+      .select("display_name")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const { error } = await svc.from("change_log").insert({
+      tree_id: treeId,
+      actor_id: userId,
+      actor_name: profile?.display_name || null,
+      entity_type: "tree",
+      entity_id: treeId,
+      action: "import",
+      changes: {
+        persons: report.personsInserted,
+        relations: report.relationsInserted,
+      },
+    });
+    if (error) {
+      logger.warn({ err: error, treeId }, "change_log import row insert failed");
+    }
+  } catch (err) {
+    logger.warn({ err, treeId }, "change_log import row write threw");
   }
 }
