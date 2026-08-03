@@ -628,14 +628,14 @@ function TimelineSection({
           <div className="text-xs text-neutral-400">{t("noEventsYet")}</div>
         )
       ) : (
-        <ol className="divide-y divide-neutral-100">
+        <ol className="space-y-1">
           {events.map((e) =>
             // Relation-linked rows (divorce, church wedding, banns,
             // marriage witness — visible since migration 0045) belong to
             // the couple, not to this person. They render read-only and
             // are edited from the Relations section instead.
             editing && editingId === e.id && !e.relationId ? (
-              <li key={e.id} className="py-2">
+              <li key={e.id} className="py-1">
                 <LifeEventForm
                   treeId={treeId}
                   personId={personId}
@@ -662,7 +662,7 @@ function TimelineSection({
             )
           )}
           {editingId === "__new__" ? (
-            <li className="py-2">
+            <li className="py-1">
               <LifeEventForm
                 treeId={treeId}
                 personId={personId}
@@ -703,72 +703,78 @@ function TimelineRow({
 }) {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
+
+  // Same card as a relation and a condition: the event names itself on
+  // the first line, and every other fact arrives with its own label.
+  // The old row put the year in a narrow monospace column and ran
+  // everything else together with dots — "Doop · Kolobrzeg (Polen)" —
+  // so a place, a profession and a free-text note were all just items
+  // in a run, and the reader had to infer which was which.
+  const rows = timelineFacts(e, t);
+
   return (
-    <li className="flex items-start gap-2 py-2 text-xs text-neutral-700">
-      <span className="w-14 shrink-0 pt-1.5 text-right font-mono text-[11px] text-neutral-500">
-        {timelineDateCell(e)}
-      </span>
-      <div className="min-w-0 flex-1 pt-1">
-        <span className="font-medium text-neutral-800">
+    <li className="rounded-md border border-neutral-200 px-2 py-1 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 flex-1 break-words pt-0.5 text-neutral-900">
           {eventKindLabel(e.kind, t)}
+          {e.isPrimary ? (
+            <span className="ml-1.5 rounded bg-neutral-200 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
+              {t("primaryBadge")}
+            </span>
+          ) : null}
         </span>
-        {e.relationOtherPersonName ? (
-          <span className="ml-1 text-neutral-600">
-            {t("eventWithPartner", { name: e.relationOtherPersonName })}
-          </span>
-        ) : null}
-        {e.isPrimary ? (
-          <span className="ml-1 rounded bg-neutral-200 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
-            {t("primaryBadge")}
-          </span>
-        ) : null}
-        {timelineDetails(e) ? (
-          <span className="ml-1 text-neutral-600">
-            {timelineDetails(e)}
-          </span>
-        ) : null}
+        {readOnly ? null : confirming ? (
+          <div className="flex shrink-0 items-center gap-1 pt-0.5">
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={deleting}
+              className="rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300"
+            >
+              {deleting ? <Spinner size="xs" tone="white" /> : t("yesDelete")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              disabled={deleting}
+              className="rounded border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+            >
+              {t("cancel")}
+            </button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
+            <button
+              type="button"
+              onClick={onEdit}
+              title={t("editEventTitle")}
+              aria-label={t("editEventTitle")}
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+            >
+              <PencilIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              title={t("deleteEventTitle")}
+              aria-label={t("deleteEventTitle")}
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
+            >
+              <TrashIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </div>
-      {readOnly ? null : confirming ? (
-        <div className="flex shrink-0 items-center gap-1 pt-0.5">
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={deleting}
-            className="rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300"
-          >
-            {deleting ? <Spinner size="xs" tone="white" /> : t("yesDelete")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirming(false)}
-            disabled={deleting}
-            className="rounded border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
-          >
-            {t("cancel")}
-          </button>
-        </div>
-      ) : (
-        <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
-          <button
-            type="button"
-            onClick={onEdit}
-            title={t("editEventTitle")}
-            aria-label={t("editEventTitle")}
-            className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
-          >
-            <PencilIcon className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirming(true)}
-            title={t("deleteEventTitle")}
-            aria-label={t("deleteEventTitle")}
-            className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
-          >
-            <TrashIcon className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+
+      {/* An event with nothing but a kind gets no rule under its title —
+          the border would promise facts that aren't there. */}
+      {rows.length ? (
+        <dl className="mt-1.5 divide-y divide-neutral-100 border-t border-neutral-100 pt-0.5">
+          {rows.map((r) => (
+            <RelationDetailRow key={r.label} label={r.label} value={r.value} />
+          ))}
+        </dl>
+      ) : null}
     </li>
   );
 }
@@ -1117,33 +1123,49 @@ function eventKindLabel(
   }
 }
 
-// Year column content. Renders as a single year for point-in-time
-// events and as "YYYY–YYYY" for ranges (DATUM_2 diverges from DATUM).
-// Falls back to an em-dash when neither is known.
-function timelineDateCell(e: DrawerLifeEvent): string {
-  const y1 = yearOf(e.eventDate);
-  const y2 = yearOf(e.eventDateEnd ?? null);
-  if (y1 && y2 && y1 !== y2) return `${y1}–${y2}`;
-  return y1 ?? y2 ?? "—";
-}
+// The event's facts, in the order they read best, each one carrying the
+// same label the editor uses for that field. Different event kinds lean
+// on different fields, so rather than branching per kind we list
+// whatever is filled in — the labels are what keep a profession, a
+// residence and a free-text note apart, which is the job the old
+// dot-separated run left to the reader.
+function timelineFacts(
+  e: DrawerLifeEvent,
+  t: ReturnType<typeof useT>
+): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  const push = (label: string, value: string | null | undefined) => {
+    if (value) rows.push({ label, value });
+  };
 
-// Free-text detail composed from the event's rich fields. Different
-// event kinds lean on different fields, but rather than branching per
-// kind we just concatenate what's there — matches how Haza itself
-// renders these rows.
-function timelineDetails(e: DrawerLifeEvent): string | null {
-  const parts: string[] = [];
-  if (e.profession) parts.push(e.profession);
-  // Address: when both area (OMGEVING) and house number are present
-  // combine them; otherwise use whichever is there.
-  const address = [e.area, e.houseNumber].filter(Boolean).join(" ");
-  if (address && address !== e.residence) parts.push(address);
-  if (e.residence) parts.push(e.residence);
+  // Both dates go through the same formatter as the person card, so a
+  // year-only event reads "1998" rather than "1998-00-00". The end date
+  // is only worth a row when it actually diverges (DATUM_2 is often a
+  // copy of DATUM).
+  const date = formatDateEuropean(e.eventDate);
+  const endDate = formatDateEuropean(e.eventDateEnd ?? null);
+  push(t("eventDateStart"), date);
+  if (endDate !== date) push(t("eventDateEnd"), endDate);
+
   const place = e.placeName ?? e.placeText;
-  if (place && place !== e.residence) parts.push(place);
-  if (e.specification) parts.push(e.specification);
-  if (e.info) parts.push(e.info);
-  return parts.length ? `· ${parts.join(" · ")}` : null;
+  push(t("eventPlaceLabel"), place);
+  push(t("eventAreaLabel"), e.area);
+  push(t("eventHouseNumberLabel"), e.houseNumber);
+  // Skipped when it just repeats the place — with its own label it
+  // wouldn't be confusing, only redundant, and the card is short.
+  if (e.residence !== place) push(t("eventResidenceLabel"), e.residence);
+  push(t("eventProfessionLabel"), e.profession);
+  if (e.ageAtEvent != null) {
+    rows.push({ label: t("eventAgeLabel"), value: String(e.ageAtEvent) });
+  }
+  // Relation-linked events (a divorce, a church wedding, banns) name the
+  // other half of the couple. It used to trail the kind as "with X",
+  // which read as part of the event's name.
+  push(t("eventPartnerLabel"), e.relationOtherPersonName);
+  push(t("eventSpecificationLabel"), e.specification);
+  push(t("eventInfoLabel"), e.info);
+
+  return rows;
 }
 
 function ReadView({
