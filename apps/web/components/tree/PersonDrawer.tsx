@@ -1225,7 +1225,7 @@ function ReadView({
           </div>
         ) : null}
         <dl className="overflow-hidden rounded-lg border border-neutral-200">
-          <Row label={t("fullName")} value={person.name} />
+          <Row always label={t("fullName")} value={person.name} />
           <Row label={t("firstName")} value={person.firstName} />
           <Row label={t("middleName")} value={person.middleName} />
           <Row label={t("surname")} value={person.surname} />
@@ -1234,7 +1234,11 @@ function ReadView({
           <Row label={t("death")} value={formatDateEuropean(person.death) ?? ""} />
           <Row label={t("deathPlace")} value={person.deathPlace ?? ""} />
           {burial ? (
+            // `always`: the row only exists when a burial event does, and
+            // an undated, placeless burial is still worth knowing about.
+            // Dropping it would delete the only trace of that event here.
             <Row
+              always
               label={
                 burial.kind === "cremation" ? t("crematedLabel") : t("buriedLabel")
               }
@@ -1249,7 +1253,7 @@ function ReadView({
                 .join(" · ")}
             />
           ) : null}
-          <Row label={t("status")} value={statusLabel()} />
+          <Row always label={t("status")} value={statusLabel()} />
         </dl>
         {/* Notes are free text and can run to paragraphs — a truncating
             one-line row would hide most of it, so it gets its own block.
@@ -1274,10 +1278,28 @@ function ReadView({
   );
 }
 
-// One line of the record card. Empty values still render a dimmed dash
-// rather than disappearing — in genealogy "we don't know" is itself
-// information, and a silently missing row reads as "not a field here".
-function Row({ label, value }: { label: string; value: string }) {
+// One line of the record card. A field nobody filled in doesn't get a
+// row: on a living person the death block was three dashes deep, and
+// "Overlijdensplaats —" tells the reader nothing the empty
+// "Overlijden" above it didn't. The edit form still lists every field
+// whether or not it holds anything, so a blank one stays discoverable —
+// that is where you go to fill it in, and it is the answer to the worry
+// that a missing row reads as "not a field here".
+//
+// `always` keeps a row that must not vanish: the name the card is about,
+// the living/deceased status, and a burial we know happened but can't
+// date. Those few still show the dimmed dash, because there the absence
+// is the fact.
+function Row({
+  label,
+  value,
+  always,
+}: {
+  label: string;
+  value: string;
+  always?: boolean;
+}) {
+  if (!value && !always) return null;
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-neutral-100 px-3 py-1.5 last:border-b-0">
       <dt className="shrink-0 text-xs text-neutral-500">{label}</dt>
