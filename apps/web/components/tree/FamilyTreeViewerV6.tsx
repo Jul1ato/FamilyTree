@@ -2348,10 +2348,16 @@ function BackTrail({
 // One segmented control, not three slabs. All four buttons answer the
 // same question ("I've lost my place"), so they read as one cluster
 // with a single border and a single shadow instead of three competing
-// ones. The two actions carry icons rather than the words "Centreren"
-// and "Passend maken", which set the width of the old row and parked
-// two labels permanently on top of the tree — the words live on as the
-// tooltip and the accessible name.
+// ones.
+//
+// The two actions are spelled out. A crosshair and a corner-bracket
+// frame were tried here and read as decoration: neither one says
+// "centre on this person" or "fit the whole tree" to someone who hasn't
+// already learned the icon, and a tooltip only helps a reader who
+// suspected there was something to hover. The words cost width — this
+// is the widest thing floating over the canvas — but width is the
+// cheaper price. Only the zoom stepper stays glyph-only, where − and +
+// are unambiguous.
 function ViewportControls({
   scaleDisplay,
   onCenter,
@@ -2376,27 +2382,21 @@ function ViewportControls({
       onClick={(e) => e.stopPropagation()}
       className="absolute bottom-4 right-4 flex h-8 items-stretch overflow-hidden rounded-lg border border-neutral-200 bg-white/90 text-[12px] shadow-sm backdrop-blur-sm"
     >
-      <ViewportButton
-        onClick={onCenter}
-        label={t("toolbarCenter")}
-        title={t("toolbarCenterTitle")}
-      >
-        {/* Crosshair — "put the person in view back in the middle". */}
-        <path d="M8 1.5v2.3M8 12.2v2.3M1.5 8h2.3M12.2 8h2.3" />
-        <circle cx="8" cy="8" r="3.1" />
-      </ViewportButton>
-      <ViewportButton
-        onClick={onFit}
-        label={t("toolbarFit")}
-        title={t("toolbarFitTitle")}
-      >
-        {/* Corner brackets — "fit the whole thing in the frame". */}
-        <path d="M5.8 2H2v3.8M10.2 2H14v3.8M14 10.2V14h-3.8M2 10.2V14h3.8" />
-      </ViewportButton>
+      <ViewportTextButton onClick={onCenter} title={t("toolbarCenterTitle")}>
+        {t("toolbarCenter")}
+      </ViewportTextButton>
 
-      {/* Inset so the divider separates the two groups without drawing a
-          full-height line through the control. */}
-      <span aria-hidden="true" className="my-1.5 w-px bg-neutral-200" />
+      {/* Every seam gets a hairline, inset so it separates without
+          drawing a full-height line through the control. The two word
+          segments need it most: side by side and undivided, "Centreren
+          Passend maken" reads as one run of text rather than as two
+          buttons. */}
+      <ViewportSeam />
+      <ViewportTextButton onClick={onFit} title={t("toolbarFitTitle")}>
+        {t("toolbarFit")}
+      </ViewportTextButton>
+
+      <ViewportSeam />
 
       <ViewportButton onClick={onZoomOut} label={t("zoomOut")}>
         <path d="M3.6 8h8.8" />
@@ -2419,11 +2419,42 @@ function ViewportControls({
   );
 }
 
-// One segment of the floating viewport control. Icon-only, so the label
-// has to reach assistive tech some other way: `label` is the short name
-// ("Centreren") and becomes the accessible name, while `title` — when
-// the action needs more than a name — is the sentence that explains it
-// on hover. Without `title` the label does both jobs.
+function ViewportSeam() {
+  return <span aria-hidden="true" className="my-1.5 w-px shrink-0 bg-neutral-200" />;
+}
+
+// Shared by both segment shapes so a hover in the middle of the control
+// doesn't look different from a hover at either end.
+const viewportSegmentCls =
+  "flex shrink-0 items-center justify-center text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900";
+
+// A segment that says what it does. The visible word is the accessible
+// name, so there's no aria-label to keep in sync with it; `title` is the
+// longer sentence, which is a bonus for whoever hovers rather than the
+// only way to find out what the button is.
+function ViewportTextButton({
+  onClick,
+  title,
+  children,
+}: {
+  onClick: () => void;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={`${viewportSegmentCls} whitespace-nowrap px-2.5`}
+    >
+      {children}
+    </button>
+  );
+}
+
+// An icon segment, used only for − and +. `label` is the accessible
+// name, since the glyph carries none.
 function ViewportButton({
   onClick,
   label,
@@ -2441,7 +2472,7 @@ function ViewportButton({
       onClick={onClick}
       aria-label={label}
       title={title ?? label}
-      className="flex w-8 shrink-0 items-center justify-center text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900"
+      className={`${viewportSegmentCls} w-8`}
     >
       <svg
         aria-hidden="true"
