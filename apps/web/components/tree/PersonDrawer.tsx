@@ -461,35 +461,34 @@ export function PersonDrawer({
         {/* Timeline and medical were previously duplicated — one copy
             inside ReadView, another inside EditForm, each with its own
             fetch and its own row state. The drawer owns them once now,
-            so switching modes no longer remounts them. */}
-        <div className="border-t border-neutral-100">
-          <TimelineSection
-            treeId={treeId}
-            personId={person.id}
-            personEvents={personEvents}
-            editing={editing}
-            onSaved={() => setJustSaved(true)}
-          />
-        </div>
-        <div className="border-t border-neutral-100">
-          <MedicalSection
-            treeId={treeId}
-            personId={person.id}
-            editing={editing}
-            onSaved={() => setJustSaved(true)}
-          />
-        </div>
+            so switching modes no longer remounts them.
+
+            Each of the three draws its own top rule. They hide
+            themselves when they have nothing to show and the drawer is
+            in read mode, and a wrapper div here would survive that as a
+            hairline across the panel with no section under it. */}
+        <TimelineSection
+          treeId={treeId}
+          personId={person.id}
+          personEvents={personEvents}
+          editing={editing}
+          onSaved={() => setJustSaved(true)}
+        />
+        <MedicalSection
+          treeId={treeId}
+          personId={person.id}
+          editing={editing}
+          onSaved={() => setJustSaved(true)}
+        />
         {/* Lazy-loaded per person like the two above, and mounted by the
             drawer rather than by ReadView/EditForm so switching modes
             doesn't remount it and re-fetch the gallery. */}
-        <div className="border-t border-neutral-100">
-          <PhotoGallerySection
-            treeId={treeId}
-            personId={person.id}
-            editing={editing}
-            onSaved={() => setJustSaved(true)}
-          />
-        </div>
+        <PhotoGallerySection
+          treeId={treeId}
+          personId={person.id}
+          editing={editing}
+          onSaved={() => setJustSaved(true)}
+        />
         <RelationsSection
           treeId={treeId}
           person={person}
@@ -502,12 +501,23 @@ export function PersonDrawer({
           onSaved={() => setJustSaved(true)}
         />
 
-        {/* Who changed what on this person, newest first. Sits at the
-            very bottom because it's a "how did we get here" question,
-            asked after reading the record itself. */}
+        {/* The two "elsewhere" links. Both sit at the very bottom
+            because both are asked after reading the record itself.
+
+            The health report used to hang off the medical section, which
+            now hides itself when the person has no conditions — and the
+            report is about their *ancestors*, so that is exactly when it
+            matters most. Down here it is in one place regardless of what
+            the sections above decided to show. */}
         <div className="border-t border-neutral-100 px-4 py-2">
           {/* block + py-1.5 rather than inline-block: at 11px an inline
               link is a ~15px-tall tap target on a phone. */}
+          <Link
+            href={`/t/${treeId}/health/${person.id}`}
+            className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
+          >
+            {t("viewHealthReport")} <span aria-hidden>→</span>
+          </Link>
           <Link
             href={`/t/${treeId}/changes?person=${person.id}`}
             className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
@@ -560,6 +570,12 @@ function TimelineSection({
   );
 
   if (loadedFor !== personId) return null;
+  // Nothing recorded, nobody editing: no section at all. A header over
+  // "No life events yet." spends two lines of a 360px drawer saying
+  // nothing. Edit mode still shows it — the dashed Add button is where
+  // you go to record the first one, so the section stays discoverable
+  // exactly where it can be acted on.
+  if (!editing && events.length === 0 && editingId === null) return null;
 
   function handleSaved(row: LifeEventRow, replacingId: string | null) {
     applySaved(row, replacingId);
@@ -589,7 +605,10 @@ function TimelineSection({
   const showAddButton = editing && editingId !== "__new__";
 
   return (
-    <section className="px-4 pt-3 pb-4">
+    // The rule lives on the section, not on a wrapper in the drawer: a
+    // section that hides itself would otherwise leave its wrapper behind
+    // as a stray hairline.
+    <section className="border-t border-neutral-100 px-4 pt-3 pb-4">
       <SectionHeader
         action={
           showAddButton ? (
@@ -615,18 +634,16 @@ function TimelineSection({
       ) : null}
 
       {events.length === 0 && editingId !== "__new__" ? (
-        editing ? (
-          <button
-            type="button"
-            onClick={() => setEditingId("__new__")}
-            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
-          >
-            <PlusIcon className="h-3.5 w-3.5" />
-            {t("addEvent")}
-          </button>
-        ) : (
-          <div className="text-xs text-neutral-400">{t("noEventsYet")}</div>
-        )
+        // Only reachable in edit mode — read mode with an empty list
+        // returned null above.
+        <button
+          type="button"
+          onClick={() => setEditingId("__new__")}
+          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+        >
+          <PlusIcon className="h-3.5 w-3.5" />
+          {t("addEvent")}
+        </button>
       ) : (
         <ol className="space-y-1">
           {events.map((e) =>
