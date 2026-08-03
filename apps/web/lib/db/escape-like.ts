@@ -16,11 +16,18 @@
  *              ("Schiedam\", "Den Haag \") did exactly that.
  *
  * One caveat, deliberate: a literal `*` cannot be expressed through PostgREST
- * at all. We send `\*`, PostgREST rewrites it to `\%`, and Postgres reads that
- * as a literal `%`. So a name containing `*` is neutralised — it can never act
- * as a wildcard — but it may match the wrong literal. Callers therefore treat
- * an ilike result as a *candidate set* and confirm the match in JS; see
+ * at all. Its rewrite is not escape-aware — we send `\*`, it becomes `\%`, and
+ * Postgres reads that as a literal `%`. So for a name containing `*` the
+ * escaped pattern both **misses the row it meant** and **may match an
+ * unrelated row** whose name has a `%` in the same position. It is still worth
+ * escaping: the star can then never act as a wildcard. But an ilike result is
+ * a *candidate set*, never an answer — callers confirm the match in JS, and
+ * skip the ilike entirely for names containing `*`, where it cannot help. See
  * findPlaceIdByName in the person actions.
+ *
+ * Escaping is NOT idempotent — each pass adds a layer, and a twice-escaped
+ * string matches the escape characters literally. Apply it exactly once, at
+ * the call site that builds the pattern.
  */
 export function escapeLike(s: string): string {
   return s.replace(/[\\%_*]/g, "\\$&");
