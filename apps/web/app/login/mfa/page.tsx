@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
+import { sanitizeAppPath } from "@/lib/auth/post-auth-destination";
 import { MfaChallengeForm } from "./MfaChallengeForm";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,14 @@ export default async function MfaChallengePage({
 }: {
   searchParams: Promise<{ next?: string; error?: string; force?: string }>;
 }) {
-  const { next = "/trees", error, force } = await searchParams;
+  const { next: rawNext = "/trees", error, force } = await searchParams;
+  // Both redirect() calls below send the browser to `next` verbatim, so an
+  // unsanitized value here is an open redirect on a page that exists to
+  // ask for a 2FA code — the ideal shape for a phishing link. The value
+  // was already sanitized on the POST side (mfaVerifyChallenge →
+  // resolvePostAuthDestination); this closes the GET side. Same helper,
+  // so the two paths agree on what a safe destination is.
+  const next = sanitizeAppPath(rawNext);
   const t = await getT();
 
   const db = await createSupabaseServerClient();

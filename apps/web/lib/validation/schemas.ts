@@ -107,6 +107,13 @@ export const PersonPhotoEditsSchema = z.object({
   dateTaken: z.string().max(100),
 });
 
+// Medical document metadata. Only the title is editable — the file name,
+// type and size are properties of the uploaded bytes, and the bytes are
+// never replaced in place (a new version is a new document).
+export const MedicalDocumentEditsSchema = z.object({
+  title: z.string().max(200),
+});
+
 export const CreateInviteSchema = z.object({
   treeId: z.string().uuid(),
   role:   ROLE_ENUM,

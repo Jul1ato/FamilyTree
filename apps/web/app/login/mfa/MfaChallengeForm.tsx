@@ -24,7 +24,17 @@ export function MfaChallengeForm({ factorId, next }: Props) {
     startTransition(async () => {
       const result = await mfaVerifyChallenge(factorId, code, next);
       if (result.ok) {
-        router.replace(result.redirectTo ?? next);
+        const dest = result.redirectTo ?? next;
+        // A destination under /api is not a page: the router would issue
+        // an RSC fetch for it, get a PDF back, and throw — after the
+        // server had already decrypted the file for a response nobody
+        // sees. A real navigation is what the user asked for anyway; they
+        // arrived here from a new tab that was showing their document.
+        if (dest.startsWith("/api/")) {
+          window.location.assign(dest);
+          return;
+        }
+        router.replace(dest);
         router.refresh();
       } else {
         setError(result.message);

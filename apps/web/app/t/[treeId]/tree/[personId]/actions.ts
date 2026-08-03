@@ -10,10 +10,11 @@ import {
   RelationDetailsSchema,
   MedicalConditionEditsSchema,
   PersonPhotoEditsSchema,
+  MedicalDocumentEditsSchema,
   type MedicalCategory,
   type RelationDetails,
 } from "@/lib/validation/schemas";
-import { photoUploadRateLimit } from "@/lib/ratelimit";
+import { photoUploadRateLimit, medicalDocUploadRateLimit } from "@/lib/ratelimit";
 import logger from "@/lib/logger";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -293,14 +294,22 @@ export async function deletePerson(
     };
   }
 
-  const { error: auditErr } = await db.from("deletion_audit").insert({
-    tree_id: treeId,
-    original_person_id: personId,
-    person_name: personRow.name ?? "",
-    person_snapshot: personRow,
-    relations_snapshot: relationRows ?? [],
-    photos_snapshot: photoRows ?? [],
-  });
+  // .select().single() so the medical snapshot below has an audit id to
+  // hang off. Safe to read back: deletion_audit's select policy is
+  // member-wide (0004:40-45), so every caller who may insert may also see
+  // the row they just wrote.
+  const { data: auditInserted, error: auditErr } = await db
+    .from("deletion_audit")
+    .insert({
+      tree_id: treeId,
+      original_person_id: personId,
+      person_name: personRow.name ?? "",
+      person_snapshot: personRow,
+      relations_snapshot: relationRows ?? [],
+      photos_snapshot: photoRows ?? [],
+    })
+    .select("id")
+    .single();
   if (auditErr) {
     // Refuse to delete if we can't snapshot — better to fail than to
     // silently lose the ability to restore. RLS denial becomes 42501.
@@ -318,6 +327,111 @@ export async function deletePerson(
     };
   }
 
+  // Medical rows cascade with the person exactly like relations and
+  // photos do, and until now nothing snapshotted them: a soft delete
+  // silently destroyed every condition and, from 0049, stranded every
+  // encrypted document in the bucket. They go into a SIDE table rather
+  // than a column on deletion_audit, because that table is readable by
+  // any member of the tree — a conditions snapshot there would publish
+  // deleted people's diagnoses to every viewer.
+  //
+  // Service role on both halves, and deliberately so: the caller may be
+  // an editor, who can delete a person but cannot read (or write) their
+  // medical data. Authorization is not being skipped — the persons
+  // delete below is still the caller's own, under their own RLS. This
+  // only lets the app take a snapshot on their behalf.
+  const auditId = (auditInserted as { id: string }).id;
+  // Service role, not the caller's client: 0035 restricts deletion_audit
+  // DELETE to the tree OWNER, so an editor rolling back their own
+  // half-finished delete would silently remove zero rows and leave a
+  // trash entry offering to "restore" a person who was never deleted.
+  const rollbackAudit = async () => {
+    const { serviceSupabase } = await import("@/lib/supabase/service");
+    const { error } = await serviceSupabase()
+      .from("deletion_audit")
+      .delete()
+      .eq("id", auditId);
+    if (error) {
+      logger.error(
+        { err: error, treeId, personId, auditId },
+        "deletePerson could not roll back its audit row"
+      );
+    }
+  };
+  //
+  // Everything from here to the persons delete is wrapped: serviceSupabase()
+  // THROWS synchronously when SUPABASE_SERVICE_ROLE_KEY is unset, and an
+  // uncaught throw at this point rejects the action with the audit row
+  // already written — a trash entry offering to restore a person who is
+  // still in the tree.
+  try {
+    const { serviceSupabase } = await import("@/lib/supabase/service");
+    const svc = serviceSupabase();
+    const [
+      { data: conditionRows, error: cErr },
+      { data: documentRows, error: dErr },
+    ] = await Promise.all([
+      svc
+        .from("medical_conditions")
+        .select("*")
+        .eq("tree_id", treeId)
+        .eq("person_id", personId),
+      svc
+        .from("medical_documents")
+        .select("*")
+        .eq("tree_id", treeId)
+        .eq("person_id", personId),
+    ]);
+    if (cErr || dErr) {
+      await rollbackAudit();
+      logger.error(
+        { err: cErr ?? dErr, treeId, personId },
+        "deletePerson could not read medical rows for the snapshot"
+      );
+      return {
+        ok: false,
+        error: "unknown",
+        message: "Could not snapshot medical records before delete.",
+      };
+    }
+    // Only write a side row when there is something to preserve — an
+    // empty snapshot is a row that says nothing and still has to be read
+    // by every purge and every trash operation for the rest of time.
+    if ((conditionRows ?? []).length > 0 || (documentRows ?? []).length > 0) {
+      const { error: sideErr } = await svc.from("deletion_audit_medical").insert({
+        audit_id: auditId,
+        tree_id: treeId,
+        conditions_snapshot: conditionRows ?? [],
+        documents_snapshot: documentRows ?? [],
+      });
+      if (sideErr) {
+        // Refuse the delete, same stance as the audit insert above: losing
+        // the ability to restore is worse than refusing to delete.
+        await rollbackAudit();
+        logger.error(
+          { err: sideErr, treeId, personId },
+          "deletePerson could not write the medical snapshot"
+        );
+        return {
+          ok: false,
+          error: "unknown",
+          message: "Could not snapshot medical records before delete.",
+        };
+      }
+    }
+  } catch (err) {
+    await rollbackAudit();
+    logger.error(
+      { err, treeId, personId },
+      "deletePerson could not reach the service client for the medical snapshot"
+    );
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Could not snapshot medical records before delete.",
+    };
+  }
+
   const { error, count } = await db
     .from("persons")
     .delete({ count: "exact" })
@@ -325,6 +439,10 @@ export async function deletePerson(
     .eq("tree_id", treeId);
 
   if (error) {
+    // The snapshot outlived the delete it was taken for. Left in place it
+    // is a trash entry offering to restore a person who is still in the
+    // tree — and now one carrying a medical snapshot too.
+    await rollbackAudit();
     if (error.code === "42501") {
       return {
         ok: false,
@@ -336,12 +454,11 @@ export async function deletePerson(
   }
   if ((count ?? 0) === 0) {
     // Person vanished between our snapshot and delete — race. Drop the
-    // now-useless audit row to keep the trash clean.
-    await db
-      .from("deletion_audit")
-      .delete()
-      .eq("original_person_id", personId)
-      .is("restored_at", null);
+    // now-useless audit row to keep the trash clean. By id, not by
+    // original_person_id: the same person can have older trash entries
+    // from a previous delete-and-restore cycle, and those are still
+    // legitimate history.
+    await rollbackAudit();
     return {
       ok: false,
       error: "not_found",
@@ -444,6 +561,66 @@ export async function restorePerson(
     }
   }
 
+  // 1c) Put the medical record back. Conditions first, then documents —
+  //      the composite FK means a document cannot exist without its
+  //      condition. The encrypted objects were never removed by the soft
+  //      delete, so re-inserting the rows against their original paths
+  //      makes the attachments openable again.
+  //
+  //      Service role for the same reason deletePerson uses it: an editor
+  //      may restore a person without being allowed to read their medical
+  //      data. Best-effort and logged, like the gallery — aborting here
+  //      would leave the person half-restored with no edges.
+  {
+    const { serviceSupabase } = await import("@/lib/supabase/service");
+    const svc = serviceSupabase();
+    const { data: side, error: sideErr } = await svc
+      .from("deletion_audit_medical")
+      .select("conditions_snapshot, documents_snapshot")
+      .eq("audit_id", auditId)
+      .maybeSingle();
+    if (sideErr) {
+      logger.error(
+        { err: sideErr, treeId, auditId },
+        "restorePerson could not read the medical snapshot"
+      );
+    } else if (side) {
+      const conditionSnap =
+        (side.conditions_snapshot as Array<Record<string, unknown>> | null) ?? [];
+      const documentSnap =
+        (side.documents_snapshot as Array<Record<string, unknown>> | null) ?? [];
+      let conditionsBack = true;
+      if (conditionSnap.length > 0) {
+        const { error: condErr } = await svc
+          .from("medical_conditions")
+          .upsert(conditionSnap, { onConflict: "id", ignoreDuplicates: true });
+        if (condErr) {
+          conditionsBack = false;
+          logger.error(
+            { err: condErr, treeId, auditId },
+            "restorePerson could not restore medical conditions"
+          );
+        }
+      }
+      // Skipped rather than attempted-and-failed when the conditions
+      // didn't come back: the composite FK guarantees the documents
+      // cannot land, and a second log line about a foreign-key violation
+      // buries the one that says what actually went wrong. The side row
+      // is left in place either way, so the record survives for a retry.
+      if (documentSnap.length > 0 && conditionsBack) {
+        const { error: docErr } = await svc
+          .from("medical_documents")
+          .upsert(documentSnap, { onConflict: "id", ignoreDuplicates: true });
+        if (docErr) {
+          logger.error(
+            { err: docErr, treeId, auditId },
+            "restorePerson could not restore medical documents"
+          );
+        }
+      }
+    }
+  }
+
   // 2) Re-insert relations. Skip any whose other endpoint no longer
   //    exists. Do one round-trip to check existence of all referenced
   //    persons, then bulk insert the survivable ones.
@@ -485,10 +662,7 @@ export async function restorePerson(
     if (relErr) {
       // Rare — we could leave the person re-created but without edges.
       // Return partial success so the UI can explain.
-      await db
-        .from("deletion_audit")
-        .update({ restored_at: new Date().toISOString() })
-        .eq("id", auditId);
+      await markAuditRestored(treeId, auditId);
       revalidateTag(`trash:${treeId}`);
       revalidateTag(`dashboard:${treeId}`);
       return {
@@ -499,10 +673,7 @@ export async function restorePerson(
     }
   }
 
-  await db
-    .from("deletion_audit")
-    .update({ restored_at: new Date().toISOString() })
-    .eq("id", auditId);
+  await markAuditRestored(treeId, auditId);
 
   revalidateTag(`trash:${treeId}`);
   revalidateTag(`dashboard:${treeId}`);
@@ -511,6 +682,33 @@ export async function restorePerson(
     personId: audit.original_person_id as string,
     skippedRelations,
   };
+}
+
+/**
+ * Stamp restored_at on a trash entry whose person is now back in the tree.
+ *
+ * Service role, and checked. This used to be a fire-and-forget UPDATE
+ * through the caller's client, which is a worse idea than it looks:
+ * deletion_audit_update (0029:80-91) is memberships-only, and a row left
+ * with restored_at NULL describes a person who is demonstrably alive.
+ * emptyTrash then treats that row as doomed and — since this change set
+ * gave it the power to remove objects — deletes the photos and encrypted
+ * documents of a person whose rows are still live. The restore itself was
+ * already authorized under the caller's own RLS; this is bookkeeping
+ * about it, and it has to land.
+ */
+async function markAuditRestored(treeId: string, auditId: string): Promise<void> {
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const { error, count } = await serviceSupabase()
+    .from("deletion_audit")
+    .update({ restored_at: new Date().toISOString() }, { count: "exact" })
+    .eq("id", auditId);
+  if (error || (count ?? 0) === 0) {
+    logger.error(
+      { err: error, treeId, auditId },
+      "restorePerson could not stamp restored_at — the trash entry still reads as unrestored"
+    );
+  }
 }
 
 // Forget a single trash entry forever. The person row was already removed
@@ -579,11 +777,23 @@ export async function deleteAuditPermanently(
     .eq("tree_id", treeId)
     .is("restored_at", null)
     .maybeSingle();
-  const photoPaths = (
-    (auditRow?.photos_snapshot as Array<{ storage_path?: string }> | null) ?? []
-  )
-    .map((p) => p.storage_path)
-    .filter((p): p is string => typeof p === "string" && p.length > 0);
+  const photoPaths = collectStoragePaths(auditRow?.photos_snapshot);
+
+  // Same read, one table over: the medical side row cascades away with
+  // the audit row, so this is the last moment anything knows which
+  // encrypted blobs belonged to this person. 0049's retention purge
+  // deliberately refuses to touch these rows precisely so that this
+  // owner-only, fresh-2FA path is the only thing that can release them.
+  let docPaths: string[] = [];
+  if (auditRow) {
+    const { serviceSupabase } = await import("@/lib/supabase/service");
+    const { data: side } = await serviceSupabase()
+      .from("deletion_audit_medical")
+      .select("documents_snapshot")
+      .eq("audit_id", auditId)
+      .maybeSingle();
+    docPaths = collectStoragePaths(side?.documents_snapshot);
+  }
 
   const { error, count } = await db
     .from("deletion_audit")
@@ -620,21 +830,113 @@ export async function deleteAuditPermanently(
   // of the person they just purged. Ownership and a fresh TOTP were both
   // verified above, so this is authorization the app has already done,
   // not authorization it is skipping.
-  if (photoPaths.length > 0) {
+  if (photoPaths.length > 0 || docPaths.length > 0) {
     const { serviceSupabase } = await import("@/lib/supabase/service");
-    const { error: removeErr } = await serviceSupabase()
-      .storage.from(PHOTO_BUCKET)
-      .remove(photoPaths);
-    if (removeErr) {
-      logger.error(
-        { err: removeErr, treeId, auditId },
-        "deleteAuditPermanently left orphaned photo objects"
-      );
+    const svc = serviceSupabase();
+    if (photoPaths.length > 0) {
+      const { error: removeErr } = await svc.storage
+        .from(PHOTO_BUCKET)
+        .remove(photoPaths);
+      if (removeErr) {
+        logger.error(
+          { err: removeErr, treeId, auditId },
+          "deleteAuditPermanently left orphaned photo objects"
+        );
+      }
+    }
+    if (docPaths.length > 0) {
+      const { error: removeErr } = await svc.storage
+        .from(MEDICAL_DOC_BUCKET)
+        .remove(docPaths);
+      if (removeErr) {
+        logger.error(
+          { err: removeErr, treeId, auditId },
+          "deleteAuditPermanently left orphaned medical document objects"
+        );
+      }
     }
   }
 
   revalidateTag(`trash:${treeId}`);
   return { ok: true };
+}
+
+/**
+ * Pull storage_path values out of a snapshot column.
+ *
+ * The snapshots are jsonb written from whole table rows, so a bad or
+ * hand-edited entry can be anything at all; anything that isn't a
+ * non-empty string is dropped rather than handed to storage.remove().
+ */
+/**
+ * Read every row of a query, a page at a time.
+ *
+ * PostgREST truncates any response at `max_rows` (1000, set in
+ * supabase/config.toml) and says nothing about it. That is fine for a
+ * list the user is scrolling and dangerous for a list that decides which
+ * files to delete.
+ */
+async function readAllPages<T>(
+  page: (from: number, to: number) => Promise<T[]>
+): Promise<T[]> {
+  const SIZE = 1000;
+  const out: T[] = [];
+  for (let from = 0; ; from += SIZE) {
+    const rows = await page(from, from + SIZE - 1);
+    out.push(...rows);
+    if (rows.length < SIZE) return out;
+    // Runaway guard: 100k paths is far past anything real, and an
+    // endless loop here would hold a serverless function open.
+    if (out.length >= 100_000) return out;
+  }
+}
+
+/**
+ * Remove from `paths` any object a live row in `table` still references.
+ * Queried in chunks so the `in(...)` filter can't blow the URL length.
+ */
+async function dropLivePaths(
+  svc: SupabaseClient,
+  table: "person_photos" | "medical_documents",
+  treeId: string,
+  paths: string[]
+): Promise<string[]> {
+  if (paths.length === 0) return paths;
+  const live = new Set<string>();
+  for (let i = 0; i < paths.length; i += 100) {
+    const chunk = paths.slice(i, i + 100);
+    const { data, error } = await svc
+      .from(table)
+      .select("storage_path")
+      .eq("tree_id", treeId)
+      .in("storage_path", chunk);
+    if (error) {
+      // Fail safe, not open: if we can't prove a path is dead, don't
+      // delete it. An orphaned object costs pennies; a deleted live one
+      // is gone.
+      logger.error(
+        { err: error, treeId, table },
+        "emptyTrash could not verify which objects are still referenced"
+      );
+      return [];
+    }
+    for (const row of data ?? []) {
+      const p = (row as { storage_path?: unknown }).storage_path;
+      if (typeof p === "string") live.add(p);
+    }
+  }
+  return paths.filter((p) => !live.has(p));
+}
+
+function collectStoragePaths(snapshot: unknown): string[] {
+  if (!Array.isArray(snapshot)) return [];
+  return snapshot
+    .map((row) =>
+      row && typeof row === "object"
+        ? (row as { storage_path?: unknown }).storage_path
+        : null
+    )
+    .filter((p): p is string => typeof p === "string" && p.length > 0);
 }
 
 // Wipe every unrestored trash entry for a tree in a single round-trip.
@@ -688,6 +990,70 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
     };
   }
 
+  // Collect the objects this purge is about to make unreachable, before
+  // the rows carrying their paths go. The `restored_at is null` filter
+  // matches the DELETE below exactly, and matching it is the whole point:
+  // a restored entry's photos and documents are referenced by live rows
+  // again, so reading those snapshots too would delete files that are
+  // still in use.
+  //
+  // Read in pages, not in one shot: PostgREST caps a response at
+  // `max_rows = 1000` (supabase/config.toml), while the DELETE below is
+  // uncapped. A single select would collect paths for the first thousand
+  // entries, delete all of them, and strand the rest of the bytes with no
+  // row left naming them.
+  let doomedRows: Array<{ id: string; photos_snapshot: unknown }>;
+  try {
+    doomedRows = await readAllPages(async (from, to) => {
+      const { data, error } = await db
+        .from("deletion_audit")
+        .select("id, photos_snapshot")
+        .eq("tree_id", treeId)
+        .is("restored_at", null)
+        .order("id", { ascending: true })
+        .range(from, to);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as Array<{ id: string; photos_snapshot: unknown }>;
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
+
+  let photoPaths = doomedRows.flatMap((r) => collectStoragePaths(r.photos_snapshot));
+  let docPaths: string[] = [];
+  if (doomedRows.length > 0) {
+    const { serviceSupabase } = await import("@/lib/supabase/service");
+    const svc = serviceSupabase();
+    // Fetched by tree and filtered here rather than with `.in(ids)`: a
+    // thousand uuids in a PostgREST query string is a 36 KB URL.
+    const doomedIds = new Set(doomedRows.map((r) => r.id));
+    const sideRows = await readAllPages(async (from, to) => {
+      const { data } = await svc
+        .from("deletion_audit_medical")
+        .select("audit_id, documents_snapshot")
+        .eq("tree_id", treeId)
+        .order("audit_id", { ascending: true })
+        .range(from, to);
+      return (data ?? []) as Array<{ audit_id: string; documents_snapshot: unknown }>;
+    });
+    docPaths = sideRows
+      .filter((r) => doomedIds.has(r.audit_id))
+      .flatMap((r) => collectStoragePaths(r.documents_snapshot));
+
+    // Last line of defence before anything irreversible: drop any path a
+    // LIVE row still points at. Reaching this state needs a trash entry
+    // that says "not restored" about a person who is — which
+    // markAuditRestored() now works hard to prevent — but the cost of
+    // being wrong here is a permanently unopenable medical document, so
+    // the cheap check earns its place.
+    photoPaths = await dropLivePaths(svc, "person_photos", treeId, photoPaths);
+    docPaths = await dropLivePaths(svc, "medical_documents", treeId, docPaths);
+  }
+
   const { error, count } = await db
     .from("deletion_audit")
     .delete({ count: "exact" })
@@ -703,6 +1069,37 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
       };
     }
     return { ok: false, error: "unknown", message: error.message };
+  }
+
+  // Rows first, bytes second — the order deleteAuditPermanently uses, for
+  // the same reason. Until 0049 this function removed no objects at all,
+  // so emptying the trash left every purged person's photos billing
+  // forever; that is fixed here alongside the documents.
+  if (photoPaths.length > 0 || docPaths.length > 0) {
+    const { serviceSupabase } = await import("@/lib/supabase/service");
+    const svc = serviceSupabase();
+    if (photoPaths.length > 0) {
+      const { error: removeErr } = await svc.storage
+        .from(PHOTO_BUCKET)
+        .remove(photoPaths);
+      if (removeErr) {
+        logger.error(
+          { err: removeErr, treeId },
+          "emptyTrash left orphaned photo objects"
+        );
+      }
+    }
+    if (docPaths.length > 0) {
+      const { error: removeErr } = await svc.storage
+        .from(MEDICAL_DOC_BUCKET)
+        .remove(docPaths);
+      if (removeErr) {
+        logger.error(
+          { err: removeErr, treeId },
+          "emptyTrash left orphaned medical document objects"
+        );
+      }
+    }
   }
 
   revalidateTag(`trash:${treeId}`);
@@ -1869,7 +2266,7 @@ export type DeleteMedicalConditionResult =
   | { ok: true }
   | {
       ok: false;
-      error: "forbidden" | "not_found" | "unknown";
+      error: "forbidden" | "not_found" | "conflict" | "unknown";
       message: string;
     };
 
@@ -1891,6 +2288,22 @@ export async function deleteMedicalCondition(
         ok: false,
         error: "forbidden",
         message: "You don't have permission to delete this condition.",
+      };
+    }
+    // The 0049 trigger refuses to let the composite FK cascade take
+    // attached documents down with the condition. The caller may well be
+    // an editor who cannot see that those documents exist, so the client
+    // renders a neutral i18n message rather than this string — it is here
+    // for logs, not for the drawer.
+    if (
+      error.code === "P0001" &&
+      (error.message ?? "").includes("condition_has_documents")
+    ) {
+      return {
+        ok: false,
+        error: "conflict",
+        message:
+          "This condition has documents attached. Remove them first, or ask an admin.",
       };
     }
     return { ok: false, error: "unknown", message: error.message };
@@ -2348,6 +2761,434 @@ export async function reorderPersonPhotos(
       error: "forbidden",
       message: "You don't have permission to reorder these photos.",
     };
+  }
+
+  return { ok: true };
+}
+
+// ─── Medical documents (per-condition attachments) ────────────────────
+//
+// Files hanging off one medical condition — the diagnosis PDF under the
+// ADHD row. The most sensitive thing the app stores, so this block is
+// deliberately stricter than the photo trio above:
+//
+//   * Owner/admin only, enforced by RLS (0049) and by the storage
+//     policies. Uploads and deletes go through the USER client so those
+//     policies actually fire; the only service-role touches are the
+//     download proxy and the trash paths, both of which document why.
+//   * The bytes are AES-256-GCM sealed before they ever reach Supabase.
+//     The bucket holds ciphertext; the key never leaves the server env.
+//   * Original bytes, no compression. compressImageForUpload() is right
+//     for a photo album and wrong for a medical record — a re-encoded
+//     scan is a different document.
+
+const MEDICAL_DOC_BUCKET = "medical-docs";
+
+export interface MedicalDocumentEdits {
+  title: string;
+}
+
+export interface MedicalDocumentRow {
+  id: string;
+  conditionId: string;
+  fileName: string;
+  title: string | null;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+async function readMedicalDocumentRow(
+  db: SupabaseClient,
+  id: string
+): Promise<MedicalDocumentRow | null> {
+  const { data } = await db
+    .from("medical_documents")
+    .select(
+      "id, condition_id, file_name, title, mime_type, size_bytes, created_at, updated_at"
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) return null;
+  const row = data as Record<string, unknown>;
+  const title = typeof row.title === "string" ? row.title : "";
+  return {
+    id: row.id as string,
+    conditionId: row.condition_id as string,
+    fileName: row.file_name as string,
+    title: title === "" ? null : title,
+    mimeType: row.mime_type as string,
+    sizeBytes: (row.size_bytes as number | null) ?? 0,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+  };
+}
+
+export type UploadMedicalDocumentResult =
+  | { ok: true; document: MedicalDocumentRow }
+  | {
+      ok: false;
+      error: "validation" | "forbidden" | "rate_limited" | "unknown";
+      message: string;
+    };
+
+export async function uploadMedicalDocument(
+  treeId: string,
+  personId: string,
+  conditionId: string,
+  formData: FormData
+): Promise<UploadMedicalDocumentResult> {
+  // treeId and personId are interpolated into the storage key, and all
+  // three reach RLS as uuids. A non-uuid makes the storage policies
+  // evaluate 'foo'::uuid and raise 22P02, surfacing as a 500 with a raw
+  // Postgres error in it.
+  if (
+    !UUID_RE.test(treeId) ||
+    !UUID_RE.test(personId) ||
+    !UUID_RE.test(conditionId)
+  ) {
+    return {
+      ok: false,
+      error: "validation",
+      message: "Invalid tree, person or condition id.",
+    };
+  }
+
+  const file = formData.get("file") as File | null;
+  if (!file || file.size === 0) {
+    return { ok: false, error: "validation", message: "No file provided." };
+  }
+
+  const {
+    MAX_DOCUMENT_BYTES,
+    isAllowedDocumentMimeType,
+    CURRENT_KEY_VERSION,
+    getMedicalDocsKey,
+    encryptMedicalDoc,
+    sanitizeStoredFileName,
+  } = await import("@/lib/crypto/medical-docs");
+
+  if (file.size > MAX_DOCUMENT_BYTES) {
+    return { ok: false, error: "validation", message: "File too large (max 4 MB)." };
+  }
+  if (!isAllowedDocumentMimeType(file.type)) {
+    return {
+      ok: false,
+      error: "validation",
+      message: "Only PDF, JPEG, PNG or WebP files are allowed.",
+    };
+  }
+
+  const parsed = MedicalDocumentEditsSchema.safeParse({
+    title: String(formData.get("title") ?? ""),
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "validation",
+      message: parsed.error.issues[0].message,
+    };
+  }
+
+  // The browser's file name is user data: it can contain slashes, control
+  // characters, or 4 KB of padding. It never touches the storage key, but
+  // it is stored and later echoed in a response header, so it is reduced
+  // to something the DB CHECK will accept before it goes anywhere.
+  const fileName = sanitizeStoredFileName(file.name ?? "");
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return { ok: false, error: "forbidden", message: "You must be signed in." };
+  }
+  const { success: rlOk } = await medicalDocUploadRateLimit.limit(user.id);
+  if (!rlOk) {
+    return {
+      ok: false,
+      error: "rate_limited",
+      message: "Too many uploads in a row. Wait a minute and try again.",
+    };
+  }
+
+  // Always .bin: the bucket only ever holds ciphertext, and an extension
+  // advertising the plaintext type would tell anyone who could list the
+  // bucket that this person has a scan rather than a letter.
+  const storagePath = `${treeId}/${personId}/doc-${Date.now()}-${crypto
+    .randomUUID()
+    .slice(0, 8)}.bin`;
+
+  // Key read and sealing happen before the upload, not after: an
+  // unconfigured key throws, and failing here leaves nothing behind.
+  // Doing it later would mean bytes in a bucket with no row.
+  let sealed: Buffer;
+  try {
+    const key = getMedicalDocsKey(CURRENT_KEY_VERSION);
+    sealed = encryptMedicalDoc(
+      key,
+      Buffer.from(await file.arrayBuffer()),
+      storagePath
+    );
+  } catch (err) {
+    logger.error({ err, treeId, personId }, "uploadMedicalDocument could not encrypt");
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Document storage is not configured. Contact the tree owner.",
+    };
+  }
+
+  const { error: uploadErr } = await db.storage
+    .from(MEDICAL_DOC_BUCKET)
+    .upload(storagePath, sealed, {
+      contentType: "application/octet-stream",
+      upsert: false,
+    });
+
+  if (uploadErr) {
+    if ((uploadErr as { statusCode?: string }).statusCode === "403") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to add documents for this person.",
+      };
+    }
+    logger.error(
+      { err: uploadErr, treeId, personId },
+      "uploadMedicalDocument storage failed"
+    );
+    return { ok: false, error: "unknown", message: uploadErr.message };
+  }
+
+  const { data: inserted, error: insertErr } = await db
+    .from("medical_documents")
+    .insert({
+      tree_id: treeId,
+      person_id: personId,
+      condition_id: conditionId,
+      storage_path: storagePath,
+      file_name: fileName,
+      title: parsed.data.title.trim(),
+      mime_type: file.type,
+      size_bytes: file.size,
+      key_version: CURRENT_KEY_VERSION,
+    })
+    .select("id")
+    .single();
+
+  if (insertErr) {
+    // The bytes are already up. An orphan here is worse than a photo
+    // orphan: it is an encrypted blob nothing references, so nothing can
+    // ever say whose medical record it was.
+    const { error: cleanupErr } = await db.storage
+      .from(MEDICAL_DOC_BUCKET)
+      .remove([storagePath]);
+    if (cleanupErr) {
+      logger.error(
+        { err: cleanupErr, treeId, personId, storagePath },
+        "uploadMedicalDocument rollback left an orphaned object"
+      );
+    }
+    if (insertErr.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to add documents for this person.",
+      };
+    }
+    // 23503: the composite FK rejected the (condition, tree, person)
+    // triple — the condition belongs to someone else, or is already gone.
+    if (insertErr.code === "23503") {
+      return {
+        ok: false,
+        error: "validation",
+        message: "That condition no longer exists. Reload to see the latest.",
+      };
+    }
+    logger.error(
+      { err: insertErr, treeId, personId },
+      "uploadMedicalDocument insert failed"
+    );
+    return { ok: false, error: "unknown", message: insertErr.message };
+  }
+
+  const row = await readMedicalDocumentRow(db, (inserted as { id: string }).id);
+  if (!row) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Uploaded the document but couldn't read it back.",
+    };
+  }
+  return { ok: true, document: row };
+}
+
+export type UpdateMedicalDocumentResult =
+  | { ok: true; document: MedicalDocumentRow }
+  | {
+      ok: false;
+      error: "validation" | "conflict" | "not_found" | "forbidden" | "unknown";
+      message: string;
+    };
+
+export async function updateMedicalDocument(
+  treeId: string,
+  docId: string,
+  expectedUpdatedAt: string,
+  edits: MedicalDocumentEdits
+): Promise<UpdateMedicalDocumentResult> {
+  const parsed = MedicalDocumentEditsSchema.safeParse(edits);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "validation",
+      message: parsed.error.issues[0].message,
+    };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const { data: updated, error } = await db
+    .from("medical_documents")
+    .update({ title: parsed.data.title.trim() })
+    .eq("id", docId)
+    .eq("tree_id", treeId)
+    .eq("updated_at", expectedUpdatedAt)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    logger.error({ err: error, treeId, docId }, "updateMedicalDocument failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  if (!updated) {
+    // Same three-way triage as updatePersonPhoto, with one difference:
+    // the role probe asks can_manage_privacy, not can_write_tree. An
+    // editor cannot select the row either, so they land in the not_found
+    // branch and learn nothing — which is the intended answer for them.
+    const { data: exists } = await db
+      .from("medical_documents")
+      .select("updated_at")
+      .eq("id", docId)
+      .eq("tree_id", treeId)
+      .maybeSingle();
+    if (!exists) {
+      return {
+        ok: false,
+        error: "not_found",
+        message: "That document no longer exists. Reload to see the latest.",
+      };
+    }
+    const { data: canManage, error: roleError } = await db.rpc(
+      "can_manage_privacy",
+      { t: treeId }
+    );
+    if (roleError) {
+      logger.error(
+        { err: roleError, treeId, docId },
+        "can_manage_privacy probe failed"
+      );
+    } else if (canManage !== true) {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to edit this document.",
+      };
+    }
+    return {
+      ok: false,
+      error: "conflict",
+      message:
+        "Someone else saved changes while you were editing. Reload to see the latest version.",
+    };
+  }
+
+  const row = await readMedicalDocumentRow(db, docId);
+  if (!row) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Updated the document but couldn't read it back.",
+    };
+  }
+  return { ok: true, document: row };
+}
+
+export type DeleteMedicalDocumentResult =
+  | { ok: true }
+  | { ok: false; error: "forbidden" | "not_found" | "unknown"; message: string };
+
+export async function deleteMedicalDocument(
+  treeId: string,
+  docId: string
+): Promise<DeleteMedicalDocumentResult> {
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  // Read the path before the row is gone — it is the only record of which
+  // blob belongs to this document.
+  const { data: existing } = await db
+    .from("medical_documents")
+    .select("storage_path")
+    .eq("id", docId)
+    .eq("tree_id", treeId)
+    .maybeSingle();
+  const storagePath =
+    (existing as { storage_path?: string } | null)?.storage_path ?? null;
+
+  const { error, count } = await db
+    .from("medical_documents")
+    .delete({ count: "exact" })
+    .eq("id", docId)
+    .eq("tree_id", treeId);
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to delete this document.",
+      };
+    }
+    return { ok: false, error: "unknown", message: error.message };
+  }
+  if ((count ?? 0) === 0) {
+    const { data: stillThere } = await db
+      .from("medical_documents")
+      .select("id")
+      .eq("id", docId)
+      .eq("tree_id", treeId)
+      .maybeSingle();
+    if (stillThere) {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to delete this document.",
+      };
+    }
+    return {
+      ok: false,
+      error: "not_found",
+      message: "That document no longer exists. Reload to see the latest.",
+    };
+  }
+
+  // Row first, bytes second — same order as deletePersonPhoto. A failed
+  // remove leaves an unreadable orphan; the reverse would leave a listed
+  // document that 404s when opened.
+  if (storagePath) {
+    const { error: removeErr } = await db.storage
+      .from(MEDICAL_DOC_BUCKET)
+      .remove([storagePath]);
+    if (removeErr) {
+      logger.error(
+        { err: removeErr, treeId, docId },
+        "deleteMedicalDocument storage remove failed"
+      );
+    }
   }
 
   return { ok: true };

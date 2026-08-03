@@ -138,6 +138,13 @@ export const profileLocaleRateLimit = makeLimiter("api-profile-locale", 10, 60);
 // bucket — every allowed request costs a 5 MB write.
 export const photoUploadRateLimit = makeLimiter("photo-upload", 20, 60);
 
+// Medical document attachments. Tighter than photos on both sides: every
+// upload costs an encrypt + a 4 MB write, and every open costs a
+// service-role download + a decrypt, so a scripted loop against the
+// download proxy is the one that actually hurts.
+export const medicalDocUploadRateLimit = makeLimiter("meddoc-upload", 10, 60);
+export const medicalDocOpenRateLimit = makeLimiter("meddoc-open", 30, 60);
+
 const dedupeFallback = new Map<string, number>();
 
 /**

@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
+import { limitByIp, personReadRateLimit } from "@/lib/ratelimit";
+import { getClientIp } from "@/lib/request-ip";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Lazy-load endpoint for the drawer's Medical Conditions section.
@@ -14,7 +16,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ personId: string }> }
 ) {
   const { personId } = await params;
@@ -25,6 +27,24 @@ export async function GET(
 
   const db = await createSupabaseServerClient();
   await ensureFreshSession(db as unknown as SupabaseClient);
+
+  // Every other person sub-route carries this block; this one was missed.
+  // It matters more here than next door: an unlimited endpoint that
+  // answers "does this person have medical rows" one uuid at a time is a
+  // free enumeration tool for anyone holding a member session.
+  const {
+    data: { session },
+  } = await (db as unknown as SupabaseClient).auth.getSession();
+  const rlKey = session?.user.id ?? null;
+  const { success: rlOk } = rlKey
+    ? await personReadRateLimit.limit(rlKey)
+    : await limitByIp(personReadRateLimit, getClientIp(req.headers));
+  if (!rlOk) {
+    return NextResponse.json(
+      { error: "rate_limited" },
+      { status: 429, headers: { "Retry-After": "60" } }
+    );
+  }
 
   const { data, error } = await (db as unknown as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
