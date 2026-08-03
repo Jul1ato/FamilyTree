@@ -133,6 +133,11 @@ export const personReadRateLimit = makeLimiter("api-person-read", 240, 60);
 export const personUpdateRateLimit = makeLimiter("api-person-update", 60, 60);
 export const profileLocaleRateLimit = makeLimiter("api-profile-locale", 10, 60);
 
+// Gallery uploads. Generous enough to add a batch of photos to one
+// person in a sitting, tight enough that a scripted loop can't fill the
+// bucket — every allowed request costs a 5 MB write.
+export const photoUploadRateLimit = makeLimiter("photo-upload", 20, 60);
+
 const dedupeFallback = new Map<string, number>();
 
 /**
