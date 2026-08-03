@@ -200,9 +200,10 @@ async function fetchAll<T>(
 // ─── Place resolution ─────────────────────────────────────────────────
 //
 // Mirrors resolveOrCreatePlace in the web app: case-insensitive match
-// within the tree, insert when the name is new. Planning only ever
-// looks things up — a name with no row yet is noted, listed in the dry
-// run, and actually inserted by the apply pass.
+// within the tree, insert when the name is new, tolerate losing the race
+// to a concurrent writer. Planning only ever looks things up — a name
+// with no row yet is noted, listed in the dry run, and actually inserted
+// by the apply pass.
 
 class PlaceResolver {
   private byLower = new Map<string, string>();
@@ -234,13 +235,34 @@ class PlaceResolver {
       .insert({ tree_id: treeId, name: trimmed })
       .select("id")
       .single();
-    if (error || !data) {
-      console.error(`  ! could not create place "${trimmed}": ${error?.message}`);
-      return null;
+    if (!error && data) {
+      const id = (data as { id: string }).id;
+      this.byLower.set(trimmed.toLowerCase(), id);
+      return id;
     }
-    const id = (data as { id: string }).id;
-    this.byLower.set(trimmed.toLowerCase(), id);
-    return id;
+
+    // 23505 = places_tree_name_uniq (0052). Our map was built once at the
+    // start of the run, so someone editing the tree in the web app while
+    // the enricher works through it can create this name first. The row
+    // exists and is the one we wanted — read it back instead of dropping
+    // the enrichment on the floor.
+    if ((error as { code?: string } | null)?.code === "23505") {
+      const { data: found } = await db
+        .from("places")
+        .select("id")
+        .eq("tree_id", treeId)
+        .eq("name", trimmed)
+        .limit(1)
+        .maybeSingle();
+      if (found) {
+        const id = (found as { id: string }).id;
+        this.byLower.set(trimmed.toLowerCase(), id);
+        return id;
+      }
+    }
+
+    console.error(`  ! could not create place "${trimmed}": ${error?.message}`);
+    return null;
   }
 
   noteMissing(name: string): void {
