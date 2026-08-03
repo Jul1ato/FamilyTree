@@ -65,9 +65,10 @@ const FIELD_MAP = {
   death_date: "deathDateRaw",
   // Places are logged as names (change_log_place_name, 0047); the write
   // path re-resolves a name to an id via resolveOrCreatePlace. That is
-  // name-exact, not row-exact: where two `places` rows share a name —
-  // routine after an HZB import — the revert lands on whichever is
-  // oldest, exactly as a manual drawer save would.
+  // name-exact, not row-exact — but since 0052 a name identifies exactly
+  // one row per tree, so the only remaining ambiguity is between spellings
+  // that differ in case, which resolve to the oldest. Either way the
+  // revert lands where a manual drawer save would.
   birth_place: "birthPlace",
   death_place: "deathPlace",
   alive: "alive",

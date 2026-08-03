@@ -154,8 +154,10 @@ async function fetchPlaceIdsByName(
     for (const row of data) {
       const name = (row.name as string) || "";
       if (!name) continue;
-      // Several master rows can share a name (different source_ids).
-      // First-write-wins gives a deterministic pick — the lowest uuid.
+      // Since 0052 a name is unique within a tree, so this map has at
+      // most one candidate per key. The first-write-wins guard stays as
+      // a cheap belt-and-braces: ordering by id keeps the pick
+      // deterministic even against a database predating that index.
       if (!out.has(name)) out.set(name, row.id as string);
     }
     if (data.length < pageSize) break;

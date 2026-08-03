@@ -15,6 +15,7 @@ import {
   type RelationDetails,
 } from "@/lib/validation/schemas";
 import { photoUploadRateLimit, medicalDocUploadRateLimit } from "@/lib/ratelimit";
+import { escapeLike } from "@/lib/db/escape-like";
 import logger from "@/lib/logger";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -1746,11 +1747,65 @@ type DbWritablePayload = {
   info: string;
 };
 
+// How many case-variant candidates to pull before giving up. Names are
+// unique per tree (places_tree_name_uniq, 0052), so the only way to get
+// more than a couple of hits is a pile of differently-cased spellings of
+// one town — which we keep as distinct rows on purpose, but never make
+// dozens of.
+const PLACE_CANDIDATE_LIMIT = 20;
+
+// Find an existing place by name, scoped to the tree. Two steps, because
+// neither alone is both exact and case-insensitive:
+//
+//  1. `eq` on the name. No pattern matching is involved, so nothing in the
+//     string can be misread — this is the path that handles the names
+//     carrying `%`, `_`, `*` or `\`. After 0052 it is a unique-index probe.
+//  2. Only if that misses, an escaped `ilike` to catch a different casing
+//     ("amsterdam" typed against a stored "Amsterdam"). escapeLike cannot
+//     express a literal `*` (see its doc comment), so the rows that come
+//     back are candidates, not answers: we confirm the match in JS before
+//     trusting it.
+//
+// Ordering is (created_at, id) rather than created_at alone: bulk-imported
+// rows share a single timestamp, so created_at on its own picks a winner
+// at the database's discretion and a repeated save or a revert can land on
+// a different row each time.
+async function findPlaceIdByName(
+  db: SupabaseClient,
+  treeId: string,
+  trimmed: string
+): Promise<string | null> {
+  const { data: exact } = await db
+    .from("places")
+    .select("id")
+    .eq("tree_id", treeId)
+    .eq("name", trimmed)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (exact && (exact as { id: string }).id) return (exact as { id: string }).id;
+
+  const { data: candidates } = await db
+    .from("places")
+    .select("id, name")
+    .eq("tree_id", treeId)
+    .ilike("name", escapeLike(trimmed))
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(PLACE_CANDIDATE_LIMIT);
+
+  const needle = trimmed.toLowerCase();
+  const hit = ((candidates ?? []) as Array<{ id: string; name: string | null }>).find(
+    (row) => (row.name ?? "").trim().toLowerCase() === needle
+  );
+  return hit ? hit.id : null;
+}
+
 // Resolve the form's freetext place into either a real FK or text
-// fallback. Case-insensitive name match scoped to the tree. If multiple
-// places share the name we take the oldest — the data model doesn't
-// distinguish them and matching consistently is more useful than
-// throwing.
+// fallback. Case-insensitive name match scoped to the tree. Where several
+// rows differ only in casing we take the oldest — the data model doesn't
+// rank them, and matching consistently is more useful than throwing.
 async function resolvePlace(
   db: SupabaseClient,
   treeId: string,
@@ -1758,18 +1813,8 @@ async function resolvePlace(
 ): Promise<{ place_id: string | null; place_text: string }> {
   const trimmed = text.trim();
   if (!trimmed) return { place_id: null, place_text: "" };
-  const { data } = await db
-    .from("places")
-    .select("id, name")
-    .eq("tree_id", treeId)
-    .ilike("name", trimmed)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (data && (data as { id: string }).id) {
-    return { place_id: (data as { id: string }).id, place_text: "" };
-  }
-  return { place_id: null, place_text: trimmed };
+  const id = await findPlaceIdByName(db, treeId, trimmed);
+  return id ? { place_id: id, place_text: "" } : { place_id: null, place_text: trimmed };
 }
 
 // Persons only store place FKs (no place_text column). Match an existing
@@ -1782,27 +1827,28 @@ async function resolveOrCreatePlace(
 ): Promise<string | null> {
   const trimmed = text.trim();
   if (!trimmed) return null;
-  const { data: existing } = await db
-    .from("places")
-    .select("id")
-    .eq("tree_id", treeId)
-    .ilike("name", trimmed)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (existing && (existing as { id: string }).id) {
-    return (existing as { id: string }).id;
-  }
+  const existing = await findPlaceIdByName(db, treeId, trimmed);
+  if (existing) return existing;
+
   const { data: created, error } = await db
     .from("places")
     .insert({ tree_id: treeId, name: trimmed })
     .select("id")
     .single();
-  if (error || !created) {
-    logger.error({ err: error, treeId, name: trimmed }, "resolveOrCreatePlace insert failed");
-    return null;
+  if (!error && created) return (created as { id: string }).id;
+
+  // 23505 = unique_violation on places_tree_name_uniq (0052): another
+  // request created this exact name between our lookup and our insert.
+  // That is a race we lost, not a failure — the row we wanted now exists,
+  // so read it back. Without this, two people saving the same new town at
+  // once would leave one of them with a null FK.
+  if ((error as { code?: string } | null)?.code === "23505") {
+    const winner = await findPlaceIdByName(db, treeId, trimmed);
+    if (winner) return winner;
   }
-  return (created as { id: string }).id;
+
+  logger.error({ err: error, treeId, name: trimmed }, "resolveOrCreatePlace insert failed");
+  return null;
 }
 
 async function buildWritePayload(
