@@ -41,6 +41,18 @@
 
 begin;
 
+-- Take places out of circulation for the duration.
+--
+-- Without this there is a window that loses data. Our repointing UPDATEs
+-- below run first, then the DELETE fires each FK's `on delete set null`.
+-- A DELETE holds only ROW EXCLUSIVE, which does not conflict with the
+-- ROW SHARE an application's foreign-key check takes — so a person saved
+-- against a doomed duplicate *after* our UPDATE pass but *before* the
+-- DELETE gets their birthplace silently nulled, and this migration still
+-- reports success. EXCLUSIVE conflicts with that FK check while still
+-- permitting plain SELECT, so readers are unaffected and writers wait.
+lock table places in exclusive mode;
+
 -- ── Safety: every foreign key into places must be known here ────────────
 --
 -- All five FKs are `on delete set null`. If a sixth column were added and
@@ -92,6 +104,32 @@ from places p;
 
 delete from place_merge where dup_id = canonical_id;
 
+-- The merge is only unobservable because `name` is the whole of a place's
+-- content in practice: lat/lng have never been written or read by anything,
+-- and source_id is null on all but one row (PLAATSEN has no ID column, so
+-- the importer never fills it). "In practice" is not "by construction",
+-- though — so if a row about to be deleted carries a value the survivor
+-- does not have, stop and let a person decide rather than drop it.
+do $$
+declare
+  v_lossy text;
+begin
+  select string_agg(format('%s (losing row %s)', p.name, d.id), ', ')
+    into v_lossy
+  from place_merge m
+  join places d on d.id = m.dup_id
+  join places p on p.id = m.canonical_id
+  where (d.source_id is not null and p.source_id is distinct from d.source_id)
+     or (d.lat       is not null and p.lat       is distinct from d.lat)
+     or (d.lng       is not null and p.lng       is distinct from d.lng);
+
+  if v_lossy is not null then
+    raise exception
+      'refusing to merge: a duplicate place carries source_id/lat/lng the surviving row does not: %',
+      v_lossy;
+  end if;
+end $$;
+
 -- Repoint every reference BEFORE the delete. `on delete set null` means
 -- doing this in the other order would erase the links instead of moving
 -- them.
@@ -139,6 +177,39 @@ end $$;
 -- table is small enough (~1.4k rows in production) that the brief lock is
 -- not worth giving up atomicity for.
 create unique index if not exists places_tree_name_uniq on places (tree_id, name);
+
+-- `if not exists` matches on the index NAME alone: a same-named index that
+-- is non-unique, invalid, or over different columns — say an interrupted
+-- earlier run — makes the statement above a silent no-op, and this
+-- migration would commit reporting success while enforcing nothing. Check
+-- what we actually ended up with.
+do $$
+declare
+  v_cols text[];
+  v_unique boolean;
+  v_valid boolean;
+begin
+  select ix.indisunique, ix.indisvalid,
+         (select array_agg(a.attname order by k.ord)
+            from unnest(ix.indkey) with ordinality as k(attnum, ord)
+            join pg_attribute a on a.attrelid = t.oid and a.attnum = k.attnum)
+    into v_unique, v_valid, v_cols
+  from pg_index ix
+  join pg_class i on i.oid = ix.indexrelid
+  join pg_class t on t.oid = ix.indrelid
+  join pg_namespace n on n.oid = t.relnamespace
+  where n.nspname = 'public' and t.relname = 'places'
+    and i.relname = 'places_tree_name_uniq';
+
+  if v_cols is null then
+    raise exception 'places_tree_name_uniq was not created';
+  end if;
+  if not v_unique or not v_valid or v_cols <> array['tree_id','name'] then
+    raise exception
+      'places_tree_name_uniq exists but does not enforce what this migration promises (unique=%, valid=%, columns=%)',
+      v_unique, v_valid, v_cols;
+  end if;
+end $$;
 
 comment on index places_tree_name_uniq is
   'One row per exact name per tree (0052). Case variants are intentionally still allowed — the app matches names case-insensitively, but the row text is data we do not rewrite.';
