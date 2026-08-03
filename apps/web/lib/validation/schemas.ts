@@ -97,6 +97,16 @@ export const MedicalConditionEditsSchema = z.object({
   notes:         z.string().max(2000),
 });
 
+// Gallery photo metadata. Neither field is required — a photo with no
+// caption is still a photo — and dateTaken is deliberately free text
+// rather than a date: real captions read "summer 1952", "before the
+// war", "1930s", and an ISO input would force the uploader to invent
+// precision the photo doesn't have.
+export const PersonPhotoEditsSchema = z.object({
+  caption:   z.string().max(500),
+  dateTaken: z.string().max(100),
+});
+
 export const CreateInviteSchema = z.object({
   treeId: z.string().uuid(),
   role:   ROLE_ENUM,

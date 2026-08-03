@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
   PartnerRelationshipType,
@@ -36,6 +37,7 @@ import {
 import type { RelationDetails } from "@/lib/validation/schemas";
 import { PersonPicker } from "./PersonPicker";
 import { MedicalSection } from "./MedicalSection";
+import { PhotoGallerySection } from "./PhotoGallerySection";
 import DateInput from "./DateInput";
 import {
   deathCircumstances,
@@ -477,6 +479,17 @@ export function PersonDrawer({
             onSaved={() => setJustSaved(true)}
           />
         </div>
+        {/* Lazy-loaded per person like the two above, and mounted by the
+            drawer rather than by ReadView/EditForm so switching modes
+            doesn't remount it and re-fetch the gallery. */}
+        <div className="border-t border-neutral-100">
+          <PhotoGallerySection
+            treeId={treeId}
+            personId={person.id}
+            editing={editing}
+            onSaved={() => setJustSaved(true)}
+          />
+        </div>
         <RelationsSection
           treeId={treeId}
           person={person}
@@ -488,6 +501,20 @@ export function PersonDrawer({
           editing={editing}
           onSaved={() => setJustSaved(true)}
         />
+
+        {/* Who changed what on this person, newest first. Sits at the
+            very bottom because it's a "how did we get here" question,
+            asked after reading the record itself. */}
+        <div className="border-t border-neutral-100 px-4 py-2">
+          {/* block + py-1.5 rather than inline-block: at 11px an inline
+              link is a ~15px-tall tap target on a phone. */}
+          <Link
+            href={`/t/${treeId}/changes?person=${person.id}`}
+            className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
+          >
+            {t("viewPersonHistory")} <span aria-hidden>→</span>
+          </Link>
+        </div>
       </div>
 
     </aside>
@@ -2894,10 +2921,12 @@ function RelationList({
   );
 }
 
-// One labelled fact about a relation. Mirrors the person card's Row,
-// with the padding pulled in because it sits inside a list item that
-// already has its own.
-function RelationDetailRow({ label, value }: { label: string; value: string }) {
+// One labelled fact inside a card. Mirrors the person card's Row, with
+// the padding pulled in because it sits inside a list item that already
+// has its own. Shared with MedicalSection: a relation and a condition
+// are both "a title with a few labelled facts under it", and they only
+// read as one pattern if they render through the same row.
+export function RelationDetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1">
       <dt className="shrink-0 text-xs text-neutral-500">{label}</dt>

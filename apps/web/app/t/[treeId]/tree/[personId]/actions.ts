@@ -9,9 +9,11 @@ import {
   RelationEndedSchema,
   RelationDetailsSchema,
   MedicalConditionEditsSchema,
+  PersonPhotoEditsSchema,
   type MedicalCategory,
   type RelationDetails,
 } from "@/lib/validation/schemas";
+import { photoUploadRateLimit } from "@/lib/ratelimit";
 import logger from "@/lib/logger";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -255,22 +257,34 @@ export async function deletePerson(
   // persons DELETE we lose the edges forever. Save them to the audit
   // table so a restore can reconstitute everything. RLS guarantees we
   // only read rows from trees the caller is a member of.
-  const [{ data: personRow, error: pErr }, { data: relationRows, error: rErr }] =
-    await Promise.all([
-      db
-        .from("persons")
-        .select("*")
-        .eq("id", personId)
-        .eq("tree_id", treeId)
-        .maybeSingle(),
-      db
-        .from("relations")
-        .select("*")
-        .eq("tree_id", treeId)
-        .or(`person1_id.eq.${personId},person2_id.eq.${personId}`),
-    ]);
+  const [
+    { data: personRow, error: pErr },
+    { data: relationRows, error: rErr },
+    { data: photoRows, error: phErr },
+  ] = await Promise.all([
+    db
+      .from("persons")
+      .select("*")
+      .eq("id", personId)
+      .eq("tree_id", treeId)
+      .maybeSingle(),
+    db
+      .from("relations")
+      .select("*")
+      .eq("tree_id", treeId)
+      .or(`person1_id.eq.${personId},person2_id.eq.${personId}`),
+    // Photos cascade too, and unlike relations they leave 5 MB objects
+    // behind in the bucket. Snapshot them so restore can reconnect the
+    // rows to the files, which are never deleted by a soft delete.
+    db
+      .from("person_photos")
+      .select("*")
+      .eq("tree_id", treeId)
+      .eq("person_id", personId),
+  ]);
   if (pErr) return { ok: false, error: "unknown", message: pErr.message };
   if (rErr) return { ok: false, error: "unknown", message: rErr.message };
+  if (phErr) return { ok: false, error: "unknown", message: phErr.message };
   if (!personRow) {
     return {
       ok: false,
@@ -285,6 +299,7 @@ export async function deletePerson(
     person_name: personRow.name ?? "",
     person_snapshot: personRow,
     relations_snapshot: relationRows ?? [],
+    photos_snapshot: photoRows ?? [],
   });
   if (auditErr) {
     // Refuse to delete if we can't snapshot — better to fail than to
@@ -404,6 +419,29 @@ export async function restorePerson(
       };
     }
     return { ok: false, error: "unknown", message: insErr.message };
+  }
+
+  // 1b) Put the gallery back. The storage objects were never removed, so
+  //     re-inserting the rows against their original paths restores the
+  //     photos intact. ignoreDuplicates keeps a double restore idempotent
+  //     rather than failing on the storage_path unique index.
+  //
+  //     Best-effort on purpose: a person restored without their photos is
+  //     recoverable (the objects are still there and the audit row keeps
+  //     the snapshot until it's purged), whereas aborting here would
+  //     leave the person half-restored with no edges.
+  const photoSnap =
+    (audit.photos_snapshot as Array<Record<string, unknown>> | null) ?? [];
+  if (photoSnap.length > 0) {
+    const { error: photoErr } = await db
+      .from("person_photos")
+      .upsert(photoSnap, { onConflict: "id", ignoreDuplicates: true });
+    if (photoErr) {
+      logger.error(
+        { err: photoErr, treeId, auditId },
+        "restorePerson could not restore the photo gallery"
+      );
+    }
   }
 
   // 2) Re-insert relations. Skip any whose other endpoint no longer
@@ -529,6 +567,24 @@ export async function deleteAuditPermanently(
     };
   }
 
+  // Read the photo paths before the snapshot goes. This is the one place
+  // that may destroy them: the entry is unrestored (the filter below
+  // enforces it), so nothing references these objects and nothing ever
+  // will again. Leaving them would mean every permanently-forgotten
+  // person keeps billing for photos no one can reach.
+  const { data: auditRow } = await db
+    .from("deletion_audit")
+    .select("photos_snapshot")
+    .eq("id", auditId)
+    .eq("tree_id", treeId)
+    .is("restored_at", null)
+    .maybeSingle();
+  const photoPaths = (
+    (auditRow?.photos_snapshot as Array<{ storage_path?: string }> | null) ?? []
+  )
+    .map((p) => p.storage_path)
+    .filter((p): p is string => typeof p === "string" && p.length > 0);
+
   const { error, count } = await db
     .from("deletion_audit")
     .delete({ count: "exact" })
@@ -552,6 +608,29 @@ export async function deleteAuditPermanently(
       error: "not_found",
       message: "That trash entry no longer exists.",
     };
+  }
+
+  // Snapshot first, bytes second — the same order deletePersonPhoto uses.
+  // A failed remove leaves an unreferenced object; the reverse would
+  // leave a restorable-looking entry pointing at files that are gone.
+  //
+  // Service role, and only here. The storage delete policy is gated on
+  // medical_person_visible(), which fails closed for a person who no
+  // longer exists — so the owner's own client cannot reach the objects
+  // of the person they just purged. Ownership and a fresh TOTP were both
+  // verified above, so this is authorization the app has already done,
+  // not authorization it is skipping.
+  if (photoPaths.length > 0) {
+    const { serviceSupabase } = await import("@/lib/supabase/service");
+    const { error: removeErr } = await serviceSupabase()
+      .storage.from(PHOTO_BUCKET)
+      .remove(photoPaths);
+    if (removeErr) {
+      logger.error(
+        { err: removeErr, treeId, auditId },
+        "deleteAuditPermanently left orphaned photo objects"
+      );
+    }
   }
 
   revalidateTag(`trash:${treeId}`);
@@ -1843,5 +1922,433 @@ export async function deleteMedicalCondition(
       message: "That condition no longer exists. Reload to see the latest.",
     };
   }
+  return { ok: true };
+}
+
+// ─── Person photos (gallery) ──────────────────────────────────────────
+//
+// The avatar trio above owns exactly one image per person, stored as a
+// column. This owns many, stored as rows in person_photos (0048) with
+// the bytes in the private `person-photos` bucket.
+//
+// The bucket is never read directly by the browser — /api/photos signs a
+// short-lived URL after checking the caller may see the person. Uploads
+// and deletes here go through the *user* client on purpose: the storage
+// policies from 0048 are what actually enforce role and visibility, so
+// reaching for the service role would silently disable them.
+
+export interface PersonPhotoEdits {
+  caption: string;
+  dateTaken: string;
+}
+
+export interface PersonPhotoRow {
+  id: string;
+  storagePath: string;
+  mimeType: string;
+  caption: string | null;
+  dateTaken: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const PHOTO_BUCKET = "person-photos";
+const PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+
+async function readPersonPhotoRow(
+  db: SupabaseClient,
+  id: string
+): Promise<PersonPhotoRow | null> {
+  const { data } = await db
+    .from("person_photos")
+    .select("id, storage_path, mime_type, caption, date_taken, sort_order, created_at, updated_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) return null;
+  const row = data as Record<string, unknown>;
+  const nullIfEmpty = (v: unknown): string | null => {
+    const s = typeof v === "string" ? v : "";
+    return s === "" ? null : s;
+  };
+  return {
+    id: row.id as string,
+    storagePath: row.storage_path as string,
+    mimeType: row.mime_type as string,
+    caption: nullIfEmpty(row.caption),
+    dateTaken: nullIfEmpty(row.date_taken),
+    sortOrder: (row.sort_order as number | null) ?? 0,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+  };
+}
+
+export type UploadPersonPhotoResult =
+  | { ok: true; photo: PersonPhotoRow }
+  | {
+      ok: false;
+      error: "validation" | "forbidden" | "rate_limited" | "unknown";
+      message: string;
+    };
+
+export async function uploadPersonPhoto(
+  treeId: string,
+  personId: string,
+  formData: FormData
+): Promise<UploadPersonPhotoResult> {
+  // Both ids are interpolated into the storage key below, and both are
+  // client-controlled. A non-uuid makes the storage policies evaluate
+  // 'foo'::uuid and raise 22P02, which surfaces as a 500 carrying a raw
+  // Postgres error; the two read routes already validate, so this does.
+  if (!UUID_RE.test(treeId) || !UUID_RE.test(personId)) {
+    return { ok: false, error: "validation", message: "Invalid tree or person id." };
+  }
+
+  const file = formData.get("file") as File | null;
+  if (!file || file.size === 0) {
+    return { ok: false, error: "validation", message: "No file provided." };
+  }
+  if (file.size > PHOTO_MAX_BYTES) {
+    return { ok: false, error: "validation", message: "File too large (max 5 MB)." };
+  }
+  if (!(PHOTO_MIME_TYPES as readonly string[]).includes(file.type)) {
+    return {
+      ok: false,
+      error: "validation",
+      message: "Only JPEG, PNG, or WebP images are allowed.",
+    };
+  }
+
+  const parsed = PersonPhotoEditsSchema.safeParse({
+    caption: String(formData.get("caption") ?? ""),
+    dateTaken: String(formData.get("dateTaken") ?? ""),
+  });
+  if (!parsed.success) {
+    return { ok: false, error: "validation", message: parsed.error.issues[0].message };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return { ok: false, error: "forbidden", message: "You must be signed in." };
+  }
+  const { success: rlOk } = await photoUploadRateLimit.limit(user.id);
+  if (!rlOk) {
+    return {
+      ok: false,
+      error: "rate_limited",
+      message: "Too many uploads in a row. Wait a minute and try again.",
+    };
+  }
+
+  const ext =
+    file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  // Timestamp for rough chronology in a bucket listing, random suffix so
+  // two uploads inside the same millisecond can't collide on the unique
+  // index and lose one of the two files.
+  const storagePath = `${treeId}/${personId}/photo-${Date.now()}-${crypto
+    .randomUUID()
+    .slice(0, 8)}.${ext}`;
+
+  // Append to the end of the gallery. Reading the max separately races
+  // with a concurrent upload, but sort_order is a hint, not a key: a tie
+  // just means the two photos fall back to created_at ordering.
+  const { data: last } = await db
+    .from("person_photos")
+    .select("sort_order")
+    .eq("tree_id", treeId)
+    .eq("person_id", personId)
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const nextSort = ((last as { sort_order?: number } | null)?.sort_order ?? -1) + 1;
+
+  const bytes = await file.arrayBuffer();
+  const { error: uploadErr } = await db.storage
+    .from(PHOTO_BUCKET)
+    .upload(storagePath, bytes, { contentType: file.type, upsert: false });
+
+  if (uploadErr) {
+    if ((uploadErr as { statusCode?: string }).statusCode === "403") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to add photos for this person.",
+      };
+    }
+    logger.error({ err: uploadErr, treeId, personId }, "uploadPersonPhoto storage failed");
+    return { ok: false, error: "unknown", message: uploadErr.message };
+  }
+
+  const { data: inserted, error: insertErr } = await db
+    .from("person_photos")
+    .insert({
+      tree_id: treeId,
+      person_id: personId,
+      storage_path: storagePath,
+      mime_type: file.type,
+      caption: parsed.data.caption.trim(),
+      date_taken: parsed.data.dateTaken.trim(),
+      sort_order: nextSort,
+    })
+    .select("id")
+    .single();
+
+  if (insertErr) {
+    // The bytes are already up. Without this the bucket collects files
+    // nothing references and nothing can ever reach — invisible, but
+    // still counted against storage. Log a failed cleanup: an orphan
+    // with no log line is one nobody can ever go looking for.
+    const { error: cleanupErr } = await db.storage.from(PHOTO_BUCKET).remove([storagePath]);
+    if (cleanupErr) {
+      logger.error(
+        { err: cleanupErr, treeId, personId, storagePath },
+        "uploadPersonPhoto rollback left an orphaned object"
+      );
+    }
+    if (insertErr.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to add photos for this person.",
+      };
+    }
+    logger.error({ err: insertErr, treeId, personId }, "uploadPersonPhoto insert failed");
+    return { ok: false, error: "unknown", message: insertErr.message };
+  }
+
+  const row = await readPersonPhotoRow(db, (inserted as { id: string }).id);
+  if (!row) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Uploaded the photo but couldn't read it back.",
+    };
+  }
+  return { ok: true, photo: row };
+}
+
+export type UpdatePersonPhotoResult =
+  | { ok: true; photo: PersonPhotoRow }
+  | {
+      ok: false;
+      error: "validation" | "conflict" | "not_found" | "forbidden" | "unknown";
+      message: string;
+    };
+
+export async function updatePersonPhoto(
+  treeId: string,
+  photoId: string,
+  expectedUpdatedAt: string,
+  edits: PersonPhotoEdits
+): Promise<UpdatePersonPhotoResult> {
+  const parsed = PersonPhotoEditsSchema.safeParse(edits);
+  if (!parsed.success) {
+    return { ok: false, error: "validation", message: parsed.error.issues[0].message };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const { data: updated, error } = await db
+    .from("person_photos")
+    .update({
+      caption: parsed.data.caption.trim(),
+      date_taken: parsed.data.dateTaken.trim(),
+    })
+    .eq("id", photoId)
+    .eq("tree_id", treeId)
+    .eq("updated_at", expectedUpdatedAt)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    logger.error({ err: error, treeId, photoId }, "updatePersonPhoto failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  if (!updated) {
+    // Same three-way triage as updateMedicalCondition: gone, not
+    // allowed, or beaten to it by another tab.
+    const { data: exists } = await db
+      .from("person_photos")
+      .select("updated_at")
+      .eq("id", photoId)
+      .eq("tree_id", treeId)
+      .maybeSingle();
+    if (!exists) {
+      return {
+        ok: false,
+        error: "not_found",
+        message: "That photo no longer exists. Reload to see the latest.",
+      };
+    }
+    const { data: canWrite, error: roleError } = await db.rpc("can_write_tree", {
+      t: treeId,
+    });
+    if (roleError) {
+      logger.error({ err: roleError, treeId, photoId }, "can_write_tree probe failed");
+    } else if (canWrite !== true) {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to edit this photo.",
+      };
+    }
+    return {
+      ok: false,
+      error: "conflict",
+      message:
+        "Someone else saved changes while you were editing. Reload to see the latest version.",
+    };
+  }
+
+  const row = await readPersonPhotoRow(db, photoId);
+  if (!row) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Updated the photo but couldn't read it back.",
+    };
+  }
+  return { ok: true, photo: row };
+}
+
+export type DeletePersonPhotoResult =
+  | { ok: true }
+  | { ok: false; error: "forbidden" | "not_found" | "unknown"; message: string };
+
+export async function deletePersonPhoto(
+  treeId: string,
+  photoId: string
+): Promise<DeletePersonPhotoResult> {
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  // Read the path before the row is gone — it's the only record of which
+  // object belongs to this photo.
+  const { data: existing } = await db
+    .from("person_photos")
+    .select("storage_path")
+    .eq("id", photoId)
+    .eq("tree_id", treeId)
+    .maybeSingle();
+  const storagePath = (existing as { storage_path?: string } | null)?.storage_path ?? null;
+
+  const { error, count } = await db
+    .from("person_photos")
+    .delete({ count: "exact" })
+    .eq("id", photoId)
+    .eq("tree_id", treeId);
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to delete this photo.",
+      };
+    }
+    return { ok: false, error: "unknown", message: error.message };
+  }
+  if ((count ?? 0) === 0) {
+    // A viewer's DELETE is filtered out by the write policy and reports
+    // 0 rows with no error. Reporting not_found would be worse than a
+    // wrong message: the caller treats it as success and drops the photo
+    // from the grid while it is still in the database.
+    const { data: stillThere } = await db
+      .from("person_photos")
+      .select("id")
+      .eq("id", photoId)
+      .eq("tree_id", treeId)
+      .maybeSingle();
+    if (stillThere) {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to delete this photo.",
+      };
+    }
+    return {
+      ok: false,
+      error: "not_found",
+      message: "That photo no longer exists. Reload to see the latest.",
+    };
+  }
+
+  // Row first, file second, never the reverse: a failed remove leaves an
+  // unreferenced object (invisible, costs a little storage), while a
+  // failed row delete after a successful remove would leave a gallery
+  // entry pointing at nothing — a permanent broken tile.
+  if (storagePath) {
+    const { error: removeErr } = await db.storage.from(PHOTO_BUCKET).remove([storagePath]);
+    if (removeErr) {
+      logger.error({ err: removeErr, treeId, photoId }, "deletePersonPhoto storage remove failed");
+    }
+  }
+
+  return { ok: true };
+}
+
+export type ReorderPersonPhotosResult =
+  | { ok: true }
+  | { ok: false; error: "validation" | "forbidden" | "unknown"; message: string };
+
+export async function reorderPersonPhotos(
+  treeId: string,
+  personId: string,
+  orderedIds: string[]
+): Promise<ReorderPersonPhotosResult> {
+  if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+    return { ok: false, error: "validation", message: "Nothing to reorder." };
+  }
+  if (orderedIds.length > 500) {
+    return { ok: false, error: "validation", message: "Too many photos in one reorder." };
+  }
+  if (new Set(orderedIds).size !== orderedIds.length) {
+    return { ok: false, error: "validation", message: "Duplicate photo in the new order." };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  // One RPC, one statement. A loop of single-row PATCHes through
+  // PostgREST has no transaction around it, so a failure partway leaves
+  // half the gallery renumbered and half not — an order that is neither
+  // the old one nor the requested one, with duplicate sort_order values
+  // that then fall back to created_at. The RPC also reports how many
+  // rows it touched, which is what distinguishes "done" from "RLS
+  // filtered every row out".
+  const { data: updated, error } = await db.rpc("reorder_person_photos", {
+    p_tree_id: treeId,
+    p_person_id: personId,
+    p_ids: orderedIds,
+  });
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "forbidden",
+        message: "You don't have permission to reorder these photos.",
+      };
+    }
+    logger.error({ err: error, treeId, personId }, "reorderPersonPhotos failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  // A viewer's UPDATE is filtered out by the write policy and reports
+  // zero rows with no error. Returning ok there would leave the grid
+  // showing an order the database never accepted.
+  if ((updated as number | null) !== orderedIds.length) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "You don't have permission to reorder these photos.",
+    };
+  }
+
   return { ok: true };
 }
