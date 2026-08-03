@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import Link from "next/link";
 import { formatDateEuropean } from "@/lib/date";
 import {
   createMedicalCondition,
@@ -217,6 +216,15 @@ export function MedicalSection({
   // button, no hint anything was wrong, and no way to record a condition
   // until the drawer was reopened.
   if (!ready && !failed) return null;
+  // Nothing recorded, nobody editing: no section at all. Most people in
+  // an imported tree have no conditions, so a header over "No medical
+  // conditions yet." was a standing line in almost every drawer that
+  // only ever said "no". Edit mode still shows it, with the dashed Add
+  // button. The ancestor health report used to hang off the bottom of
+  // this section and is now in the drawer footer, where it survives this
+  // section disappearing — see the comment there.
+  if (ready && !editing && conditions.length === 0 && editingId === null)
+    return null;
 
   function handleSaved(row: MedicalConditionRow, replacingId: string | null) {
     // A save started before a person switch still resolves into this
@@ -264,7 +272,9 @@ export function MedicalSection({
   const showAddButton = editing && !failed && editingId !== "__new__";
 
   return (
-    <section className="px-4 pt-3 pb-4">
+    // Own top rule rather than a wrapper in the drawer, which would
+    // outlive the section as a stray hairline when it hides itself.
+    <section className="border-t border-neutral-100 px-4 pt-3 pb-4">
       <SectionHeader
         action={
           showAddButton ? (
@@ -305,18 +315,16 @@ export function MedicalSection({
           </button>
         </div>
       ) : conditions.length === 0 && editingId !== "__new__" ? (
-        editing ? (
-          <button
-            type="button"
-            onClick={() => setEditingId("__new__")}
-            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
-          >
-            <PlusIcon className="h-3.5 w-3.5" />
-            {t("addCondition")}
-          </button>
-        ) : (
-          <div className="text-xs text-neutral-400">{t("noConditionsYet")}</div>
-        )
+        // Only reachable in edit mode — read mode with an empty list
+        // returned null above.
+        <button
+          type="button"
+          onClick={() => setEditingId("__new__")}
+          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+        >
+          <PlusIcon className="h-3.5 w-3.5" />
+          {t("addCondition")}
+        </button>
       ) : (
         <ol className="space-y-1">
           {conditions.map((c) =>
@@ -364,15 +372,6 @@ export function MedicalSection({
           ) : null}
         </ol>
       )}
-      {/* Always offered: the report is about this person's *ancestors*,
-          so it's most useful exactly when they have no conditions of
-          their own — which is when the link used to be hidden. */}
-      <Link
-        href={`/t/${treeId}/health/${personId}`}
-        className="mt-3 inline-block text-[11px] text-neutral-500 hover:text-neutral-800"
-      >
-        {t("viewHealthReport")}
-      </Link>
     </section>
   );
 }

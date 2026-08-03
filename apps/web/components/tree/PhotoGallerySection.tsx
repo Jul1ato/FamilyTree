@@ -198,6 +198,13 @@ export function PhotoGallerySection({
   // section there would leave no header, no add button, and no hint that
   // anything went wrong.
   if (!ready && !failed) return null;
+  // No photos and nobody editing: no section at all. Unlike the record
+  // card there is nothing else in here — an empty gallery is a header
+  // and the words "No photos yet", which is a paragraph to say the grid
+  // below it is missing. Edit mode still shows the section with its
+  // dashed upload target, so adding the first photo is one click from
+  // where it always was.
+  if (ready && !editing && photos.length === 0 && editingId === null) return null;
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -332,7 +339,9 @@ export function PhotoGallerySection({
   const editingPhoto = photos.find((p) => p.id === editingId) ?? null;
 
   return (
-    <section className="px-4 pt-3 pb-4">
+    // Own top rule rather than a wrapper in the drawer, which would
+    // outlive the section as a stray hairline when it hides itself.
+    <section className="border-t border-neutral-100 px-4 pt-3 pb-4">
       <SectionHeader
         action={
           showAddButton ? (
@@ -388,23 +397,22 @@ export function PhotoGallerySection({
           </button>
         </div>
       ) : photos.length === 0 ? (
-        editing ? (
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200 disabled:opacity-60"
-          >
-            {uploading ? (
-              <Spinner size="xs" tone="neutral" label={t("uploadingPhoto")} />
-            ) : (
-              <PlusIcon className="h-3.5 w-3.5" />
-            )}
-            {uploading ? t("uploadingPhoto") : t("addGalleryPhoto")}
-          </button>
-        ) : (
-          <div className="text-xs text-neutral-400">{t("noPhotosYet")}</div>
-        )
+        // Only reachable in edit mode — read mode with an empty gallery
+        // returned null above, and a failed load took the branch before
+        // this one.
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploading}
+          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-300 px-3 py-4 text-xs text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200 disabled:opacity-60"
+        >
+          {uploading ? (
+            <Spinner size="xs" tone="neutral" label={t("uploadingPhoto")} />
+          ) : (
+            <PlusIcon className="h-3.5 w-3.5" />
+          )}
+          {uploading ? t("uploadingPhoto") : t("addGalleryPhoto")}
+        </button>
       ) : (
         <ul className="grid grid-cols-3 gap-1.5">
           {photos.map((p, i) => (
