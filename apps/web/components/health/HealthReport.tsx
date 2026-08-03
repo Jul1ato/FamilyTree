@@ -337,8 +337,9 @@ export function HealthReport({
                     const onsetDate = formatDateEuropean(condition.onsetDate);
                     if (onsetDate) onsetParts.push(onsetDate);
                     if (condition.onsetAge != null) {
-                      // Colon matches how the drawer renders the same
-                      // field, so the two views read identically.
+                      // Carries its own label: this line is a dot-run,
+                      // so a bare number next to the onset date would
+                      // read as a second date.
                       onsetParts.push(
                         `${t("conditionOnsetAgeLabel")}: ${condition.onsetAge}`
                       );

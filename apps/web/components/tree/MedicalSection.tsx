@@ -19,6 +19,7 @@ import {
   FormError,
   PencilIcon,
   PlusIcon,
+  RelationDetailRow,
   SectionHeader,
   TrashIcon,
   btnDangerCls,
@@ -317,10 +318,10 @@ export function MedicalSection({
           <div className="text-xs text-neutral-400">{t("noConditionsYet")}</div>
         )
       ) : (
-        <ol className="divide-y divide-neutral-100">
+        <ol className="space-y-1">
           {conditions.map((c) =>
             editing && editingId === c.id ? (
-              <li key={c.id} className="py-2">
+              <li key={c.id} className="py-1">
                 <MedicalConditionForm
                   treeId={treeId}
                   personId={personId}
@@ -346,7 +347,7 @@ export function MedicalSection({
             )
           )}
           {editingId === "__new__" ? (
-            <li className="py-2">
+            <li className="py-1">
               <MedicalConditionForm
                 treeId={treeId}
                 personId={personId}
@@ -393,66 +394,84 @@ function ConditionRow({
   const t = useT();
   const [confirming, setConfirming] = useState(false);
 
-  const metaParts: string[] = [];
   const onset = formatDateEuropean(c.onsetDate);
-  if (onset) metaParts.push(onset);
-  if (c.onsetAge != null) metaParts.push(`${t("conditionOnsetAgeLabel")}: ${c.onsetAge}`);
-  if (c.notes) metaParts.push(c.notes);
 
+  // Same card as a relation: the condition names itself on the first
+  // line, and every other fact arrives with its own label. The old row
+  // put an uppercase category chip *before* the name and ran the rest
+  // together with dots — "OVERIG Spanning · 1998 · at home", which
+  // reads as though the chip were the entry and leaves the reader
+  // guessing what the bare date means.
   return (
-    <li className="flex items-start gap-2 py-2 text-xs text-neutral-700">
-      <div className="min-w-0 flex-1 pt-1">
-        <span className="rounded bg-neutral-100 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
-          {categoryLabel(c.category, t)}
-        </span>
-        <span className="ml-1.5 font-medium text-neutral-800">
+    <li className="rounded-md border border-neutral-200 px-2 py-1 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 flex-1 break-words pt-0.5 text-neutral-900">
           {c.conditionName}
         </span>
-        {metaParts.length ? (
-          <span className="ml-1 text-neutral-600">· {metaParts.join(" · ")}</span>
-        ) : null}
+        {readOnly ? null : confirming ? (
+          <div className="flex shrink-0 items-center gap-1 pt-0.5">
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={deleting}
+              className="rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300"
+            >
+              {deleting ? <Spinner size="xs" tone="white" /> : t("yesDelete")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              disabled={deleting}
+              className="rounded border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
+            >
+              {t("cancel")}
+            </button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
+            <button
+              type="button"
+              onClick={onEdit}
+              title={t("editConditionTitle")}
+              aria-label={t("editConditionTitle")}
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+            >
+              <PencilIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              title={t("deleteConditionTitle")}
+              aria-label={t("deleteConditionTitle")}
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
+            >
+              <TrashIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </div>
-      {readOnly ? null : confirming ? (
-        <div className="flex shrink-0 items-center gap-1 pt-0.5">
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={deleting}
-            className="rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300"
-          >
-            {deleting ? <Spinner size="xs" tone="white" /> : t("yesDelete")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirming(false)}
-            disabled={deleting}
-            className="rounded border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed"
-          >
-            {t("cancel")}
-          </button>
-        </div>
-      ) : (
-        <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
-          <button
-            type="button"
-            onClick={onEdit}
-            title={t("editConditionTitle")}
-            aria-label={t("editConditionTitle")}
-            className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-200"
-          >
-            <PencilIcon className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirming(true)}
-            title={t("deleteConditionTitle")}
-            aria-label={t("deleteConditionTitle")}
-            className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
-          >
-            <TrashIcon className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+
+      <dl className="mt-1.5 divide-y divide-neutral-100 border-t border-neutral-100 pt-0.5">
+        <RelationDetailRow
+          label={t("conditionCategoryLabel")}
+          value={categoryLabel(c.category, t)}
+        />
+        {onset ? (
+          <RelationDetailRow
+            label={t("conditionOnsetDateLabel")}
+            value={onset}
+          />
+        ) : null}
+        {c.onsetAge != null ? (
+          <RelationDetailRow
+            label={t("conditionOnsetAgeLabel")}
+            value={String(c.onsetAge)}
+          />
+        ) : null}
+        {c.notes ? (
+          <RelationDetailRow label={t("notes")} value={c.notes} />
+        ) : null}
+      </dl>
     </li>
   );
 }
