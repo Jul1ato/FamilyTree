@@ -33,9 +33,12 @@ describe("escapeLike", () => {
     expect(escapeLike("a%b_c*d\\e")).toBe("a\\%b\\_c\\*d\\\\e");
   });
 
-  it("is idempotent in effect: escaping an escaped string still matches literally", () => {
-    // Not a no-op — each pass adds a layer — but it must never drop one.
+  it("is NOT idempotent — applying it twice breaks the match", () => {
+    // Each pass escapes the previous pass's backslashes, so the result
+    // matches the literal text `50\%` rather than `50%`. Guarding the
+    // behaviour so nobody "helpfully" escapes an already-escaped value.
     expect(escapeLike(escapeLike("50%"))).toBe("50\\\\\\%");
+    expect(escapeLike(escapeLike("50%"))).not.toBe(escapeLike("50%"));
   });
 
   it("handles the empty string", () => {

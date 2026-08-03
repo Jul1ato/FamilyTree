@@ -15,7 +15,11 @@ import {
   type RelationDetails,
 } from "@/lib/validation/schemas";
 import { photoUploadRateLimit, medicalDocUploadRateLimit } from "@/lib/ratelimit";
-import { escapeLike } from "@/lib/db/escape-like";
+import {
+  resolvePlace,
+  resolveOrCreatePlace,
+  type PlaceResolution,
+} from "@/lib/db/place-resolver";
 import logger from "@/lib/logger";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -84,10 +88,19 @@ export async function updatePerson(
   const deathDateRaw = edits.deathDateRaw.trim() || null;
   const alive = deathDateRaw ? false : edits.alive;
 
-  const [birthPlaceId, deathPlaceId] = await Promise.all([
+  const [birthPlace, deathPlace] = await Promise.all([
     resolveOrCreatePlace(db, treeId, edits.birthPlace),
     resolveOrCreatePlace(db, treeId, edits.deathPlace),
   ]);
+  // persons has no place_text column, so writing null here would not
+  // record "no place" — it would delete the one on file. Refuse the whole
+  // save instead and let the drawer report it.
+  const placeFailure = !birthPlace.ok ? birthPlace : !deathPlace.ok ? deathPlace : null;
+  if (placeFailure) {
+    return { ok: false, error: "unknown", message: placeFailure.message };
+  }
+  const birthPlaceId = birthPlace.ok ? birthPlace.placeId : null;
+  const deathPlaceId = deathPlace.ok ? deathPlace.placeId : null;
 
   // Build the update payload. `hidden` only flows through when the
   // caller is owner/admin on this tree — an editor who POSTs hidden=true
@@ -1286,10 +1299,11 @@ export async function setRelationEnded(
   let p2 = person2Id;
   if (p1 > p2) [p1, p2] = [p2, p1];
 
-  const placeId =
+  const resolvedEndPlace =
     parsed.data.ended && parsed.data.endPlace?.trim()
       ? await resolveOrCreatePlace(db, treeId, parsed.data.endPlace)
-      : null;
+      : ({ ok: true, placeId: null } as PlaceResolution);
+  const placeId = resolvedEndPlace.ok ? resolvedEndPlace.placeId : null;
 
   const { error, count } = await db
     .from("relations")
@@ -1297,8 +1311,10 @@ export async function setRelationEnded(
       is_ended: parsed.data.ended,
       end_date_raw: parsed.data.ended ? parsed.data.endDateRaw || null : null,
       end_place_id: placeId,
-      // resolveOrCreatePlace only returns null on an insert failure, so
-      // keep the typed name rather than dropping it on the floor.
+      // Whenever we have no id — no match, or a lookup/insert that failed
+      // — end_place_text keeps the typed name rather than dropping it on
+      // the floor. That is why this path can carry on where updatePerson
+      // has to refuse: nothing the user typed is lost either way.
       end_place_text:
         parsed.data.ended && !placeId ? parsed.data.endPlace?.trim() ?? "" : "",
     }, { count: "exact" })
@@ -1385,9 +1401,15 @@ export async function updateRelationDetails(
     patch.marriage_date_raw = d.marriageDateRaw.trim() || null;
   }
   if (touched.has("marriagePlace")) {
-    patch.marriage_place_id = d.marriagePlace.trim()
+    // No marriage_place_text column to fall back on, so a failed lookup
+    // must stop the save rather than clear the recorded place.
+    const marriagePlace = d.marriagePlace.trim()
       ? await resolveOrCreatePlace(db, treeId, d.marriagePlace)
-      : null;
+      : ({ ok: true, placeId: null } as PlaceResolution);
+    if (!marriagePlace.ok) {
+      return { ok: false, error: "unknown", message: marriagePlace.message };
+    }
+    patch.marriage_place_id = marriagePlace.placeId;
   }
   if (touched.has("ended")) {
     patch.is_ended = d.ended;
@@ -1403,9 +1425,12 @@ export async function updateRelationDetails(
     patch.end_date_raw = d.endDateRaw.trim() || null;
   }
   if (d.ended && touched.has("endPlace")) {
-    const placeId = d.endPlace.trim()
+    // end_place_text holds whatever we could not link, so this one can
+    // carry on regardless of how the resolution went.
+    const endPlace = d.endPlace.trim()
       ? await resolveOrCreatePlace(db, treeId, d.endPlace)
-      : null;
+      : ({ ok: true, placeId: null } as PlaceResolution);
+    const placeId = endPlace.ok ? endPlace.placeId : null;
     patch.end_place_id = placeId;
     patch.end_place_text = placeId ? "" : d.endPlace.trim();
   }
@@ -1747,109 +1772,6 @@ type DbWritablePayload = {
   info: string;
 };
 
-// How many case-variant candidates to pull before giving up. Names are
-// unique per tree (places_tree_name_uniq, 0052), so the only way to get
-// more than a couple of hits is a pile of differently-cased spellings of
-// one town — which we keep as distinct rows on purpose, but never make
-// dozens of.
-const PLACE_CANDIDATE_LIMIT = 20;
-
-// Find an existing place by name, scoped to the tree. Two steps, because
-// neither alone is both exact and case-insensitive:
-//
-//  1. `eq` on the name. No pattern matching is involved, so nothing in the
-//     string can be misread — this is the path that handles the names
-//     carrying `%`, `_`, `*` or `\`. After 0052 it is a unique-index probe.
-//  2. Only if that misses, an escaped `ilike` to catch a different casing
-//     ("amsterdam" typed against a stored "Amsterdam"). escapeLike cannot
-//     express a literal `*` (see its doc comment), so the rows that come
-//     back are candidates, not answers: we confirm the match in JS before
-//     trusting it.
-//
-// Ordering is (created_at, id) rather than created_at alone: bulk-imported
-// rows share a single timestamp, so created_at on its own picks a winner
-// at the database's discretion and a repeated save or a revert can land on
-// a different row each time.
-async function findPlaceIdByName(
-  db: SupabaseClient,
-  treeId: string,
-  trimmed: string
-): Promise<string | null> {
-  const { data: exact } = await db
-    .from("places")
-    .select("id")
-    .eq("tree_id", treeId)
-    .eq("name", trimmed)
-    .order("created_at", { ascending: true })
-    .order("id", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (exact && (exact as { id: string }).id) return (exact as { id: string }).id;
-
-  const { data: candidates } = await db
-    .from("places")
-    .select("id, name")
-    .eq("tree_id", treeId)
-    .ilike("name", escapeLike(trimmed))
-    .order("created_at", { ascending: true })
-    .order("id", { ascending: true })
-    .limit(PLACE_CANDIDATE_LIMIT);
-
-  const needle = trimmed.toLowerCase();
-  const hit = ((candidates ?? []) as Array<{ id: string; name: string | null }>).find(
-    (row) => (row.name ?? "").trim().toLowerCase() === needle
-  );
-  return hit ? hit.id : null;
-}
-
-// Resolve the form's freetext place into either a real FK or text
-// fallback. Case-insensitive name match scoped to the tree. Where several
-// rows differ only in casing we take the oldest — the data model doesn't
-// rank them, and matching consistently is more useful than throwing.
-async function resolvePlace(
-  db: SupabaseClient,
-  treeId: string,
-  text: string
-): Promise<{ place_id: string | null; place_text: string }> {
-  const trimmed = text.trim();
-  if (!trimmed) return { place_id: null, place_text: "" };
-  const id = await findPlaceIdByName(db, treeId, trimmed);
-  return id ? { place_id: id, place_text: "" } : { place_id: null, place_text: trimmed };
-}
-
-// Persons only store place FKs (no place_text column). Match an existing
-// place by name, or insert a new tree-scoped place when the user types
-// something new. Empty input clears the FK.
-async function resolveOrCreatePlace(
-  db: SupabaseClient,
-  treeId: string,
-  text: string
-): Promise<string | null> {
-  const trimmed = text.trim();
-  if (!trimmed) return null;
-  const existing = await findPlaceIdByName(db, treeId, trimmed);
-  if (existing) return existing;
-
-  const { data: created, error } = await db
-    .from("places")
-    .insert({ tree_id: treeId, name: trimmed })
-    .select("id")
-    .single();
-  if (!error && created) return (created as { id: string }).id;
-
-  // 23505 = unique_violation on places_tree_name_uniq (0052): another
-  // request created this exact name between our lookup and our insert.
-  // That is a race we lost, not a failure — the row we wanted now exists,
-  // so read it back. Without this, two people saving the same new town at
-  // once would leave one of them with a null FK.
-  if ((error as { code?: string } | null)?.code === "23505") {
-    const winner = await findPlaceIdByName(db, treeId, trimmed);
-    if (winner) return winner;
-  }
-
-  logger.error({ err: error, treeId, name: trimmed }, "resolveOrCreatePlace insert failed");
-  return null;
-}
 
 async function buildWritePayload(
   db: SupabaseClient,
