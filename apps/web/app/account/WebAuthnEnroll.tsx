@@ -57,6 +57,13 @@ export function WebAuthnEnroll({
   // credential prompt with it, or the OS dialog outlives the component
   // and a late success resolves against a screen that is gone.
   useEffect(() => {
+    // Reset on mount, not just set on unmount. StrictMode (on in dev)
+    // mounts, runs the cleanup, and mounts again on the SAME instance —
+    // so a ref that is only ever set to true stays true forever, and
+    // every ceremony silently discards its own result after the user has
+    // already touched the key. That failure is invisible: no error, a
+    // button stuck on "registering", and nothing saved.
+    gone.current = false;
     return () => {
       gone.current = true;
       WebAuthnAbortService.cancelCeremony();

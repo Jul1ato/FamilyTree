@@ -140,7 +140,7 @@ export default async function LoginPage({
     const captchaToken =
       String(formData.get("cf-turnstile-response") ?? "") || undefined;
     const db = await createSupabaseServerClient();
-    const { error } = await db.auth.signInWithPassword({
+    const { data: signIn, error } = await db.auth.signInWithPassword({
       email,
       password,
       options: { captchaToken },
@@ -157,13 +157,22 @@ export default async function LoginPage({
         `/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`
       );
     }
-    // If the user has any verified second factor — authenticator app or
-    // security key — currentLevel will be aal1 and nextLevel aal2 after a
-    // password sign-in, so route them through the challenge before they
-    // land on the app. The login_success row is written on the far side
-    // (mfaVerifyChallenge / webauthnFinishAuthentication), not here.
-    const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (aal && aal.currentLevel !== aal.nextLevel) {
+    // If the user has any verified second factor, route them through the
+    // challenge before they land on the app. The login_success row is
+    // written on the far side (mfaVerifyChallenge /
+    // webauthnFinishAuthentication), not here.
+    //
+    // Asked of Postgres, via the same helper every gated page uses, and
+    // NOT of getAuthenticatorAssuranceLevel(). That helper derives
+    // "does a factor exist" from GoTrue's own factor list, which has
+    // never heard of a security key (0056) — so a key-only account would
+    // sail past this redirect, land on /trees, get bounced to the
+    // challenge from there, and end up with TWO login_success rows in
+    // the trail the recovery runbook tells the owner to read: one here
+    // and one on the far side.
+    const { needsMfaChallenge } = await import("@/lib/auth/mfa-routing-gate");
+    const gate = await needsMfaChallenge(db, signIn?.session?.access_token);
+    if (gate.challenge) {
       redirect(`/login/mfa?next=${encodeURIComponent(nextParam)}`);
     }
     const {

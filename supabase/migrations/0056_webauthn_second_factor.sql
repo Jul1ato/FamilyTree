@@ -128,10 +128,16 @@ revoke all on public.webauthn_challenges from authenticated, anon;
 --                two seconds later (enrolment does not elevate the
 --                session the way GoTrue's TOTP verify does). It satisfies
 --                "has this session been verified", but the application
---                gate never counts it as FRESH — otherwise a stale stolen
---                session could launder itself back into freshness by
---                enrolling an attacker-controlled key, and then remove
---                the real factors or change the password.
+--                gate never counts it as FRESH.
+--
+-- On that last point, precisely — an earlier version of this comment
+-- overclaimed and it is worth being exact. The 'register' marker stops
+-- enrolment from counting as a challenge BY ITSELF. It does not, on its
+-- own, stop a stale session from enrolling an attacker-controlled key and
+-- then authenticating with it, which would write a perfectly genuine
+-- 'webauthn' row and restore freshness. What closes that is in the
+-- application: enrolment requires a FRESH step-up (mfa-actions.ts,
+-- requireEnrollmentStepUp). Both halves are needed; neither is sufficient.
 create table if not exists public.mfa_session_verifications (
   session_id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,

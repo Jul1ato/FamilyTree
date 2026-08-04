@@ -100,14 +100,19 @@ export type WebauthnStartRegistrationResult =
   | { ok: false; message: string; redirectTo?: string };
 
 /**
- * Non-fresh step-up, matching TOTP enrolment: asking someone to re-verify
- * before they may add MORE protection would be perverse, and a
- * factor-less account has nothing to re-verify with in the first place.
+ * FRESH step-up, matching TOTP enrolment (see requireEnrollmentStepUp in
+ * ./mfa-actions.ts for the full reasoning).
  *
- * The escalation that would normally follow from that — a stale but still
- * valid session enrolling an attacker's key to buy itself freshness — is
- * closed on the other side, in requireMfaStepUp: enrolment writes a
- * 'register' verification, and 'register' never satisfies `fresh`.
+ * The short version: enrolment mints a second factor, so allowing it from
+ * a stale session is a two-step laundering route — add a key you control,
+ * authenticate with it, and every `fresh: true` gate reopens. Writing the
+ * enrolment as a 'register' verification (below) stops the ONE-step
+ * version, where enrolling alone would count as a challenge; it does not
+ * stop the two-step version. This does.
+ *
+ * An account with no verified factor is unaffected: requireMfaStepUp's
+ * pass-through returns before the freshness check, so a first key still
+ * enrols from an ordinary session.
  */
 export async function webauthnStartRegistration(
   rawName: string
@@ -117,7 +122,7 @@ export async function webauthnStartRegistration(
   if (!me) return { ok: false, message: t("twoFactorNotSignedIn") };
 
   const { requireMfaStepUp } = await import("@/lib/auth/mfa-stepup");
-  const stepUp = await requireMfaStepUp(me.db, { next: "/account" });
+  const stepUp = await requireMfaStepUp(me.db, { fresh: true, next: "/account" });
   if (!stepUp.ok) {
     return { ok: false, message: stepUp.message, redirectTo: stepUp.redirectTo };
   }

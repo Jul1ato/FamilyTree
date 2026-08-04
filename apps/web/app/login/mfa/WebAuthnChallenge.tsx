@@ -46,6 +46,12 @@ export function WebAuthnChallenge({ next, onUseTotp }: Props) {
   // the new screen and a late success would navigate them away from the
   // page they deliberately switched to.
   useEffect(() => {
+    // Reset on mount: StrictMode mounts, cleans up, and mounts again on
+    // the same instance, so a write-once ref would stay true for the life
+    // of the page and make every challenge discard its own result after
+    // the key was touched. Silent, and only in dev — which is exactly
+    // where this feature is meant to be testable.
+    gone.current = false;
     return () => {
       gone.current = true;
       WebAuthnAbortService.cancelCeremony();

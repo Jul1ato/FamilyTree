@@ -305,26 +305,46 @@ export async function recordSessionVerification(input: {
 }): Promise<boolean> {
   const db = svc();
   if (!db) return false;
-  const { error } = await db
-    .from("mfa_session_verifications")
-    .upsert(
-      {
-        session_id: input.sessionId,
-        user_id: input.userId,
-        method: input.method,
-        verified_at: new Date().toISOString(),
-      },
-      { onConflict: "session_id" }
-    );
+  const { error } = await db.from("mfa_session_verifications").upsert(
+    {
+      session_id: input.sessionId,
+      user_id: input.userId,
+      method: input.method,
+      verified_at: new Date().toISOString(),
+    },
+    {
+      onConflict: "session_id",
+      // An enrolment must never overwrite a real challenge. The row holds
+      // one method, so upserting 'register' over a 'webauthn' row would
+      // take the freshness a user earned by touching their key and throw
+      // it away — leaving them re-challenged minutes later for having
+      // added a BACKUP key. 'webauthn' always wins and always refreshes;
+      // 'register' only fills an empty slot.
+      ignoreDuplicates: input.method === "register",
+    }
+  );
   return !error;
 }
 
-/** Used on sign-out so the row dies with the session it describes. */
-export async function deleteSessionVerification(sessionId: string): Promise<void> {
+/**
+ * Used on sign-out so the row dies with the session it describes.
+ *
+ * Scoped to the owner as well as the session. The session id reaching
+ * here comes from the cookie-local getSession(), which is deliberately
+ * not signature-checked, so without the user_id predicate a hand-written
+ * cookie naming somebody else's session would delete their verification
+ * and bounce them back through the challenge. Every other service-role
+ * write in this file is user-scoped; this one was the outlier.
+ */
+export async function deleteSessionVerification(
+  sessionId: string,
+  userId: string
+): Promise<void> {
   await svc()
     ?.from("mfa_session_verifications")
     .delete()
-    .eq("session_id", sessionId);
+    .eq("session_id", sessionId)
+    .eq("user_id", userId);
 }
 
 export async function hasSessionVerification(

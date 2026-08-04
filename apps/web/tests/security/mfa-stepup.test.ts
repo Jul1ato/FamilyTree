@@ -37,6 +37,8 @@ type Options = {
   } | null;
   /** mfa_gate_state() is unavailable — 0056 not applied, or a blip. */
   gateError?: boolean;
+  /** The RPC answered, but with something that isn't a gate state. */
+  gateMalformed?: boolean;
   sessionId?: string;
 };
 
@@ -73,6 +75,8 @@ function client(opts: Options | null = {}): SupabaseClient {
     rpc: async () =>
       opts.gateError
         ? { data: null, error: new Error("function does not exist") }
+        : opts.gateMalformed
+        ? { data: null, error: null }
         : {
             data: {
               has_custom_credential: opts.gate?.has_custom_credential ?? false,
@@ -646,14 +650,9 @@ describe("requireMfaStepUp — security keys", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("falls back to exactly the old behaviour when the RPC is unavailable", async () => {
-    // The window between deploying this code and applying 0056. It can
-    // only fail to MENTION a key, never grant anything.
-    const noFactors = await requireMfaStepUp(
-      client({ aal: "aal1", factors: [], gateError: true })
-    );
-    expect(noFactors.ok).toBe(true);
-
+  it("keeps native-factor behaviour unchanged when the RPC is unavailable", async () => {
+    // Their evidence comes from getUser(), so a missing gate answer
+    // changes nothing for them.
     const totpAal2 = await requireMfaStepUp(
       client({ aal: "aal2", factors: verifiedFactor(), gateError: true })
     );
@@ -663,6 +662,32 @@ describe("requireMfaStepUp — security keys", () => {
       client({ aal: "aal1", factors: verifiedFactor(), gateError: true })
     );
     expect(totpAal1.ok).toBe(false);
+  });
+
+  it("REFUSES to conclude 'no factor' from an unanswered gate query", async () => {
+    // The dangerous degradation. For a key-only account the RPC is the
+    // only evidence a factor exists at all, so treating an error as "no
+    // key" reaches the pass-through — the single branch that GRANTS.
+    // A password-only session could then remove the very key protecting
+    // the account, because that delete runs under the service role and
+    // GoTrue is not there to refuse it.
+    for (const opts of [{ gateError: true }, { gateMalformed: true }]) {
+      const result = await requireMfaStepUp(
+        client({ aal: "aal1", factors: [], ...opts })
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.reason).toBe("lookup_failed");
+    }
+  });
+
+  it("still passes an account the gate positively reports as factor-less", async () => {
+    // The opt-in escape hatch has to survive: five of seven relatives
+    // have no second factor and must never be blocked.
+    const result = await requireMfaStepUp(
+      client({ aal: "aal1", factors: [], gate: { has_custom_credential: false } }),
+      { fresh: true }
+    );
+    expect(result.ok).toBe(true);
   });
 
   it("keeps the pass-through for accounts with neither kind of factor", async () => {

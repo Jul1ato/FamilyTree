@@ -70,14 +70,28 @@ export async function listMfaFactors(): Promise<MfaFactor[]> {
  * that into the same "Verify 2FA →" link every other gate offers, on the
  * flow this whole feature is built around.
  *
- * Non-fresh: enrolling a backup key ten minutes into a session is normal,
- * and demanding a re-verify to add MORE protection would be perverse.
+ * FRESH, and this is load-bearing rather than belt-and-braces.
+ *
+ * Enrolment is a way to MINT a second factor, so an enrolment that only
+ * needs a stale verification is a way to launder a stale session into a
+ * fresh one: add an authenticator you control, verify with it, and every
+ * `fresh: true` gate in the project reopens — including removing the
+ * factor that was protecting the account, and (for security keys) the
+ * service-role delete that GoTrue is not there to refuse. Marking the
+ * enrolment itself as non-fresh, which is what this used to rely on,
+ * only blocks doing it in one step.
+ *
+ * This costs a first-time enroller nothing: an account with no verified
+ * factor is let through by the pass-through inside requireMfaStepUp,
+ * which returns before the freshness check is ever reached. The only
+ * people who see a re-verify prompt are those who already have 2FA and
+ * last proved it more than fifteen minutes ago.
  */
 async function requireEnrollmentStepUp(
   db: SupabaseClient
 ): Promise<{ ok: true } | { ok: false; message: string; redirectTo?: string }> {
   const { requireMfaStepUp } = await import("@/lib/auth/mfa-stepup");
-  const mfa = await requireMfaStepUp(db, { next: "/account" });
+  const mfa = await requireMfaStepUp(db, { fresh: true, next: "/account" });
   return mfa.ok
     ? { ok: true }
     : { ok: false, message: mfa.message, redirectTo: mfa.redirectTo };

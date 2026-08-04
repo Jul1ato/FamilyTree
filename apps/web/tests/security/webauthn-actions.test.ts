@@ -179,7 +179,9 @@ const wa = {
   hasSessionVerification: vi.fn(
     async (_sessionId: string, _userId: string): Promise<boolean> => false
   ),
-  deleteSessionVerification: vi.fn(async (_sessionId: string): Promise<void> => {}),
+  deleteSessionVerification: vi.fn(
+    async (_sessionId: string, _userId: string): Promise<void> => {}
+  ),
   buildRegistrationOptions: vi.fn(async (_input: unknown) => ({
     options: { challenge: "the-challenge" },
     rp: RP,
@@ -289,6 +291,48 @@ describe("enrolment", () => {
     const result = await webauthnStartRegistration("Another");
     expect(result.ok).toBe(false);
     expect(wa.storeChallenge).not.toHaveBeenCalled();
+  });
+
+  it("refuses a STALE session, even though it is still verified", async () => {
+    // The two-step laundering route this closes: a stolen but stale
+    // session enrols a key the attacker controls, authenticates with it
+    // — a genuine ceremony, so a genuine 'webauthn' row — and every
+    // fresh-gated action in the project reopens, including removing the
+    // victim's real key via a service-role delete GoTrue cannot refuse.
+    // Marking the enrolment 'register' only blocks doing it in ONE step.
+    state.gate = {
+      has_custom_credential: true,
+      session_verified_at: Math.floor(Date.now() / 1000) - 20 * 60,
+      session_verified_method: "webauthn",
+    };
+    const { webauthnStartRegistration } = await actions();
+    const result = await webauthnStartRegistration("attacker key");
+    expect(result.ok).toBe(false);
+    expect(wa.storeChallenge).not.toHaveBeenCalled();
+  });
+
+  it("allows a session that verified recently", async () => {
+    state.gate = {
+      has_custom_credential: true,
+      session_verified_at: Math.floor(Date.now() / 1000) - 60,
+      session_verified_method: "webauthn",
+    };
+    const { webauthnStartRegistration } = await actions();
+    expect((await webauthnStartRegistration("backup key")).ok).toBe(true);
+  });
+
+  it("still lets a factor-less account enrol its FIRST key", async () => {
+    // Requiring freshness must not make the feature unreachable: with no
+    // verified factor there is nothing to be fresh about, and the
+    // pass-through inside requireMfaStepUp returns before the freshness
+    // check is ever reached.
+    state.gate = {
+      has_custom_credential: false,
+      session_verified_at: null,
+      session_verified_method: null,
+    };
+    const { webauthnStartRegistration } = await actions();
+    expect((await webauthnStartRegistration("first key")).ok).toBe(true);
   });
 
   it("refuses when the enrol limiter is spent", async () => {
