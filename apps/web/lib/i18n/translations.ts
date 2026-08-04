@@ -105,6 +105,7 @@ const en = {
   twoFactorMethodsTitle: "Your methods",
   twoFactorAddApp: "Add authenticator app",
   twoFactorAddKey: "Add security key or Touch ID",
+  twoFactorKeyRegisterNow: "Register this key",
   twoFactorKeyHelp:
     "A security key (YubiKey and similar), Touch ID, Face ID or Windows Hello. Phishing-resistant: it only works on this site.",
   twoFactorKeyName: "Name this key",
@@ -927,6 +928,7 @@ const nl: TranslationDict = {
   twoFactorMethodsTitle: "Uw verificatiemethodes",
   twoFactorAddApp: "Authenticator-app toevoegen",
   twoFactorAddKey: "Beveiligingssleutel of Touch ID toevoegen",
+  twoFactorKeyRegisterNow: "Deze sleutel registreren",
   twoFactorKeyHelp:
     "Een beveiligingssleutel (zoals een YubiKey), Touch ID, Face ID of Windows Hello. Phishingbestendig: werkt alleen op deze site.",
   twoFactorKeyName: "Geef deze sleutel een naam",
