@@ -973,6 +973,7 @@ const en = {
   aiNotConfigured:
     "The assistant isn't set up on this installation yet. Ask the tree's owner.",
   aiForbidden: "You don't have access to this tree.",
+  aiSignedOut: "You've been signed out. Reload the page and sign in again.",
   // Relation kinds — mirrors the relation_kind enum (migration 0001).
   relKindPartner: "Partners",
   relKindParentChild: "Parent and child",
@@ -1955,6 +1956,7 @@ const nl: TranslationDict = {
   aiNotConfigured:
     "De assistent is op deze installatie nog niet ingesteld. Vraag het de eigenaar van de stamboom.",
   aiForbidden: "Je hebt geen toegang tot deze stamboom.",
+  aiSignedOut: "Je bent uitgelogd. Herlaad de pagina en log opnieuw in.",
   relKindPartner: "Partners",
   relKindParentChild: "Ouder en kind",
   relKindLivesWith: "Samenwonend",

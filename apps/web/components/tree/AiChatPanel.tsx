@@ -591,5 +591,6 @@ function errorText(
   if (error === "daily_limit") return t("aiDailyLimit");
   if (error === "not_configured") return t("aiNotConfigured");
   if (error === "forbidden" || status === 403) return t("aiForbidden");
+  if (error === "unauthorized" || status === 401) return t("aiSignedOut");
   return t("aiFailed");
 }

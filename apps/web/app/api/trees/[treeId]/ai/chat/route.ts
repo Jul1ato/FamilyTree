@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { rejectCrossSite, readJsonCapped } from "@/lib/api/csrf";
 import { aiChatRateLimit, aiChatDailyRateLimit } from "@/lib/ratelimit";
@@ -91,6 +92,11 @@ export async function POST(
   }
 
   const db = await createSupabaseServerClient();
+  // Middleware skips updateSession() for this path (AUTH_REFRESH_SKIP)
+  // so a bounce to /login can't reach the panel as a 200 page of HTML.
+  // That makes freshness this route's job: cheap when the token is fine,
+  // one refresh when a tab has been open past the hour.
+  await ensureFreshSession(db as unknown as SupabaseClient);
   const {
     data: { user },
   } = await db.auth.getUser();

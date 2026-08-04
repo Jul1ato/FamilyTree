@@ -74,6 +74,11 @@ const AUTH_REFRESH_SKIP = [
   // signed-out caller; a redirect to /login would be followed by fetch()
   // and come back as a 200 HTML page, which reads as "undo succeeded".
   /^\/api\/changes\//,
+  // "Ask AI" — same reasoning. The panel reads the route's own JSON, so
+  // a bounce to /login arrives as a 200 page of HTML it can only report
+  // as a generic failure; answering 401 in-route lets it say "you're
+  // signed out" instead. Freshness is handled by ensureFreshSession().
+  /^\/api\/trees\/[0-9a-f-]{36}\/ai\//,
   // Avatar proxy — authenticates in-route (ensureFreshSession + membership).
   /^\/api\/avatars\//,
   // Cron and unsubscribe authenticate on a shared secret and an HMAC
