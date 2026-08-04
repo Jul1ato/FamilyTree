@@ -371,6 +371,7 @@ describe("enrolment", () => {
   });
 
   it("redeems the challenge as a REGISTRATION, never as a login", async () => {
+    withVerifiedApp();
     const { webauthnFinishRegistration } = await actions();
     await webauthnFinishRegistration("chal1", registrationResponse, "YubiKey");
     expect(wa.consumeChallenge).toHaveBeenCalledWith({
@@ -411,6 +412,7 @@ describe("enrolment", () => {
   it("marks the enrolling session 'register', never 'webauthn'", async () => {
     // 'webauthn' would count as FRESH, letting a stale session buy itself
     // fifteen minutes by enrolling a key it controls.
+    withVerifiedApp();
     const { webauthnFinishRegistration } = await actions();
     const result = await webauthnFinishRegistration(
       "chal1",
@@ -425,7 +427,25 @@ describe("enrolment", () => {
     });
   });
 
+  it("re-checks the authenticator-app rule when the ceremony comes back", async () => {
+    // start* and finish* bracket a browser ceremony, and GoTrue's
+    // unenroll endpoint is reachable directly — so the last native factor
+    // can disappear in between. Storing the key anyway would create
+    // exactly the key-with-nothing-behind-it state the rule prevents.
+    state.nativeFactors = [];
+    const { webauthnFinishRegistration } = await actions();
+    const result = await webauthnFinishRegistration(
+      "chal1",
+      registrationResponse,
+      "YubiKey"
+    );
+    expect(result.ok).toBe(false);
+    expect(wa.insertCredential).not.toHaveBeenCalled();
+    expect(wa.recordSessionVerification).not.toHaveBeenCalled();
+  });
+
   it("reports a key that is already registered as such", async () => {
+    withVerifiedApp();
     wa.insertCredential.mockResolvedValue({ ok: false, reason: "duplicate" });
     const { webauthnFinishRegistration } = await actions();
     const result = await webauthnFinishRegistration(
@@ -443,6 +463,7 @@ describe("enrolment", () => {
     // written to the audit trail and rendered on the account page, so
     // control characters and unbounded length are re-stripped here
     // rather than taken on trust from the start* call that made it.
+    withVerifiedApp();
     const { webauthnFinishRegistration } = await actions();
     await webauthnFinishRegistration(
       "chal1",
