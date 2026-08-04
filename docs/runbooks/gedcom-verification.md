@@ -11,6 +11,18 @@ cd packages/gedcom && npm test        # 201 tests
 cd apps/web && npx vitest run tests/security tests/import tests/export
 ```
 
+CI also checks two things that are invisible locally:
+
+- **`dist/` is not stale.** Both parser packages ship a committed `dist/`
+  because the web app imports them through a `file:` dependency and Vercel
+  does not build them. The package tests run from `src` via tsx, so a stale
+  `dist` passes everything locally and ships old behaviour to production.
+  The parser job rebuilds and then runs `git diff --exit-code -- dist`.
+- **No real `.ged` is committed.** A family's GEDCOM is the same personal
+  data as a `.hzb`. `.gitignore` refuses them with an exception for
+  `packages/gedcom/test/fixtures/`; the data-files job is the backstop for
+  a `git add -f`.
+
 What follows is L4(b), L5 and L6 — the parts that need a real database, a
 real browser, or a real genealogy program.
 
@@ -90,16 +102,31 @@ Do not declare this feature done without it.
 
 ### Round trip against the real tree
 
-1. Export the production tree.
-2. Import the `.ged` back as a **new scratch tree**.
+1. Export the production tree from **Settings → Export**.
+2. Import the `.ged` back as a **new scratch tree** via the import page.
 3. Diff:
    ```bash
-   cd apps/importer && npx tsx src/roundtrip-diff.ts <originalTreeId> <scratchTreeId>
+   cd apps/importer
+   npm run roundtrip-diff -- --a <originalTreeId> --b <scratchTreeId>
    ```
-   Every person, relation and event is matched on `source_id`. Expect zero
-   differences other than the ones the tool prints as EXPECTED (medical
-   data and photo binaries are deliberately not exported).
+   People, relations, events and places are compared by content, not by id
+   — uuids differ between the two trees, so matching on them would report
+   everything as different. A person's key is name, gender and *decoded*
+   dates: the raw form legitimately changes shape (a Haza packed integer
+   becomes `12 JAN 1890`), but the date it means must not.
+
+   Expect `OK` on all four sections. The tool exits non-zero on any
+   difference and prints up to 40 examples per section (`--verbose` for
+   all of them).
+
+   Differences it will NOT report, because they are deliberate: medical
+   conditions and documents, photos and avatars, and the `hidden` flag.
 4. Delete the scratch tree.
+
+A useful smaller version of the same check, before touching production:
+export any tree, re-import it, and run the diff. It exercises the whole
+path — RLS reads, the serializer, the sniff, the seeder, the triggers —
+in about a minute.
 
 ### Preview-deploy checks
 

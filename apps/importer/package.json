@@ -8,7 +8,8 @@
   },
   "scripts": {
     "import": "tsx src/run.ts",
-    "enrich": "tsx src/enrich.ts"
+    "enrich": "tsx src/enrich.ts",
+    "roundtrip-diff": "tsx src/roundtrip-diff.ts"
   },
   "dependencies": {
     "@familytree/hzb-parser": "file:../../packages/hzb-parser",
