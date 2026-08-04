@@ -139,6 +139,17 @@ export const profileDigestRateLimit = makeLimiter("api-profile-digest", 10, 60);
 // reason to undo more than a handful of edits a minute by hand.
 export const changeRevertRateLimit = makeLimiter("api-change-revert", 30, 60);
 
+// Whole-tree GEDCOM export. Lives here rather than beside the route
+// because makeLimiter is module-private, and exporting it would invite
+// limiters defined five files apart with no way to see them together.
+//
+// Ten an hour: one export produces the app's most complete extract of a
+// family's data, costs a full read of every table in the tree plus a
+// gzip, and there is no legitimate reason to want a dozen of them in an
+// afternoon. Tighter than the photo limits on purpose — this is the
+// bucket where abuse means data leaving, not disk filling.
+export const exportRateLimit = makeLimiter("tree-export", 10, 60 * 60);
+
 // Gallery uploads. Generous enough to add a batch of photos to one
 // person in a sitting, tight enough that a scripted loop can't fill the
 // bucket — every allowed request costs a 5 MB write.
