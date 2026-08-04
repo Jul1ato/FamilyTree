@@ -147,7 +147,15 @@ export async function seedTreeFromParse(
       person2_id,
       kind,
       marriage_flag: r.marriage === "H",
+      // Both columns, and the raw one is the load-bearing half.
+      //
+      // This wrote `marriage_date` alone, which the 0037 sync trigger then
+      // overwrote on the same INSERT by re-deriving it from a NULL
+      // `marriage_date_raw` — so every HZB import through the web upload
+      // landed with no marriage dates at all. The CLI seeder writes both
+      // (seed.ts:340-345) and never had the bug.
       marriage_date: r.period.decoded,
+      marriage_date_raw: r.period.raw || null,
       notes: r.notes,
     });
   }

@@ -1,9 +1,13 @@
 import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
+  // The component tests render JSX. Without this the test files parse as
+  // plain TypeScript and every `<Component />` is a syntax error.
+  plugins: [react()],
   resolve: {
     alias: {
       // Mirror the tsconfig "@/*" path alias so tests import modules the
