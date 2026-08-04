@@ -14,7 +14,12 @@ export default async function MfaChallengePage({
 }: {
   searchParams: Promise<{ next?: string; error?: string; force?: string }>;
 }) {
-  const { next: rawNext = "/trees", error, force } = await searchParams;
+  // No `error` parameter is read here, deliberately. Nothing in the app
+  // has ever set one, and rendering an arbitrary query string as a banner
+  // on the two-factor screen is a free phishing surface: "Two-factor is
+  // temporarily disabled, click here" is exactly the sentence people
+  // believe on this page.
+  const { next: rawNext = "/trees", force } = await searchParams;
   // Both redirect() calls below send the browser to `next` verbatim, so an
   // unsanitized value here is an open redirect on a page that exists to
   // ask for a 2FA code — the ideal shape for a phishing link. The value
@@ -110,12 +115,6 @@ export default async function MfaChallengePage({
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
       <h1 className="mb-4 text-2xl font-semibold">{t("twoFactor")}</h1>
 
-      {error ? (
-        <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {error}
-        </div>
-      ) : null}
-
       {canChallenge ? (
         <MfaFactorPicker
           totpFactorId={totp?.id ?? null}
@@ -124,11 +123,28 @@ export default async function MfaChallengePage({
         />
       ) : (
         <>
+          {/* Three genuinely different situations, and telling them apart
+              matters because two of them are not the user's fault and one
+              of them isn't even a problem. `force=1` deliberately
+              suppresses the redirect above, so an account with nothing
+              enrolled can land here — and being told to "ask the tree
+              owner to reset it" about a factor that does not exist sends
+              someone chasing a phantom. Give them the door instead. */}
           <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             {lookupFailed
               ? t("mfaStepUpUnavailable")
-              : t("twoFactorNoUsableMethod")}
+              : !hasAnyVerified
+                ? t("twoFactorNothingToVerify")
+                : t("twoFactorNoUsableMethod")}
           </p>
+          {!lookupFailed && !hasAnyVerified ? (
+            <a
+              href={next}
+              className="mt-4 block rounded-md bg-neutral-900 px-3 py-2 text-center text-sm font-medium text-white transition-opacity hover:opacity-90"
+            >
+              {t("twoFactorContinue")}
+            </a>
+          ) : null}
           {/* The sign-out form normally lives inside the picker. This is
               the one screen a user can be genuinely stuck on, so it is
               the last place to leave them without a way off it. */}

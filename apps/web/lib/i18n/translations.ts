@@ -106,6 +106,10 @@ const en = {
   twoFactorMethodsTitle: "Your methods",
   twoFactorAddApp: "Add authenticator app",
   twoFactorAddKey: "Add security key or Touch ID",
+  twoFactorKeyNeedsApp:
+    "Set up an authenticator app first, then add your security key. The app is your backup if the key is ever lost — and it is what stops someone who already knows your password from quietly adding a key of their own.",
+  twoFactorRemoveNeedsKeysFirst:
+    "This authenticator app is what protects your security keys. Remove your keys first, or add a second authenticator app.",
   twoFactorKeyRegisterNow: "Register this key",
   twoFactorKeyHelp:
     "A security key (YubiKey and similar), Touch ID, Face ID or Windows Hello. Phishing-resistant: it only works on this site.",
@@ -122,6 +126,8 @@ const en = {
     "You have only one method. Add a backup — if you lose this one, only a manual reset can get you back in.",
   twoFactorMaxReached:
     "You've reached the maximum of {max} methods. Remove one before adding another.",
+  twoFactorSomethingWentWrong:
+    "Something went wrong just then. Try again in a moment.",
   twoFactorTooManyAttempts: "Too many attempts. Wait a moment and try again.",
   twoFactorMethodNotFound: "That method is no longer on your account.",
   twoFactorNotSignedIn: "You're not signed in any more. Sign in and try again.",
@@ -138,6 +144,9 @@ const en = {
   twoFactorKeyUnsupported:
     "This browser can't use security keys. Try Chrome, Edge or Safari — or set up an authenticator app instead.",
   twoFactorReverify: "Re-verify two-factor",
+  twoFactorNothingToVerify:
+    "Two-factor isn't switched on for this account, so there is nothing to confirm here.",
+  twoFactorContinue: "Continue",
   twoFactorNoUsableMethod:
     "Your account has a two-factor method this app can't ask you for, so there is nothing to enter here. Ask the tree owner to reset it — then you can set up a security key or an authenticator app.",
   twoFactorTypeKey: "Security key",
@@ -1035,6 +1044,10 @@ const nl: TranslationDict = {
   twoFactorMethodsTitle: "Uw verificatiemethodes",
   twoFactorAddApp: "Authenticator-app toevoegen",
   twoFactorAddKey: "Beveiligingssleutel of Touch ID toevoegen",
+  twoFactorKeyNeedsApp:
+    "Stel eerst een authenticator-app in en voeg daarna uw beveiligingssleutel toe. De app is uw reserve als u de sleutel kwijtraakt — en het is wat voorkomt dat iemand die uw wachtwoord al kent er stilletjes een eigen sleutel bij zet.",
+  twoFactorRemoveNeedsKeysFirst:
+    "Deze authenticator-app beschermt uw beveiligingssleutels. Verwijder eerst uw sleutels, of voeg een tweede authenticator-app toe.",
   twoFactorKeyRegisterNow: "Deze sleutel registreren",
   twoFactorKeyHelp:
     "Een beveiligingssleutel (zoals een YubiKey), Touch ID, Face ID of Windows Hello. Phishingbestendig: werkt alleen op deze site.",
@@ -1051,6 +1064,8 @@ const nl: TranslationDict = {
     "U heeft maar één methode. Voeg er nog één toe als reserve — raakt u deze kwijt, dan helpt alleen een handmatige reset u weer binnen.",
   twoFactorMaxReached:
     "U heeft het maximum van {max} methodes bereikt. Verwijder er eerst één.",
+  twoFactorSomethingWentWrong:
+    "Er ging zojuist iets mis. Probeer het zo meteen opnieuw.",
   twoFactorTooManyAttempts: "Te veel pogingen. Wacht even en probeer het opnieuw.",
   twoFactorMethodNotFound: "Die methode staat niet meer op uw account.",
   twoFactorNotSignedIn: "U bent niet meer ingelogd. Log opnieuw in en probeer het nog eens.",
@@ -1068,6 +1083,9 @@ const nl: TranslationDict = {
   twoFactorKeyUnsupported:
     "Deze browser kan geen beveiligingssleutels gebruiken. Probeer Chrome, Edge of Safari — of stel een authenticator-app in.",
   twoFactorReverify: "Tweestapsverificatie opnieuw doen",
+  twoFactorNothingToVerify:
+    "Tweestapsverificatie staat niet aan voor dit account, dus er valt hier niets te bevestigen.",
+  twoFactorContinue: "Doorgaan",
   twoFactorNoUsableMethod:
     "Uw account heeft een tweestapsmethode die deze app niet kan opvragen, dus hier valt niets in te vullen. Vraag de eigenaar van de stamboom om die te resetten — daarna kunt u een beveiligingssleutel of authenticator-app instellen.",
   twoFactorTypeKey: "Beveiligingssleutel",

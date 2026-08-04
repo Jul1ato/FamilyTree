@@ -153,7 +153,10 @@ export async function mfaStartEnrollment(): Promise<MfaEnrollResult> {
     ),
   });
   if (error || !data) {
-    return { ok: false, message: error?.message ?? "Could not start enrollment." };
+    // GoTrue's text here is English and internal ("AAL2 required to
+    // enroll a new factor"); a relative reading Dutch should not meet it.
+    console.warn("[mfa] totp enroll failed", error?.message);
+    return { ok: false, message: t("twoFactorSomethingWentWrong") };
   }
   return {
     ok: true,
@@ -203,7 +206,8 @@ export async function mfaConfirmEnrollment(
 
   const challenge = await db.auth.mfa.challenge({ factorId });
   if (challenge.error || !challenge.data) {
-    return { ok: false, message: challenge.error?.message ?? "Could not start challenge." };
+    console.warn("[mfa] challenge failed", challenge.error?.message);
+    return { ok: false, message: t("twoFactorSomethingWentWrong") };
   }
   const verify = await db.auth.mfa.verify({
     factorId,
@@ -232,7 +236,13 @@ export type MfaRemoveResult =
   | { ok: true }
   | {
       ok: false;
-      error: "mfa_verify" | "last_factor" | "not_found" | "unknown";
+      error:
+        | "mfa_verify"
+        | "last_factor"
+        /** Removing this would leave keys with no native factor behind them. */
+        | "needs_native_factor"
+        | "not_found"
+        | "unknown";
       message: string;
       redirectTo?: string;
     };
@@ -306,6 +316,29 @@ export async function mfaRemoveFactor(
     };
   }
 
+  // The other half of the rule enforced in webauthnStartRegistration: a
+  // key holder must keep at least one NATIVE factor. Without one, GoTrue
+  // sees a factor-less account and will let anyone holding a stolen
+  // session enrol a factor of their own and reach aal2 — bypassing the
+  // key entirely. Removing the last authenticator app while keys remain
+  // would quietly re-open exactly that door, so it is refused rather
+  // than warned about; there is a way forward either way (remove the
+  // keys first, or add a second app).
+  if (
+    target.source === "supabase" &&
+    target.status === "verified" &&
+    factors.some((f) => f.source === "local") &&
+    !factors.some(
+      (f) => f.source === "supabase" && f.status === "verified" && f.id !== factorId
+    )
+  ) {
+    return {
+      ok: false,
+      error: "needs_native_factor",
+      message: t("twoFactorRemoveNeedsKeysFirst"),
+    };
+  }
+
   if (target.source === "local") {
     const { deleteCredential } = await import("@/lib/webauthn/server");
     const removed = await deleteCredential(userId, factorId);
@@ -315,7 +348,8 @@ export async function mfaRemoveFactor(
   } else {
     const { error } = await db.auth.mfa.unenroll({ factorId });
     if (error) {
-      return { ok: false, error: "unknown", message: error.message };
+      console.warn("[mfa] unenroll failed", error.message);
+      return { ok: false, error: "unknown", message: t("twoFactorSomethingWentWrong") };
     }
   }
 
@@ -364,16 +398,36 @@ export async function mfaVerifyChallenge(
   }
 
   // Was this a sign-in, or a step-up in the middle of one? Read it from
-  // the session BEFORE the verify elevates it — a session already at
-  // aal2 is re-verifying (force=1), not logging in. Derived rather than
-  // passed in: a server action's arguments are client-controlled, and an
-  // attacker must not be able to suppress the login row that these two
-  // actions are the only source of for MFA accounts.
-  const wasStepUp = await sessionIsAal2(db);
+  // the session BEFORE the verify elevates it — a session already
+  // satisfied is re-verifying (force=1), not logging in. Derived rather
+  // than passed in: a server action's arguments are client-controlled,
+  // and an attacker must not be able to suppress the login row that
+  // these two actions are the only source of for MFA accounts.
+  //
+  // "Satisfied" has to include a security-key verification, not just
+  // aal2: a session elevated by a key stays at aal1 forever (0056), so
+  // checking aal alone would read a twenty-minute-old session that is
+  // falling back to its authenticator app as a brand-new sign-in, and
+  // write a login_success that never happened into the trail the
+  // recovery runbook tells the owner to read.
+  const {
+    data: { session: current },
+  } = await db.auth.getSession();
+  const { sessionIdFromToken } = await import("@/lib/auth/mfa-stepup");
+  const currentSessionId = current?.access_token
+    ? sessionIdFromToken(current.access_token)
+    : null;
+  const { hasSessionVerification } = await import("@/lib/webauthn/server");
+  const wasStepUp =
+    (await sessionIsAal2(db)) ||
+    (currentSessionId
+      ? await hasSessionVerification(currentSessionId, user.id)
+      : false);
 
   const challenge = await db.auth.mfa.challenge({ factorId });
   if (challenge.error || !challenge.data) {
-    return { ok: false, message: challenge.error?.message ?? "Could not start challenge." };
+    console.warn("[mfa] login challenge failed", challenge.error?.message);
+    return { ok: false, message: t("twoFactorSomethingWentWrong") };
   }
   const verify = await db.auth.mfa.verify({
     factorId,

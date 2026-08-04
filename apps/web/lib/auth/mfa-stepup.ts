@@ -289,7 +289,24 @@ export async function requireMfaStepUp(
 
   const claims = decodeTokenClaims(token);
   const aal = typeof claims?.aal === "string" ? claims.aal : "aal1";
-  const parsed = gateError ? null : parseGateState(gateData);
+  // "The function isn't there" is not the same as "I couldn't ask".
+  //
+  // mfa_gate_state() only exists from 0056 — and if 0056 has not been
+  // applied then neither has webauthn_credentials, so NOBODY can hold a
+  // security key and "no custom credential" is simply true. Failing
+  // closed on that would block every gated action for every account,
+  // including the majority who have no second factor at all and no way
+  // to acquire one, on any environment where the code is ahead of the
+  // migration. A real error still fails closed, below.
+  const gateAbsent =
+    !!gateError && ["PGRST202", "42883", "PGRST205", "42P01"].includes(
+      (gateError as { code?: string }).code ?? ""
+    );
+  const parsed = gateError
+    ? gateAbsent
+      ? NO_GATE_STATE
+      : null
+    : parseGateState(gateData);
   const gate = parsed ?? NO_GATE_STATE;
 
   // A security key is a verified factor too — it just isn't one GoTrue

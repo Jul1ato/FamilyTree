@@ -138,6 +138,30 @@ export async function webauthnStartRegistration(
     };
   }
 
+  // A security key may only be added to an account that already has a
+  // native factor, and this is a security rule rather than a preference.
+  //
+  // GoTrue refuses to enrol a factor from an aal1 session — but only when
+  // it can SEE a verified factor, and it cannot see ours. So an account
+  // whose only protection is a key looks factor-less to GoTrue, and
+  // anyone holding a stolen session can enrol a TOTP factor of their own
+  // straight against /auth/v1/factors (the anon key and project URL ship
+  // in the client bundle), verify it, and be handed a genuine aal2 token
+  // — which satisfies every gate in this app and the database policies
+  // too, without ever touching the victim's key.
+  //
+  // Keeping at least one native factor on the account means GoTrue's own
+  // guard always fires, which closes that door at the only place it can
+  // be closed. It also happens to guarantee the backup factor the account
+  // page has always nudged toward. mfaRemoveFactor enforces the other
+  // half: the last native factor cannot be removed while a key remains.
+  const hasNativeFactor = factors.some(
+    (f) => f.source === "supabase" && f.status === "verified"
+  );
+  if (!hasNativeFactor) {
+    return { ok: false, message: t("twoFactorKeyNeedsApp") };
+  }
+
   const friendlyName = uniqueFriendlyName(
     cleanFriendlyName(rawName, t("twoFactorUnnamedKey")),
     factors.map((f) => f.friendlyName)

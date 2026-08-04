@@ -55,9 +55,6 @@ it. Deliberately keeping the only bypass **out of band** — an admin, on a
 different system, after confirming by voice — is the property worth having.
 
 The sanctioned pattern is **more than one factor**, which is what the account
-page nudges toward.
-
-The sanctioned pattern is **more than one factor**, which is what the account
 page nudges toward: a security key *and* an authenticator app. Two factors mean
 the lockout below never happens. This runbook is the safety net for the case
 where it does anyway.
@@ -106,8 +103,21 @@ where it does anyway.
    ```
 
 6. Tell them to sign in normally and re-enrol at **Account → Two-factor
-   authentication → Add security key or Touch ID**. Encourage a second method
-   in the same sitting so this doesn't repeat.
+   authentication**. Order matters: **authenticator app first, then the
+   security key** — the app button is refused otherwise, on purpose.
+
+   The reason is worth knowing, because it looks like an arbitrary
+   restriction. Supabase only refuses "enrol a factor from a half-signed-in
+   session" when it can *see* a factor, and it cannot see ours. An account
+   whose only protection is a key therefore looks factor-less to Supabase,
+   and anyone holding a stolen session could add an authenticator of their
+   own and walk straight past the key. Keeping one app on the account means
+   Supabase's own check always fires. It also guarantees the backup you'd
+   want anyway.
+
+   For the same reason: if you delete factors for someone, delete **all** of
+   them. Leaving a key with no app behind it recreates exactly the state the
+   app refuses to create.
 
 7. Check `auth_events_audit` afterwards: the re-enrolment writes an
    `mfa_enrolled` row with the factor type in `metadata`. There will be no
