@@ -340,7 +340,7 @@ function sameValue(key: RevertibleLogKey, a: unknown, b: unknown): boolean {
   }
   if (key === "is_placeholder") return Boolean(a) === Boolean(b);
   if (key === "birth_place" || key === "death_place") {
-    // resolveOrCreatePlace matches with ILIKE, so "Amsterdam" and
+    // Place resolution matches case-insensitively, so "Amsterdam" and
     // "amsterdam" are the same place as far as a write is concerned.
     return str(a as string | null).trim().toLowerCase() ===
       str(b as string | null).trim().toLowerCase();

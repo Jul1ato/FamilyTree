@@ -158,6 +158,48 @@ update life_events e
   from place_merge m
  where e.place_id = m.dup_id;
 
+-- Trash keeps whole rows, not references.
+--
+-- deletion_audit.person_snapshot and .relations_snapshot are jsonb copies
+-- taken with `select *`, so they carry the same place uuids — as plain
+-- text, with no foreign key. The pg_constraint guard above cannot see
+-- them by construction, and the UPDATEs above do not reach them. Deleting
+-- a duplicate would leave those ids dangling, and restoring the person
+-- then fails with 23503 forever: the row can never come back out of the
+-- trash. Rewrite the snapshots to the surviving id first.
+update deletion_audit da
+   set person_snapshot = da.person_snapshot
+         || jsonb_strip_nulls(jsonb_build_object(
+              'birth_place_id',
+              (select m.canonical_id::text from place_merge m
+                where m.dup_id::text = da.person_snapshot ->> 'birth_place_id'),
+              'death_place_id',
+              (select m.canonical_id::text from place_merge m
+                where m.dup_id::text = da.person_snapshot ->> 'death_place_id')))
+ where exists (
+   select 1 from place_merge m
+    where m.dup_id::text in (da.person_snapshot ->> 'birth_place_id',
+                             da.person_snapshot ->> 'death_place_id'));
+
+update deletion_audit da
+   set relations_snapshot = (
+     select jsonb_agg(
+       rel || jsonb_strip_nulls(jsonb_build_object(
+         'marriage_place_id',
+         (select m.canonical_id::text from place_merge m
+           where m.dup_id::text = rel ->> 'marriage_place_id'),
+         'end_place_id',
+         (select m.canonical_id::text from place_merge m
+           where m.dup_id::text = rel ->> 'end_place_id')))
+       order by idx)
+     from jsonb_array_elements(da.relations_snapshot) with ordinality as t(rel, idx))
+ where jsonb_typeof(da.relations_snapshot) = 'array'
+   and exists (
+     select 1
+       from jsonb_array_elements(da.relations_snapshot) as rel
+       join place_merge m
+         on m.dup_id::text in (rel ->> 'marriage_place_id', rel ->> 'end_place_id'));
+
 delete from places p using place_merge m where p.id = m.dup_id;
 
 do $$
@@ -188,12 +230,18 @@ declare
   v_cols text[];
   v_unique boolean;
   v_valid boolean;
+  v_unconditional boolean;
 begin
   select ix.indisunique, ix.indisvalid,
+         -- Only the KEY columns: indkey also lists INCLUDE columns, which
+         -- do not participate in uniqueness.
          (select array_agg(a.attname order by k.ord)
-            from unnest(ix.indkey) with ordinality as k(attnum, ord)
-            join pg_attribute a on a.attrelid = t.oid and a.attnum = k.attnum)
-    into v_unique, v_valid, v_cols
+            from unnest(ix.indkey[0:ix.indnkeyatts - 1]) with ordinality as k(attnum, ord)
+            join pg_attribute a on a.attrelid = t.oid and a.attnum = k.attnum),
+         -- A partial or expression index passes every other check while
+         -- enforcing nothing outside its predicate.
+         ix.indpred is null and ix.indexprs is null
+    into v_unique, v_valid, v_cols, v_unconditional
   from pg_index ix
   join pg_class i on i.oid = ix.indexrelid
   join pg_class t on t.oid = ix.indrelid
@@ -204,10 +252,11 @@ begin
   if v_cols is null then
     raise exception 'places_tree_name_uniq was not created';
   end if;
-  if not v_unique or not v_valid or v_cols <> array['tree_id','name'] then
+  if not v_unique or not v_valid or not v_unconditional
+     or v_cols <> array['tree_id','name'] then
     raise exception
-      'places_tree_name_uniq exists but does not enforce what this migration promises (unique=%, valid=%, columns=%)',
-      v_unique, v_valid, v_cols;
+      'places_tree_name_uniq exists but does not enforce what this migration promises (unique=%, valid=%, unconditional=%, key columns=%)',
+      v_unique, v_valid, v_unconditional, v_cols;
   end if;
 end $$;
 

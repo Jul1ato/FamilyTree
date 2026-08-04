@@ -21,11 +21,15 @@ const PLACE_CANDIDATE_LIMIT = 20;
 // result carries which of the two happened.
 export type PlaceLookup =
   | { ok: true; id: string | null }
-  | { ok: false; message: string };
+  | { ok: false; message: string; code?: string };
 
+// `code` is the Postgres SQLSTATE, carried so a caller can tell an RLS
+// denial (42501 — "you may not edit this tree") apart from a database
+// fault. Without it every refusal would surface as a server error, and
+// the raw policy text would end up in front of the user.
 export type PlaceResolution =
   | { ok: true; placeId: string | null }
-  | { ok: false; message: string };
+  | { ok: false; message: string; code?: string };
 
 /**
  * Find an existing place by name, scoped to the tree. Up to three steps,
@@ -41,11 +45,19 @@ export type PlaceResolution =
  *     `%` without honouring the backslash, so `\*` ends up meaning "a
  *     literal percent". A name containing `*` therefore skips this step
  *     entirely; the query could only ever match the wrong row.
- *  3. If that misses too, retry the exact match on the NFC-normalised
+ *  3. If that misses too, run BOTH of those again on the NFC-normalised
  *     name. Composed and decomposed spellings of "Zweibrücken" are
  *     different bytes, so they miss both queries above and the unique
  *     index treats them as different places — but they read identically to
  *     a person, and a paste from macOS is a routine way to get one.
+ *     Repeating both steps, not just the exact one, is what makes a name
+ *     that is decomposed *and* differently cased resolve.
+ *
+ * The reverse direction — a decomposed name already stored, searched for
+ * with a composed one — still misses. Every one of this database's names
+ * is NFC, and every insert goes through the same trim, so it is not
+ * currently reachable; closing it properly would mean normalising on the
+ * database side.
  *
  * Ordering is (created_at, id) rather than created_at alone: bulk-imported
  * rows share a single timestamp, so created_at on its own picks a winner at
@@ -67,33 +79,46 @@ export async function findPlaceIdByName(
       .order("id", { ascending: true })
       .limit(1)
       .maybeSingle();
-    if (error) return { ok: false, message: error.message };
+    if (error) return { ok: false, message: error.message, code: error.code };
     return { ok: true, id: (data as { id: string } | null)?.id ?? null };
   };
 
-  const exact = await exactMatch(trimmed);
-  if (!exact.ok || exact.id) return exact;
+  // Exact-then-case-insensitive, as one unit. Both halves have to run
+  // against the *same* spelling: normalising only for the exact probe
+  // would leave a decomposed name that also differs in case falling
+  // through both halves, which is how "aerschot-belgië" typed with a
+  // combining diaeresis missed the stored "Aerschot-België".
+  const lookup = async (name: string): Promise<PlaceLookup> => {
+    const exact = await exactMatch(name);
+    if (!exact.ok || exact.id) return exact;
 
-  if (!trimmed.includes("*")) {
+    // PostgREST rewrites `*` to `%` without honouring the escape, so for
+    // a name containing one the pattern can only ever match some other
+    // row. Nothing is lost by not asking.
+    if (name.includes("*")) return { ok: true, id: null };
+
     const { data: candidates, error } = await db
       .from("places")
       .select("id, name")
       .eq("tree_id", treeId)
-      .ilike("name", escapeLike(trimmed))
+      .ilike("name", escapeLike(name))
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
       .limit(PLACE_CANDIDATE_LIMIT);
-    if (error) return { ok: false, message: error.message };
+    if (error) return { ok: false, message: error.message, code: error.code };
 
-    const needle = trimmed.toLowerCase();
+    const needle = name.toLowerCase();
     const hit = ((candidates ?? []) as Array<{ id: string; name: string | null }>).find(
       (row) => (row.name ?? "").toLowerCase() === needle
     );
-    if (hit) return { ok: true, id: hit.id };
-  }
+    return { ok: true, id: hit ? hit.id : null };
+  };
+
+  const found = await lookup(trimmed);
+  if (!found.ok || found.id) return found;
 
   const normalized = trimmed.normalize("NFC");
-  if (normalized !== trimmed) return exactMatch(normalized);
+  if (normalized !== trimmed) return lookup(normalized);
 
   return { ok: true, id: null };
 }
@@ -146,7 +171,7 @@ export async function resolveOrCreatePlace(
       { err: existing.message, treeId, name: trimmed },
       "resolveOrCreatePlace lookup failed"
     );
-    return { ok: false, message: existing.message };
+    return { ok: false, message: existing.message, code: existing.code };
   }
   if (existing.id) return { ok: true, placeId: existing.id };
 
@@ -169,5 +194,9 @@ export async function resolveOrCreatePlace(
   }
 
   logger.error({ err: error, treeId, name: trimmed }, "resolveOrCreatePlace insert failed");
-  return { ok: false, message: error?.message ?? "The place could not be saved." };
+  return {
+    ok: false,
+    message: error?.message ?? "The place could not be saved.",
+    code: (error as { code?: string } | null)?.code,
+  };
 }

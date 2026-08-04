@@ -168,6 +168,32 @@ describe("findPlaceIdByName", () => {
     expect(res).toEqual({ ok: true, id: "nfc" });
   });
 
+  it("matches when the name is BOTH decomposed and differently cased", async () => {
+    // The combination is the case that fell through: normalising only for
+    // the exact probe skipped the case-insensitive step for the
+    // normalised spelling, so neither half ever saw a matchable string.
+    const stored = "Aerschot-België"; // NFC, mixed case
+    const typed = "aerschot-belgië"; // NFD *and* lowercased
+    expect(typed.normalize("NFC")).toBe(stored.toLowerCase());
+
+    const { db, queries } = fakeDb({
+      select: (q) => {
+        if (q.ilike) {
+          // Postgres ILIKE is byte-based here: it only matches when the
+          // pattern is in the same normalization form as the stored row.
+          return ok(q.ilike === stored.toLowerCase() ? [{ id: "hit", name: stored }] : []);
+        }
+        return ok(null); // no exact match in either form
+      },
+    });
+
+    const res = await findPlaceIdByName(db, TREE, typed);
+
+    expect(res).toEqual({ ok: true, id: "hit" });
+    // Both spellings must have been tried against BOTH queries.
+    expect(queries.filter((q) => q.ilike).length).toBe(2);
+  });
+
   it("reports a failed lookup instead of calling it 'no such place'", async () => {
     const { db } = fakeDb({ select: () => fail("statement timeout") });
 
@@ -274,15 +300,29 @@ describe("resolveOrCreatePlace", () => {
     expect(queries.some((q) => q.mode === "insert")).toBe(false);
   });
 
-  it("reports a failed insert", async () => {
+  it("reports a failed insert, carrying the SQLSTATE so callers can tell why", async () => {
+    // 42501 is RLS refusing a member who may not write. The caller maps it
+    // to "forbidden" rather than a 500 with the raw policy text in it.
     const { db } = fakeDb({
       select: () => ok(null),
-      insert: () => fail("permission denied", "42501"),
+      insert: () => fail("new row violates row-level security policy", "42501"),
     });
 
     const res = await resolveOrCreatePlace(db, TREE, "Amsterdam");
 
-    expect(res).toEqual({ ok: false, message: "permission denied" });
+    expect(res).toEqual({
+      ok: false,
+      message: "new row violates row-level security policy",
+      code: "42501",
+    });
+  });
+
+  it("carries the SQLSTATE from a failed lookup too", async () => {
+    const { db } = fakeDb({ select: () => fail("permission denied", "42501") });
+
+    const res = await resolveOrCreatePlace(db, TREE, "Amsterdam");
+
+    expect(res).toMatchObject({ ok: false, code: "42501" });
   });
 });
 

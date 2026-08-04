@@ -23,7 +23,7 @@
  * escaping: the star can then never act as a wildcard. But an ilike result is
  * a *candidate set*, never an answer — callers confirm the match in JS, and
  * skip the ilike entirely for names containing `*`, where it cannot help. See
- * findPlaceIdByName in the person actions.
+ * findPlaceIdByName in lib/db/place-resolver.ts.
  *
  * Escaping is NOT idempotent — each pass adds a layer, and a twice-escaped
  * string matches the escape characters literally. Apply it exactly once, at
