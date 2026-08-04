@@ -2,8 +2,20 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createTreeFromHzb, type CreateFromHzbResult } from "./actions";
+import {
+  createTreeFromGedcom,
+  createTreeFromHzb,
+  type CreateFromGedcomResult,
+  type CreateFromHzbResult,
+} from "./actions";
+import { GedcomReport } from "./GedcomReport";
 import { useT } from "@/lib/i18n/context";
+
+/** Client-side dispatch only. The server sniffs the file's structure and
+ *  is the authority — a renamed .hzb gets rejected there, not here. */
+function isGedcomName(name: string): boolean {
+  return /\.(ged|gedcom)$/i.test(name.trim());
+}
 
 export function ImportForm() {
   const router = useRouter();
@@ -11,6 +23,7 @@ export function ImportForm() {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<CreateFromHzbResult | null>(null);
+  const [gedcom, setGedcom] = useState<CreateFromGedcomResult | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [dragOver, setDragOver] = useState(false);
@@ -18,7 +31,7 @@ export function ImportForm() {
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!file) {
-      setError(t("pickFileFirst"));
+      setError(t("pickFileFirstAny"));
       return;
     }
     if (!name.trim()) {
@@ -27,10 +40,22 @@ export function ImportForm() {
     }
     setError(null);
     setReport(null);
+    setGedcom(null);
     const fd = new FormData();
     fd.set("name", name.trim());
     fd.set("file", file);
+    const gedcomUpload = isGedcomName(file.name);
     startTransition(async () => {
+      if (gedcomUpload) {
+        const result = await createTreeFromGedcom(fd);
+        setGedcom(result);
+        // Deliberately no redirect. A GEDCOM import has things to tell the
+        // user — what was archived, what could not be decoded — and
+        // bouncing to the tree after 800ms would throw all of it away at
+        // the one moment they can still act on it.
+        if (!result.ok) setError(result.message);
+        return;
+      }
       const result = await createTreeFromHzb(fd);
       setReport(result);
       if (result.ok) {
@@ -92,13 +117,13 @@ export function ImportForm() {
           </>
         ) : (
           <>
-            <span className="text-neutral-700">{t("dragDropFile")}</span>
+            <span className="text-neutral-700">{t("dragDropFileAny")}</span>
             <span className="text-xs text-neutral-500">{t("orClickToBrowse")}</span>
           </>
         )}
         <input
           type="file"
-          accept=".hzb"
+          accept=".hzb,.ged,.gedcom"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           className="hidden"
         />
@@ -108,6 +133,14 @@ export function ImportForm() {
         <div className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {error}
         </div>
+      ) : null}
+
+      {gedcom && gedcom.ok ? (
+        <GedcomReport
+          treeId={gedcom.treeId}
+          stats={gedcom.stats}
+          elapsedMs={gedcom.elapsedMs}
+        />
       ) : null}
 
       {report && report.ok ? (
