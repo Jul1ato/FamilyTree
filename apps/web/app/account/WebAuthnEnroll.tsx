@@ -135,6 +135,7 @@ export function WebAuthnEnroll({
           type="text"
           value={name}
           maxLength={60}
+          autoFocus
           disabled={busy}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
@@ -151,7 +152,7 @@ export function WebAuthnEnroll({
           disabled={busy}
           className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {busy ? t("twoFactorKeyRegistering") : t("twoFactorAddKey")}
+          {busy ? t("twoFactorKeyRegistering") : t("twoFactorKeyRegisterNow")}
         </button>
         <button
           type="button"
