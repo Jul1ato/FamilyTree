@@ -125,8 +125,17 @@ export async function upsertPlaces(
     `places: ${wanted.size} distinct names in source, ${missing.length} not yet in the tree...`
   );
   if (missing.length > 0) {
+    // upsert, not insert: since 0052 a name is unique within a tree, and
+    // this command can run against a tree people are using. Someone
+    // adding the same town in the web app between our read and this write
+    // would otherwise raise 23505 and abort the import at step 3 of 7,
+    // leaving places written and everyone else untouched. Their row is
+    // the row we wanted, so skipping it is the whole fix — the re-read
+    // below picks it up.
     await batched(missing, BATCH, async (chunk) => {
-      const { error } = await db.from("places").insert(chunk);
+      const { error } = await db
+        .from("places")
+        .upsert(chunk, { onConflict: "tree_id,name", ignoreDuplicates: true });
       if (error) throw error;
     });
     nameMap = await fetchPlaceIdsByName(db, treeId);

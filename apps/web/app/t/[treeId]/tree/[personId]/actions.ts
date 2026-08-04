@@ -63,6 +63,32 @@ export interface PersonEdits {
   hidden?: boolean;
 }
 
+// A place that could not be resolved stops the save, because the columns
+// it feeds have no text fallback. How to describe that depends on why:
+// 42501 is RLS saying this member may not write to the tree, which is a
+// permission answer and not a fault. Anything else is a real failure, and
+// the database's own wording ("new row violates row-level security policy
+// for table \"places\"") is not something to put in front of a family
+// historian — it goes to the log instead.
+function placeSaveRefusal(
+  failure: { message: string; code?: string },
+  treeId: string
+): { ok: false; error: "forbidden" | "unknown"; message: string } {
+  if (failure.code === "42501") {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "You don't have permission to edit this tree.",
+    };
+  }
+  logger.error({ err: failure.message, code: failure.code, treeId }, "place resolution failed");
+  return {
+    ok: false,
+    error: "unknown",
+    message: "The place could not be saved, so nothing was changed. Please try again.",
+  };
+}
+
 export type UpdatePersonResult =
   | { ok: true; updatedAt: string }
   | { ok: false; error: "conflict" | "validation" | "forbidden" | "unknown"; message: string };
@@ -97,7 +123,7 @@ export async function updatePerson(
   // save instead and let the drawer report it.
   const placeFailure = !birthPlace.ok ? birthPlace : !deathPlace.ok ? deathPlace : null;
   if (placeFailure) {
-    return { ok: false, error: "unknown", message: placeFailure.message };
+    return placeSaveRefusal(placeFailure, treeId);
   }
   const birthPlaceId = birthPlace.ok ? birthPlace.placeId : null;
   const deathPlaceId = deathPlace.ok ? deathPlace.placeId : null;
@@ -491,6 +517,30 @@ export async function deletePerson(
 // OTHER endpoint still exists; skipped edges are reported so the user
 // can rewire them manually.
 
+// Of the place ids in a snapshot, which no longer exist? Returns an empty
+// set when there is nothing to check or the check itself fails — a
+// restore should not be blocked by our inability to verify.
+async function unresolvablePlaceIds(
+  db: SupabaseClient,
+  treeId: string,
+  candidates: unknown[]
+): Promise<Set<string>> {
+  const ids = Array.from(
+    new Set(candidates.filter((v): v is string => typeof v === "string" && v.length > 0))
+  );
+  if (ids.length === 0) return new Set();
+
+  const { data, error } = await db
+    .from("places")
+    .select("id")
+    .eq("tree_id", treeId)
+    .in("id", ids);
+  if (error) return new Set();
+
+  const found = new Set((data ?? []).map((r) => (r as { id: string }).id));
+  return new Set(ids.filter((id) => !found.has(id)));
+}
+
 export type RestorePersonResult =
   | { ok: true; personId: string; skippedRelations: number }
   | {
@@ -530,7 +580,28 @@ export async function restorePerson(
   // 1) Insert the person back with the same UUID. The persons PK is the
   //    UUID; if somebody else already recreated a row with that id, we
   //    get a conflict.
-  const snap = audit.person_snapshot as Record<string, unknown>;
+  const snap = { ...(audit.person_snapshot as Record<string, unknown>) };
+  // A snapshot is a whole row, so it carries place uuids with no foreign
+  // key behind them. If one of those places is gone the insert fails with
+  // 23503 and the person can never leave the trash — the snapshot is the
+  // only copy, so that is a permanent loss of a human being's record over
+  // a missing link to a town. Drop the reference instead and let the rest
+  // of the person come back.
+  const missingPlaces = await unresolvablePlaceIds(db, treeId, [
+    snap.birth_place_id,
+    snap.death_place_id,
+  ]);
+  if (missingPlaces.size > 0) {
+    for (const col of ["birth_place_id", "death_place_id"] as const) {
+      if (typeof snap[col] === "string" && missingPlaces.has(snap[col] as string)) {
+        snap[col] = null;
+      }
+    }
+    logger.warn(
+      { treeId, auditId, missing: Array.from(missingPlaces) },
+      "restorePerson dropped a place reference that no longer exists"
+    );
+  }
   // `updated_at` will be touched by the set_updated_at trigger; that's
   // fine. We keep everything else exactly as snapshotted.
   const { error: insErr } = await db.from("persons").insert(snap);
@@ -638,7 +709,30 @@ export async function restorePerson(
   // 2) Re-insert relations. Skip any whose other endpoint no longer
   //    exists. Do one round-trip to check existence of all referenced
   //    persons, then bulk insert the survivable ones.
-  const rels = (audit.relations_snapshot as Array<Record<string, unknown>>) ?? [];
+  const rels = ((audit.relations_snapshot as Array<Record<string, unknown>>) ?? []).map((r) => ({
+    ...r,
+  }));
+  // Same as the person's own places: a relation snapshot carries place
+  // uuids with no FK behind them, and one that has since gone would fail
+  // the whole upsert and cost the family every edge this person had.
+  {
+    const missing = await unresolvablePlaceIds(
+      db,
+      treeId,
+      rels.flatMap((r) => [r.marriage_place_id, r.end_place_id])
+    );
+    if (missing.size > 0) {
+      for (const r of rels) {
+        for (const col of ["marriage_place_id", "end_place_id"] as const) {
+          if (typeof r[col] === "string" && missing.has(r[col] as string)) r[col] = null;
+        }
+      }
+      logger.warn(
+        { treeId, auditId, missing: Array.from(missing) },
+        "restorePerson dropped relation place references that no longer exist"
+      );
+    }
+  }
   const otherIds = new Set<string>();
   for (const r of rels) {
     const p1 = r.person1_id as string;
@@ -674,9 +768,16 @@ export async function restorePerson(
         ignoreDuplicates: true,
       });
     if (relErr) {
-      // Rare — we could leave the person re-created but without edges.
-      // Return partial success so the UI can explain.
-      await markAuditRestored(treeId, auditId);
+      // The person is back but their edges are not. Deliberately do NOT
+      // mark the audit row restored: the entry gate refuses an already
+      // restored row, so doing that here would turn a retryable partial
+      // restore into the permanent loss of every parent, partner and
+      // child this person had. Leaving the row open means the family can
+      // press Restore again once whatever caused this is fixed.
+      logger.error(
+        { err: relErr, treeId, auditId, edges: survivable.length },
+        "restorePerson could not restore relations"
+      );
       revalidateTag(`trash:${treeId}`);
       revalidateTag(`dashboard:${treeId}`);
       return {
@@ -1407,7 +1508,7 @@ export async function updateRelationDetails(
       ? await resolveOrCreatePlace(db, treeId, d.marriagePlace)
       : ({ ok: true, placeId: null } as PlaceResolution);
     if (!marriagePlace.ok) {
-      return { ok: false, error: "unknown", message: marriagePlace.message };
+      return placeSaveRefusal(marriagePlace, treeId);
     }
     patch.marriage_place_id = marriagePlace.placeId;
   }
