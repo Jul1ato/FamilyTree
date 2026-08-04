@@ -238,6 +238,17 @@ export async function webauthnFinishRegistration(
   }
 
   const { factors } = await loadAllFactors(me.db, me.userId);
+
+  // Re-checked here, not only in start*. The two calls bracket a browser
+  // ceremony, and GoTrue's unenroll endpoint is reachable directly, so
+  // the account's last native factor can in principle disappear in
+  // between — which would land us in exactly the state this rule exists
+  // to prevent: a key with nothing behind it, and an account that looks
+  // factor-less to GoTrue. Cheap to check twice; the user simply retries.
+  if (!factors.some((f) => f.source === "supabase" && f.status === "verified")) {
+    return { ok: false, message: t("twoFactorKeyNeedsApp") };
+  }
+
   const name = uniqueFriendlyName(
     cleanFriendlyName(friendlyName, t("twoFactorUnnamedKey")),
     factors.map((f) => f.friendlyName)
