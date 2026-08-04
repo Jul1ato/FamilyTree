@@ -15,6 +15,7 @@ const en = {
   navMembersInvite: "Members & invites",
   navTrash: "Trash",
   navPrivacy: "Privacy",
+  navExport: "Export",
   navHealth: "Health report",
 
   // Trees list page
@@ -168,6 +169,109 @@ const en = {
   importedLine: "Imported {persons} persons and {relations} relations in {seconds} s.",
   orphanSkipped: "({n} orphan relations skipped.)",
   redirecting: "Redirecting…",
+
+  // GEDCOM export
+  exportSettingsTitle: "Export this tree",
+  exportIntro:
+    "Download everything in this tree as a GEDCOM 5.5.1 file — the format Ancestry, FamilySearch, Gramps, MyHeritage and RootsMagic all read. Your data is yours; this is how it leaves.",
+  exportIncludedHeading: "What the file contains",
+  exportIncludedPersons: "{n} people, with names, dates and places",
+  exportIncludedRelations: "{n} relationships, including marriages and divorces",
+  exportIncludedEvents: "Life events — baptisms, burials, professions, residences and the rest",
+  exportIncludedSources: "Sources and citations",
+  exportIncludedHidden:
+    "{n} hidden people. They ARE included: you can see them in the app, so an export of your own tree gives you your own tree.",
+  exportExcludedHeading: "What the file cannot contain",
+  exportExcludedMedical:
+    "Health information. GEDCOM has no structure for it, and writing diagnoses as plain text into a file people email around is exactly what the encryption on those records exists to prevent.",
+  exportExcludedPhotos:
+    "Photos and portraits. GEDCOM can only reference a file path, which would be a path into our storage and useless to whoever opens the file.",
+  exportExcludedApproxDates:
+    "A date we could not express in GEDCOM syntax is written as a note in brackets. It is kept word for word, but other programs will show it as text rather than sort by it.",
+  exportExcludedSameSex:
+    "GEDCOM 5.5.1 has one husband slot and one wife slot per family. Same-sex couples keep both partners, but which one lands in which slot is arbitrary.",
+  exportDownload: "Download GEDCOM",
+  exportMfaNote:
+    "Opens in a new tab. You will be asked to confirm your second factor first — this file is the most complete copy of your family's data the app can produce.",
+
+  // GEDCOM import
+  dragDropFileAny: "Drag & drop a .hzb or .ged file here",
+  pickFileFirstAny: "Pick a .hzb or .ged file first.",
+  importDescGedcom:
+    "GEDCOM (.ged) files from Ancestry, FamilySearch, Gramps, MyHeritage or RootsMagic work too.",
+  gedcomImportedTitle: "Import complete",
+  gedcomImportedLine:
+    "Imported {persons} persons, {relations} relations and {events} events in {seconds} s.",
+  gedcomCountsHeading: "What was created",
+  gedcomCountPlaces: "Places",
+  gedcomCountPersons: "Persons",
+  gedcomCountRelations: "Relations",
+  gedcomCountEvents: "Events",
+  gedcomCountSources: "Sources",
+  gedcomCountCitations: "Source citations",
+  gedcomSkippedHeading: "Skipped",
+  gedcomSkippedOrphanRelations: "{n} relations whose people were not in the file",
+  gedcomSkippedDuplicateRelations: "{n} duplicate relations merged",
+  gedcomSkippedOrphanEvents: "{n} events with nothing to attach to",
+  gedcomEncodingHeading: "Character set",
+  gedcomEncodingLine: "Declared {declared}, read as {detected}.",
+  gedcomEncodingUndeclared: "Not declared; read as {detected}.",
+  gedcomVersionLine: "GEDCOM version {version}.",
+  gedcomWarningsHeading: "Notes about this file",
+  gedcomWarningsNone: "Nothing needed attention — every record mapped cleanly.",
+  gedcomArchivedHeading: "Kept but not shown",
+  gedcomArchivedLine:
+    "{n} records carried tags this app has no place for. They are archived with the original file and will be written back out if you export this tree.",
+  gedcomUnknownTagsLine: "Unrecognised tags: {tags}",
+  gedcomStatsTruncated: "This list was shortened — the full detail is in the archived file.",
+  gedcomOpenTree: "Open tree",
+  gedcomBackToTrees: "Back to trees",
+  gedcomWarningLine: "line {line}",
+  gedcomWarningOccurrences: "{n}×",
+
+  // GEDCOM warning codes. The importer persists a code and parameters, never
+  // prose, so the same report reads correctly in either language.
+  gedcomWarn_encoding_declared_mismatch:
+    "The file said it was {declared} but the bytes are {detected}. We used the bytes.",
+  gedcomWarn_encoding_undecodable_byte:
+    "{count} characters could not be decoded and were replaced.",
+  gedcomWarn_encoding_unknown_charset: "Unrecognised character set “{declared}”.",
+  gedcomWarn_encoding_ansel_unknown_byte: "Unknown ANSEL byte {byte}.",
+  gedcomWarn_line_too_long: "A line of {length} characters was skipped.",
+  gedcomWarn_line_malformed: "A line could not be read.",
+  gedcomWarn_level_jump: "The file skipped a level; the data was kept and reattached.",
+  gedcomWarn_cap_lines: "The file has more lines than we read ({seen} of {limit}).",
+  gedcomWarn_cap_records: "The file has more records than we read.",
+  gedcomWarn_cap_depth: "Some deeply nested data was skipped.",
+  gedcomWarn_cap_value_length: "A very long value was shortened.",
+  gedcomWarn_missing_trailer: "The file ends without a trailer — it may be truncated.",
+  gedcomWarn_missing_header: "The file has no header record.",
+  gedcomWarn_date_unparsed: "A date was kept exactly as written but could not be read as a date.",
+  gedcomWarn_date_calendar_escape:
+    "A {calendar} calendar date was kept as written; we do not convert it.",
+  gedcomWarn_date_phrase_only: "A date was written as free text and kept as written.",
+  gedcomWarn_xref_dangling: "A {from} link pointed at {xref}, which is not in the file.",
+  gedcomWarn_xref_duplicate: "{xref} is defined twice; the first definition was used.",
+  gedcomWarn_parent_child_cycle:
+    "Someone is their own ancestor ({length} steps). Imported as written.",
+  gedcomWarn_extra_parents: "A person has {count} parents. All of them were kept.",
+  gedcomWarn_second_name_aliased: "An extra name was saved as an alias event.",
+  gedcomWarn_notes_truncated: "A note of {length} characters was shortened.",
+  gedcomWarn_remarriage_collision:
+    "A couple appears in more than one family. The later marriage was saved as events.",
+  gedcomWarn_asso_duplicate: "An association recorded from both sides was merged.",
+  gedcomWarn_duplicate_vital_event:
+    "A second {tag} was saved as an event rather than replacing the first.",
+  gedcomWarn_adoption_archived: "An adoption was saved as an event; the pedigree detail is archived.",
+  gedcomWarn_sensitive_tag_archived:
+    "A {tag} was archived rather than shown — identity numbers stay out of the timeline.",
+  gedcomWarn_divorce_filing_not_ending:
+    "A {tag} was saved as an event. It does not end the relationship on its own.",
+  gedcomWarn_single_spouse_family: "A family with one spouse and no children was skipped.",
+  gedcomWarn_same_sex_slot_assignment:
+    "GEDCOM has one husband and one wife slot; both partners were kept.",
+  gedcomWarn_version_not_551:
+    "This is GEDCOM {version}. We read it as 5.5.1 and archived anything that did not fit.",
 
   // Tree dashboard
   dashboard: "Dashboard",
@@ -839,6 +943,7 @@ const nl: TranslationDict = {
   navMembersInvite: "Leden & uitnodigen",
   navTrash: "Prullenbak",
   navPrivacy: "Privacy",
+  navExport: "Export",
   navHealth: "Gezondheidsrapport",
 
   // Trees list page
@@ -994,6 +1099,118 @@ const nl: TranslationDict = {
   importedLine: "Geïmporteerd {persons} personen en {relations} relaties in {seconds} s.",
   orphanSkipped: "({n} verweesde relaties overgeslagen.)",
   redirecting: "Doorverwijzen…",
+
+  // GEDCOM-export
+  exportSettingsTitle: "Exporteer deze boom",
+  exportIntro:
+    "Download alles in deze boom als GEDCOM 5.5.1-bestand — het formaat dat Ancestry, FamilySearch, Gramps, MyHeritage en RootsMagic allemaal lezen. Uw gegevens zijn van u; zo gaan ze mee.",
+  exportIncludedHeading: "Wat er in het bestand staat",
+  exportIncludedPersons: "{n} personen, met namen, datums en plaatsen",
+  exportIncludedRelations: "{n} relaties, inclusief huwelijken en scheidingen",
+  exportIncludedEvents:
+    "Levensgebeurtenissen — dopen, begrafenissen, beroepen, woonplaatsen en de rest",
+  exportIncludedSources: "Bronnen en bronverwijzingen",
+  exportIncludedHidden:
+    "{n} verborgen personen. Die zitten er WEL in: u ziet ze in de app, dus een export van uw eigen boom geeft u uw eigen boom.",
+  exportExcludedHeading: "Wat er niet in kan",
+  exportExcludedMedical:
+    "Medische gegevens. GEDCOM heeft er geen structuur voor, en diagnoses als platte tekst in een bestand zetten dat mensen rondmailen is precies wat de versleuteling op die gegevens moet voorkomen.",
+  exportExcludedPhotos:
+    "Foto's en portretten. GEDCOM kan alleen naar een bestandspad verwijzen, en dat pad wijst naar onze opslag — nutteloos voor wie het bestand opent.",
+  exportExcludedApproxDates:
+    "Een datum die we niet in GEDCOM-syntaxis konden uitdrukken komt tussen haakjes als tekst mee. Hij blijft woord voor woord bewaard, maar andere programma's tonen hem als tekst in plaats van erop te sorteren.",
+  exportExcludedSameSex:
+    "GEDCOM 5.5.1 kent één man- en één vrouwplek per gezin. Bij paren van gelijk geslacht blijven beide partners behouden, maar wie in welke plek terechtkomt is willekeurig.",
+  exportDownload: "Download GEDCOM",
+  exportMfaNote:
+    "Opent in een nieuw tabblad. U wordt eerst om uw tweede factor gevraagd — dit bestand is de meest volledige kopie van de gegevens van uw familie die de app kan maken.",
+
+  // GEDCOM-import
+  dragDropFileAny: "Sleep een .hzb- of .ged-bestand hiernaartoe",
+  pickFileFirstAny: "Kies eerst een .hzb- of .ged-bestand.",
+  importDescGedcom:
+    "GEDCOM-bestanden (.ged) uit Ancestry, FamilySearch, Gramps, MyHeritage of RootsMagic werken ook.",
+  gedcomImportedTitle: "Import voltooid",
+  gedcomImportedLine:
+    "Geïmporteerd {persons} personen, {relations} relaties en {events} gebeurtenissen in {seconds} s.",
+  gedcomCountsHeading: "Wat is aangemaakt",
+  gedcomCountPlaces: "Plaatsen",
+  gedcomCountPersons: "Personen",
+  gedcomCountRelations: "Relaties",
+  gedcomCountEvents: "Gebeurtenissen",
+  gedcomCountSources: "Bronnen",
+  gedcomCountCitations: "Bronverwijzingen",
+  gedcomSkippedHeading: "Overgeslagen",
+  gedcomSkippedOrphanRelations: "{n} relaties waarvan de personen niet in het bestand stonden",
+  gedcomSkippedDuplicateRelations: "{n} dubbele relaties samengevoegd",
+  gedcomSkippedOrphanEvents: "{n} gebeurtenissen zonder aanknopingspunt",
+  gedcomEncodingHeading: "Tekenset",
+  gedcomEncodingLine: "Opgegeven {declared}, gelezen als {detected}.",
+  gedcomEncodingUndeclared: "Niet opgegeven; gelezen als {detected}.",
+  gedcomVersionLine: "GEDCOM-versie {version}.",
+  gedcomWarningsHeading: "Opmerkingen over dit bestand",
+  gedcomWarningsNone: "Niets bijzonders — elk record is netjes overgenomen.",
+  gedcomArchivedHeading: "Bewaard maar niet getoond",
+  gedcomArchivedLine:
+    "{n} records bevatten gegevens waarvoor deze app geen plek heeft. Ze zijn gearchiveerd bij het originele bestand en worden weer meegeschreven als u deze boom exporteert.",
+  gedcomUnknownTagsLine: "Onbekende tags: {tags}",
+  gedcomStatsTruncated:
+    "Deze lijst is ingekort — de volledige details staan in het gearchiveerde bestand.",
+  gedcomOpenTree: "Open boom",
+  gedcomBackToTrees: "Terug naar bomen",
+  gedcomWarningLine: "regel {line}",
+  gedcomWarningOccurrences: "{n}×",
+
+  // GEDCOM-waarschuwingscodes. De importer bewaart een code met parameters,
+  // nooit lopende tekst, zodat hetzelfde rapport in beide talen klopt.
+  gedcomWarn_encoding_declared_mismatch:
+    "Het bestand zei {declared} te zijn, maar de bytes zijn {detected}. We volgen de bytes.",
+  gedcomWarn_encoding_undecodable_byte:
+    "{count} tekens konden niet worden gelezen en zijn vervangen.",
+  gedcomWarn_encoding_unknown_charset: "Onbekende tekenset “{declared}”.",
+  gedcomWarn_encoding_ansel_unknown_byte: "Onbekende ANSEL-byte {byte}.",
+  gedcomWarn_line_too_long: "Een regel van {length} tekens is overgeslagen.",
+  gedcomWarn_line_malformed: "Een regel kon niet worden gelezen.",
+  gedcomWarn_level_jump: "Het bestand sloeg een niveau over; de gegevens zijn behouden.",
+  gedcomWarn_cap_lines: "Het bestand heeft meer regels dan we hebben gelezen ({seen} van {limit}).",
+  gedcomWarn_cap_records: "Het bestand heeft meer records dan we hebben gelezen.",
+  gedcomWarn_cap_depth: "Enkele diep geneste gegevens zijn overgeslagen.",
+  gedcomWarn_cap_value_length: "Een zeer lange waarde is ingekort.",
+  gedcomWarn_missing_trailer:
+    "Het bestand eindigt zonder afsluiting — het is mogelijk afgekapt.",
+  gedcomWarn_missing_header: "Het bestand heeft geen koprecord.",
+  gedcomWarn_date_unparsed:
+    "Een datum is exact overgenomen maar kon niet als datum worden gelezen.",
+  gedcomWarn_date_calendar_escape:
+    "Een datum in de {calendar}-kalender is overgenomen zoals geschreven; we rekenen die niet om.",
+  gedcomWarn_date_phrase_only:
+    "Een datum stond er als vrije tekst en is zo overgenomen.",
+  gedcomWarn_xref_dangling:
+    "Een {from}-verwijzing wees naar {xref}, dat niet in het bestand staat.",
+  gedcomWarn_xref_duplicate: "{xref} is twee keer gedefinieerd; de eerste is gebruikt.",
+  gedcomWarn_parent_child_cycle:
+    "Iemand is zijn of haar eigen voorouder ({length} stappen). Overgenomen zoals aangetroffen.",
+  gedcomWarn_extra_parents: "Een persoon heeft {count} ouders. Alle ouders zijn behouden.",
+  gedcomWarn_second_name_aliased: "Een extra naam is bewaard als alias-gebeurtenis.",
+  gedcomWarn_notes_truncated: "Een notitie van {length} tekens is ingekort.",
+  gedcomWarn_remarriage_collision:
+    "Een paar komt in meerdere gezinnen voor. Het latere huwelijk is als gebeurtenis bewaard.",
+  gedcomWarn_asso_duplicate:
+    "Een verband dat van beide kanten was vastgelegd, is samengevoegd.",
+  gedcomWarn_duplicate_vital_event:
+    "Een tweede {tag} is als gebeurtenis bewaard in plaats van de eerste te vervangen.",
+  gedcomWarn_adoption_archived:
+    "Een adoptie is als gebeurtenis bewaard; het afstammingsdetail is gearchiveerd.",
+  gedcomWarn_sensitive_tag_archived:
+    "Een {tag} is gearchiveerd in plaats van getoond — identiteitsnummers horen niet in de tijdlijn.",
+  gedcomWarn_divorce_filing_not_ending:
+    "Een {tag} is als gebeurtenis bewaard. Dat beëindigt de relatie op zichzelf niet.",
+  gedcomWarn_single_spouse_family:
+    "Een gezin met één partner en zonder kinderen is overgeslagen.",
+  gedcomWarn_same_sex_slot_assignment:
+    "GEDCOM kent één man- en één vrouwplek; beide partners zijn behouden.",
+  gedcomWarn_version_not_551:
+    "Dit is GEDCOM {version}. We lezen het als 5.5.1 en archiveren wat niet paste.",
 
   // Tree dashboard
   dashboard: "Dashboard",
