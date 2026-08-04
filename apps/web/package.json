@@ -11,6 +11,7 @@
     "framework-spike": "tsx lib/tree/scripts/framework-spike.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.115.0",
     "@familytree/gedcom": "file:../../packages/gedcom",
     "@familytree/hzb-parser": "file:../../packages/hzb-parser",
     "@react-email/components": "^1.0.12",

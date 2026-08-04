@@ -1,5 +1,10 @@
 import { describe, test, expect, beforeEach, afterEach } from "vitest";
-import { unsubToken, unsubUrl, verifyUnsubToken } from "../unsub-token";
+import {
+  parseUnsubKind,
+  unsubToken,
+  unsubUrl,
+  verifyUnsubToken,
+} from "../unsub-token";
 
 const USER = "11111111-1111-1111-1111-111111111111";
 const OTHER = "22222222-2222-2222-2222-222222222222";
@@ -74,5 +79,52 @@ describe("unsubUrl", () => {
     expect(url.startsWith("https://app.stamboom.xyz/api/digest/unsubscribe?")).toBe(
       true
     );
+  });
+});
+
+// Two weekly mailings, two opt-out columns. The kind is signed, so a
+// link for one can never switch off the other — and the digest's own
+// links, which predate the whole idea of kinds, still have to verify.
+describe("unsubscribe kinds", () => {
+  test("the digest's signed material is unchanged — old links keep working", () => {
+    // What the pre-kinds implementation produced: HMAC over the bare id.
+    expect(unsubToken(USER, "digest")).toBe(unsubToken(USER));
+  });
+
+  test("a story token is not a digest token", () => {
+    expect(unsubToken(USER, "story")).not.toBe(unsubToken(USER, "digest"));
+  });
+
+  test("a story link cannot turn off the digest", () => {
+    expect(verifyUnsubToken(USER, unsubToken(USER, "story"), "digest")).toBe(false);
+  });
+
+  test("a digest link cannot turn off the stories", () => {
+    expect(verifyUnsubToken(USER, unsubToken(USER, "digest"), "story")).toBe(false);
+  });
+
+  test("each kind round-trips against itself", () => {
+    expect(verifyUnsubToken(USER, unsubToken(USER, "story"), "story")).toBe(true);
+    expect(verifyUnsubToken(USER, unsubToken(USER, "digest"), "digest")).toBe(true);
+  });
+
+  test("the digest URL carries no k= — byte-identical to the old one", () => {
+    const url = new URL(unsubUrl("https://app.stamboom.xyz", USER, "digest"));
+    expect(url.searchParams.get("k")).toBe(null);
+  });
+
+  test("the story URL names its kind", () => {
+    const url = new URL(unsubUrl("https://app.stamboom.xyz", USER, "story"));
+    expect(url.searchParams.get("k")).toBe("story");
+    expect(
+      verifyUnsubToken(USER, url.searchParams.get("t") ?? "", "story")
+    ).toBe(true);
+  });
+
+  test("an absent or unrecognised k means digest", () => {
+    expect(parseUnsubKind(null)).toBe("digest");
+    expect(parseUnsubKind("")).toBe("digest");
+    expect(parseUnsubKind("newsletter")).toBe("digest");
+    expect(parseUnsubKind("story")).toBe("story");
   });
 });

@@ -120,7 +120,11 @@ export function normalizeTreePayload(raw: RawRpcResult | null): TreePayload {
   return { persons, relations };
 }
 
-async function fetchRawPayload(
+// Exported for the AI chat route, which needs the whole payload in one
+// shot (no version negotiation — there is no client cache to compare
+// against) built with the CALLER'S client, so RLS and the RPC's own
+// hidden filter decide what the model may see.
+export async function fetchRawPayload(
   db: SupabaseClient,
   treeId: string,
   includeHidden: boolean

@@ -1,0 +1,74 @@
+name: Weekly story
+
+# The AI story's scheduler. Same shape as weekly-digest.yml and for the
+# same reasons: Vercel cron isn't on this plan, and Supabase's pg_cron
+# can neither render a React email nor call an inference API.
+#
+# The route is idempotent (story_runs, migration 0057), so a re-run or a
+# hand-fired dispatch inside the same week sends nothing — which is what
+# makes it safe to press this button when a run looks like it failed.
+#
+# Deliberately NOT Monday. The digest goes out then, and Resend's free
+# tier is ~100 mails a day; two mailings sharing a morning would start
+# competing for it as soon as a second family joins.
+
+on:
+  schedule:
+    # Sunday 16:00 UTC — late afternoon in Amsterdam, when a 400-word
+    # story about a great-great-grandfather has a chance of being read.
+    - cron: "0 16 * * 0"
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: "Generate and report without sending anything"
+        type: boolean
+        default: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the story run
+        run: |
+          url="${DIGEST_SITE_URL}/api/cron/weekly-story"
+          if [ "${DRY_RUN}" = "true" ]; then
+            url="${url}?dryRun=1"
+          fi
+          # No --fail: it hides the error body, which is where the route
+          # says WHICH env var is missing. The status is checked below
+          # instead — including 3xx, because a middleware redirect to
+          # /login exits 0 under --fail and looks like a healthy run that
+          # simply had nothing to say.
+          #
+          # 600s, not 300: every tree in this run costs a model call, and
+          # a story takes 30-90 seconds to write.
+          status=$(curl -sS --max-time 600 \
+            -o response.body -w "%{http_code}" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "$url")
+          echo "HTTP $status"
+
+          # The response names every tree it skipped and why, which is
+          # the only place that reasoning survives the run. Printed even
+          # on failure — that is where the diagnosis lives — and stripped
+          # of sampleHtml, which is a whole rendered email.
+          python3 - <<'PY'
+          import json
+          raw = open('response.body', encoding='utf-8', errors='replace').read()
+          try:
+              d = json.loads(raw)
+              d.pop('sampleHtml', None)
+              print(json.dumps(d, indent=2))
+          except ValueError:
+              print('Response was not JSON:')
+              print(raw[:2000])
+          PY
+
+          if [ "$status" -ne 200 ]; then
+            echo "::error::weekly story returned HTTP $status"
+            exit 1
+          fi
+        env:
+          DIGEST_SITE_URL: ${{ secrets.DIGEST_SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DRY_RUN: ${{ inputs.dryRun }}

@@ -14,6 +14,8 @@ type Props = {
   displayName: string | null;
   /** Inverse of profiles.digest_opt_out — the checkbox reads positively. */
   digestEnabled: boolean;
+  /** Same, for profiles.story_opt_out. Independent of the digest. */
+  storyEnabled: boolean;
   // Server-rendered slot for the MFA section (which needs the
   // server-fetched factor list). Rendered for every account now that
   // managing a factor is gated on a step-up rather than a password —
@@ -26,6 +28,7 @@ export function AccountClient({
   provider,
   displayName,
   digestEnabled,
+  storyEnabled,
   mfaSlot,
 }: Props) {
   const t = useT();
@@ -107,8 +110,11 @@ export function AccountClient({
         </div>
       </Section>
 
-      {/* Weekly digest */}
-      <DigestSection initial={digestEnabled} />
+      {/* Weekly emails: the change digest and the AI story, independently */}
+      <WeeklyEmailsSection
+        digestEnabled={digestEnabled}
+        storyEnabled={storyEnabled}
+      />
 
       {/* Session */}
       <Section title={t("session")}>
@@ -389,15 +395,63 @@ function PasswordSection() {
 }
 
 /**
- * The only checkbox on this page — everything else is a chip, a text
- * field or a button — so it's styled here rather than promoted to a
- * shared control on the strength of one use.
+ * Both weekly mailings in one place, because "which emails does this
+ * app send me" is one question. They stay two independent switches
+ * writing two independent columns: somebody who wants to know what the
+ * family changed but not read a story about a great-grandfather must be
+ * able to say exactly that.
+ */
+function WeeklyEmailsSection({
+  digestEnabled,
+  storyEnabled,
+}: {
+  digestEnabled: boolean;
+  storyEnabled: boolean;
+}) {
+  const t = useT();
+  return (
+    <Section title={t("accountWeeklyEmailsTitle")}>
+      <div className="space-y-3">
+        <EmailToggle
+          initial={digestEnabled}
+          endpoint="/api/profile/digest"
+          label={t("accountDigestLabel")}
+          hint={t("accountDigestHint")}
+          failedMessage={t("accountDigestFailed")}
+        />
+        <EmailToggle
+          initial={storyEnabled}
+          endpoint="/api/profile/story"
+          label={t("accountStoryLabel")}
+          hint={t("accountStoryHint")}
+          failedMessage={t("accountStoryFailed")}
+        />
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * The only checkboxes on this page — everything else is a chip, a text
+ * field or a button — so they're styled here rather than promoted to a
+ * shared control on the strength of two uses.
  *
  * Optimistic: the box flips immediately and only rolls back if the save
  * fails. A preference toggle that waits on a round-trip feels broken.
  */
-function DigestSection({ initial }: { initial: boolean }) {
-  const t = useT();
+function EmailToggle({
+  initial,
+  endpoint,
+  label,
+  hint,
+  failedMessage,
+}: {
+  initial: boolean;
+  endpoint: string;
+  label: string;
+  hint: string;
+  failedMessage: string;
+}) {
   const [enabled, setEnabled] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -407,7 +461,7 @@ function DigestSection({ initial }: { initial: boolean }) {
     setError(null);
     setSaving(true);
     try {
-      const res = await fetch("/api/profile/digest", {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled: next }),
@@ -419,14 +473,14 @@ function DigestSection({ initial }: { initial: boolean }) {
       if (!res.ok || body?.ok !== true) throw new Error("save failed");
     } catch {
       setEnabled(!next);
-      setError(t("accountDigestFailed"));
+      setError(failedMessage);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Section title={t("accountDigestTitle")}>
+    <div>
       <label className="flex cursor-pointer items-start gap-2.5">
         <input
           type="checkbox"
@@ -436,12 +490,8 @@ function DigestSection({ initial }: { initial: boolean }) {
           className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
         />
         <span className="min-w-0">
-          <span className="block text-sm text-neutral-800">
-            {t("accountDigestLabel")}
-          </span>
-          <span className="mt-0.5 block text-xs text-neutral-500">
-            {t("accountDigestHint")}
-          </span>
+          <span className="block text-sm text-neutral-800">{label}</span>
+          <span className="mt-0.5 block text-xs text-neutral-500">{hint}</span>
         </span>
       </label>
       {error ? (
@@ -449,7 +499,7 @@ function DigestSection({ initial }: { initial: boolean }) {
           {error}
         </p>
       ) : null}
-    </Section>
+    </div>
   );
 }
 
