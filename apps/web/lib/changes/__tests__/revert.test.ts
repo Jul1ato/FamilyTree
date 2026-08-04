@@ -250,11 +250,25 @@ describe("revertConflicts", () => {
     ).toEqual([]);
   });
 
-  // resolveOrCreatePlace matches with ILIKE, so a differently-cased
-  // spelling resolves to the same row and is not a competing edit.
-  test("places compare case-insensitively", () => {
+  // Places compare case-SENSITIVELY, and the change log is the reason.
+  // The trigger logs the resolved name of the row a person points at, and
+  // drops the entry entirely when both sides resolve to the same name. So
+  // a current value of "amsterdam" against a logged "Amsterdam" cannot be
+  // the same row read two ways — it means somebody has since moved this
+  // person onto a differently-spelled row, which is exactly a competing
+  // edit. Folding case here would hide that, and would also make the Undo
+  // button report such an edit as already undone and refuse to run.
+  test("a differently-cased place is a competing edit, not the same value", () => {
     expect(
       revertConflicts(person(), { birthPlace: "amsterdam", deathPlace: null }, {
+        birth_place: { o: null, n: "Amsterdam" },
+      })
+    ).toEqual(["birth_place"]);
+  });
+
+  test("an identically-spelled place is not a conflict", () => {
+    expect(
+      revertConflicts(person(), { birthPlace: "Amsterdam", deathPlace: null }, {
         birth_place: { o: null, n: "Amsterdam" },
       })
     ).toEqual([]);

@@ -14,6 +14,26 @@ import logger from "@/lib/logger";
 // dozens of.
 const PLACE_CANDIDATE_LIMIT = 20;
 
+/**
+ * The one place a typed place name is turned into the form we store and
+ * search by: trimmed, and composed (NFC).
+ *
+ * Normalising the *needle* alone was not enough. The insert wrote the raw
+ * string, so pasting a decomposed "Zweibrücken" from a Mac created a
+ * decomposed row — and the byte-exact unique index is perfectly happy to
+ * hold that alongside the composed one. Two rows, identical on screen,
+ * which is the ambiguity 0052 exists to remove, and which no byte-exact
+ * dedup will ever merge.
+ *
+ * This is not a rewrite of what someone typed. NFC and NFD are canonically
+ * equivalent — Unicode's own position is that they are the same text — and
+ * every one of this database's existing names is already NFC, so this only
+ * keeps new rows consistent with the old ones.
+ */
+export function normalizePlaceName(text: string): string {
+  return text.trim().normalize("NFC");
+}
+
 // "No place of that name" and "the lookup itself failed" must never be
 // conflated. `persons.birth_place_id` and `relations.marriage_place_id`
 // have no companion text column, so a caller that treats a failed lookup
@@ -138,7 +158,7 @@ export async function resolvePlace(
   treeId: string,
   text: string
 ): Promise<{ place_id: string | null; place_text: string }> {
-  const trimmed = text.trim();
+  const trimmed = normalizePlaceName(text);
   if (!trimmed) return { place_id: null, place_text: "" };
   const found = await findPlaceIdByName(db, treeId, trimmed);
   if (!found.ok) {
@@ -162,7 +182,7 @@ export async function resolveOrCreatePlace(
   treeId: string,
   text: string
 ): Promise<PlaceResolution> {
-  const trimmed = text.trim();
+  const trimmed = normalizePlaceName(text);
   if (!trimmed) return { ok: true, placeId: null };
 
   const existing = await findPlaceIdByName(db, treeId, trimmed);

@@ -340,10 +340,13 @@ function sameValue(key: RevertibleLogKey, a: unknown, b: unknown): boolean {
   }
   if (key === "is_placeholder") return Boolean(a) === Boolean(b);
   if (key === "birth_place" || key === "death_place") {
-    // Place resolution matches case-insensitively, so "Amsterdam" and
-    // "amsterdam" are the same place as far as a write is concerned.
-    return str(a as string | null).trim().toLowerCase() ===
-      str(b as string | null).trim().toLowerCase();
+    // Case-sensitive, despite resolution being case-insensitive, and the
+    // change log is why. The trigger compares the place *id* and drops the
+    // entry when both ids resolve to the same name — so a logged change
+    // from "Amsterdam" to "amsterdam" can only mean two distinct rows
+    // spelled differently. Folding case here would call that edit already
+    // undone and the Undo button would never work on it.
+    return str(a as string | null).trim() === str(b as string | null).trim();
   }
   // Everything else is text where the write path trims and an absent
   // value reaches the DB as NULL, so "" and null must compare equal.

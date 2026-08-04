@@ -86,6 +86,60 @@ describe("readableDiff", () => {
     ]);
   });
 
+  // A place lives in two columns — the link and the free-text fallback —
+  // and moving between them changes both at once. They share one label, so
+  // before these were collapsed the feed printed the same field twice with
+  // contradictory halves.
+  test("reads a place that became free text as one change, not two", () => {
+    const rows = readableDiff(
+      { place: { o: "Utrecht", n: null }, place_text: { o: "", n: "Ergens" } },
+      en
+    );
+    expect(rows).toEqual([
+      { field: "place", label: "Place", markerOnly: false, from: "Utrecht", to: "Ergens" },
+    ]);
+  });
+
+  test("says nothing when a free-text place merely became linked", () => {
+    // Nothing a reader can see changed: "Utrecht" typed by hand became
+    // "Utrecht" the row. The old output claimed it was both added and
+    // removed, and in the digest those two lines used the entire budget.
+    const rows = readableDiff(
+      { end_place: { o: null, n: "Utrecht" }, end_place_text: { o: "Utrecht", n: "" } },
+      en
+    );
+    expect(rows).toEqual([]);
+  });
+
+  test("keeps a real end-place change after collapsing", () => {
+    const rows = readableDiff(
+      { end_place: { o: "Utrecht", n: "Delft" }, end_place_text: { o: "", n: "" } },
+      en
+    );
+    expect(rows).toEqual([
+      { field: "end_place", label: "Ended at", markerOnly: false, from: "Utrecht", to: "Delft" },
+    ]);
+  });
+
+  test("leaves an unpaired place entry alone", () => {
+    const rows = readableDiff({ place: { o: "Utrecht", n: "Delft" } }, en);
+    expect(rows).toEqual([
+      { field: "place", label: "Place", markerOnly: false, from: "Utrecht", to: "Delft" },
+    ]);
+  });
+
+  test("collapsing one pair does not disturb other fields", () => {
+    const rows = readableDiff(
+      {
+        profession: { o: "", n: "Bakker" },
+        place: { o: "Utrecht", n: null },
+        place_text: { o: "", n: "Ergens" },
+      },
+      en
+    );
+    expect(rows.map((r) => r.field).sort()).toEqual(["place", "profession"]);
+  });
+
   test("marker entries carry no values", () => {
     const [row] = readableDiff({ notes: { changed: true } }, en);
     expect(row.markerOnly).toBe(true);

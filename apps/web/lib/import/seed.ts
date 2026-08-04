@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { normalizePlaceName } from "@/lib/db/place-resolver";
 import type {
   ParseResult,
   Person,
@@ -73,10 +74,17 @@ export async function seedTreeFromParse(
   // created by the upload flow, so "insert everything we don't have"
   // reduces to "insert everything".
   {
+    // Key and store the same normalized form the app uses, so an import
+    // cannot seed a decomposed name that every later lookup — and the
+    // (tree_id, name) unique index — treats as a different place. Keying
+    // the map on the normalized name also collapses two source spellings
+    // that differ only in composition, which would otherwise collide in
+    // the insert.
     const byName = new Map<string, { tree_id: string; name: string }>();
     for (const p of result.places) {
-      if (!p.name || byName.has(p.name)) continue;
-      byName.set(p.name, { tree_id: treeId, name: p.name });
+      const name = normalizePlaceName(p.name ?? "");
+      if (!name || byName.has(name)) continue;
+      byName.set(name, { tree_id: treeId, name });
     }
     const rows = Array.from(byName.values());
     report.placesInserted = rows.length;
