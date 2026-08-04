@@ -177,8 +177,8 @@ const NO_GATE_STATE: GateState = {
   sessionVerifiedMethod: null,
 };
 
-function parseGateState(data: unknown): GateState {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return NO_GATE_STATE;
+function parseGateState(data: unknown): GateState | null {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const row = data as Record<string, unknown>;
   const at = row.session_verified_at;
   // PostgREST hands a bigint back as a string.
@@ -289,7 +289,8 @@ export async function requireMfaStepUp(
 
   const claims = decodeTokenClaims(token);
   const aal = typeof claims?.aal === "string" ? claims.aal : "aal1";
-  const gate = gateError ? NO_GATE_STATE : parseGateState(gateData);
+  const parsed = gateError ? null : parseGateState(gateData);
+  const gate = parsed ?? NO_GATE_STATE;
 
   // A security key is a verified factor too — it just isn't one GoTrue
   // has ever heard of, because hosted Supabase refuses to enrol them
@@ -315,6 +316,17 @@ export async function requireMfaStepUp(
   // certain. And an attacker cannot reach the state deliberately:
   // removing the last factor itself requires a fresh step-up.
   if (!hasVerifiedFactor) {
+    // …unless we never actually heard back about security keys. "No
+    // factor" is the one answer that GRANTS rather than denies, so it
+    // must not be reached by assuming the half of the picture we failed
+    // to read. For a key-only account the RPC is the ONLY evidence a
+    // factor exists — degrading to "no key" there would hand a
+    // password-only session every gate in the project, including the one
+    // guarding removal of that very key.
+    //
+    // Native-factor accounts are unaffected: their evidence came from
+    // getUser(), so they never reach this branch.
+    if (!parsed) return fail("lookup_failed", "mfaStepUpUnavailable");
     return { ok: true };
   }
 

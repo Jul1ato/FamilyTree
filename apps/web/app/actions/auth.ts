@@ -33,13 +33,13 @@ export async function signOutAction(formData?: FormData) {
 
   await db.auth.signOut();
 
-  if (sessionId) {
+  if (sessionId && user) {
     // Best-effort: a signed-out user must never be shown an error
     // because a cleanup write failed. The row is inert without a valid
     // token for that same session, and the purge sweeps it either way.
     try {
       const { deleteSessionVerification } = await import("@/lib/webauthn/server");
-      await deleteSessionVerification(sessionId);
+      await deleteSessionVerification(sessionId, user.id);
     } catch (err) {
       console.warn("[auth] could not clear session verification", err);
     }
