@@ -1,21 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useT } from "@/lib/i18n/context";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
-  mfaPrepareWebauthnEnrollment,
-  mfaRecordWebauthnEnrolled,
-} from "./mfa-actions";
+  WebAuthnAbortService,
+  WebAuthnError,
+  browserSupportsWebAuthn,
+  startRegistration,
+} from "@simplewebauthn/browser";
+import { useT } from "@/lib/i18n/context";
+import {
+  webauthnFinishRegistration,
+  webauthnStartRegistration,
+} from "./webauthn-actions";
 
 // Enrolling a security key is the one MFA flow that cannot happen on the
 // server: navigator.credentials.create() only exists in the browser, and
 // the credential is bound to this origin by the browser itself (that is
 // what makes a key phishing-resistant — a lookalike domain gets nothing).
 //
-// So the ceremony runs here, on the same cookie-backed session the server
-// reads, bracketed by two server actions: one that decides whether an
-// enrollment may start at all, one that records what landed.
+// So the ceremony runs here, bracketed by two server actions: one that
+// decides whether an enrollment may start and issues the challenge, one
+// that verifies the signed result and stores the credential. Neither the
+// challenge nor the credential passes through anything the browser can
+// choose for itself.
 
 type Props = {
   onDone: (message: string) => void;
@@ -39,10 +46,10 @@ export function WebAuthnEnroll({
   const [pending, startTransition] = useTransition();
   // A ref, not the `busy` render value: key repeat on Enter fires the
   // handler several times before React re-renders, and each extra call
-  // spends a rate-limit token, creates another draft factor, and aborts
-  // the previous ceremony — which then surfaces as "you cancelled".
+  // spends a rate-limit token and starts another ceremony — which then
+  // surfaces as "you cancelled".
   const inFlight = useRef(false);
-  const abortRef = useRef<AbortController | null>(null);
+  const gone = useRef(false);
 
   const busy = pending || ceremony;
 
@@ -50,17 +57,17 @@ export function WebAuthnEnroll({
   // credential prompt with it, or the OS dialog outlives the component
   // and a late success resolves against a screen that is gone.
   useEffect(() => {
-    return () => abortRef.current?.abort();
+    return () => {
+      gone.current = true;
+      WebAuthnAbortService.cancelCeremony();
+    };
   }, []);
 
   function register() {
     if (inFlight.current || busy) return;
     setError(null);
 
-    if (
-      typeof window === "undefined" ||
-      typeof window.PublicKeyCredential === "undefined"
-    ) {
+    if (!browserSupportsWebAuthn()) {
       setError(t("twoFactorKeyUnsupported"));
       return;
     }
@@ -68,7 +75,7 @@ export function WebAuthnEnroll({
     inFlight.current = true;
     startTransition(async () => {
       try {
-        const prepared = await mfaPrepareWebauthnEnrollment(name);
+        const prepared = await webauthnStartRegistration(name);
         if (!prepared.ok) {
           setError(prepared.message);
           if (prepared.redirectTo) onNeedsReverify?.(prepared.redirectTo);
@@ -76,66 +83,48 @@ export function WebAuthnEnroll({
         }
 
         setCeremony(true);
-        const db = createSupabaseBrowserClient();
-        // register() = enroll + challenge + navigator.credentials.create()
-        // + verify, in one call. rpId/rpOrigins are deliberately not passed:
-        // they default to this page's hostname and origin, which is exactly
-        // what we want and the only thing the browser would accept anyway.
-        // The signal lets the cleanup above cancel a prompt in flight.
-        const controller = new AbortController();
-        abortRef.current = controller;
-        const { error: registerError } = await db.auth.mfa.webauthn.register({
-          friendlyName: prepared.friendlyName,
-          webauthn: { signal: controller.signal },
+        const response = await startRegistration({
+          optionsJSON: prepared.optionsJSON,
         });
-        if (registerError) {
-          // Deliberately NOT registerError.message: auth-js always fills
-          // that in, and for the commonest case — the user closing the
-          // browser prompt — it is Chrome's raw English "The operation
-          // either timed out or was not allowed… https://www.w3.org/TR/
-          // webauthn-2/…", which is not something to show a relative.
-          // The real text goes to the console for debugging.
-          console.warn("[webauthn] enroll failed", registerError);
-          if (controller.signal.aborted) return;
-          // GoTrue answers "MFA enroll is disabled for WebAuthn" (422)
-          // when the platform has the factor switched off — which, as of
-          // 2026-08-04, is every hosted Supabase project: the Management
-          // API refuses to enable it with "Enabling of MFA with WebAuthn
-          // not currently supported". It fails BEFORE the browser is ever
-          // asked for the key, so the generic message ("check the key is
-          // plugged in") sends people hunting for a hardware fault that
-          // isn't there.
-          const platformSaysNo = /disabled for webauthn/i.test(
-            registerError.message ?? ""
-          );
-          setError(
-            platformSaysNo
-              ? t("twoFactorKeyNotAvailable")
-              : t("twoFactorKeyEnrollFailed")
-          );
-          return;
-        }
+        if (gone.current) return;
 
-        // The server resolves which factor this was, by the name it
-        // generated in the prepare step — nothing here has to dig it out
-        // of the verify response.
-        const recorded = await mfaRecordWebauthnEnrolled(prepared.friendlyName);
+        const recorded = await webauthnFinishRegistration(
+          prepared.challengeId,
+          response,
+          prepared.friendlyName
+        );
         if (!recorded.ok) {
-          // The ceremony succeeded — the key EXISTS. Only the audit step
-          // failed. Refresh anyway, or the account page keeps showing the
-          // old list and the user's retry mints a duplicate "… (2)".
           setError(recorded.message);
+          // The verification may have failed after the key was already
+          // written; refresh either way so the list on screen is the
+          // list in the database.
           onRefresh();
           return;
         }
         onDone(t("twoFactorKeyEnrolledOk"));
       } catch (err) {
-        console.warn("[webauthn] enroll threw", err);
+        // Deliberately not err.message: for the commonest case — the user
+        // closing the browser prompt — it is Chrome's raw English "The
+        // operation either timed out or was not allowed… https://www.w3.
+        // org/TR/webauthn-2/…", which is not something to show a
+        // relative. The real text goes to the console for debugging.
+        console.warn("[webauthn] enroll failed", err);
+        if (gone.current) return;
+        if (err instanceof WebAuthnError) {
+          if (err.code === "ERROR_CEREMONY_ABORTED") return;
+          // The authenticator recognised itself in excludeCredentials.
+          // "You already added this key" is actionable; "something went
+          // wrong, check it's plugged in" sends people hunting for a
+          // hardware fault that isn't there.
+          if (err.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED") {
+            setError(t("twoFactorKeyDuplicate"));
+            return;
+          }
+        }
         setError(t("twoFactorKeyEnrollFailed"));
       } finally {
-        setCeremony(false);
+        if (!gone.current) setCeremony(false);
         inFlight.current = false;
-        abortRef.current = null;
       }
     });
   }

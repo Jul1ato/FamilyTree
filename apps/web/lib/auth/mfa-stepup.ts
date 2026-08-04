@@ -11,15 +11,29 @@ import type { TranslationFn } from "@/lib/i18n/translations";
 // point a privileged action must actually be backed by it, so an attacker
 // holding a stolen session cookie can't sidestep the 2FA you turned on.
 //
-//   requireMfaStepUp(db)                → if a factor exists, the session
-//     must be AAL2 (the tree layout already forces the step-up after
-//     sign-in when a factor exists).
+//   requireMfaStepUp(db)                → if a factor exists, this
+//     session must have proven it (the tree layout already forces the
+//     step-up after sign-in when a factor exists).
 //
-//   requireMfaStepUp(db, {fresh: true}) → additionally, the second-factor
-//     verification must be recent — destructive actions (member removal,
-//     role changes, trash purge, opening a medical document) demand a
-//     re-verify at /login/mfa?force=1 if the last one is older than 15
-//     minutes.
+//   requireMfaStepUp(db, {fresh: true}) → additionally, that proof must
+//     be recent — destructive actions (member removal, role changes,
+//     trash purge, opening a medical document) demand a re-verify at
+//     /login/mfa?force=1 if the last one is older than 15 minutes.
+//
+// "A factor" means one of two things, and they are proven differently:
+//
+//   TOTP  — a native Supabase factor. Verifying it elevates the session,
+//           and the signed `aal` claim says so.
+//   A key — a WebAuthn credential in our own tables, because hosted
+//           Supabase refuses to enable WebAuthn MFA (0056). GoTrue never
+//           learns about it, so `aal` stays at aal1 for a key-only
+//           account FOREVER; the proof is a session verification row
+//           that Postgres reports through mfa_gate_state().
+//
+// Which is why "satisfied" below is `aal2 OR session-verified` rather
+// than an aal2 check. Treating aal2 as the only route would lock a
+// key-only user out of every gated action permanently — including
+// removing the key, the one thing that would fix it.
 //
 // Failures carry a `reason` and, where re-verifying can actually fix it,
 // a `redirectTo` the caller can render as a link. Pass `next` so that
@@ -119,7 +133,66 @@ function reverifyPath(next: string | undefined): string {
   return `/login/mfa?force=1&next=${encodeURIComponent(dest)}`;
 }
 
-type TokenClaims = { aal?: unknown; amr?: unknown };
+type TokenClaims = { aal?: unknown; amr?: unknown; session_id?: unknown };
+
+/**
+ * The `session_id` claim: GoTrue's own id for this sign-in
+ * (= auth.sessions.id), stable across token refreshes and unforgeable
+ * without the project's JWT secret.
+ *
+ * It is what a WebAuthn verification is bound to (0056), so it must only
+ * ever be read from a token the caller has already validated — never
+ * from an argument. Shape-checked as a uuid here so a junk claim can
+ * never reach a `::uuid` cast in SQL.
+ */
+export function sessionIdFromToken(token: string): string | null {
+  const raw = decodeTokenClaims(token)?.session_id;
+  if (typeof raw !== "string") return null;
+  return /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+    raw
+  )
+    ? raw
+    : null;
+}
+
+/**
+ * What Postgres knows about this session's second factor, via
+ * mfa_gate_state() (0056). One round trip, run in parallel with the
+ * getUser() call below so the gate costs no more wall-clock than before.
+ *
+ * Every failure — RPC missing because 0056 isn't applied yet, a network
+ * blip, an unexpected payload — degrades to "no key, never verified",
+ * which is exactly the behaviour that existed before this feature. It
+ * cannot grant anything; it can only fail to mention a key.
+ */
+type GateState = {
+  hasCustomCredential: boolean;
+  sessionVerifiedAt: number | null;
+  sessionVerifiedMethod: string | null;
+};
+
+const NO_GATE_STATE: GateState = {
+  hasCustomCredential: false,
+  sessionVerifiedAt: null,
+  sessionVerifiedMethod: null,
+};
+
+function parseGateState(data: unknown): GateState {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return NO_GATE_STATE;
+  const row = data as Record<string, unknown>;
+  const at = row.session_verified_at;
+  // PostgREST hands a bigint back as a string.
+  const seconds =
+    typeof at === "number" ? at : typeof at === "string" ? Number(at) : NaN;
+  return {
+    hasCustomCredential: row.has_custom_credential === true,
+    sessionVerifiedAt: Number.isFinite(seconds) ? seconds : null,
+    sessionVerifiedMethod:
+      typeof row.session_verified_method === "string"
+        ? row.session_verified_method
+        : null,
+  };
+}
 
 /**
  * Read the payload of an access token the caller has ALREADY validated
@@ -202,18 +275,29 @@ export async function requireMfaStepUp(
   const token = session?.access_token;
   if (!token) return fail("lookup_failed", "mfaStepUpUnavailable");
 
-  // Validates the token against GoTrue and returns the server's own copy
-  // of the user — including the factor list, which is the part a cookie
-  // holder must not be able to rewrite.
-  const { data: userData, error: userError } = await db.auth.getUser(token);
+  // Two independent lookups, so they ride together rather than in
+  // series: GoTrue validates the token and returns the server's own copy
+  // of the user (including the factor list, which is the part a cookie
+  // holder must not be able to rewrite), while Postgres answers what it
+  // knows about security keys for this session.
+  const [
+    { data: userData, error: userError },
+    { data: gateData, error: gateError },
+  ] = await Promise.all([db.auth.getUser(token), db.rpc("mfa_gate_state")]);
   const user = userData?.user;
   if (userError || !user) return fail("lookup_failed", "mfaStepUpUnavailable");
 
   const claims = decodeTokenClaims(token);
   const aal = typeof claims?.aal === "string" ? claims.aal : "aal1";
-  const hasVerifiedFactor = (user.factors ?? []).some(
-    (f) => f.status === "verified"
-  );
+  const gate = gateError ? NO_GATE_STATE : parseGateState(gateData);
+
+  // A security key is a verified factor too — it just isn't one GoTrue
+  // has ever heard of, because hosted Supabase refuses to enrol them
+  // (0056). Counting only the native list here would mean enrolling a key
+  // armed the database gate while leaving every action gate wide open.
+  const hasVerifiedFactor =
+    (user.factors ?? []).some((f) => f.status === "verified") ||
+    gate.hasCustomCredential;
 
   // 2FA is optional: no verified factor, nothing to step up to, pass.
   //
@@ -234,12 +318,24 @@ export async function requireMfaStepUp(
     return { ok: true };
   }
 
-  if (aal !== "aal2") {
+  // Two ways to have proven it, and a key-only account can only ever use
+  // the second: GoTrue never sees our credentials, so its `aal` claim
+  // stays at aal1 for that user forever. Treating aal2 as the sole route
+  // would lock them out of every gated action permanently — including
+  // removing the key, which is the one thing that would fix it.
+  if (aal !== "aal2" && gate.sessionVerifiedAt === null) {
     return fail("aal2_required", "mfaStepUpRequired");
   }
 
   if (opts.fresh) {
-    const lastAt = lastSecondFactorAt(claims?.amr);
+    // A 'register' row says this session enrolled a key, which is enough
+    // to keep browsing but is NOT a challenge. Counting it here would let
+    // a stale session buy itself fifteen fresh minutes by enrolling a key
+    // — enrolment only needs a non-fresh step-up — and then use them to
+    // strip the account's real factors.
+    const keyAt =
+      gate.sessionVerifiedMethod === "webauthn" ? (gate.sessionVerifiedAt ?? 0) : 0;
+    const lastAt = Math.max(lastSecondFactorAt(claims?.amr), keyAt);
     const age = Date.now() / 1000 - lastAt;
     // Bounded on BOTH sides. A timestamp in the future — GoTrue clock
     // skew, or a switch to milliseconds — makes `age` hugely negative,

@@ -161,7 +161,7 @@ export default async function LoginPage({
     // security key — currentLevel will be aal1 and nextLevel aal2 after a
     // password sign-in, so route them through the challenge before they
     // land on the app. The login_success row is written on the far side
-    // (mfaVerifyChallenge / mfaCompleteWebauthnLogin), not here.
+    // (mfaVerifyChallenge / webauthnFinishAuthentication), not here.
     const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
     if (aal && aal.currentLevel !== aal.nextLevel) {
       redirect(`/login/mfa?next=${encodeURIComponent(nextParam)}`);

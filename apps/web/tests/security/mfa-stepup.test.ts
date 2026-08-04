@@ -29,19 +29,33 @@ type Options = {
   noSession?: boolean;
   /** A token that isn't a JWT at all. */
   rawToken?: string;
+  /** What Postgres says about security keys for this session (0056). */
+  gate?: {
+    has_custom_credential?: boolean;
+    session_verified_at?: number | string | null;
+    session_verified_method?: string | null;
+  } | null;
+  /** mfa_gate_state() is unavailable — 0056 not applied, or a blip. */
+  gateError?: boolean;
+  sessionId?: string;
 };
 
 /**
  * Stand-in for the bits of the Supabase client the gate touches. Note
  * what it models: getSession() is LOCAL (cookie, attacker-writable) while
  * getUser() is a round trip that validates the token — which is the whole
- * reason the gate reads factors from the latter.
+ * reason the gate reads factors from the latter. rpc() is the third
+ * source, Postgres, and is the only one that knows about security keys.
  */
 function client(opts: Options | null = {}): SupabaseClient {
   opts = opts ?? {};
   const accessToken =
     opts.rawToken ??
-    token({ aal: opts.aal ?? "aal1", amr: opts.amr ?? [] });
+    token({
+      aal: opts.aal ?? "aal1",
+      amr: opts.amr ?? [],
+      session_id: opts.sessionId ?? "aaaaaaaa-0000-4000-8000-000000000001",
+    });
   return {
     auth: {
       getSession: async () => ({
@@ -56,6 +70,17 @@ function client(opts: Options | null = {}): SupabaseClient {
               error: null,
             },
     },
+    rpc: async () =>
+      opts.gateError
+        ? { data: null, error: new Error("function does not exist") }
+        : {
+            data: {
+              has_custom_credential: opts.gate?.has_custom_credential ?? false,
+              session_verified_at: opts.gate?.session_verified_at ?? null,
+              session_verified_method: opts.gate?.session_verified_method ?? null,
+            },
+            error: null,
+          },
   } as unknown as SupabaseClient;
 }
 
@@ -480,5 +505,198 @@ describe("requireMfaStepUp — freshness is bounded on both sides", () => {
       { fresh: true }
     );
     expect(result.ok).toBe(true);
+  });
+});
+
+// ─── Security keys (0056) ────────────────────────────────────────────
+//
+// A key is a verified factor that GoTrue has never heard of, so the
+// account's `aal` claim stays at aal1 forever. Everything below exists
+// because treating aal2 as the only route to "satisfied" would lock a
+// key-only user out of every gated action permanently — including
+// removing the key, which is the one thing that would fix it.
+
+const keyGate = (over: Record<string, unknown> = {}) => ({
+  has_custom_credential: true,
+  session_verified_at: null,
+  session_verified_method: null,
+  ...over,
+});
+
+describe("requireMfaStepUp — security keys", () => {
+  it("arms the gate: a key with no native factor is still a factor", async () => {
+    const result = await requireMfaStepUp(
+      client({ aal: "aal1", factors: [], gate: keyGate() })
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("aal2_required");
+  });
+
+  it("lets a key-only session through once it has verified", async () => {
+    const result = await requireMfaStepUp(
+      client({
+        aal: "aal1",
+        factors: [],
+        gate: keyGate({
+          session_verified_at: nowS(),
+          session_verified_method: "webauthn",
+        }),
+      })
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("accepts the epoch as the string PostgREST actually sends", async () => {
+    // bigint arrives JSON-encoded as a string; a naive typeof check here
+    // would silently treat every verified session as unverified.
+    const result = await requireMfaStepUp(
+      client({
+        aal: "aal1",
+        factors: [],
+        gate: keyGate({
+          session_verified_at: String(nowS()),
+          session_verified_method: "webauthn",
+        }),
+      })
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("counts a recent key ceremony as fresh", async () => {
+    const result = await requireMfaStepUp(
+      client({
+        aal: "aal1",
+        factors: [],
+        gate: keyGate({
+          session_verified_at: nowS() - 60,
+          session_verified_method: "webauthn",
+        }),
+      }),
+      { fresh: true }
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("calls an old key ceremony stale", async () => {
+    const result = await requireMfaStepUp(
+      client({
+        aal: "aal1",
+        factors: [],
+        gate: keyGate({
+          session_verified_at: nowS() - 20 * 60,
+          session_verified_method: "webauthn",
+        }),
+      }),
+      { fresh: true }
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("stale");
+  });
+
+  it("NEVER treats enrolment as a fresh verification", async () => {
+    // The escalation this closes: enrolling needs only a non-fresh
+    // step-up, so if a 'register' row counted as fresh, a stale stolen
+    // session could add its own key and use the freshness that bought to
+    // strip the account's real factors.
+    const result = await requireMfaStepUp(
+      client({
+        aal: "aal1",
+        factors: [],
+        gate: keyGate({
+          session_verified_at: nowS(),
+          session_verified_method: "register",
+        }),
+      }),
+      { fresh: true }
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("stale");
+  });
+
+  it("still lets enrolment satisfy the non-fresh gate", async () => {
+    // …otherwise adding your first key bounces you to a challenge screen
+    // two seconds later.
+    const result = await requireMfaStepUp(
+      client({
+        aal: "aal1",
+        factors: [],
+        gate: keyGate({
+          session_verified_at: nowS(),
+          session_verified_method: "register",
+        }),
+      })
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("takes the most recent of the two factor kinds", async () => {
+    // TOTP verified long ago, key verified just now: fresh.
+    const result = await requireMfaStepUp(
+      client({
+        aal: "aal2",
+        amr: [{ method: "mfa/totp", timestamp: nowS() - 60 * 60 }],
+        factors: verifiedFactor(),
+        gate: keyGate({
+          session_verified_at: nowS() - 30,
+          session_verified_method: "webauthn",
+        }),
+      }),
+      { fresh: true }
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("falls back to exactly the old behaviour when the RPC is unavailable", async () => {
+    // The window between deploying this code and applying 0056. It can
+    // only fail to MENTION a key, never grant anything.
+    const noFactors = await requireMfaStepUp(
+      client({ aal: "aal1", factors: [], gateError: true })
+    );
+    expect(noFactors.ok).toBe(true);
+
+    const totpAal2 = await requireMfaStepUp(
+      client({ aal: "aal2", factors: verifiedFactor(), gateError: true })
+    );
+    expect(totpAal2.ok).toBe(true);
+
+    const totpAal1 = await requireMfaStepUp(
+      client({ aal: "aal1", factors: verifiedFactor(), gateError: true })
+    );
+    expect(totpAal1.ok).toBe(false);
+  });
+
+  it("keeps the pass-through for accounts with neither kind of factor", async () => {
+    const result = await requireMfaStepUp(
+      client({ aal: "aal1", factors: [], gate: null }),
+      { fresh: true }
+    );
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe("sessionIdFromToken", () => {
+  it("reads the claim GoTrue actually sends", async () => {
+    const { sessionIdFromToken } = await import("@/lib/auth/mfa-stepup");
+    const sid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    expect(sessionIdFromToken(token({ session_id: sid }))).toBe(sid);
+  });
+
+  it("refuses anything that is not a uuid", async () => {
+    // This value reaches a ::uuid cast in SQL. A malformed one inside a
+    // RESTRICTIVE policy is not a denial, it is a 500 on every medical
+    // query — so it must be rejected here as well as in Postgres.
+    const { sessionIdFromToken } = await import("@/lib/auth/mfa-stepup");
+    for (const bad of [
+      "not-a-uuid",
+      "------------------------------------",
+      "",
+      "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee-extra",
+      "'; drop table users; --",
+    ]) {
+      expect(sessionIdFromToken(token({ session_id: bad }))).toBeNull();
+    }
+    expect(sessionIdFromToken(token({}))).toBeNull();
+    expect(sessionIdFromToken(token({ session_id: 42 }))).toBeNull();
+    expect(sessionIdFromToken("garbage")).toBeNull();
   });
 });

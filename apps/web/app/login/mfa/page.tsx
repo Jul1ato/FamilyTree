@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { sanitizeAppPath } from "@/lib/auth/safe-path";
 import { decodeTokenClaims } from "@/lib/auth/mfa-stepup";
+import { isMissingTable } from "@/lib/webauthn/server";
 import { signOutAction } from "@/app/actions/auth";
 import { MfaFactorPicker } from "./MfaFactorPicker";
 
@@ -43,25 +44,43 @@ export default async function MfaChallengePage({
   // here bounces back to /trees, forever — and /trees and /t/* skip the
   // session refresh that would have repaired it, so the loop is stable
   // until the access token expires.
-  const { data: factorList, error: factorError } = await db.auth.mfa.listFactors();
+  //
+  // Security keys are not in that list at all (0056 — hosted Supabase
+  // refuses to enrol them), so they are counted separately, straight from
+  // our own table under the caller's own RLS.
+  const [
+    { data: factorList, error: factorError },
+    { data: credentialRows, error: credentialError },
+  ] = await Promise.all([
+    db.auth.mfa.listFactors(),
+    db.from("webauthn_credentials").select("id"),
+  ]);
+
   // The typed buckets hold verified factors only, but filter anyway: an
   // unverified draft here would render a challenge that can never pass.
   const verified = (factorList?.all ?? []).filter((f) => f.status === "verified");
   const totp = verified.find((f) => f.factor_type === "totp") ?? null;
-  // Every key, not just the first: authenticate() scopes the assertion to
-  // one factor id, so offering only one would lock out exactly the person
-  // who followed the "add a backup key" nudge and then lost the first one.
-  const webauthnKeys = verified
-    .filter((f) => f.factor_type === "webauthn")
-    .map((f, i) => ({
-      id: f.id,
-      label: f.friendly_name?.trim() || `${t("twoFactorTypeKey")} ${i + 1}`,
-    }));
 
-  const canChallenge = !!totp || webauthnKeys.length > 0;
-  const hasAnyVerified = verified.length > 0;
-  const alreadySatisfied =
-    decodeTokenClaims(session.access_token)?.aal === "aal2";
+  // Table missing means 0056 has not been applied yet — that is "this
+  // account has no keys", not a failed lookup. Treating it as an error
+  // would put every user on the amber dead-end screen during a deploy.
+  const credentialTableMissing = isMissingTable(credentialError);
+  const hasKeys = !credentialTableMissing && (credentialRows?.length ?? 0) > 0;
+  const lookupFailed =
+    !!factorError || (!!credentialError && !credentialTableMissing);
+
+  const canChallenge = !!totp || hasKeys;
+  const hasAnyVerified = verified.length > 0 || hasKeys;
+
+  // A key-only account never reaches aal2 — GoTrue has never heard of its
+  // factor — so the signed claim alone would say "not satisfied" forever
+  // and this page would re-challenge a session that just verified. Ask
+  // Postgres, which is the thing that actually knows.
+  let alreadySatisfied = decodeTokenClaims(session.access_token)?.aal === "aal2";
+  if (!alreadySatisfied && hasAnyVerified) {
+    const { data: satisfied, error: satisfiedError } = await db.rpc("mfa_satisfied");
+    alreadySatisfied = !satisfiedError && satisfied === true;
+  }
 
   // Bounce back only when there is genuinely nothing for this page to do.
   // Getting this condition wrong is an infinite loop, twice over, because
@@ -76,18 +95,14 @@ export default async function MfaChallengePage({
   //     unreachable. The amber screen below (which carries a sign-out) is
   //     the answer, not a redirect.
   //
-  //   * A failed factor lookup is not "no factors". Dropping that error
-  //     would make a GoTrue blip indistinguishable from an account with
-  //     nothing enrolled, and produce the same loop.
+  //   * A failed lookup is not "no factors". Dropping that error would
+  //     make a GoTrue blip indistinguishable from an account with nothing
+  //     enrolled, and produce the same loop.
   //
   //   * `force=1` means a caller has already decided this session must
   //     re-verify. Bouncing it hands control straight back to that
   //     caller, which sends it here again.
-  if (
-    !factorError &&
-    force !== "1" &&
-    (alreadySatisfied || !hasAnyVerified)
-  ) {
+  if (!lookupFailed && force !== "1" && (alreadySatisfied || !hasAnyVerified)) {
     redirect(next);
   }
 
@@ -104,13 +119,13 @@ export default async function MfaChallengePage({
       {canChallenge ? (
         <MfaFactorPicker
           totpFactorId={totp?.id ?? null}
-          webauthnKeys={webauthnKeys}
+          hasKeys={hasKeys}
           next={next}
         />
       ) : (
         <>
           <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            {factorError
+            {lookupFailed
               ? t("mfaStepUpUnavailable")
               : t("twoFactorNoUsableMethod")}
           </p>

@@ -21,7 +21,29 @@ export async function signOutAction(formData?: FormData) {
   } = await db.auth.getSession();
   const user = session?.user ?? null;
 
+  // Which session is ending, so its security-key verification can end
+  // with it. GoTrue deletes the auth.sessions row but cannot reach into
+  // our table (0056), and the daily purge would otherwise be the only
+  // thing that clears it. Read before signOut(), while the token is
+  // still here.
+  const { sessionIdFromToken } = await import("@/lib/auth/mfa-stepup");
+  const sessionId = session?.access_token
+    ? sessionIdFromToken(session.access_token)
+    : null;
+
   await db.auth.signOut();
+
+  if (sessionId) {
+    // Best-effort: a signed-out user must never be shown an error
+    // because a cleanup write failed. The row is inert without a valid
+    // token for that same session, and the purge sweeps it either way.
+    try {
+      const { deleteSessionVerification } = await import("@/lib/webauthn/server");
+      await deleteSessionVerification(sessionId);
+    } catch (err) {
+      console.warn("[auth] could not clear session verification", err);
+    }
+  }
 
   if (user) {
     const [{ recordAuthEvent }, { headers }] = await Promise.all([
