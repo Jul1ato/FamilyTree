@@ -1,6 +1,5 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -8,159 +7,60 @@ import { getTSafe } from "@/lib/i18n/server";
 import {
   MAX_VERIFIED_FACTORS,
   canEnrollAnotherFactor,
-  cleanFriendlyName,
   isLastVerifiedFactor,
   uniqueFriendlyName,
 } from "@/lib/auth/mfa-policy";
 import {
-  limitByIp,
-  mfaEnrollRateLimit,
-  mfaUnenrollRateLimit,
-  mfaVerifyRateLimit,
-} from "@/lib/ratelimit";
-import { getClientIp } from "@/lib/request-ip";
+  auditMfa,
+  auditSecondFactorLogin,
+  loadAllFactors,
+  mfaVerifyAllowed,
+  sessionIsAal2,
+  toFactor,
+} from "@/lib/auth/mfa-shared";
+import type { MfaFactor } from "@/lib/auth/mfa-types";
+import { mfaEnrollRateLimit, mfaUnenrollRateLimit } from "@/lib/ratelimit";
+
+export type { MfaFactor, MfaFactorType } from "@/lib/auth/mfa-types";
 
 // ─── 2FA / MFA ───────────────────────────────────────────────────────
 //
-// Two kinds of second factor, both native Supabase MFA factors so both
-// elevate the session to AAL2 (which is what every gate in the app —
-// and, from 0051, the database itself — actually checks):
+// Two kinds of second factor, stored in two different places:
 //
-//   totp     — authenticator app. Enrolled server-side:
-//              enroll() → challenge() → verify(code).
-//   webauthn — security key, Touch ID, Face ID, Windows Hello. The
-//              ceremony can only run in the browser (it needs
-//              navigator.credentials), so the client drives
-//              auth.mfa.webauthn.register()/authenticate() against the
-//              shared cookie session and the server actions here bracket
-//              it: a pre-flight before, an audit-and-confirm after.
+//   totp     — a native Supabase factor. Enrolled server-side
+//              (enroll → challenge → verify) and elevates the session to
+//              AAL2, which is what the `aal` claim reports.
+//   webauthn — a security key, Touch ID, Windows Hello. NOT a native
+//              factor: hosted Supabase refuses to enable WebAuthn MFA, so
+//              these live in our own table and prove themselves by
+//              writing a session verification instead. The ceremony and
+//              its actions are in ./webauthn-actions.ts; migration 0056
+//              explains the whole design.
 //
-// Unverified drafts linger if the user navigates away mid-flow, so we
-// sweep them — per factor type, so starting a TOTP enrollment never
-// clears a half-finished key.
+// Everything in this file that asks "what factors does this account have"
+// must therefore use loadAllFactors(), not listFactors() alone — the
+// cap and the last-factor warning are wrong and dangerous otherwise.
+//
+// Unverified TOTP drafts linger if the user navigates away mid-flow, so
+// we sweep them; the sweep is type-scoped so it can never touch a key.
 
-export type MfaFactorType = "totp" | "phone" | "webauthn";
-
-export type MfaFactor = {
-  id: string;
-  factorType: MfaFactorType;
-  status: "verified" | "unverified";
-  friendlyName: string | null;
-  createdAt: string;
-};
-
-/**
- * Best-effort write to auth_events_audit. Resolves the acting user
- * itself when the caller doesn't already have one (the caller may have
- * just unenrolled the factor). Never throws.
- */
-async function auditMfa(
-  event: "mfa_enrolled" | "mfa_unenrolled" | "mfa_challenge_failed",
-  metadata: Record<string, unknown>,
-  knownUserId?: string
-): Promise<void> {
-  const [{ recordAuthEvent }, { headers }] = await Promise.all([
-    import("@/lib/audit/auth-events"),
-    import("next/headers"),
-  ]);
-  let userId = knownUserId ?? null;
-  if (!userId) {
-    const db = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await db.auth.getUser();
-    userId = user?.id ?? null;
-  }
-  await recordAuthEvent({
-    event,
-    userId,
-    headers: await headers(),
-    metadata,
-  });
-}
-
-/**
- * A second factor was successfully verified. Recorded as login_success
- * because that is what it is from the account's point of view — and
- * because without it, MFA accounts wrote no login row at all: the login
- * page redirects to /login/mfa before it gets to its own audit call.
- */
-async function auditSecondFactorLogin(
-  via: "mfa_totp" | "mfa_webauthn",
-  user: { id: string; email?: string | null }
-): Promise<void> {
-  const [{ recordAuthEvent }, { headers }] = await Promise.all([
-    import("@/lib/audit/auth-events"),
-    import("next/headers"),
-  ]);
-  await recordAuthEvent({
-    event: "login_success",
-    userId: user.id,
-    // login/page.tsx records the email on the non-MFA path; without it
-    // here the trail would carry it for some sign-ins and not others.
-    email: user.email ?? null,
-    headers: await headers(),
-    metadata: { via },
-  });
-}
-
-/**
- * The signed `aal` claim of the session's own access token. Signed, so it
- * cannot be forged the way the cookie's `user.factors` copy can — and
- * local, so this costs no round trip.
- */
-async function sessionIsAal2(db: {
-  auth: { getSession: () => Promise<{ data: { session: { access_token: string } | null } }> };
-}): Promise<boolean> {
+async function currentUserId(): Promise<string | null> {
+  const db = await createSupabaseServerClient();
   const {
-    data: { session },
-  } = await db.auth.getSession();
-  if (!session?.access_token) return false;
-  const { decodeTokenClaims } = await import("@/lib/auth/mfa-stepup");
-  return decodeTokenClaims(session.access_token)?.aal === "aal2";
-}
-
-function toFactor(f: {
-  id: string;
-  factor_type: string;
-  status: string;
-  friendly_name?: string | null;
-  created_at: string;
-}): MfaFactor {
-  return {
-    id: f.id,
-    factorType: f.factor_type as MfaFactorType,
-    status: f.status as MfaFactor["status"],
-    friendlyName: f.friendly_name ?? null,
-    createdAt: f.created_at,
-  };
+    data: { user },
+  } = await db.auth.getUser();
+  return user?.id ?? null;
 }
 
 export async function listMfaFactors(): Promise<MfaFactor[]> {
   const db = await createSupabaseServerClient();
-  const { data, error } = await db.auth.mfa.listFactors();
-  if (error || !data) return [];
-  // Every factor type, verified and draft alike — the account page shows
-  // one row per method and the policy helpers need the full picture to
-  // decide "is this the last one".
-  return data.all.map(toFactor);
-}
-
-/**
- * Per-account AND per-IP. Per-account alone is a denial-of-service the
- * wrong way round: someone who knows the password can sign in to aal1 and
- * burn the account's ten-a-minute budget on wrong codes forever, locking
- * the real owner out of their own second factor. Every other sensitive
- * limiter in this codebase pairs the two the same way.
- */
-async function mfaVerifyAllowed(userId: string): Promise<boolean> {
-  const { headers } = await import("next/headers");
-  const ip = getClientIp(await headers());
-  const [byUser, byIp] = await Promise.all([
-    mfaVerifyRateLimit.limit(userId),
-    limitByIp(mfaVerifyRateLimit, ip),
-  ]);
-  return byUser.success && byIp.success;
+  const userId = await currentUserId();
+  if (!userId) return [];
+  // Every factor type from both stores, verified and draft alike — the
+  // account page shows one row per method and the policy helpers need
+  // the full picture to decide "is this the last one".
+  const { factors } = await loadAllFactors(db as unknown as SupabaseClient, userId);
+  return factors;
 }
 
 /**
@@ -181,14 +81,6 @@ async function requireEnrollmentStepUp(
   return mfa.ok
     ? { ok: true }
     : { ok: false, message: mfa.message, redirectTo: mfa.redirectTo };
-}
-
-async function currentUserId(): Promise<string | null> {
-  const db = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
-  return user?.id ?? null;
 }
 
 export type MfaEnrollResult =
@@ -216,10 +108,10 @@ export async function mfaStartEnrollment(): Promise<MfaEnrollResult> {
   }
 
   // Drop any half-finished drafts from previous attempts so the user
-  // doesn't accumulate orphan factors. Scoped to TOTP: a webauthn draft
-  // belongs to a ceremony that may still be on screen.
-  const existing = await db.auth.mfa.listFactors();
-  const factors = existing.data?.all.map(toFactor) ?? [];
+  // doesn't accumulate orphan factors. Scoped to TOTP — and the cap is
+  // counted across BOTH stores, so five security keys plus an
+  // authenticator app is refused rather than silently allowed.
+  const { factors } = await loadAllFactors(db as unknown as SupabaseClient, userId);
   if (!canEnrollAnotherFactor(factors)) {
     return {
       ok: false,
@@ -228,7 +120,7 @@ export async function mfaStartEnrollment(): Promise<MfaEnrollResult> {
   }
   const swept = new Set<string>();
   for (const f of factors) {
-    if (f.factorType === "totp" && f.status === "unverified") {
+    if (f.source === "supabase" && f.factorType === "totp" && f.status === "unverified") {
       await db.auth.mfa.unenroll({ factorId: f.id });
       swept.add(f.id);
     }
@@ -320,151 +212,6 @@ export async function mfaConfirmEnrollment(
   return { ok: true };
 }
 
-// ─── WebAuthn enrollment (security keys, Touch ID, Windows Hello) ─────
-//
-// register() on the browser client does enroll + challenge + verify in
-// one call, so the two actions here are the bookends: everything the
-// server must decide BEFORE the ceremony (may they add one? clear stale
-// drafts, throttle) and everything it must record AFTER (which factor
-// actually landed, audit row, cache).
-
-export type MfaPrepareWebauthnResult =
-  | { ok: true; friendlyName: string }
-  | { ok: false; message: string; redirectTo?: string };
-
-export async function mfaPrepareWebauthnEnrollment(
-  rawName: string
-): Promise<MfaPrepareWebauthnResult> {
-  const db = await createSupabaseServerClient();
-  const t = await getTSafe();
-  const userId = await currentUserId();
-  if (!userId) return { ok: false, message: t("twoFactorNotSignedIn") };
-
-  const stepUp = await requireEnrollmentStepUp(db as unknown as SupabaseClient);
-  if (!stepUp.ok) return stepUp;
-
-  const { success } = await mfaEnrollRateLimit.limit(userId);
-  if (!success) return { ok: false, message: t("twoFactorTooManyAttempts") };
-
-  const existing = await db.auth.mfa.listFactors();
-  const factors = existing.data?.all.map(toFactor) ?? [];
-  if (!canEnrollAnotherFactor(factors)) {
-    return {
-      ok: false,
-      message: t("twoFactorMaxReached", { max: MAX_VERIFIED_FACTORS }),
-    };
-  }
-
-  // Abandoned ceremonies leave unverified webauthn factors behind. Sweep
-  // only the STALE ones: a draft created seconds ago probably belongs to
-  // a ceremony still on screen in another tab, and removing it frees its
-  // name — which is the dangerous part. auth-js responds to a duplicate
-  // friendly name by unenrolling the *verified* factor that holds it
-  // (lib/webauthn.js, the enroll-failure cleanup), so a name collision
-  // between two tabs doesn't fail, it deletes an enrolled security key.
-  // Leaving fresh drafts in place keeps their names in `taken` below.
-  const STALE_DRAFT_MS = 10 * 60 * 1000;
-  for (const f of factors) {
-    if (f.factorType !== "webauthn" || f.status !== "unverified") continue;
-    const age = Date.now() - new Date(f.createdAt).getTime();
-    if (Number.isFinite(age) && age > STALE_DRAFT_MS) {
-      await db.auth.mfa.unenroll({ factorId: f.id });
-    }
-  }
-
-  // Checking the current names is necessary but NOT sufficient, because
-  // this action reserves nothing — the draft factor is created later, in
-  // the browser. Two prepares that land before either enrolls see the
-  // same list and return the same name, and a duplicate name is
-  // destructive here: auth-js's enroll-failure cleanup looks up the
-  // VERIFIED webauthn factor holding that name and unenrolls it, so the
-  // second tab deletes the key the first one just enrolled.
-  //
-  // A per-attempt discriminator is what makes two concurrent prepares
-  // differ. Added only once a verified key exists — i.e. only when there
-  // is something a collision could destroy. The first key, where the
-  // worst case is a plain duplicate error, keeps the name as typed.
-  const base = cleanFriendlyName(rawName, t("twoFactorUnnamedKey"));
-  const hasVerifiedKey = factors.some(
-    (f) => f.factorType === "webauthn" && f.status === "verified"
-  );
-  const friendlyName = uniqueFriendlyName(
-    hasVerifiedKey ? `${base} ${randomBytes(2).toString("hex")}` : base,
-    factors.map((f) => f.friendlyName)
-  );
-
-  return { ok: true, friendlyName };
-}
-
-export type MfaRecordWebauthnResult =
-  | { ok: true; factorId: string }
-  | { ok: false; message: string };
-
-/** How recently a factor must have been created to count as "just enrolled". */
-const ENROLLMENT_WINDOW_MS = 10 * 60 * 1000;
-
-/**
- * Record the security key the browser just enrolled.
- *
- * Resolved by the friendly name THIS SERVER generated in
- * mfaPrepareWebauthnEnrollment — not by anything the client discovered.
- * register() returns tokens rather than a factor id, and the `user` it
- * embeds is not something to hang a successful enrollment on: if GoTrue
- * ever omits `factors` there, the key is enrolled but the user is told it
- * failed, and their retry mints a duplicate.
- *
- * Two guards make the free-form argument safe. `listFactors()` is scoped
- * to the caller's own session, so a forged name can only ever match
- * something the caller already owns; and the factor must have been
- * created in the last few minutes, so this exported action cannot be used
- * to mint an `mfa_enrolled` row for a key enrolled weeks ago.
- * auth_events_audit is what the recovery runbook tells the owner to trust.
- */
-export async function mfaRecordWebauthnEnrolled(
-  friendlyName: string
-): Promise<MfaRecordWebauthnResult> {
-  const db = await createSupabaseServerClient();
-  const t = await getTSafe();
-  const userId = await currentUserId();
-  if (!userId) return { ok: false, message: t("twoFactorNotSignedIn") };
-
-  const { data } = await db.auth.mfa.listFactors();
-  const factor = (data?.all ?? [])
-    .map(toFactor)
-    .filter((f) => f.factorType === "webauthn" && f.status === "verified")
-    .find((f) => {
-      if (f.friendlyName !== friendlyName) return false;
-      const age = Date.now() - new Date(f.createdAt).getTime();
-      return Number.isFinite(age) && age <= ENROLLMENT_WINDOW_MS;
-    });
-
-  if (!factor) {
-    return { ok: false, message: t("twoFactorKeyEnrollFailed") };
-  }
-
-  // Throttled, but the limit never fails the action: the enrolment has
-  // already happened at GoTrue by the time this runs, so reporting a
-  // failure here would strand a user whose key exists. Over budget, the
-  // audit row is dropped and the enrolment still succeeds. That bounds
-  // what this exported action can write into auth_events_audit — the
-  // trail the recovery runbook tells the owner to trust — without
-  // inventing a way to lose a key. A real enrolment calls this once.
-  const { success: withinAuditBudget } = await mfaEnrollRateLimit.limit(userId);
-  if (withinAuditBudget) {
-    await auditMfa(
-      "mfa_enrolled",
-      {
-        factorId: factor.id,
-        factorType: "webauthn",
-        friendlyName: factor.friendlyName,
-      },
-      userId
-    );
-  }
-  revalidatePath("/account");
-  return { ok: true, factorId: factor.id };
-}
-
 // ─── Removing a factor ───────────────────────────────────────────────
 
 export type MfaRemoveResult =
@@ -486,6 +233,10 @@ export type MfaRemoveResult =
  * session at AAL1 (signInWithPassword downgrades — so "confirming"
  * actually weakened the session), and it left OAuth accounts, which have
  * no password to type, unable to manage 2FA at all.
+ *
+ * Handles both stores. Which one a factor lives in is looked up here
+ * rather than accepted as an argument: the caller is a browser, and
+ * deriving it removes the question of what a lie would do.
  */
 export async function mfaRemoveFactor(
   factorId: string,
@@ -519,13 +270,16 @@ export async function mfaRemoveFactor(
     return { ok: false, error: "unknown", message: t("twoFactorTooManyAttempts") };
   }
 
-  const { data } = await db.auth.mfa.listFactors();
-  const factors = (data?.all ?? []).map(toFactor);
+  const { factors } = await loadAllFactors(db as unknown as SupabaseClient, userId);
   const target = factors.find((f) => f.id === factorId);
   if (!target) {
     return { ok: false, error: "not_found", message: t("twoFactorMethodNotFound") };
   }
 
+  // Counted across both stores: removing the last TOTP factor while a
+  // security key remains is a swap, not a downgrade, and must not warn
+  // as though 2FA were about to be switched off — while removing the
+  // last key when nothing else exists must.
   if (
     target.status === "verified" &&
     isLastVerifiedFactor(factors, factorId) &&
@@ -538,13 +292,27 @@ export async function mfaRemoveFactor(
     };
   }
 
-  const { error } = await db.auth.mfa.unenroll({ factorId });
-  if (error) {
-    return { ok: false, error: "unknown", message: error.message };
+  if (target.source === "local") {
+    const { deleteCredential } = await import("@/lib/webauthn/server");
+    const removed = await deleteCredential(userId, factorId);
+    if (!removed) {
+      return { ok: false, error: "not_found", message: t("twoFactorMethodNotFound") };
+    }
+  } else {
+    const { error } = await db.auth.mfa.unenroll({ factorId });
+    if (error) {
+      return { ok: false, error: "unknown", message: error.message };
+    }
   }
+
   await auditMfa(
     "mfa_unenrolled",
-    { factorId, factorType: target.factorType, friendlyName: target.friendlyName },
+    {
+      factorId,
+      factorType: target.factorType,
+      friendlyName: target.friendlyName,
+      source: target.source,
+    },
     userId
   );
   revalidatePath("/account");
@@ -603,50 +371,6 @@ export async function mfaVerifyChallenge(
     return { ok: false, message: t("twoFactorBadCode") };
   }
   if (!wasStepUp) await auditSecondFactorLogin("mfa_totp", user);
-  const { resolvePostAuthDestination } = await import(
-    "@/lib/auth/post-auth-destination"
-  );
-  const redirectTo = await resolvePostAuthDestination(db, user.id, next);
-  return { ok: true, redirectTo };
-}
-
-/**
- * Called after a successful client-side WebAuthn assertion. The
- * verification itself happened browser↔GoTrue — this only records the
- * event and works out where to send the user.
- *
- * Honest gap: a FAILED key assertion never reaches the server, so
- * mfa_challenge_failed can't be audited for webauthn the way it is for
- * TOTP. GoTrue's own logs are the record for those.
- */
-export async function mfaCompleteWebauthnLogin(
-  next = "/trees"
-): Promise<{ ok: true; redirectTo: string } | { ok: false; message: string }> {
-  const db = await createSupabaseServerClient();
-  const t = await getTSafe();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
-  if (!user) return { ok: false, message: t("mfaStepUpUnavailable") };
-
-  // Only audit a login we can actually see. If the refreshed cookie
-  // hasn't reached this request yet we still hand back the destination —
-  // the page there enforces its own gate, so navigating is safe — but we
-  // don't claim a second factor we can't observe.
-  // Unlike the TOTP path, the ceremony has already elevated the session
-  // by the time this runs, so "was this a sign-in or a step-up" can no
-  // longer be derived — and it is NOT taken from the client, because a
-  // client-supplied label steers the trail in both directions, including
-  // recording a step-up as a fresh sign-in. Every verified assertion is
-  // recorded; the rate limit below bounds how many rows one session can
-  // write, which an unthrottled exported action could otherwise do in a
-  // loop.
-  if (await sessionIsAal2(db)) {
-    if (await mfaVerifyAllowed(user.id)) {
-      await auditSecondFactorLogin("mfa_webauthn", user);
-    }
-  }
-
   const { resolvePostAuthDestination } = await import(
     "@/lib/auth/post-auth-destination"
   );

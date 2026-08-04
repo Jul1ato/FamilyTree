@@ -133,8 +133,8 @@ const en = {
   twoFactorKeyFailed: "Could not verify your security key. Try again, or use your authenticator app.",
   twoFactorKeyEnrollFailed:
     "Could not add that security key. Try again — and if your browser didn't ask you for it, check the key is plugged in.",
-  twoFactorKeyNotAvailable:
-    "Security keys aren't available on this project yet — Supabase hasn't switched on WebAuthn as a second factor. Nothing is wrong with your key. Use an authenticator app for now; this will start working on its own once they enable it.",
+  twoFactorKeyDuplicate:
+    "That security key is already registered. Use a different key, or check the list above.",
   twoFactorKeyUnsupported:
     "This browser can't use security keys. Try Chrome, Edge or Safari — or set up an authenticator app instead.",
   twoFactorReverify: "Re-verify two-factor",
@@ -1063,8 +1063,8 @@ const nl: TranslationDict = {
     "Kon uw beveiligingssleutel niet verifiëren. Probeer opnieuw, of gebruik uw authenticator-app.",
   twoFactorKeyEnrollFailed:
     "Kon die beveiligingssleutel niet toevoegen. Probeer het opnieuw — en als uw browser er niet om vroeg, controleer of de sleutel is aangesloten.",
-  twoFactorKeyNotAvailable:
-    "Beveiligingssleutels zijn nog niet beschikbaar op dit project — Supabase heeft WebAuthn als tweede factor niet ingeschakeld. Er is niets mis met uw sleutel. Gebruik voorlopig een authenticator-app; dit gaat vanzelf werken zodra zij het aanzetten.",
+  twoFactorKeyDuplicate:
+    "Die beveiligingssleutel is al geregistreerd. Gebruik een andere sleutel, of bekijk de lijst hierboven.",
   twoFactorKeyUnsupported:
     "Deze browser kan geen beveiligingssleutels gebruiken. Probeer Chrome, Edge of Safari — of stel een authenticator-app in.",
   twoFactorReverify: "Tweestapsverificatie opnieuw doen",

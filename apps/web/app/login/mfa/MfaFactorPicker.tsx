@@ -4,11 +4,13 @@ import { useState } from "react";
 import { useT } from "@/lib/i18n/context";
 import { signOutAction } from "@/app/actions/auth";
 import { MfaChallengeForm } from "./MfaChallengeForm";
-import { WebAuthnChallenge, type WebauthnKey } from "./WebAuthnChallenge";
+import { WebAuthnChallenge } from "./WebAuthnChallenge";
 
 type Props = {
   totpFactorId: string | null;
-  webauthnKeys: WebauthnKey[];
+  /** Whether this account holds any security key at all. The server
+   *  offers all of them in one ceremony, so the count doesn't matter. */
+  hasKeys: boolean;
   next: string;
 };
 
@@ -19,16 +21,12 @@ type Props = {
  * always one click away, because the key is the thing you can leave at
  * home.
  */
-export function MfaFactorPicker({
-  totpFactorId,
-  webauthnKeys,
-  next,
-}: Props) {
+export function MfaFactorPicker({ totpFactorId, hasKeys, next }: Props) {
   const t = useT();
   const [mode, setMode] = useState<"webauthn" | "totp">(
-    webauthnKeys.length > 0 ? "webauthn" : "totp"
+    hasKeys ? "webauthn" : "totp"
   );
-  const showKey = mode === "webauthn" && webauthnKeys.length > 0;
+  const showKey = mode === "webauthn" && hasKeys;
 
   return (
     <>
@@ -38,7 +36,6 @@ export function MfaFactorPicker({
 
       {showKey ? (
         <WebAuthnChallenge
-          keys={webauthnKeys}
           next={next}
           onUseTotp={totpFactorId ? () => setMode("totp") : undefined}
         />
@@ -48,9 +45,7 @@ export function MfaFactorPicker({
         <MfaChallengeForm
           factorId={totpFactorId}
           next={next}
-          onUseKey={
-            webauthnKeys.length > 0 ? () => setMode("webauthn") : undefined
-          }
+          onUseKey={hasKeys ? () => setMode("webauthn") : undefined}
         />
       ) : null}
 

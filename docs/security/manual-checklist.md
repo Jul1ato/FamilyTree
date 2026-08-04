@@ -104,58 +104,48 @@ hosted project (Dashboard → Authentication):
       Verified: signed URLs still serve the images, and the anonymous
       `/object/public/...` URLs now return 400. (A cached 200 right after
       the flip is CDN staleness, not a failure.)
-- [x] **Security keys are BLOCKED BY SUPABASE, not by this app** — tested
-      end to end 2026-08-04. Enrolling one returns `422 MFA enroll is
-      disabled for WebAuthn` from `POST /auth/v1/factors`, and the
-      Management API refuses to turn the flag on:
+- [x] **Security keys work — and they are OURS, not Supabase's** (0056).
+      Hosted Supabase refuses to enable WebAuthn as an MFA factor:
+      enrolling returned `422 MFA enroll is disabled for WebAuthn` from
+      `POST /auth/v1/factors`, and the Management API refused the flag:
 
           PATCH /v1/projects/<ref>/config/auth
           {"mfa_web_authn_enroll_enabled": true}
           → 422 "Enabling of MFA with WebAuthn not currently supported"
 
-      The project's own config confirms the split: `passkey_enabled: true`
-      (the dashboard toggle, which governs passwordless SIGN-IN) but
-      `mfa_web_authn_enroll_enabled: false` and
-      `mfa_web_authn_verify_enabled: false` — the pair the app needs.
-      auth-js 2.111.0 ships the client API and the CLI accepts
-      `[auth.mfa.web_authn]` for local dev, but the hosted platform does
-      not yet allow it.
+      So migration 0056 moved the ceremony into this app
+      (`@simplewebauthn`, `lib/webauthn/server.ts`). Keys live in
+      `public.webauthn_credentials`; a completed challenge writes a row in
+      `public.mfa_session_verifications` keyed on the JWT's `session_id`,
+      and `public.mfa_satisfied()` reads it — so enforcement stays in
+      Postgres, where 0051 put it, rather than dropping back into the app.
 
-      **Nothing to do and nothing to fix.** The app's key enrolment says so
-      plainly (`twoFactorKeyNotAvailable`) instead of blaming the key. Use
-      an authenticator app in the meantime; the day Supabase enables it,
-      security keys start working with no code change. Re-test by re-running
-      the PATCH above.
+      Two consequences worth remembering:
 
-- [ ] ~~Enable WebAuthn~~ — Authentication → **Passkeys** (BETA), NOT the
-      Multi-Factor page, which only offers TOTP and SMS. Verified in the
-      dashboard 2026-08-04. Set RP ID `app.stamboom.xyz` and RP Origin
-      `https://app.stamboom.xyz` — these match what the browser sends,
-      because the client passes no rpId and lets it default to the page
-      hostname. Until this is on, "Add security key or Touch ID" fails
-      with the generic "could not add that security key" message (the
-      GoTrue reason only reaches the browser console), which is easy to
-      mistake for a broken key.
+      * **The dashboard cannot see or delete a security key.** Recovery for
+        a key is SQL — `docs/runbooks/mfa-recovery.md` step 5.
+      * **A key-only account never reaches `aal2`.** That is expected;
+        `requireMfaStepUp` treats "session verified" as equal to aal2. Do
+        not "fix" any aal2 check you find by tightening it back.
 
-      **Open question worth resolving once a key is enrolled.** That page
-      is worded as *sign-in* with passkeys — passwordless — while the app
-      uses the WebAuthn MFA *factor* (password first, key second). If
-      Supabase stores both in `auth.mfa_factors` as `factor_type =
-      'webauthn'`, which it appears to, then enabling it may let the same
-      key sign in on its own: password + key would silently become key
-      alone, and whoever holds the key could then satisfy the AAL2
-      challenge with it too. The app never calls `signInWithPasskey` (that
-      surface needs a client flag we never set), so nothing in our UI
-      offers it — the question is whether the API path exists for someone
-      holding the key.
+- [ ] **Turn the dashboard Passkeys toggle OFF** — Authentication →
+      **Passkeys** (BETA). Nothing in the app uses it any more, and it was
+      the suspected passwordless side-door: that page is worded as *sign-in*
+      with passkeys, which would mean password + key silently becoming key
+      alone. Leaving an unused authentication path enabled is not something
+      to keep for tidiness. (The old open question about dropping the bare
+      `webauthn` AMR method is now moot — our keys never touch AMR at all.)
 
-      To settle it: after enrolling, open a private window and start a
-      sign-in. If it offers a passkey before asking for a password,
-      passwordless is live. If that turns out to be the case and it can't
-      be disabled separately, `lib/auth/mfa-stepup.ts` should drop the
-      bare `webauthn` AMR method from SECOND_FACTOR_METHODS — the comment
-      there already says why.
-      `supabase/config.toml` has the same block for local dev only.
+- [ ] **Smoke-test on prod after deploying 0056**, with a real key:
+      enrol at Account → "Add security key or Touch ID"; sign out; sign in;
+      confirm the challenge appears and one touch clears it. Then confirm
+      the database agrees — as that user, in SQL Editor:
+
+          select public.mfa_satisfied(), public.mfa_gate_state();
+
+      Before the ceremony it must be `false`; after, `true`. Also open a
+      medical document while unverified and confirm it is refused rather
+      than returning an empty list.
 - [ ] **Leave "Limit duration of AAL1 sessions" OFF** (Authentication →
       Multi-Factor → Enhanced MFA Security), despite Supabase marking it
       "Recommendation: ON". That recommendation assumes MFA is mandatory.
