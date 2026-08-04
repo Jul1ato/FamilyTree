@@ -198,6 +198,48 @@ export interface ReadableDiff {
  */
 const FIELD_ORDER = Object.keys(FIELD_LABEL_KEYS);
 
+// A place is stored twice — as a link to a `places` row and, when it could
+// not be linked, as free text. Moving between the two changes both columns
+// at once, so the log carries `place` and `place_text` (or `end_place` and
+// `end_place_text`) together. They share one label, so the feed printed the
+// same field twice with contradictory halves: "Ended at: — → Utrecht" above
+// "Ended at: Utrecht → —", for an edit where a reader can see no change at
+// all. In the digest, where only two details fit, the pair also crowded out
+// everything else that happened.
+//
+// Read them as the one thing they are: whichever side has a value is the
+// value, and if both sides then say the same thing, nothing happened.
+const PLACE_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ["place", "place_text"],
+  ["end_place", "end_place_text"],
+];
+
+function collapsePlacePairs(
+  entries: Array<[string, DiffEntry]>
+): Array<[string, DiffEntry]> {
+  const byField = new Map(entries);
+  let out = entries;
+
+  for (const [linked, text] of PLACE_PAIRS) {
+    const a = byField.get(linked);
+    const b = byField.get(text);
+    if (!a || !b || a.changed === true || b.changed === true) continue;
+
+    const side = (x: unknown, y: unknown) => {
+      const pick = (v: unknown) =>
+        typeof v === "string" && v.trim() !== "" ? v.trim() : null;
+      return pick(x) ?? pick(y);
+    };
+    const from = side(a.o, b.o);
+    const to = side(a.n, b.n);
+
+    out = out.filter(([f]) => f !== linked && f !== text);
+    if (from !== to) out = [...out, [linked, { o: from, n: to }]];
+  }
+
+  return out;
+}
+
 export function readableDiff(
   changes: unknown,
   t: TranslationFn,
@@ -206,7 +248,9 @@ export function readableDiff(
   if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
     return [];
   }
-  const entries = Object.entries(changes as Record<string, DiffEntry>);
+  const entries = collapsePlacePairs(
+    Object.entries(changes as Record<string, DiffEntry>)
+  );
 
   entries.sort(([a], [b]) => {
     const ia = FIELD_ORDER.indexOf(a);

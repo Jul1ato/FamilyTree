@@ -607,20 +607,41 @@ export async function restorePerson(
   const { error: insErr } = await db.from("persons").insert(snap);
   if (insErr) {
     if (insErr.code === "23505") {
-      return {
-        ok: false,
-        error: "conflict",
-        message: "A person with that id already exists. It may have been restored elsewhere.",
-      };
-    }
-    if (insErr.code === "42501") {
+      // The person is already back. Either somebody else restored them —
+      // in which case the audit row would be stamped and we'd have
+      // returned at the gate above — or an earlier attempt of THIS
+      // restore got the person in and then failed further down, on their
+      // relations. That entry is left open on purpose so it can be
+      // retried, and refusing here is what made the retry impossible:
+      // every later attempt died on this same insert and never reached
+      // the relations again. Everything after this point is an idempotent
+      // upsert, so carry on and finish the job.
+      const { data: alreadyThere } = await db
+        .from("persons")
+        .select("id")
+        .eq("tree_id", treeId)
+        .eq("id", audit.original_person_id as string)
+        .maybeSingle();
+      if (!alreadyThere) {
+        return {
+          ok: false,
+          error: "conflict",
+          message: "A person with that id already exists. It may have been restored elsewhere.",
+        };
+      }
+      logger.warn(
+        { treeId, auditId, personId: audit.original_person_id },
+        "restorePerson resuming an earlier attempt that left the person in place"
+      );
+    } else if (insErr.code === "42501") {
       return {
         ok: false,
         error: "forbidden",
         message: "You don't have permission to restore in this tree.",
       };
+    } else {
+      return { ok: false, error: "unknown", message: insErr.message };
     }
-    return { ok: false, error: "unknown", message: insErr.message };
   }
 
   // 1b) Put the gallery back. The storage objects were never removed, so
@@ -892,7 +913,7 @@ export async function deleteAuditPermanently(
     .eq("tree_id", treeId)
     .is("restored_at", null)
     .maybeSingle();
-  const photoPaths = collectStoragePaths(auditRow?.photos_snapshot);
+  let photoPaths = collectStoragePaths(auditRow?.photos_snapshot);
 
   // Same read, one table over: the medical side row cascades away with
   // the audit row, so this is the last moment anything knows which
@@ -948,6 +969,14 @@ export async function deleteAuditPermanently(
   if (photoPaths.length > 0 || docPaths.length > 0) {
     const { serviceSupabase } = await import("@/lib/supabase/service");
     const svc = serviceSupabase();
+    // "Unrestored" is no longer proof that nothing points at these
+    // objects. A restore that brought the person back but failed on their
+    // relations deliberately leaves the entry open so it can be retried —
+    // which means a live person's photos and encrypted documents can be
+    // sitting on exactly these paths. Ask, the way emptyTrash does,
+    // instead of trusting the flag.
+    photoPaths = await dropLivePaths(svc, "person_photos", treeId, photoPaths);
+    docPaths = await dropLivePaths(svc, "medical_documents", treeId, docPaths);
     if (photoPaths.length > 0) {
       const { error: removeErr } = await svc.storage
         .from(PHOTO_BUCKET)
