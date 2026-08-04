@@ -20,7 +20,13 @@ export type AuthAuditEvent =
   | "mfa_unenrolled"
   | "mfa_challenge_failed"
   | "member_removed"
-  | "member_role_changed";
+  | "member_role_changed"
+  // A whole-tree GEDCOM download: every person, every relationship, every
+  // date, hidden people included. It belongs in the trail next to sign-ins
+  // and MFA changes. Requires migration 0055 to be applied first — the
+  // insert below swallows its errors, so a missing enum value would drop
+  // these events silently.
+  | "tree_export";
 
 export interface AuthAuditEntry {
   event: AuthAuditEvent;
