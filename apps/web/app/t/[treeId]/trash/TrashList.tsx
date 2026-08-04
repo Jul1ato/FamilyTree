@@ -7,6 +7,7 @@ import {
   deleteAuditPermanently,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { useT, useLocale } from "@/lib/i18n/context";
+import { MfaReverifyLink } from "@/components/MfaReverifyLink";
 
 interface Entry {
   id: string;
@@ -37,6 +38,10 @@ export function TrashList({
   const [, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A permanent delete needs a FRESH second-factor verification. When
+  // that is what failed, the server says where to re-verify — without the
+  // link the bulk error just reads "N failed" with no way to fix it.
+  const [reverifyTo, setReverifyTo] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   if (entriesProp !== prevEntriesProp) {
@@ -58,6 +63,7 @@ export function TrashList({
 
   function clearBanners() {
     setError(null);
+    setReverifyTo(null);
     setMessage(null);
   }
 
@@ -146,12 +152,16 @@ export function TrashList({
       let deleted = 0;
       let failed = 0;
       const failedIds = new Set<string>();
+      let mfaRedirect: string | null = null;
       for (const entry of targets) {
         const result = await deleteAuditPermanently(treeId, entry.id);
         if (result.ok) deleted += 1;
         else {
           failed += 1;
           failedIds.add(entry.id);
+          if (result.error === "mfa_verify" && result.redirectTo) {
+            mfaRedirect = result.redirectTo;
+          }
         }
       }
       setBulkPending(null);
@@ -163,6 +173,8 @@ export function TrashList({
       }
       if (failed > 0) {
         setError(t("deletedSelectedPartial", { deleted, failed }));
+        // Every one of them failed the same gate — offer the way out.
+        setReverifyTo(mfaRedirect);
       } else {
         setMessage(t("deletedSelectedOk", { count: deleted }));
       }
@@ -190,6 +202,12 @@ export function TrashList({
       {error ? (
         <div className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {error}
+          {reverifyTo ? (
+            <>
+              {" "}
+              <MfaReverifyLink href={reverifyTo} />
+            </>
+          ) : null}
         </div>
       ) : null}
 

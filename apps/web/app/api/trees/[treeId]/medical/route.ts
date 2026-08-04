@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { needsMfaChallenge } from "@/lib/auth/mfa-routing-gate";
 
 // Tree-wide fetch for the ancestor health report — one round-trip for
 // every condition in the tree, filtered client-side against the
@@ -24,10 +25,38 @@ export async function GET(
 
   const db = await createSupabaseServerClient();
   await ensureFreshSession(db as unknown as SupabaseClient);
+  const {
+    data: { session },
+  } = await (db as unknown as SupabaseClient).auth.getSession();
 
-  const { data, error } = await (db as unknown as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
-  }).rpc("get_tree_medical_conditions", { p_tree_id: treeId });
+  // 0051 makes Postgres refuse medical rows to a session that hasn't used
+  // its second factor — and RLS filtering is not an error, so without
+  // this the RPC returns `[]` and the drawer renders an EMPTY medical
+  // section. 0049's own notes call that "the single most alarming way
+  // this feature can fail": the data looks deleted. Say what actually
+  // happened instead.
+  //
+  // Run alongside the query rather than in front of it. This route fires
+  // on every drawer open, and needsMfaChallenge answers from the signed
+  // aal2 claim with no network call at all for an enrolled session; when
+  // it does have to ask Postgres, that RPC rides in parallel with the one
+  // below, so the added wall-clock is ~0. The data is safe either way —
+  // an un-elevated session's RPC comes back empty by policy.
+  //
+  // Accounts with no factor pass straight through, exactly as before.
+  const [gate, { data, error }] = await Promise.all([
+    needsMfaChallenge(db as unknown as SupabaseClient, session?.access_token),
+    (db as unknown as {
+      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+    }).rpc("get_tree_medical_conditions", { p_tree_id: treeId }),
+  ]);
+
+  if (gate.challenge) {
+    return NextResponse.json(
+      { error: "mfa_required" },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
 
   if (error) {
     return NextResponse.json(

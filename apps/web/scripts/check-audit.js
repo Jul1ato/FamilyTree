@@ -9,8 +9,14 @@
 // which pulls patched copies into next's own tree. Re-check whether the
 // overrides are still needed whenever next is upgraded.
 const ALLOWLIST = new Set([
-  "GHSA-mh99-v99m-4gvg", // brace-expansion, pulled in by eslint's own deps (devDependency only);
-  // forcing a patched version via `overrides` breaks eslint (API changed across majors)
+  // brace-expansion, pulled in by eslint's own deps (devDependency only,
+  // never shipped). Two advisories, same package, same reason: a scoped
+  // `overrides` entry (even one aimed only at typescript-eslint) is
+  // hoisted onto @eslint/eslintrc's minimatch@3 as well, which needs the
+  // 1.x API and throws `pathMatches is not a function` on every lint run.
+  // Verified again 2026-08-03. Drop these when eslint ships the bump.
+  "GHSA-mh99-v99m-4gvg",
+  "GHSA-rgw5-rvv9-x895", // DoS via unbounded intermediate arrays
 ]);
 
 const { execSync } = require("node:child_process");

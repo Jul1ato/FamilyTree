@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
+import { needsMfaChallenge } from "@/lib/auth/mfa-routing-gate";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { AccountMenu } from "@/components/AccountMenu";
@@ -32,21 +33,25 @@ export default async function TreesPage() {
   if (!user) redirect("/login?next=/trees");
   await ensureFreshSession(db as unknown as SupabaseClient);
 
-  // Enforce MFA: if the user has 2FA enabled but the current session
-  // is still AAL1, bounce them to the challenge.
-  const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal && aal.currentLevel !== aal.nextLevel) {
-    redirect("/login/mfa?next=/trees");
-  }
+  // Enforce MFA — see lib/auth/mfa-routing-gate.ts. Signed aal2 answers
+  // for free; anything else asks Postgres, which is authoritative in a
+  // way the session cookie is not.
+  // In parallel with the memberships query below, not before it: for an
+  // account with no second factor the signed-aal2 shortcut never fires,
+  // so this is a real round trip on the page every relative lands on
+  // right after signing in.
+  const [gate, { data: rows, error }] = await Promise.all([
+    needsMfaChallenge(db as unknown as SupabaseClient, session?.access_token),
+    db
+      .from("memberships")
+      .select("role, added_at, tree:trees!inner(id, name, created_at, owner_id)")
+      .eq("user_id", user.id)
+      .order("added_at", { ascending: false }),
+  ]);
+
+  if (gate.challenge) redirect("/login/mfa?next=/trees");
 
   const t = await getT();
-
-  // Memberships → trees so each row can show this user's role.
-  const { data: rows, error } = await db
-    .from("memberships")
-    .select("role, added_at, tree:trees!inner(id, name, created_at, owner_id)")
-    .eq("user_id", user.id)
-    .order("added_at", { ascending: false });
 
   const trees = ((rows ?? []) as unknown as TreeMembershipRow[])
     .map((row) => {

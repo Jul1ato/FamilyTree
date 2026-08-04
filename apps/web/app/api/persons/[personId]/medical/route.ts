@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { limitByIp, personReadRateLimit } from "@/lib/ratelimit";
 import { getClientIp } from "@/lib/request-ip";
+import { needsMfaChallenge } from "@/lib/auth/mfa-routing-gate";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Lazy-load endpoint for the drawer's Medical Conditions section.
@@ -46,9 +47,34 @@ export async function GET(
     );
   }
 
-  const { data, error } = await (db as unknown as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
-  }).rpc("get_person_medical_conditions", { p_person_id: personId });
+  // 0051 makes Postgres refuse medical rows to a session that hasn't used
+  // its second factor — and RLS filtering is not an error, so without
+  // this the RPC returns `[]` and the drawer renders an EMPTY medical
+  // section. 0049's own notes call that "the single most alarming way
+  // this feature can fail": the data looks deleted. Say what actually
+  // happened instead.
+  //
+  // Run alongside the query rather than in front of it. This route fires
+  // on every drawer open, and needsMfaChallenge answers from the signed
+  // aal2 claim with no network call at all for an enrolled session; when
+  // it does have to ask Postgres, that RPC rides in parallel with the one
+  // below, so the added wall-clock is ~0. The data is safe either way —
+  // an un-elevated session's RPC comes back empty by policy.
+  //
+  // Accounts with no factor pass straight through, exactly as before.
+  const [gate, { data, error }] = await Promise.all([
+    needsMfaChallenge(db as unknown as SupabaseClient, session?.access_token),
+    (db as unknown as {
+      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+    }).rpc("get_person_medical_conditions", { p_person_id: personId }),
+  ]);
+
+  if (gate.challenge) {
+    return NextResponse.json(
+      { error: "mfa_required" },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
 
   if (error) {
     return NextResponse.json(

@@ -3,23 +3,17 @@
 import { useState, useTransition } from "react";
 import { useT } from "@/lib/i18n/context";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
+import { sanitizeAppPath } from "@/lib/auth/safe-path";
 import { applyResetPassword } from "./actions";
 
-/** Only allow same-origin relative paths (no open redirects / protocol-relative). */
-function safeAppPath(path: string): string {
-  const trimmed = path.trim();
-  if (
-    !trimmed.startsWith("/") ||
-    trimmed.startsWith("//") ||
-    trimmed.includes("://")
-  ) {
-    return "/trees";
-  }
+/** Same-origin rule as everywhere else, plus one page-specific tweak. */
+function resetDestination(path: string): string {
+  const safe = sanitizeAppPath(path);
   // Don't bounce back into the reset form after a successful change.
-  if (trimmed === "/auth/reset" || trimmed.startsWith("/auth/reset?")) {
+  if (safe === "/auth/reset" || safe.startsWith("/auth/reset?")) {
     return "/trees";
   }
-  return trimmed;
+  return safe;
 }
 
 export function ResetPasswordForm({ next }: { next: string }) {
@@ -39,12 +33,19 @@ export function ResetPasswordForm({ next }: { next: string }) {
     if (!canSubmit) return;
     setError(null);
     startTransition(async () => {
-      const result = await applyResetPassword(password);
+      const result = await applyResetPassword(password, next);
       if (result.ok) {
         // Hard navigation after password update — soft router.replace can
         // leave the client with a stale RSC/auth state and surface as a
         // generic "Application error: a client-side exception…".
-        window.location.assign(safeAppPath(next));
+        window.location.assign(resetDestination(next));
+        return;
+      }
+      if (result.redirectTo) {
+        // 2FA stands between them and the new password. A hard navigation
+        // for the same reason as the success path: the challenge page
+        // will re-issue the session, and it sends them back here.
+        window.location.assign(result.redirectTo);
         return;
       }
       setError(result.message);

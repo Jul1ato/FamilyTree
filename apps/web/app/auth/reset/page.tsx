@@ -2,21 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
+import { sanitizeAppPath } from "@/lib/auth/safe-path";
 import { ResetPasswordForm } from "./ResetPasswordForm";
 
 export const dynamic = "force-dynamic";
-
-function safeAppPath(path: string | undefined): string {
-  const trimmed = (path ?? "/trees").trim();
-  if (
-    !trimmed.startsWith("/") ||
-    trimmed.startsWith("//") ||
-    trimmed.includes("://")
-  ) {
-    return "/trees";
-  }
-  return trimmed;
-}
 
 export default async function ResetPasswordPage({
   searchParams,
@@ -24,7 +13,7 @@ export default async function ResetPasswordPage({
   searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   const { next: nextRaw = "/trees", error } = await searchParams;
-  const next = safeAppPath(nextRaw);
+  const next = sanitizeAppPath(nextRaw);
   const t = await getT();
 
   // A valid reset email lands here via /auth/callback, which has

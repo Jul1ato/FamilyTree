@@ -29,9 +29,12 @@ export default async function AccountPage() {
     .eq("id", user.id)
     .maybeSingle();
 
-  // Only email accounts can hold a TOTP factor we manage; OAuth users
-  // rely on their provider's MFA.
-  const mfaFactors = provider === "email" ? await listMfaFactors() : [];
+  // Every account gets the 2FA section, Google sign-ins included. The old
+  // email-only gate existed because disabling a factor asked for the
+  // account password, which an OAuth user doesn't have — that check is
+  // now a fresh second-factor step-up instead, so the reason is gone and
+  // the family members who sign in with Google can finally enrol a key.
+  const mfaFactors = await listMfaFactors();
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-8">
@@ -40,7 +43,7 @@ export default async function AccountPage() {
         provider={provider}
         displayName={profile?.display_name ?? null}
         digestEnabled={!profile?.digest_opt_out}
-        mfaSlot={provider === "email" ? <MfaSection factors={mfaFactors} /> : null}
+        mfaSlot={<MfaSection factors={mfaFactors} />}
       />
     </main>
   );

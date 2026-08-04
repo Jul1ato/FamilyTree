@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
+import { needsMfaChallenge } from "@/lib/auth/mfa-routing-gate";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { isTreeMember } from "@/lib/auth/member-gate";
@@ -91,10 +92,15 @@ export default async function TreeLayout({
   // if the user isn't a member, RLS returns no row and we 404. We do
   // it first (and uncached) so a revoked user can never hit the
   // cached tree-row / trash-count paths.
-  // MFA AAL runs in parallel with membership — both are independent
-  // Auth/DB round-trips after the cookie session is ready.
-  const [{ data: aal }, { data: membership }] = await Promise.all([
-    db.auth.mfa.getAuthenticatorAssuranceLevel(),
+  //
+  // The MFA routing check runs alongside it — see lib/auth/
+  // mfa-routing-gate.ts for why it asks Postgres rather than the cookie
+  // (a cookie holder could otherwise edit their own factor list away and
+  // skip this) and why that is still cheap (a signed aal2 claim answers
+  // for free; otherwise one DB round trip in parallel with this query,
+  // not a serial GoTrue call).
+  const [gate, { data: membership }] = await Promise.all([
+    needsMfaChallenge(db as unknown as SupabaseClient, session?.access_token),
     db
       .from("memberships")
       .select("role")
@@ -103,7 +109,7 @@ export default async function TreeLayout({
       .maybeSingle(),
   ]);
 
-  if (aal && aal.currentLevel !== aal.nextLevel) {
+  if (gate.challenge) {
     redirect(`/login/mfa?next=${encodeURIComponent(`/t/${treeId}`)}`);
   }
 

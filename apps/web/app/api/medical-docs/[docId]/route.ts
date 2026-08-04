@@ -25,12 +25,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 //   1. session        → no session redirects to login; the file is opened
 //                       in a new tab, so a JSON 401 would be a dead end.
 //   2. rate limit     → decrypt is CPU work; don't let it be free.
-//   3. the ROW        → uniform 404 for editors, viewers, non-members and
+//   3. FRESH 2FA      → BEFORE the row, and that is not an existence
+//                       oracle: the answer depends only on session state
+//                       (is there a factor, is the session aal2, how old
+//                       is the verification), never on the document, so
+//                       every request from a stale session gets the same
+//                       challenge whether the id exists or not. It has to
+//                       come first because migration 0051 hides medical
+//                       rows from an un-elevated session at the database
+//                       — checking after the row would turn "verify your
+//                       key" into a dead-end 404. One call, not two: the
+//                       aal and amr claims come from the same token.
+//   4. the ROW        → uniform 404 for editors, viewers, non-members and
 //                       nonexistent ids alike, under the caller's own RLS.
-//   4. 2FA step-up    → only AFTER the row check, so the challenge itself
-//                       never becomes an existence oracle: someone who is
-//                       not entitled to the document is told 404 and never
-//                       sees a 2FA prompt at all.
 //
 // The response is served under the app's CSP skip (middleware.ts) so
 // Chrome's built-in PDF viewer works; that makes Content-Type the single
@@ -102,6 +109,21 @@ export async function GET(
     );
   }
 
+  // Step 3 — see the header.
+  const mfa = await requireMfaStepUp(db as unknown as SupabaseClient, {
+    fresh: true,
+    next: selfPath,
+  });
+  if (!mfa.ok) {
+    // force=1 makes /login/mfa re-challenge even at AAL2, which is what a
+    // stale verification needs. Accounts with no factor never reach this
+    // branch. A lookup failure carries no redirect — a challenge whose
+    // result we can't evaluate would just loop — so that one 403s.
+    return mfa.redirectTo
+      ? redirectTo(mfa.redirectTo)
+      : NextResponse.json({ error: "mfa_required" }, { status: 403 });
+  }
+
   // The caller's own client: medical_documents' select policy is
   // can_manage_privacy + medical_person_visible, so anyone not entitled
   // to this document reads no row and gets the same 404 they would get
@@ -113,26 +135,14 @@ export async function GET(
     .maybeSingle();
   if (!row) return notFound();
 
-  const mfa = await requireMfaStepUp(db as unknown as SupabaseClient, {
-    fresh: true,
-  });
-  if (!mfa.ok) {
-    // force=1 makes /login/mfa re-challenge even though the session is
-    // already AAL2. Accounts with no TOTP factor never reach this branch
-    // (requireMfaStepUp passes them through), so there is no loop for
-    // someone who hasn't enrolled.
-    return redirectTo(
-      `/login/mfa?force=1&next=${encodeURIComponent(selfPath)}`
-    );
-  }
-
   const storagePath = row.storage_path as string;
   const mimeType = row.mime_type as string;
   const served = SERVED_CONTENT_TYPES[mimeType] ?? "application/octet-stream";
 
-  // Service role for the download only. There is deliberately no SELECT
-  // policy on this bucket (0049) — the row above is the authorization,
-  // and it has already been checked.
+  // Service role for the download only. The row above is the
+  // authorization and has already been checked; the bucket's own policies
+  // (0049, plus the aal2 restriction from 0051) are the backstop for
+  // anything that reaches storage directly rather than through here.
   const { data: blob, error: dlErr } = await serviceSupabase()
     .storage.from(BUCKET)
     .download(storagePath);

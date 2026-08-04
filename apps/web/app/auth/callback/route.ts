@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { isNewlyCreatedUser, resolveOpenInvite } from "@/lib/auth/invite-gate";
+import { sanitizeAppPath } from "@/lib/auth/safe-path";
 
 // Handles two distinct email-link flows:
 //
@@ -31,13 +32,11 @@ export async function GET(request: NextRequest) {
     url.searchParams.get("token_hash") ?? url.searchParams.get("token");
   const type = url.searchParams.get("type") as EmailOtpType | null;
   // After a successful recovery OTP, prefer a clean relative redirect.
-  // Absolute or protocol-relative `next` values would open-redirect;
-  // malformed ones have also caused client navigation crashes.
-  const rawNext = url.searchParams.get("next") ?? "/trees";
-  const next =
-    rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.includes("://")
-      ? rawNext
-      : "/trees";
+  // Absolute, protocol-relative or backslash-escaped `next` values would
+  // open-redirect (this Location header is absolute, so an escape here is
+  // a real off-site redirect); malformed ones have also caused client
+  // navigation crashes. One shared rule, tested in tests/security.
+  const next = sanitizeAppPath(url.searchParams.get("next") ?? "/trees");
 
   const response = NextResponse.redirect(new URL(next, request.url));
 
@@ -51,9 +50,14 @@ export async function GET(request: NextRequest) {
         },
         setAll(cookies: { name: string; value: string; options?: Record<string, unknown> }[]) {
           for (const { name, value, options } of cookies) {
+            // No httpOnly, matching lib/supabase/middleware.ts — see the
+            // long note there. This route mints the session for every
+            // Google sign-in, email confirmation and recovery link, so
+            // setting it here and not there would leave the flag flipping
+            // by whichever layer wrote last, and would blind the browser
+            // Supabase client that the WebAuthn ceremonies run on.
             response.cookies.set(name, value, {
               ...options,
-              httpOnly: true,
               sameSite: "lax",
               secure: process.env.NODE_ENV === "production",
             });

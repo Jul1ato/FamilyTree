@@ -15,7 +15,7 @@
     "@react-email/components": "^1.0.12",
     "@react-email/render": "^2.1.0",
     "@supabase/ssr": "^0.12.4",
-    "@supabase/supabase-js": "^2.45.0",
+    "@supabase/supabase-js": "2.111.0",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.0",
     "next": "^15.5.22",
@@ -28,6 +28,7 @@
     "standardwebhooks": "^1.0.0",
     "zod": "^4.4.3"
   },
+  "// @supabase/supabase-js": "Pinned exactly, not a range. The WebAuthn MFA surface the security-key support is built on (auth.mfa.webauthn.register/authenticate, the `webauthn` factor type) is tagged @experimental in auth-js and could change shape in a patch release. supabase-js 2.111.0 pins auth-js 2.111.0 exactly, so this one pin fixes both. Re-run the enroll + login ceremonies on real hardware before moving it.",
   "// overrides": "next 15.x still pins postcss 8.4.31 and sharp 0.34.x, both with high-severity advisories (postcss XSS/path-traversal, sharp/libvips CVE-2026-33327 et al). npm audit fix would downgrade next to 9.x; forcing the patched transitives is the correct remediation. Drop these once next ships them itself.",
   "overrides": {
     "postcss": "^8.5.25",

@@ -6,6 +6,7 @@ import { useLocale, useT } from "@/lib/i18n/context";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
 import { signOutAction } from "@/app/actions/auth";
 import { updateDisplayName, changePassword, changeEmail } from "./actions";
+import { MfaReverifyLink } from "@/components/MfaReverifyLink";
 
 type Props = {
   email: string;
@@ -14,7 +15,9 @@ type Props = {
   /** Inverse of profiles.digest_opt_out — the checkbox reads positively. */
   digestEnabled: boolean;
   // Server-rendered slot for the MFA section (which needs the
-  // server-fetched factor list). null for OAuth users.
+  // server-fetched factor list). Rendered for every account now that
+  // managing a factor is gated on a step-up rather than a password —
+  // Google sign-ins can hold security keys too.
   mfaSlot?: React.ReactNode;
 };
 
@@ -83,7 +86,7 @@ export function AccountClient({
       {provider === "email" ? <EmailSection currentEmail={email} /> : null}
       {provider === "email" ? <PasswordSection /> : null}
 
-      {/* 2FA — only for email accounts */}
+      {/* Two-factor: security keys, Touch ID, authenticator apps */}
       {mfaSlot}
 
       {/* Language */}
@@ -185,6 +188,7 @@ function EmailSection({ currentEmail }: { currentEmail: string }) {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reverifyTo, setReverifyTo] = useState<string | null>(null);
 
   const canSubmit =
     newEmail.includes("@") &&
@@ -204,6 +208,7 @@ function EmailSection({ currentEmail }: { currentEmail: string }) {
         setMessage(t("changeEmailSent", { email: newEmail }));
       } else {
         setError(result.message);
+        setReverifyTo(result.error === "mfa_verify" ? result.redirectTo ?? null : null);
       }
     });
   }
@@ -252,7 +257,17 @@ function EmailSection({ currentEmail }: { currentEmail: string }) {
       {message ? (
         <p className="mt-2 text-xs text-emerald-700">{message}</p>
       ) : null}
-      {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
+      {error ? (
+        <p className="mt-2 text-xs text-red-700">
+          {error}
+          {reverifyTo ? (
+            <>
+              {" "}
+              <MfaReverifyLink href={reverifyTo} />
+            </>
+          ) : null}
+        </p>
+      ) : null}
     </Section>
   );
 }
@@ -265,6 +280,7 @@ function PasswordSection() {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reverifyTo, setReverifyTo] = useState<string | null>(null);
 
   const canSubmit =
     current.length > 0 &&
@@ -289,8 +305,10 @@ function PasswordSection() {
         setMessage(t("passwordChanged"));
       } else if (result.error === "wrong_current") {
         setError(t("wrongCurrentPassword"));
+        setReverifyTo(null);
       } else {
         setError(result.message);
+        setReverifyTo(result.error === "mfa_verify" ? result.redirectTo ?? null : null);
       }
     });
   }
@@ -355,7 +373,17 @@ function PasswordSection() {
       {message ? (
         <p className="mt-2 text-xs text-emerald-700">{message}</p>
       ) : null}
-      {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
+      {error ? (
+        <p className="mt-2 text-xs text-red-700">
+          {error}
+          {reverifyTo ? (
+            <>
+              {" "}
+              <MfaReverifyLink href={reverifyTo} />
+            </>
+          ) : null}
+        </p>
+      ) : null}
     </Section>
   );
 }

@@ -73,19 +73,29 @@ async function recordMembershipAuthEvent(
 }
 
 /**
- * MFA gate for privileged mutations. `fresh` demands a recent TOTP
- * verification (destructive ops: member removal, role changes).
+ * MFA gate for privileged mutations. `fresh` demands a recent
+ * second-factor verification (destructive ops: member removal, role
+ * changes).
+ *
+ * `redirectTo` is passed straight through to the caller's error result:
+ * a server action can't redirect a fetch, so the client renders it as a
+ * "Verify 2FA →" link that comes back to this members page.
  */
 async function requireMfa(
+  treeId: string,
   fresh = false
-): Promise<{ ok: true } | { ok: false; message: string }> {
+): Promise<
+  { ok: true } | { ok: false; message: string; redirectTo?: string }
+> {
   const db = await createSupabaseServerClient();
   const { requireMfaStepUp } = await import("@/lib/auth/mfa-stepup");
   const result = await requireMfaStepUp(
     db as unknown as import("@supabase/supabase-js").SupabaseClient,
-    { fresh }
+    { fresh, next: `/t/${treeId}/members` }
   );
-  return result.ok ? { ok: true } : { ok: false, message: result.message };
+  return result.ok
+    ? { ok: true }
+    : { ok: false, message: result.message, redirectTo: result.redirectTo };
 }
 
 /** Tree creator from trees.owner_id — protected even if membership.role was demoted. */
@@ -112,7 +122,13 @@ function isProtectedTreeOwner(
 
 export type CreateInviteResult =
   | { ok: true; code: string; url: string; id: string; expiresAt: string; role: InviteRole }
-  | { ok: false; error: "forbidden" | "unknown"; message: string };
+  | {
+      ok: false;
+      error: "forbidden" | "mfa_verify" | "unknown";
+      message: string;
+      /** Only on "mfa_verify": where to go to satisfy the gate. */
+      redirectTo?: string;
+    };
 
 export async function createInvite(
   treeId: string,
@@ -143,8 +159,15 @@ export async function createInvite(
     };
   }
 
-  const mfa = await requireMfa();
-  if (!mfa.ok) return { ok: false, error: "forbidden", message: mfa.message };
+  const mfa = await requireMfa(treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
 
   const { success: rlOk } = await inviteRateLimit.limit(gate.userId);
   if (!rlOk) {
@@ -203,7 +226,12 @@ export async function createInvite(
 
 export type RevokeInviteResult =
   | { ok: true }
-  | { ok: false; error: "forbidden" | "unknown"; message: string };
+  | {
+      ok: false;
+      error: "forbidden" | "mfa_verify" | "unknown";
+      message: string;
+      redirectTo?: string;
+    };
 
 export async function revokeInvite(
   treeId: string,
@@ -214,8 +242,15 @@ export async function revokeInvite(
     return { ok: false, error: "forbidden", message: gate.message };
   }
 
-  const mfa = await requireMfa();
-  if (!mfa.ok) return { ok: false, error: "forbidden", message: mfa.message };
+  const mfa = await requireMfa(treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
 
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();
@@ -417,7 +452,7 @@ export interface Member {
 
 export type MemberActionResult =
   | { ok: true }
-  | { ok: false; message: string };
+  | { ok: false; message: string; redirectTo?: string };
 
 export type ListMembersResult = {
   members: Member[];
@@ -526,9 +561,11 @@ export async function removeMember(
   const gate = await requireMemberManager(treeId);
   if (!gate.ok) return { ok: false, message: gate.message };
 
-  // Destructive: demand a fresh TOTP verification.
-  const mfa = await requireMfa(true);
-  if (!mfa.ok) return { ok: false, message: mfa.message };
+  // Destructive: demand a fresh second-factor verification.
+  const mfa = await requireMfa(treeId, true);
+  if (!mfa.ok) {
+    return { ok: false, message: mfa.message, redirectTo: mfa.redirectTo };
+  }
 
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();
@@ -666,9 +703,11 @@ export async function changeMemberRole(
   const gate = await requireMemberManager(treeId);
   if (!gate.ok) return { ok: false, message: gate.message };
 
-  // Destructive: demand a fresh TOTP verification.
-  const mfa = await requireMfa(true);
-  if (!mfa.ok) return { ok: false, message: mfa.message };
+  // Destructive: demand a fresh second-factor verification.
+  const mfa = await requireMfa(treeId, true);
+  if (!mfa.ok) {
+    return { ok: false, message: mfa.message, redirectTo: mfa.redirectTo };
+  }
 
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();

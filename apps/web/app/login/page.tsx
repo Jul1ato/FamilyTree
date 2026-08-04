@@ -157,9 +157,11 @@ export default async function LoginPage({
         `/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(nextParam)}`
       );
     }
-    // If the user has a verified TOTP factor, currentLevel will be
-    // aal1 and nextLevel aal2 after a password sign-in — route them
-    // through the MFA challenge before landing on the app.
+    // If the user has any verified second factor — authenticator app or
+    // security key — currentLevel will be aal1 and nextLevel aal2 after a
+    // password sign-in, so route them through the challenge before they
+    // land on the app. The login_success row is written on the far side
+    // (mfaVerifyChallenge / mfaCompleteWebauthnLogin), not here.
     const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
     if (aal && aal.currentLevel !== aal.nextLevel) {
       redirect(`/login/mfa?next=${encodeURIComponent(nextParam)}`);

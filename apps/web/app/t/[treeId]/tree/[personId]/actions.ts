@@ -853,7 +853,13 @@ async function markAuditRestored(treeId: string, auditId: string): Promise<void>
 
 export type DeleteAuditResult =
   | { ok: true }
-  | { ok: false; error: "not_found" | "forbidden" | "unknown"; message: string };
+  | {
+      ok: false;
+      error: "not_found" | "forbidden" | "mfa_verify" | "unknown";
+      message: string;
+      /** Only on "mfa_verify": where to go to satisfy the gate. */
+      redirectTo?: string;
+    };
 
 export async function deleteAuditPermanently(
   treeId: string,
@@ -871,13 +877,23 @@ export async function deleteAuditPermanently(
     };
   }
 
-  // Irreversible: demand a fresh TOTP verification.
+  // Irreversible: demand a fresh second-factor verification. Reported as
+  // "mfa_verify" rather than "forbidden" so the trash UI can tell "you
+  // need to re-verify" apart from "you're not allowed" and show the link.
   {
     const { requireMfaStepUp } = await import("@/lib/auth/mfa-stepup");
     const mfa = await requireMfaStepUp(db as unknown as SupabaseClient, {
       fresh: true,
+      next: `/t/${treeId}/trash`,
     });
-    if (!mfa.ok) return { ok: false, error: "forbidden", message: mfa.message };
+    if (!mfa.ok) {
+      return {
+        ok: false,
+        error: "mfa_verify",
+        message: mfa.message,
+        redirectTo: mfa.redirectTo,
+      };
+    }
   }
 
   const { data: membership } = await db
@@ -1089,7 +1105,12 @@ function collectStoragePaths(snapshot: unknown): string[] {
 
 export type EmptyTrashResult =
   | { ok: true; purged: number }
-  | { ok: false; error: "forbidden" | "unknown"; message: string };
+  | {
+      ok: false;
+      error: "forbidden" | "mfa_verify" | "unknown";
+      message: string;
+      redirectTo?: string;
+    };
 
 export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
   const db = await createSupabaseServerClient();
@@ -1104,13 +1125,21 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
     };
   }
 
-  // Irreversible bulk purge: demand a fresh TOTP verification.
+  // Irreversible bulk purge: demand a fresh second-factor verification.
   {
     const { requireMfaStepUp } = await import("@/lib/auth/mfa-stepup");
     const mfa = await requireMfaStepUp(db as unknown as SupabaseClient, {
       fresh: true,
+      next: `/t/${treeId}/trash`,
     });
-    if (!mfa.ok) return { ok: false, error: "forbidden", message: mfa.message };
+    if (!mfa.ok) {
+      return {
+        ok: false,
+        error: "mfa_verify",
+        message: mfa.message,
+        redirectTo: mfa.redirectTo,
+      };
+    }
   }
 
   const { data: membership } = await db
@@ -2197,12 +2226,47 @@ async function readMedicalConditionRow(
   };
 }
 
+/**
+ * Every medical mutation asks this before touching the database.
+ *
+ * Not defence in depth — a correctness requirement. Migration 0051 puts
+ * RESTRICTIVE policies on the medical tables, and a restrictive USING
+ * clause FILTERS rows out of an UPDATE or DELETE rather than raising:
+ * the statement reports 0 rows and no error. The zero-row branches below
+ * then probe with a SELECT to tell "already gone" from "not allowed" —
+ * and the same policy empties that probe too, so they conclude
+ * `not_found`, which the drawer treats as success and uses to drop the
+ * row from the screen.
+ *
+ * The result: someone deletes a diagnosis, watches it disappear, is told
+ * it worked — and the row is still in the database. deleteMedicalCondition
+ * names that exact outcome as the thing its probe exists to prevent.
+ *
+ * Asking here makes the failure loud and early, with somewhere to go.
+ * Non-fresh: reading and editing conditions is ordinary work for whoever
+ * can see them; the 15-minute rule is for opening the documents
+ * themselves and for destructive tree operations.
+ */
+async function requireMedicalStepUp(
+  db: SupabaseClient,
+  treeId: string
+): Promise<{ ok: true } | { ok: false; message: string; redirectTo?: string }> {
+  const { requireMfaStepUp } = await import("@/lib/auth/mfa-stepup");
+  const mfa = await requireMfaStepUp(db, {
+    next: `/t/${treeId}/tree`,
+  });
+  return mfa.ok
+    ? { ok: true }
+    : { ok: false, message: mfa.message, redirectTo: mfa.redirectTo };
+}
+
 export type CreateMedicalConditionResult =
   | { ok: true; condition: MedicalConditionRow }
   | {
       ok: false;
-      error: "validation" | "forbidden" | "unknown";
+      error: "validation" | "forbidden" | "mfa_verify" | "unknown";
       message: string;
+      redirectTo?: string;
     };
 
 export async function createMedicalCondition(
@@ -2220,6 +2284,17 @@ export async function createMedicalCondition(
   }
 
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const mfa = await requireMedicalStepUp(db, treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
+
   const writable = {
     category: parsed.data.category,
     condition_name: parsed.data.conditionName.trim(),
@@ -2261,8 +2336,15 @@ export type UpdateMedicalConditionResult =
   | { ok: true; condition: MedicalConditionRow }
   | {
       ok: false;
-      error: "validation" | "conflict" | "not_found" | "forbidden" | "unknown";
+      error:
+        | "validation"
+        | "conflict"
+        | "not_found"
+        | "forbidden"
+        | "mfa_verify"
+        | "unknown";
       message: string;
+      redirectTo?: string;
     };
 
 export async function updateMedicalCondition(
@@ -2281,6 +2363,17 @@ export async function updateMedicalCondition(
   }
 
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const mfa = await requireMedicalStepUp(db, treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
+
   const writable = {
     category: parsed.data.category,
     condition_name: parsed.data.conditionName.trim(),
@@ -2364,8 +2457,9 @@ export type DeleteMedicalConditionResult =
   | { ok: true }
   | {
       ok: false;
-      error: "forbidden" | "not_found" | "conflict" | "unknown";
+      error: "forbidden" | "not_found" | "conflict" | "mfa_verify" | "unknown";
       message: string;
+      redirectTo?: string;
     };
 
 export async function deleteMedicalCondition(
@@ -2373,6 +2467,16 @@ export async function deleteMedicalCondition(
   conditionId: string
 ): Promise<DeleteMedicalConditionResult> {
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const mfa = await requireMedicalStepUp(db, treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
 
   const { error, count } = await db
     .from("medical_conditions")
@@ -2927,8 +3031,14 @@ export type UploadMedicalDocumentResult =
   | { ok: true; document: MedicalDocumentRow }
   | {
       ok: false;
-      error: "validation" | "forbidden" | "rate_limited" | "unknown";
+      error:
+        | "validation"
+        | "forbidden"
+        | "rate_limited"
+        | "mfa_verify"
+        | "unknown";
       message: string;
+      redirectTo?: string;
     };
 
 export async function uploadMedicalDocument(
@@ -2996,6 +3106,16 @@ export async function uploadMedicalDocument(
   const fileName = sanitizeStoredFileName(file.name ?? "");
 
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const mfa = await requireMedicalStepUp(db, treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
 
   const {
     data: { user },
@@ -3128,8 +3248,15 @@ export type UpdateMedicalDocumentResult =
   | { ok: true; document: MedicalDocumentRow }
   | {
       ok: false;
-      error: "validation" | "conflict" | "not_found" | "forbidden" | "unknown";
+      error:
+        | "validation"
+        | "conflict"
+        | "not_found"
+        | "forbidden"
+        | "mfa_verify"
+        | "unknown";
       message: string;
+      redirectTo?: string;
     };
 
 export async function updateMedicalDocument(
@@ -3148,6 +3275,16 @@ export async function updateMedicalDocument(
   }
 
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const mfa = await requireMedicalStepUp(db, treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
 
   const { data: updated, error } = await db
     .from("medical_documents")
@@ -3218,13 +3355,28 @@ export async function updateMedicalDocument(
 
 export type DeleteMedicalDocumentResult =
   | { ok: true }
-  | { ok: false; error: "forbidden" | "not_found" | "unknown"; message: string };
+  | {
+      ok: false;
+      error: "forbidden" | "not_found" | "mfa_verify" | "unknown";
+      message: string;
+      redirectTo?: string;
+    };
 
 export async function deleteMedicalDocument(
   treeId: string,
   docId: string
 ): Promise<DeleteMedicalDocumentResult> {
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+
+  const mfa = await requireMedicalStepUp(db, treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
 
   // Read the path before the row is gone — it is the only record of which
   // blob belongs to this document.
