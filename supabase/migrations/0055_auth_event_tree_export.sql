@@ -1,0 +1,24 @@
+-- One new auth_event value: 'tree_export'.
+--
+-- A full-tree .ged is the most complete extraction of a family's data this
+-- app can produce — every person, every relationship, every date, hidden
+-- people included. That belongs in the audit trail next to sign-ins and
+-- MFA changes, not nowhere.
+--
+-- Own migration, no begin/commit: Postgres refuses to *use* an enum value
+-- in the transaction that created it, so `alter type ... add value` runs
+-- outside an explicit transaction block and the code that writes the value
+-- ships separately. Same idiom as 0046, 0016 and 0032; the convention is
+-- spelled out in 0043.
+--
+-- DEPLOY ORDER MATTERS, and the failure is silent. recordAuthEvent()
+-- swallows insert errors by design (an audit write must never break the
+-- user's action), so shipping the export route before this migration
+-- lands would produce exports with no audit trail and no error anywhere —
+-- the worst possible combination. This migration goes to production
+-- BEFORE the export code deploys.
+--
+-- The lockstep change on the app side is the AuthAuditEvent union in
+-- apps/web/lib/audit/auth-events.ts.
+
+alter type auth_event add value if not exists 'tree_export';
