@@ -35,6 +35,17 @@ enabled = false
 provider = "turnstile"
 secret = "env(AUTH_CAPTCHA_SECRET)"
 
+# Security keys / passkeys as a second factor (WebAuthn). The Relying
+# Party ID is derived from the request origin, so the local stack binds
+# credentials to `localhost` — a key enrolled here will NOT work against
+# the hosted project and vice versa. Hosted project: Dashboard →
+# Authentication → Sign In / Providers → Multi-Factor → WebAuthn, with
+# RP ID `app.stamboom.xyz` and RP Origin `https://app.stamboom.xyz`.
+# TOTP stays enabled by default and is the fallback everywhere.
+[auth.mfa.web_authn]
+enroll_enabled = true
+verify_enabled = true
+
 [auth.email]
 enable_signup = true
 double_confirm_changes = true

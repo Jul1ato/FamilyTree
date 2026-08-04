@@ -4,14 +4,15 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/context";
 import { mfaVerifyChallenge } from "@/app/account/mfa-actions";
-import { signOutAction } from "@/app/actions/auth";
 
 type Props = {
   factorId: string;
   next: string;
+  /** Offered only when the account also has a security key enrolled. */
+  onUseKey?: () => void;
 };
 
-export function MfaChallengeForm({ factorId, next }: Props) {
+export function MfaChallengeForm({ factorId, next, onUseKey }: Props) {
   const t = useT();
   const router = useRouter();
   const [code, setCode] = useState("");
@@ -72,15 +73,16 @@ export function MfaChallengeForm({ factorId, next }: Props) {
         {pending ? t("saving") : t("verifyAndContinue")}
       </button>
       {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
-
-      <form action={signOutAction} className="mt-6 text-center">
+      {onUseKey ? (
         <button
-          type="submit"
-          className="text-xs text-neutral-500 underline-offset-4 hover:underline"
+          type="button"
+          onClick={onUseKey}
+          disabled={pending}
+          className="mt-3 w-full text-center text-xs text-neutral-500 underline-offset-4 hover:underline disabled:opacity-50"
         >
-          {t("signOut")}
+          {t("twoFactorUseKeyInstead")}
         </button>
-      </form>
+      ) : null}
     </>
   );
 }

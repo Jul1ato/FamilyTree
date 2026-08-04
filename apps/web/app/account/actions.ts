@@ -2,24 +2,39 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
+import { verifyPasswordWithoutSession } from "@/lib/auth/verify-password";
+import { requireMfaStepUp } from "@/lib/auth/mfa-stepup";
 
 // ─── Change password ─────────────────────────────────────────────────
 //
 // Supabase's updateUser({password}) does NOT require the current
 // password — anyone holding a valid session could rotate it. To match
-// the standard "knows-the-current-password" guarantee, we first
-// re-authenticate by signing in with email + current password (which
-// errors on mismatch without changing session state on success), then
-// call updateUser to apply the new password.
+// the standard "knows-the-current-password" guarantee, we check the
+// current password against a throwaway client (see
+// lib/auth/verify-password.ts: doing it on the request's own client
+// would re-issue the session at AAL1), then call updateUser.
+//
+// A password change is also a full account takeover if the session was
+// stolen, so accounts with a second factor must have verified it in the
+// last 15 minutes. Accounts without one are unaffected — 2FA stays
+// optional.
 
 export type ChangePasswordResult =
   | { ok: true }
   | {
       ok: false;
-      error: "wrong_current" | "weak_new" | "oauth_account" | "unknown";
+      error:
+        | "wrong_current"
+        | "weak_new"
+        | "oauth_account"
+        | "mfa_verify"
+        | "unknown";
       message: string;
+      /** Only on "mfa_verify": where to go to satisfy the gate. */
+      redirectTo?: string;
     };
 
 const ChangePasswordSchema = z.object({
@@ -74,14 +89,24 @@ export async function changePassword(
     return { ok: false, error: "weak_new", message: pwnedMessage };
   }
 
-  // Re-auth with the current password. signInWithPassword either
-  // succeeds (returning the same session — harmless re-issue) or
-  // returns invalid_credentials, which we surface as "wrong_current".
-  const { error: reauthError } = await db.auth.signInWithPassword({
-    email: user.email,
-    password: parsed.data.current,
+  const mfa = await requireMfaStepUp(db as unknown as SupabaseClient, {
+    fresh: true,
+    next: "/account",
   });
-  if (reauthError) {
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
+
+  const knowsCurrent = await verifyPasswordWithoutSession(
+    user.email,
+    parsed.data.current
+  );
+  if (!knowsCurrent) {
     return {
       ok: false,
       error: "wrong_current",
@@ -114,8 +139,16 @@ export type ChangeEmailResult =
   | { ok: true }
   | {
       ok: false;
-      error: "wrong_password" | "invalid_email" | "same_email" | "oauth_account" | "rate_limited" | "unknown";
+      error:
+        | "wrong_password"
+        | "invalid_email"
+        | "same_email"
+        | "oauth_account"
+        | "mfa_verify"
+        | "rate_limited"
+        | "unknown";
       message: string;
+      redirectTo?: string;
     };
 
 const ChangeEmailSchema = z.object({
@@ -159,11 +192,26 @@ export async function changeEmail(
     };
   }
 
-  const reauth = await db.auth.signInWithPassword({
-    email: user.email,
-    password: parsed.data.currentPassword,
+  // Same two guards as change-password: an email change is a takeover
+  // primitive (it moves where password resets are delivered).
+  const mfa = await requireMfaStepUp(db as unknown as SupabaseClient, {
+    fresh: true,
+    next: "/account",
   });
-  if (reauth.error) {
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
+
+  const knowsPassword = await verifyPasswordWithoutSession(
+    user.email,
+    parsed.data.currentPassword
+  );
+  if (!knowsPassword) {
     return {
       ok: false,
       error: "wrong_password",

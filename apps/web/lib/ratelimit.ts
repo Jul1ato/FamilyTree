@@ -151,6 +151,21 @@ export const photoUploadRateLimit = makeLimiter("photo-upload", 20, 60);
 export const medicalDocUploadRateLimit = makeLimiter("meddoc-upload", 10, 60);
 export const medicalDocOpenRateLimit = makeLimiter("meddoc-open", 30, 60);
 
+// Two-factor. Verification is the brute-forceable one — a 6-digit TOTP
+// code is a million guesses — so it gets a tight per-minute bucket.
+//
+// Enrolment is hourly but deliberately not stingy: every "Add security
+// key" click spends one, and a WebAuthn ceremony is easy to fumble
+// (wrong finger on Touch ID, key not seated, browser prompt dismissed).
+// The real ceiling on factors is MAX_VERIFIED_FACTORS, not this; running
+// out here would just mean a locked-out user cannot enrol a replacement.
+//
+// Unenroll stays tight: it is the one an attacker holding a session would
+// grind, and nobody legitimately removes six factors in an hour.
+export const mfaVerifyRateLimit = makeLimiter("mfa-verify", 10, 60);
+export const mfaEnrollRateLimit = makeLimiter("mfa-enroll", 12, 60 * 60);
+export const mfaUnenrollRateLimit = makeLimiter("mfa-unenroll", 6, 60 * 60);
+
 const dedupeFallback = new Map<string, number>();
 
 /**

@@ -84,11 +84,7 @@ const en = {
   wrongCurrentPassword: "Current password is incorrect.",
   twoFactor: "Two-factor authentication",
   twoFactorHelp:
-    "Adds a 6-digit code from an authenticator app on top of your password.",
-  enableTwoFactor: "Enable two-factor",
-  disableTwoFactor: "Disable two-factor",
-  disableTwoFactorWarning:
-    "Disabling two-factor weakens your account. Re-enter your password to confirm.",
+    "Adds a second step on top of your password: a security key, Touch ID, or a 6-digit code from an authenticator app.",
   yesDisable: "Yes, disable",
   cancel: "Cancel",
   preparing: "Preparing…",
@@ -100,11 +96,56 @@ const en = {
   twoFactorStep3: "Enter the 6-digit code your app shows to confirm.",
   twoFactorEnabledOk: "Two-factor authentication enabled.",
   twoFactorDisabledOk: "Two-factor authentication disabled.",
-  twoFactorSince: "Enabled since {date}",
   statusEnabled: "Enabled",
   statusDisabled: "Not enabled",
   twoFactorPromptHelp: "Open your authenticator app and enter the 6-digit code.",
   verifyAndContinue: "Verify & continue",
+
+  // Two-factor: multiple methods (security keys, Touch ID, authenticator apps)
+  twoFactorMethodsTitle: "Your methods",
+  twoFactorAddApp: "Add authenticator app",
+  twoFactorAddKey: "Add security key or Touch ID",
+  twoFactorKeyHelp:
+    "A security key (YubiKey and similar), Touch ID, Face ID or Windows Hello. Phishing-resistant: it only works on this site.",
+  twoFactorKeyName: "Name this key",
+  twoFactorKeyNamePlaceholder: "e.g. YubiKey on my keyring",
+  twoFactorKeyEnrolledOk: "Security key added.",
+  twoFactorKeyRegistering: "Follow your browser's prompt…",
+  twoFactorRemove: "Remove",
+  twoFactorRemoveConfirm: "Remove this method?",
+  twoFactorRemoveLastWarning:
+    "This is your only second factor. Removing it turns two-factor authentication off for this account.",
+  twoFactorRemovedOk: "Method removed.",
+  twoFactorBackupNudge:
+    "You have only one method. Add a backup — if you lose this one, only a manual reset can get you back in.",
+  twoFactorMaxReached:
+    "You've reached the maximum of {max} methods. Remove one before adding another.",
+  twoFactorTooManyAttempts: "Too many attempts. Wait a moment and try again.",
+  twoFactorMethodNotFound: "That method is no longer on your account.",
+  twoFactorNotSignedIn: "You're not signed in any more. Sign in and try again.",
+  twoFactorBadCode: "That code isn't right. Check your authenticator app and try again.",
+  twoFactorUseKey: "Use your security key",
+  twoFactorUseAppInstead: "Use an authenticator app instead",
+  twoFactorUseKeyInstead: "Use a security key instead",
+  twoFactorKeyPrompt: "Touch your security key, or use Touch ID / Windows Hello.",
+  twoFactorKeyFailed: "Could not verify your security key. Try again, or use your authenticator app.",
+  twoFactorKeyEnrollFailed:
+    "Could not add that security key. Try again — and if your browser didn't ask you for it, check the key is plugged in.",
+  twoFactorKeyUnsupported:
+    "This browser can't use security keys. Try Chrome, Edge or Safari — or set up an authenticator app instead.",
+  twoFactorReverify: "Re-verify two-factor",
+  twoFactorNoUsableMethod:
+    "Your account has a two-factor method this app can't ask you for, so there is nothing to enter here. Ask the tree owner to reset it — then you can set up a security key or an authenticator app.",
+  twoFactorTypeKey: "Security key",
+  twoFactorTypeApp: "Authenticator app",
+  twoFactorTypePhone: "Phone",
+  twoFactorAddedOn: "Added {date}",
+  twoFactorUnnamedKey: "Unnamed key",
+  mfaStepUpRequired: "Confirm your second factor first, then try again.",
+  mfaStepUpStale:
+    "For this action, verify your second factor again — the last check is more than 15 minutes old.",
+  mfaStepUpUnavailable:
+    "We could not verify your session just now. Try again in a moment.",
 
   // Import page
   importAFamilyTree: "Import a family tree",
@@ -864,11 +905,7 @@ const nl: TranslationDict = {
   wrongCurrentPassword: "Huidig wachtwoord is onjuist.",
   twoFactor: "Tweestapsverificatie",
   twoFactorHelp:
-    "Voegt een 6-cijferige code uit een authenticator-app toe bovenop uw wachtwoord.",
-  enableTwoFactor: "Tweestapsverificatie inschakelen",
-  disableTwoFactor: "Tweestapsverificatie uitschakelen",
-  disableTwoFactorWarning:
-    "Uitschakelen verzwakt uw account. Voer uw wachtwoord opnieuw in om te bevestigen.",
+    "Voegt een tweede stap toe bovenop uw wachtwoord: een beveiligingssleutel, Touch ID of een 6-cijferige code uit een authenticator-app.",
   yesDisable: "Ja, uitschakelen",
   cancel: "Annuleren",
   preparing: "Voorbereiden…",
@@ -881,11 +918,57 @@ const nl: TranslationDict = {
   twoFactorStep3: "Voer de 6-cijferige code in die de app toont om te bevestigen.",
   twoFactorEnabledOk: "Tweestapsverificatie ingeschakeld.",
   twoFactorDisabledOk: "Tweestapsverificatie uitgeschakeld.",
-  twoFactorSince: "Ingeschakeld sinds {date}",
   statusEnabled: "Ingeschakeld",
   statusDisabled: "Niet ingeschakeld",
   twoFactorPromptHelp: "Open uw authenticator-app en voer de 6-cijferige code in.",
   verifyAndContinue: "Verifiëren & doorgaan",
+
+  // Tweestapsverificatie: meerdere methodes (beveiligingssleutels, Touch ID, apps)
+  twoFactorMethodsTitle: "Uw verificatiemethodes",
+  twoFactorAddApp: "Authenticator-app toevoegen",
+  twoFactorAddKey: "Beveiligingssleutel of Touch ID toevoegen",
+  twoFactorKeyHelp:
+    "Een beveiligingssleutel (zoals een YubiKey), Touch ID, Face ID of Windows Hello. Phishingbestendig: werkt alleen op deze site.",
+  twoFactorKeyName: "Geef deze sleutel een naam",
+  twoFactorKeyNamePlaceholder: "bijv. YubiKey aan mijn sleutelbos",
+  twoFactorKeyEnrolledOk: "Beveiligingssleutel toegevoegd.",
+  twoFactorKeyRegistering: "Volg de melding van uw browser…",
+  twoFactorRemove: "Verwijderen",
+  twoFactorRemoveConfirm: "Deze methode verwijderen?",
+  twoFactorRemoveLastWarning:
+    "Dit is uw enige tweede factor. Verwijderen schakelt tweestapsverificatie voor dit account uit.",
+  twoFactorRemovedOk: "Methode verwijderd.",
+  twoFactorBackupNudge:
+    "U heeft maar één methode. Voeg er nog één toe als reserve — raakt u deze kwijt, dan helpt alleen een handmatige reset u weer binnen.",
+  twoFactorMaxReached:
+    "U heeft het maximum van {max} methodes bereikt. Verwijder er eerst één.",
+  twoFactorTooManyAttempts: "Te veel pogingen. Wacht even en probeer het opnieuw.",
+  twoFactorMethodNotFound: "Die methode staat niet meer op uw account.",
+  twoFactorNotSignedIn: "U bent niet meer ingelogd. Log opnieuw in en probeer het nog eens.",
+  twoFactorBadCode: "Die code klopt niet. Controleer uw authenticator-app en probeer het opnieuw.",
+  twoFactorUseKey: "Gebruik uw beveiligingssleutel",
+  twoFactorUseAppInstead: "Gebruik in plaats daarvan een authenticator-app",
+  twoFactorUseKeyInstead: "Gebruik in plaats daarvan een beveiligingssleutel",
+  twoFactorKeyPrompt: "Raak uw beveiligingssleutel aan, of gebruik Touch ID / Windows Hello.",
+  twoFactorKeyFailed:
+    "Kon uw beveiligingssleutel niet verifiëren. Probeer opnieuw, of gebruik uw authenticator-app.",
+  twoFactorKeyEnrollFailed:
+    "Kon die beveiligingssleutel niet toevoegen. Probeer het opnieuw — en als uw browser er niet om vroeg, controleer of de sleutel is aangesloten.",
+  twoFactorKeyUnsupported:
+    "Deze browser kan geen beveiligingssleutels gebruiken. Probeer Chrome, Edge of Safari — of stel een authenticator-app in.",
+  twoFactorReverify: "Tweestapsverificatie opnieuw doen",
+  twoFactorNoUsableMethod:
+    "Uw account heeft een tweestapsmethode die deze app niet kan opvragen, dus hier valt niets in te vullen. Vraag de eigenaar van de stamboom om die te resetten — daarna kunt u een beveiligingssleutel of authenticator-app instellen.",
+  twoFactorTypeKey: "Beveiligingssleutel",
+  twoFactorTypeApp: "Authenticator-app",
+  twoFactorTypePhone: "Telefoon",
+  twoFactorAddedOn: "Toegevoegd op {date}",
+  twoFactorUnnamedKey: "Naamloze sleutel",
+  mfaStepUpRequired: "Bevestig eerst uw tweede factor en probeer het opnieuw.",
+  mfaStepUpStale:
+    "Voor deze actie moet u uw tweede factor opnieuw verifiëren — de laatste controle is ouder dan 15 minuten.",
+  mfaStepUpUnavailable:
+    "We konden uw sessie zojuist niet verifiëren. Probeer het zo nog eens.",
 
   // Import page
   importAFamilyTree: "Importeer een stamboom",

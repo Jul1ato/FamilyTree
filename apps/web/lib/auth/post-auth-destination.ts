@@ -4,21 +4,12 @@ import {
   extractInviteCodeFromNext,
   peekInviteByCode,
 } from "@/lib/auth/invite-gate";
+import { sanitizeAppPath } from "@/lib/auth/safe-path";
 
-/**
- * Only allow same-origin relative paths (no open redirects).
- */
-export function sanitizeAppPath(path: string, fallback = "/trees"): string {
-  const trimmed = path.trim();
-  if (
-    !trimmed.startsWith("/") ||
-    trimmed.startsWith("//") ||
-    trimmed.includes("://")
-  ) {
-    return fallback;
-  }
-  return trimmed;
-}
+// Re-exported so the many server-side importers keep their import path;
+// the rule itself lives in a non-server-only module because the client
+// needs it too (see lib/auth/safe-path.ts).
+export { sanitizeAppPath };
 
 /**
  * Pick where to send a user after sign-in / email confirm / MFA.

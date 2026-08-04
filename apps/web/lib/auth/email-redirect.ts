@@ -1,5 +1,6 @@
 import "server-only";
 import { appOrigin, normalizeAppOrigin } from "@/lib/app-origin";
+import { sanitizeAppPath } from "@/lib/auth/safe-path";
 
 /**
  * Absolute URL for Supabase email / OAuth `redirectTo`.
@@ -8,7 +9,12 @@ import { appOrigin, normalizeAppOrigin } from "@/lib/app-origin";
  */
 export async function authCallbackRedirect(nextPath: string): Promise<string> {
   const origin = await appOrigin();
-  const next = nextPath.startsWith("/") ? nextPath : `/${nextPath}`;
+  // Sanitize BEFORE it goes into an email. This value survives a round
+  // trip through Supabase and comes back as /auth/callback?next=…, which
+  // redirects to it — so an unsanitized `next` here is an open redirect
+  // wearing a genuine, app-signed email as a disguise. /auth/callback
+  // sanitizes on the way out too; this closes the way in.
+  const next = sanitizeAppPath(nextPath);
   return `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
 }
 

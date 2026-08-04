@@ -15,6 +15,7 @@ import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { PremiumSelect } from "@/components/ui/PremiumSelect";
 import { Toast } from "@/components/ui/Toast";
 import { LeaveTreeButton } from "../LeaveTreeButton";
+import { MfaReverifyLink } from "@/components/MfaReverifyLink";
 
 export interface InviteRow {
   id: string;
@@ -63,6 +64,10 @@ export function MembersManager({
   const [inviteEmail, setInviteEmail] = useState("");
   const [justCreated, setJustCreated] = useState<{ code: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Set when the failure was the 2FA gate rather than a permissions
+  // problem: the server hands back where to re-verify, and the link is
+  // the whole fix.
+  const [reverifyTo, setReverifyTo] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [members, setMembers] = useState(membersProp);
   const [invites, setInvites] = useState(invitesProp);
@@ -80,8 +85,18 @@ export function MembersManager({
     setInvites(invitesProp);
   }
 
-  function makeInvite() {
+  function showError(result: { message: string; redirectTo?: string }) {
+    setError(result.message);
+    setReverifyTo(result.redirectTo ?? null);
+  }
+
+  function clearError() {
     setError(null);
+    setReverifyTo(null);
+  }
+
+  function makeInvite() {
+    clearError();
     startTransition(async () => {
       const result = await createInvite(
         treeId,
@@ -89,7 +104,7 @@ export function MembersManager({
         inviteEmail.trim() || undefined
       );
       if (!result.ok) {
-        setError(result.message);
+        showError(result);
         return;
       }
       setInviteEmail("");
@@ -114,14 +129,14 @@ export function MembersManager({
   }
 
   function doRevoke(inviteId: string) {
-    setError(null);
+    clearError();
     const revokedCode = invites.find((i) => i.id === inviteId)?.code;
     const prevInvites = invites;
     setInvites((prev) => prev.filter((i) => i.id !== inviteId));
     startTransition(async () => {
       const result = await revokeInvite(treeId, inviteId);
       if (!result.ok) {
-        setError(result.message);
+        showError(result);
         setInvites(prevInvites);
         return;
       }
@@ -131,7 +146,7 @@ export function MembersManager({
   }
 
   function doRemove(userId: string) {
-    setError(null);
+    clearError();
     const prevMembers = members;
     const member = members.find((x) => x.userId === userId);
     const name = member?.displayName || member?.email || t("thisTree");
@@ -139,7 +154,7 @@ export function MembersManager({
     startTransition(async () => {
       const result = await removeMember(treeId, userId);
       if (!result.ok) {
-        setError(result.message);
+        showError(result);
         setMembers(prevMembers);
         return;
       }
@@ -148,7 +163,7 @@ export function MembersManager({
   }
 
   function doChangeMemberRole(userId: string, newRole: InviteRole) {
-    setError(null);
+    clearError();
     const prevMembers = members;
     const prevInvites = invites;
     const member = members.find((x) => x.userId === userId);
@@ -170,7 +185,7 @@ export function MembersManager({
     startTransition(async () => {
       const result = await changeMemberRole(treeId, userId, newRole);
       if (!result.ok) {
-        setError(result.message);
+        showError(result);
         setMembers(prevMembers);
         setInvites(prevInvites);
         return;
@@ -185,7 +200,7 @@ export function MembersManager({
   }
 
   function doChangeInviteRole(inviteId: string, newRole: InviteRole) {
-    setError(null);
+    clearError();
     const prevInvites = invites;
     setInvites((list) =>
       list.map((i) => (i.id === inviteId ? { ...i, role: newRole } : i))
@@ -193,7 +208,7 @@ export function MembersManager({
     startTransition(async () => {
       const result = await updateInviteRole(treeId, inviteId, newRole);
       if (!result.ok) {
-        setError(result.message);
+        showError(result);
         setInvites(prevInvites);
         return;
       }
@@ -357,6 +372,12 @@ export function MembersManager({
         {error ? (
           <div className="mt-3 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
             {error}
+            {reverifyTo ? (
+              <>
+                {" "}
+                <MfaReverifyLink href={reverifyTo} />
+              </>
+            ) : null}
           </div>
         ) : null}
       </section>

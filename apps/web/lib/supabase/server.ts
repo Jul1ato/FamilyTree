@@ -17,7 +17,19 @@ export async function createSupabaseServerClient() {
       setAll(list: { name: string; value: string; options?: Record<string, unknown> }[]) {
         try {
           for (const { name, value, options } of list) {
-            cookieStore.set(name, value, options);
+            // @supabase/ssr's DEFAULT_COOKIE_OPTIONS has no `secure`, and
+            // this is the writer for every server action and route
+            // handler — including the one that writes the freshly minted
+            // AAL2 session after an MFA verify. Middleware and
+            // /auth/callback both set it explicitly; without it here the
+            // flag would depend on whichever layer wrote last, and the
+            // paths in AUTH_REFRESH_SKIP (/t/*, /trees — see middleware.ts)
+            // never reach the layer that does.
+            cookieStore.set(name, value, {
+              ...options,
+              sameSite: "lax",
+              secure: process.env.NODE_ENV === "production",
+            });
           }
         } catch {
           // Server Components can't set cookies. Middleware refreshes the

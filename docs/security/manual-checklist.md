@@ -104,8 +104,31 @@ hosted project (Dashboard → Authentication):
       Verified: signed URLs still serve the images, and the anonymous
       `/object/public/...` URLs now return 400. (A cached 200 right after
       the flip is CDN staleness, not a failure.)
+- [ ] **Enable the WebAuthn MFA factor** (Authentication → Sign In /
+      Providers → Multi-Factor). RP ID `app.stamboom.xyz`, RP Origin
+      `https://app.stamboom.xyz`. Nothing calls it until this is on, so
+      flipping it before the deploy is harmless — and until it is on,
+      "Add security key or Touch ID" fails with the generic "could not
+      add that security key" message (the GoTrue reason only reaches the
+      browser console), so this is easy to mistake for a broken key.
+      `supabase/config.toml` has the same block for local dev only.
 - [ ] Record each verified setting in `supabase/README.md` → "Hosted
       dashboard configuration" so drift is auditable.
+
+## 4b. Two-factor on the two privileged accounts
+
+Only the owner and the admin can reach medical documents, and migration
+0051 makes the database itself refuse those rows to a session that hasn't
+used a second factor. As of 2026-08-03 neither account has one enrolled,
+which means the gate protects nothing yet.
+
+- [ ] `julianthegroot@gmail.com` — a security key **and** an authenticator
+      app as backup (Account → Two-factor authentication).
+- [ ] `admin@example.com` — authenticator app **plus** a platform
+      authenticator (Touch ID / Windows Hello) on their own machine.
+- [ ] Put 2FA on the **Supabase dashboard account** too, with a different
+      factor than the app uses — it is the recovery path for the app, so
+      one key must not unlock both (`docs/runbooks/mfa-recovery.md`).
 
 ## 5. Secret rotation — do immediately after the rate-limiter deploy
 
