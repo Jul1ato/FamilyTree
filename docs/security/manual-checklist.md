@@ -104,14 +104,49 @@ hosted project (Dashboard → Authentication):
       Verified: signed URLs still serve the images, and the anonymous
       `/object/public/...` URLs now return 400. (A cached 200 right after
       the flip is CDN staleness, not a failure.)
-- [ ] **Enable the WebAuthn MFA factor** (Authentication → Sign In /
-      Providers → Multi-Factor). RP ID `app.stamboom.xyz`, RP Origin
-      `https://app.stamboom.xyz`. Nothing calls it until this is on, so
-      flipping it before the deploy is harmless — and until it is on,
-      "Add security key or Touch ID" fails with the generic "could not
-      add that security key" message (the GoTrue reason only reaches the
-      browser console), so this is easy to mistake for a broken key.
+- [ ] **Enable WebAuthn** — Authentication → **Passkeys** (BETA), NOT the
+      Multi-Factor page, which only offers TOTP and SMS. Verified in the
+      dashboard 2026-08-04. Set RP ID `app.stamboom.xyz` and RP Origin
+      `https://app.stamboom.xyz` — these match what the browser sends,
+      because the client passes no rpId and lets it default to the page
+      hostname. Until this is on, "Add security key or Touch ID" fails
+      with the generic "could not add that security key" message (the
+      GoTrue reason only reaches the browser console), which is easy to
+      mistake for a broken key.
+
+      **Open question worth resolving once a key is enrolled.** That page
+      is worded as *sign-in* with passkeys — passwordless — while the app
+      uses the WebAuthn MFA *factor* (password first, key second). If
+      Supabase stores both in `auth.mfa_factors` as `factor_type =
+      'webauthn'`, which it appears to, then enabling it may let the same
+      key sign in on its own: password + key would silently become key
+      alone, and whoever holds the key could then satisfy the AAL2
+      challenge with it too. The app never calls `signInWithPasskey` (that
+      surface needs a client flag we never set), so nothing in our UI
+      offers it — the question is whether the API path exists for someone
+      holding the key.
+
+      To settle it: after enrolling, open a private window and start a
+      sign-in. If it offers a passkey before asking for a password,
+      passwordless is live. If that turns out to be the case and it can't
+      be disabled separately, `lib/auth/mfa-stepup.ts` should drop the
+      bare `webauthn` AMR method from SECOND_FACTOR_METHODS — the comment
+      there already says why.
       `supabase/config.toml` has the same block for local dev only.
+- [ ] **Leave "Limit duration of AAL1 sessions" OFF** (Authentication →
+      Multi-Factor → Enhanced MFA Security), despite Supabase marking it
+      "Recommendation: ON". That recommendation assumes MFA is mandatory.
+      Here it is optional, and five of seven accounts will likely never
+      enrol — if GoTrue does not exempt users who have no factor to
+      verify, it would sign every relative out fifteen minutes after each
+      login. The window it closes is already covered: an aal1 session
+      cannot reach tree content (the layout gate) or medical rows (0051).
+      Revisit only after both privileged accounts are enrolled and the
+      behaviour can be tested against a factor-less account.
+- [ ] **Keep SMS MFA disabled.** Not only for the Pro-plan cost: a phone
+      factor is the one type the app has no challenge UI for, so enabling
+      it creates the "method this app can't ask for" lockout that
+      `docs/runbooks/mfa-recovery.md` exists to undo.
 - [ ] Record each verified setting in `supabase/README.md` → "Hosted
       dashboard configuration" so drift is auditable.
 
