@@ -95,8 +95,24 @@ export function WebAuthnEnroll({
           // either timed out or was not allowed… https://www.w3.org/TR/
           // webauthn-2/…", which is not something to show a relative.
           // The real text goes to the console for debugging.
-          if (registerError) console.warn("[webauthn] enroll failed", registerError);
-          if (!controller.signal.aborted) setError(t("twoFactorKeyEnrollFailed"));
+          console.warn("[webauthn] enroll failed", registerError);
+          if (controller.signal.aborted) return;
+          // GoTrue answers "MFA enroll is disabled for WebAuthn" (422)
+          // when the platform has the factor switched off — which, as of
+          // 2026-08-04, is every hosted Supabase project: the Management
+          // API refuses to enable it with "Enabling of MFA with WebAuthn
+          // not currently supported". It fails BEFORE the browser is ever
+          // asked for the key, so the generic message ("check the key is
+          // plugged in") sends people hunting for a hardware fault that
+          // isn't there.
+          const platformSaysNo = /disabled for webauthn/i.test(
+            registerError.message ?? ""
+          );
+          setError(
+            platformSaysNo
+              ? t("twoFactorKeyNotAvailable")
+              : t("twoFactorKeyEnrollFailed")
+          );
           return;
         }
 
