@@ -9,6 +9,19 @@ another continent, dead laptop with the only Touch ID enrolment.
 
 ---
 
+## Before anything else: security keys don't work yet
+
+Not a fault in this app. Supabase's hosted platform refuses to enable
+WebAuthn as a second factor — `POST /auth/v1/factors` answers `422 MFA
+enroll is disabled for WebAuthn`, and the Management API answers
+"Enabling of MFA with WebAuthn not currently supported" (verified
+2026-08-04). The dashboard's Passkeys toggle is a different thing:
+passwordless sign-in, not a second factor.
+
+So today the only second factor anyone can enrol is an **authenticator
+app**. Everything below applies to those. The key code is live and will
+work untouched once Supabase allows it.
+
 ## The short version
 
 There are no recovery codes. Recovery is: **an admin deletes the stuck factor,

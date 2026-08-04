@@ -104,7 +104,30 @@ hosted project (Dashboard → Authentication):
       Verified: signed URLs still serve the images, and the anonymous
       `/object/public/...` URLs now return 400. (A cached 200 right after
       the flip is CDN staleness, not a failure.)
-- [ ] **Enable WebAuthn** — Authentication → **Passkeys** (BETA), NOT the
+- [x] **Security keys are BLOCKED BY SUPABASE, not by this app** — tested
+      end to end 2026-08-04. Enrolling one returns `422 MFA enroll is
+      disabled for WebAuthn` from `POST /auth/v1/factors`, and the
+      Management API refuses to turn the flag on:
+
+          PATCH /v1/projects/<ref>/config/auth
+          {"mfa_web_authn_enroll_enabled": true}
+          → 422 "Enabling of MFA with WebAuthn not currently supported"
+
+      The project's own config confirms the split: `passkey_enabled: true`
+      (the dashboard toggle, which governs passwordless SIGN-IN) but
+      `mfa_web_authn_enroll_enabled: false` and
+      `mfa_web_authn_verify_enabled: false` — the pair the app needs.
+      auth-js 2.111.0 ships the client API and the CLI accepts
+      `[auth.mfa.web_authn]` for local dev, but the hosted platform does
+      not yet allow it.
+
+      **Nothing to do and nothing to fix.** The app's key enrolment says so
+      plainly (`twoFactorKeyNotAvailable`) instead of blaming the key. Use
+      an authenticator app in the meantime; the day Supabase enables it,
+      security keys start working with no code change. Re-test by re-running
+      the PATCH above.
+
+- [ ] ~~Enable WebAuthn~~ — Authentication → **Passkeys** (BETA), NOT the
       Multi-Factor page, which only offers TOTP and SMS. Verified in the
       dashboard 2026-08-04. Set RP ID `app.stamboom.xyz` and RP Origin
       `https://app.stamboom.xyz` — these match what the browser sends,
