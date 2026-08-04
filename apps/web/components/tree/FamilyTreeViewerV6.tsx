@@ -81,6 +81,19 @@ if (typeof window !== "undefined") {
   void import("./PersonDrawer");
 }
 
+// Same treatment for the AI panel, minus the eager prefetch: most
+// sessions never open it, and its chunk pulls in the server-action
+// client stubs the drawer already pays for.
+const AiChatPanel = dynamic(
+  () => import("./AiChatPanel").then((m) => ({ default: m.AiChatPanel })),
+  {
+    ssr: false,
+    loading: () => (
+      <aside className="flex h-full w-[360px] shrink-0 border-l border-neutral-200 bg-white" />
+    ),
+  }
+);
+
 interface BaseState {
   payload: TreePayload;
   indexes: TreeIndexes;
@@ -216,6 +229,11 @@ interface FamilyTreeViewerV6Props {
   // drawer to gate the privacy controls (single-person hide, hide
   // family, delete person).
   canManagePrivacy?: boolean;
+  // True when the current viewer may write (owner, admin or editor).
+  // Only used to word the AI panel's empty state — the panel's edit
+  // proposals are gated server-side, where the role is re-read rather
+  // than taken from the client.
+  canEdit?: boolean;
 }
 
 // Hoisted so React doesn't see a fresh object reference per render
@@ -386,6 +404,7 @@ export function FamilyTreeViewerV6({
   treeId,
   focusedId,
   canManagePrivacy = false,
+  canEdit = false,
 }: FamilyTreeViewerV6Props) {
   // Focus is URL-driven: clicking a card mutates the URL via
   // `history.pushState` (cheap — no Next.js re-route, no RSC fetch) and
@@ -457,6 +476,24 @@ export function FamilyTreeViewerV6({
   // with the focused person's details visible. Click on another card
   // re-opens it; the user can dismiss with the × button or Escape.
   const [drawerOpen, setDrawerOpen] = useState(true);
+  // "Ask AI" panel. Shares the right-hand slot with the drawer rather
+  // than stacking beside it — two 360px panels leave a 13k-person canvas
+  // with nothing to render into on a laptop.
+  const [aiOpen, setAiOpen] = useState(false);
+  // Mirrored into a ref so navigateToFocus — whose identity is baked
+  // into every card's onClick — can read it without taking it as a
+  // dependency and re-creating 13,000 handlers on every toggle.
+  const aiOpenRef = useRef(aiOpen);
+  useEffect(() => {
+    aiOpenRef.current = aiOpen;
+  }, [aiOpen]);
+  // Bumped after a confirmed AI edit that changes the shape of the tree
+  // (a new person, a new relation). It forces the loader below to skip
+  // the IndexedDB copy and re-read from the server, because those edits
+  // land server-side and the local payload has no way to guess the new
+  // row's id or its decoded dates.
+  const [reloadKey, setReloadKey] = useState(0);
+  const reloadTree = useCallback(() => setReloadKey((n) => n + 1), []);
   // Custom filter dropdown — replaces the native <select> so each option
   // can carry its own info button. Closes on outside-click or Escape.
   const [filterOpen, setFilterOpen] = useState(false);
@@ -525,15 +562,19 @@ export function FamilyTreeViewerV6({
     (personId: string) => {
       setHoveredFamily(null);
       setPinnedFamily(null);
+      // While the AI panel has the right-hand slot, clicking a card
+      // moves the focus without evicting the conversation — the panel
+      // tracks the focal person, so "and her mother?" keeps working.
+      const keepAi = aiOpenRef.current;
       // Re-clicking the person already in view: re-open the drawer, but
       // don't stack a duplicate history entry for a focal that didn't
       // move.
       if (personId === currentFocusIdRef.current) {
-        setDrawerOpen(true);
+        if (!keepAi) setDrawerOpen(true);
         return;
       }
       setCurrentFocusId(personId);
-      setDrawerOpen(true);
+      if (!keepAi) setDrawerOpen(true);
       const nextTrail = appendToTrail(trailRef.current, personId);
       trailRef.current = nextTrail;
       setTrail(nextTrail);
@@ -703,7 +744,8 @@ export function FamilyTreeViewerV6({
       // IDB cache represents the non-hidden view only — when showHidden
       // flips on we skip it and fetch fresh with includeHidden=1 so an
       // admin gets the full set immediately. Mirrors FamilyTreeViewer.
-      const cached = showHidden ? null : await loadTreePayload(treeId);
+      const cached =
+        showHidden || reloadKey > 0 ? null : await loadTreePayload(treeId);
       if (cancelled) return;
       let sinceVersion = "";
       if (cached) {
@@ -762,7 +804,7 @@ export function FamilyTreeViewerV6({
     return () => {
       cancelled = true;
     };
-  }, [treeId, showHidden]);
+  }, [treeId, showHidden, reloadKey]);
 
   // Optimistic patch callbacks for the drawer. Mutations apply locally
   // first (instant UI) and write to IndexedDB on a 150ms debounce so the
@@ -1878,6 +1920,27 @@ export function FamilyTreeViewerV6({
             </>
           ) : null}
 
+          {/* Pushed to the far end so it reads as a mode, not as one more
+              filter. Opening it closes the drawer: they share the slot. */}
+          <button
+            type="button"
+            onClick={() => {
+              setAiOpen((open) => {
+                if (!open) setDrawerOpen(false);
+                return !open;
+              });
+            }}
+            aria-pressed={aiOpen}
+            className={[
+              "ml-auto rounded-md border px-2.5 py-1 text-[13px] transition-colors",
+              aiOpen
+                ? "border-neutral-900 bg-neutral-900 text-white"
+                : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400 hover:bg-neutral-50",
+            ].join(" ")}
+          >
+            {t("aiPanelTitle")}
+          </button>
+
         </div>
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-neutral-100 bg-neutral-50 px-4 py-1.5 text-[11px] text-neutral-500">
@@ -2132,7 +2195,12 @@ export function FamilyTreeViewerV6({
         {!drawerOpen && focusedPerson ? (
           <button
             type="button"
-            onClick={() => setDrawerOpen(true)}
+            onClick={() => {
+              // The two panels share the right-hand slot; whichever the
+              // user just asked for is the one that gets it.
+              setAiOpen(false);
+              setDrawerOpen(true);
+            }}
             // Stop the pointerdown from bubbling into the viewport's
             // pan handler, which would call setPointerCapture and
             // redirect pointerup to the canvas — eating the click.
@@ -2167,6 +2235,18 @@ export function FamilyTreeViewerV6({
           onPatchPerson={patchPerson}
           onPatchRelations={patchRelations}
           onBulkHide={onBulkHide}
+        />
+      ) : null}
+
+      {aiOpen ? (
+        <AiChatPanel
+          treeId={treeId}
+          focusedPersonId={currentFocusId}
+          persons={base.payload.persons}
+          canEdit={canEdit}
+          onClose={() => setAiOpen(false)}
+          onPatchPerson={patchPerson}
+          onTreeChanged={reloadTree}
         />
       ) : null}
     </div>

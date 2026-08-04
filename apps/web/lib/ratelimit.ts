@@ -133,6 +133,17 @@ export const personReadRateLimit = makeLimiter("api-person-read", 240, 60);
 export const personUpdateRateLimit = makeLimiter("api-person-update", 60, 60);
 export const profileLocaleRateLimit = makeLimiter("api-profile-locale", 10, 60);
 export const profileDigestRateLimit = makeLimiter("api-profile-digest", 10, 60);
+export const profileStoryRateLimit = makeLimiter("api-profile-story", 10, 60);
+
+// "Ask AI" chat. Two buckets, because the two ways this hurts are
+// different. The per-minute one stops a stuck client (or a bored family
+// member holding Enter) from firing a dozen tool-running Opus turns at
+// once. The daily one is the money guard: a chat turn costs real cents,
+// the app has no per-user billing, and one account should not be able to
+// spend a month's budget in an afternoon. Both are per user id — a
+// signed-in route has no reason to fall back to IP.
+export const aiChatRateLimit = makeLimiter("api-ai-chat", 10, 60);
+export const aiChatDailyRateLimit = makeLimiter("api-ai-chat-day", 150, 86_400);
 
 // Undo from the change feed. Half the person-update budget: every revert
 // is a full person write plus two log reads, and there is no legitimate

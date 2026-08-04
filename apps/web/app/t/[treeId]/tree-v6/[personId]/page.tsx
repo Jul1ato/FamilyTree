@@ -27,6 +27,10 @@ export default async function TreeCanvasV6({
     : { data: null };
   const canManagePrivacy =
     membership?.role === "owner" || membership?.role === "admin";
+  // Wording only — the AI panel's edit proposals are gated server-side
+  // in the chat route, which re-reads the role rather than believing
+  // this prop.
+  const canEdit = canManagePrivacy || membership?.role === "editor";
 
   // Match the framework tree's preload URL so a warm IDB miss doesn't
   // re-fetch — the V6 viewer reads the same /api/trees/[treeId]/payload
@@ -39,6 +43,7 @@ export default async function TreeCanvasV6({
         treeId={treeId}
         focusedId={personId}
         canManagePrivacy={canManagePrivacy}
+        canEdit={canEdit}
       />
     </div>
   );

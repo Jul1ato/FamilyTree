@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { serviceSupabase } from "@/lib/supabase/service";
-import { verifyUnsubToken } from "@/lib/digest/unsub-token";
+import {
+  parseUnsubKind,
+  verifyUnsubToken,
+  type UnsubKind,
+} from "@/lib/digest/unsub-token";
 import { translate, type Locale, type TranslationKey } from "@/lib/i18n/translations";
 import logger from "@/lib/logger";
 
@@ -10,6 +14,12 @@ import logger from "@/lib/logger";
 // the query string is the whole authorisation story — see
 // lib/digest/unsub-token.ts for why that is enough here and would not be
 // for anything that reads data.
+//
+// One route, two mailings. `?k=story` unsubscribes from the weekly AI
+// story; anything else (including an absent parameter, which is what
+// every digest link in circulation looks like) means the change digest.
+// The kind is part of the signed material, so it cannot be swapped on
+// the way in — a story link can only ever turn off stories.
 //
 // GET confirms, POST acts. That split is not ceremony:
 //   * Outlook Safe Links, Proofpoint and friends fetch every URL in an
@@ -80,13 +90,44 @@ ${button}
   });
 }
 
-/** @returns the verified user id, or null when the link doesn't check out. */
-function verified(req: NextRequest): string | null {
+/** @returns the verified user id + kind, or null when it doesn't check out. */
+function verified(req: NextRequest): { userId: string; kind: UnsubKind } | null {
   const userId = req.nextUrl.searchParams.get("u") ?? "";
   const token = req.nextUrl.searchParams.get("t") ?? "";
-  if (!UUID_RE.test(userId) || !verifyUnsubToken(userId, token)) return null;
-  return userId;
+  const kind = parseUnsubKind(req.nextUrl.searchParams.get("k"));
+  if (!UUID_RE.test(userId) || !verifyUnsubToken(userId, token, kind)) return null;
+  return { userId, kind };
 }
+
+/** Which column each mailing writes, and what the pages say about it. */
+const KINDS: Record<
+  UnsubKind,
+  {
+    column: "digest_opt_out" | "story_opt_out";
+    confirmTitle: TranslationKey;
+    confirmBody: TranslationKey;
+    confirmButton: TranslationKey;
+    doneTitle: TranslationKey;
+    doneBody: TranslationKey;
+  }
+> = {
+  digest: {
+    column: "digest_opt_out",
+    confirmTitle: "digestUnsubConfirmTitle",
+    confirmBody: "digestUnsubConfirmBody",
+    confirmButton: "digestUnsubConfirmButton",
+    doneTitle: "digestUnsubTitle",
+    doneBody: "digestUnsubBody",
+  },
+  story: {
+    column: "story_opt_out",
+    confirmTitle: "storyUnsubConfirmTitle",
+    confirmBody: "storyUnsubConfirmBody",
+    confirmButton: "storyUnsubConfirmButton",
+    doneTitle: "storyUnsubTitle",
+    doneBody: "storyUnsubBody",
+  },
+};
 
 async function localeFor(
   svc: ReturnType<typeof serviceSupabase>,
@@ -101,18 +142,19 @@ async function localeFor(
 }
 
 export async function GET(req: NextRequest) {
-  const userId = verified(req);
-  if (!userId) {
+  const link = verified(req);
+  if (!link) {
     return page("nl", "digestUnsubInvalidTitle", "digestUnsubInvalidBody", 400);
   }
+  const copy = KINDS[link.kind];
 
   try {
-    const locale = await localeFor(serviceSupabase(), userId);
-    return page(locale, "digestUnsubConfirmTitle", "digestUnsubConfirmBody", 200, {
-      // Same URL, including the token — the POST re-verifies rather than
-      // trusting that a GET happened first.
+    const locale = await localeFor(serviceSupabase(), link.userId);
+    return page(locale, copy.confirmTitle, copy.confirmBody, 200, {
+      // Same URL, including the token and the kind — the POST
+      // re-verifies rather than trusting that a GET happened first.
       action: `${req.nextUrl.pathname}${req.nextUrl.search}`,
-      label: translate(locale, "digestUnsubConfirmButton"),
+      label: translate(locale, copy.confirmButton),
     });
   } catch (err) {
     logger.error({ err }, "digest unsubscribe: confirmation page failed");
@@ -121,24 +163,27 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const userId = verified(req);
-  if (!userId) {
+  const link = verified(req);
+  if (!link) {
     return page("nl", "digestUnsubInvalidTitle", "digestUnsubInvalidBody", 400);
   }
+  const copy = KINDS[link.kind];
 
   try {
     const svc = serviceSupabase();
     // Read the locale first so the confirmation lands in the language
     // the email itself was written in.
-    const locale = await localeFor(svc, userId);
+    const locale = await localeFor(svc, link.userId);
 
+    // Exactly one column, chosen by the kind that was signed into the
+    // token. The other mailing is untouched.
     const { error } = await svc
       .from("profiles")
-      .update({ digest_opt_out: true })
-      .eq("id", userId);
+      .update({ [copy.column]: true })
+      .eq("id", link.userId);
     if (error) throw new Error(error.message);
 
-    return page(locale, "digestUnsubTitle", "digestUnsubBody", 200);
+    return page(locale, copy.doneTitle, copy.doneBody, 200);
   } catch (err) {
     logger.error({ err }, "digest unsubscribe failed");
     return page("nl", "digestUnsubInvalidTitle", "digestUnsubInvalidBody", 500);

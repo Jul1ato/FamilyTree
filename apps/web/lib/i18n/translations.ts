@@ -912,11 +912,67 @@ const en = {
   digestUnsubInvalidTitle: "That link didn't work",
   digestUnsubInvalidBody:
     "The unsubscribe link is incomplete or has been altered. Open your account settings to change the setting there instead.",
+  accountWeeklyEmailsTitle: "Weekly emails",
   accountDigestTitle: "Weekly digest",
   accountDigestLabel: "Email me a weekly summary of changes",
   accountDigestHint:
     "One email on Monday morning per tree, and only in weeks when something actually changed.",
   accountDigestFailed: "Couldn't save that. Try again.",
+  accountStoryLabel: "Email me a weekly story about an ancestor",
+  accountStoryHint:
+    "One short piece on Sunday per tree, written from what the tree records. Only about people who have died.",
+  accountStoryFailed: "Couldn't save that. Try again.",
+
+  // ── Weekly AI story email ──
+  // Same constraint as the digest: rendered on a cron with no browser
+  // and no cookie, so every string resolves from profiles.locale.
+  storySubject: "{tree}: {title}",
+  storyPreheader: "This week's story from your family tree.",
+  storyKicker: "This week's story",
+  storyAbout: "About {name}",
+  storyCta: "Open the family tree",
+  storyUnsubscribe: "Stop sending me these stories",
+  storyFooter:
+    "You're getting this because you're a member of {tree}. One story a week, written from the records in the tree itself.",
+  storyDisclaimer:
+    "Written by AI from what the tree records. It can get things wrong — the records are the source, not this email.",
+  storyUnsubConfirmTitle: "Stop the weekly story?",
+  storyUnsubConfirmBody:
+    "You'll stop getting the weekly story about an ancestor. Your weekly summary of changes, and everything else about your account, stays as it is.",
+  storyUnsubConfirmButton: "Yes, stop them",
+  storyUnsubTitle: "Weekly story turned off",
+  storyUnsubBody:
+    "You won't get the weekly story any more. You can turn it back on from your account settings whenever you like.",
+
+  // ── Ask AI panel ──
+  aiPanelTitle: "Ask AI",
+  aiClose: "Close the AI panel",
+  aiIntro:
+    "Ask about anyone in this tree — how two people are related, who came from where, what a family was doing in a given decade. Answers come from the tree itself, so try one of these:",
+  aiExampleOne: "How am I related to the oldest person in this tree?",
+  aiExampleTwo: "Who was born in Winterswijk?",
+  aiExampleThree: "What do we know about my great-grandmother?",
+  aiViewerNotice:
+    "Your access to this tree is read-only, so the assistant can look things up but can't propose changes.",
+  aiInputPlaceholder: "Ask a question about this family…",
+  aiSend: "Ask",
+  aiThinking: "Reading the tree…",
+  aiThinkingShort: "…",
+  aiDisclaimer: "AI can be wrong. Check anything that matters.",
+  aiProposalTitle: "Proposed change",
+  aiConfirm: "Confirm",
+  aiDismiss: "Not this one",
+  aiApplied: "Saved. You can undo it from the history.",
+  aiDismissed: "Dismissed — nothing was changed.",
+  aiFailed: "That didn't work. Try again in a moment.",
+  aiRefusal:
+    "The assistant declined to answer that one. Try asking it a different way.",
+  aiRateLimited: "That's a lot of questions at once. Wait a minute and try again.",
+  aiDailyLimit:
+    "You've reached today's limit for the assistant. It resets tomorrow.",
+  aiNotConfigured:
+    "The assistant isn't set up on this installation yet. Ask the tree's owner.",
+  aiForbidden: "You don't have access to this tree.",
   // Relation kinds — mirrors the relation_kind enum (migration 0001).
   relKindPartner: "Partners",
   relKindParentChild: "Parent and child",
@@ -1841,11 +1897,64 @@ const nl: TranslationDict = {
   digestUnsubInvalidTitle: "Deze link werkt niet",
   digestUnsubInvalidBody:
     "De afmeldlink is onvolledig of aangepast. Pas de instelling aan bij je accountinstellingen.",
+  accountWeeklyEmailsTitle: "Wekelijkse e-mails",
   accountDigestTitle: "Wekelijkse samenvatting",
   accountDigestLabel: "Stuur me elke week een samenvatting van de wijzigingen",
   accountDigestHint:
     "Eén e-mail op maandagochtend per stamboom, en alleen in weken waarin er echt iets is veranderd.",
   accountDigestFailed: "Opslaan is niet gelukt. Probeer het opnieuw.",
+  accountStoryLabel: "Stuur me elke week een verhaal over een voorouder",
+  accountStoryHint:
+    "Eén kort stuk op zondag per stamboom, geschreven op basis van wat er in de stamboom staat. Alleen over mensen die zijn overleden.",
+  accountStoryFailed: "Opslaan is niet gelukt. Probeer het opnieuw.",
+
+  storySubject: "{tree}: {title}",
+  storyPreheader: "Het verhaal van deze week uit je stamboom.",
+  storyKicker: "Het verhaal van deze week",
+  storyAbout: "Over {name}",
+  storyCta: "Open de stamboom",
+  storyUnsubscribe: "Stuur mij deze verhalen niet meer",
+  storyFooter:
+    "Je krijgt dit omdat je lid bent van {tree}. Eén verhaal per week, geschreven op basis van wat er in de stamboom zelf staat.",
+  storyDisclaimer:
+    "Geschreven door AI op basis van wat er in de stamboom staat. Er kan iets niet kloppen — de bronnen in de stamboom zijn leidend, niet deze e-mail.",
+  storyUnsubConfirmTitle: "Wekelijks verhaal uitzetten?",
+  storyUnsubConfirmBody:
+    "Je krijgt het wekelijkse verhaal over een voorouder dan niet meer. Je wekelijkse samenvatting van de wijzigingen en de rest van je account blijven zoals ze zijn.",
+  storyUnsubConfirmButton: "Ja, zet ze uit",
+  storyUnsubTitle: "Wekelijks verhaal uitgezet",
+  storyUnsubBody:
+    "Je krijgt het wekelijkse verhaal niet meer. Je kunt het altijd weer aanzetten bij je accountinstellingen.",
+
+  aiPanelTitle: "Vraag de AI",
+  aiClose: "Sluit het AI-paneel",
+  aiIntro:
+    "Vraag iets over iedereen in deze stamboom — hoe twee mensen familie van elkaar zijn, waar iemand vandaan kwam, wat een familie in een bepaald decennium deed. De antwoorden komen uit de stamboom zelf, dus probeer eens:",
+  aiExampleOne: "Hoe ben ik familie van de oudste persoon in deze stamboom?",
+  aiExampleTwo: "Wie is er in Winterswijk geboren?",
+  aiExampleThree: "Wat weten we over mijn overgrootmoeder?",
+  aiViewerNotice:
+    "Je hebt alleen leestoegang tot deze stamboom, dus de assistent kan wel dingen opzoeken maar geen wijzigingen voorstellen.",
+  aiInputPlaceholder: "Stel een vraag over deze familie…",
+  aiSend: "Vraag",
+  aiThinking: "Bezig met lezen in de stamboom…",
+  aiThinkingShort: "…",
+  aiDisclaimer: "AI kan het mis hebben. Controleer wat belangrijk is.",
+  aiProposalTitle: "Voorgestelde wijziging",
+  aiConfirm: "Doorvoeren",
+  aiDismiss: "Deze niet",
+  aiApplied: "Opgeslagen. Je kunt dit terugdraaien via de geschiedenis.",
+  aiDismissed: "Afgewezen — er is niets veranderd.",
+  aiFailed: "Dat lukte niet. Probeer het zo nog eens.",
+  aiRefusal:
+    "De assistent wilde hier geen antwoord op geven. Probeer het eens anders te vragen.",
+  aiRateLimited:
+    "Dat zijn veel vragen tegelijk. Wacht een minuutje en probeer het opnieuw.",
+  aiDailyLimit:
+    "Je hebt de limiet voor vandaag bereikt. Morgen kun je weer verder.",
+  aiNotConfigured:
+    "De assistent is op deze installatie nog niet ingesteld. Vraag het de eigenaar van de stamboom.",
+  aiForbidden: "Je hebt geen toegang tot deze stamboom.",
   relKindPartner: "Partners",
   relKindParentChild: "Ouder en kind",
   relKindLivesWith: "Samenwonend",

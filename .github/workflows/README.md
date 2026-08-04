@@ -73,6 +73,45 @@ Postgres 17 service container, and fails if `public.persons`, `trees`,
 or `relations` come back empty or missing. A backup that has never been
 restored is not a backup.
 
+## weekly-digest.yml
+
+Monday 08:00 UTC, plus `workflow_dispatch` (with a `dryRun` input).
+`curl`s `/api/cron/weekly-digest` with a Bearer token — that token is
+the only thing guarding a route that can email every member of every
+tree, so treat the secret like a password.
+
+Needs two repo secrets: `CRON_SECRET` (same value as the app's env var)
+and `DIGEST_SITE_URL` (the app origin, e.g. `https://app.stamboom.xyz`).
+
+The route is idempotent per (tree, week) via `digest_runs` (migration
+0050), so re-running inside the same week sends nothing. That is what
+makes the manual dispatch safe when a scheduled run looks like it
+failed. The job prints the route's JSON — which names every tree it
+skipped and why — even when the request fails, because that is where
+the diagnosis lives.
+
+## weekly-story.yml
+
+Sunday 16:00 UTC, plus `workflow_dispatch` (with a `dryRun` input).
+`curl`s `/api/cron/weekly-story`, which picks one deceased ancestor per
+tree, has Claude write 250–400 words from the tree's own records, and
+emails it to every member who hasn't opted out.
+
+Reuses `CRON_SECRET` and `DIGEST_SITE_URL` — nothing new to provision on
+GitHub — but the app additionally needs `ANTHROPIC_API_KEY` set, and the
+route refuses to run (loud 500, naming the variable) without it.
+
+A different day from the digest on purpose: Resend's free tier is ~100
+mails a day, and the two mailings should never compete for it.
+Idempotent per (tree, week) via `story_runs` (migration 0057), which
+also records which person was written about so later weeks rotate away
+from them.
+
+`dryRun=1` generates the story and returns the rendered HTML in
+`sampleHtml` without sending anything or writing a ledger row — the way
+to see what a family will actually receive. The job strips that field
+before printing, since it is a whole email.
+
 ## deploy.yml
 
 Present locally but not yet committed — verify ownership/contents
