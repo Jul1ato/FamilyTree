@@ -29,6 +29,10 @@ npm-debug.log*
 *.hzb
 *.MDB
 *.mdb
+# A real family's .ged is the same personal data as a .hzb. The synthetic
+# torture corpus is the one exception — it is generated, not exported.
+*.ged
+!packages/gedcom/test/fixtures/**/*.ged
 familytree.json
 parse-report.json
 

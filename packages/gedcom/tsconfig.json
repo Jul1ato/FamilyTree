@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    // Same reason as hzb-parser: TypeScript 7 no longer pulls @types into
+    // scope implicitly, and this package uses Buffer / TextDecoder.
+    "types": ["node"]
+  },
+  "include": ["src/**/*"]
+}
