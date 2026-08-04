@@ -32,6 +32,8 @@ export function MfaSection({ factors }: Props) {
   // user manages is the verified one. The server still sees the drafts
   // and sweeps them when a new enrollment starts.
   const verified = factors.filter((f) => f.status === "verified");
+  // A native (Supabase) factor has to exist before a key may be added.
+  const hasApp = verified.some((f) => f.source === "supabase");
   const enabled = verified.length > 0;
 
   const [panel, setPanel] = useState<Panel>("none");
@@ -241,26 +243,43 @@ export function MfaSection({ factors }: Props) {
       ) : null}
 
       {panel === "none" ? (
+        // A security key can only be added once an authenticator app
+        // exists (webauthn-actions.ts explains why), so until there is
+        // one the app is the primary action. Leading with a button that
+        // is going to refuse would be a worse way to teach the rule.
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              reset();
-              setPanel("webauthn");
-            }}
-            disabled={pending}
-            className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
-            {t("twoFactorAddKey")}
-          </button>
-          <button
-            type="button"
-            onClick={startTotpEnroll}
-            disabled={pending}
-            className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
-          >
-            {pending ? t("preparing") : t("twoFactorAddApp")}
-          </button>
+          {hasApp ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  reset();
+                  setPanel("webauthn");
+                }}
+                disabled={pending}
+                className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {t("twoFactorAddKey")}
+              </button>
+              <button
+                type="button"
+                onClick={startTotpEnroll}
+                disabled={pending}
+                className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
+              >
+                {pending ? t("preparing") : t("twoFactorAddApp")}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={startTotpEnroll}
+              disabled={pending}
+              className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {pending ? t("preparing") : t("twoFactorAddApp")}
+            </button>
+          )}
         </div>
       ) : null}
 

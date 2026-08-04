@@ -28,6 +28,7 @@ function token(payload: Record<string, unknown>): string {
 /** What the server currently believes about the caller. */
 const state = {
   aal: "aal1",
+  amr: [] as Array<{ method: string; timestamp: number }>,
   sessionId: SESSION_ID,
   nativeFactors: [] as Array<Record<string, unknown>>,
   gate: {
@@ -48,7 +49,7 @@ vi.mock("@/lib/supabase/server", () => ({
             : {
                 access_token: token({
                   aal: state.aal,
-                  amr: [],
+                  amr: state.amr,
                   session_id: state.sessionId,
                 }),
               },
@@ -219,12 +220,23 @@ const storedCredential: Cred = {
   createdAt: new Date().toISOString(),
 };
 
+/** An account holding an authenticator app, verified moments ago — the
+ *  precondition a security key now requires. */
+function withVerifiedApp() {
+  state.nativeFactors = [
+    { id: "f1", factor_type: "totp", status: "verified", created_at: "2026-01-01" },
+  ];
+  state.aal = "aal2";
+  state.amr = [{ method: "mfa/totp", timestamp: Math.floor(Date.now() / 1000) - 30 }];
+}
+
 const registrationResponse = { id: "cred-abc" } as never;
 const authenticationResponse = { id: "cred-abc" } as never;
 
 beforeEach(() => {
   vi.clearAllMocks();
   state.aal = "aal1";
+  state.amr = [];
   state.sessionId = SESSION_ID;
   state.nativeFactors = [];
   state.gate = {
@@ -260,6 +272,7 @@ async function actions() {
 
 describe("enrolment", () => {
   it("binds the challenge to the session in the validated token", async () => {
+    withVerifiedApp();
     const { webauthnStartRegistration } = await actions();
     const result = await webauthnStartRegistration("YubiKey");
     expect(result.ok).toBe(true);
@@ -300,6 +313,9 @@ describe("enrolment", () => {
     // fresh-gated action in the project reopens, including removing the
     // victim's real key via a service-role delete GoTrue cannot refuse.
     // Marking the enrolment 'register' only blocks doing it in ONE step.
+    state.nativeFactors = [
+      { id: "f1", factor_type: "totp", status: "verified", created_at: "2026-01-01" },
+    ];
     state.gate = {
       has_custom_credential: true,
       session_verified_at: Math.floor(Date.now() / 1000) - 20 * 60,
@@ -312,6 +328,9 @@ describe("enrolment", () => {
   });
 
   it("allows a session that verified recently", async () => {
+    state.nativeFactors = [
+      { id: "f1", factor_type: "totp", status: "verified", created_at: "2026-01-01" },
+    ];
     state.gate = {
       has_custom_credential: true,
       session_verified_at: Math.floor(Date.now() / 1000) - 60,
@@ -321,16 +340,25 @@ describe("enrolment", () => {
     expect((await webauthnStartRegistration("backup key")).ok).toBe(true);
   });
 
-  it("still lets a factor-less account enrol its FIRST key", async () => {
-    // Requiring freshness must not make the feature unreachable: with no
-    // verified factor there is nothing to be fresh about, and the
-    // pass-through inside requireMfaStepUp returns before the freshness
-    // check is ever reached.
-    state.gate = {
-      has_custom_credential: false,
-      session_verified_at: null,
-      session_verified_method: null,
-    };
+  it("refuses a key on an account with no authenticator app", async () => {
+    // Supabase only refuses aal1 enrolment when it can SEE a verified
+    // factor, and it cannot see ours. So a key-only account looks
+    // factor-less to GoTrue, and a stolen session could enrol a TOTP
+    // factor of its own straight against /auth/v1/factors, reach aal2,
+    // and clear every gate without ever touching the key. Keeping one
+    // native factor on the account is what makes GoTrue's own guard fire.
+    state.nativeFactors = [];
+    const { webauthnStartRegistration } = await actions();
+    const result = await webauthnStartRegistration("first key");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toBe("twoFactorKeyNeedsApp");
+    expect(wa.storeChallenge).not.toHaveBeenCalled();
+  });
+
+  it("allows the first key once an authenticator app exists", async () => {
+    // And the ordering must not make the feature unreachable: with a
+    // native factor present and nothing else, enrolment proceeds.
+    withVerifiedApp();
     const { webauthnStartRegistration } = await actions();
     expect((await webauthnStartRegistration("first key")).ok).toBe(true);
   });

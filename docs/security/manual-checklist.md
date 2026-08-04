@@ -123,7 +123,14 @@ hosted project (Dashboard → Authentication):
       Two consequences worth remembering:
 
       * **The dashboard cannot see or delete a security key.** Recovery for
-        a key is SQL — `docs/runbooks/mfa-recovery.md` step 5.
+        a key is SQL — `docs/runbooks/mfa-recovery.md` step 5. If you
+        delete factors for someone, delete **all** of them: a key with no
+        authenticator app behind it is the one state the app refuses to
+        create, because GoTrue then sees a factor-less account and would
+        let a stolen session enrol a factor of its own.
+      * **A key can only be added once an authenticator app exists**, and
+        the last app cannot be removed while keys remain. Deliberate, not
+        an ordering quirk — the reasoning is in `webauthn-actions.ts`.
       * **A key-only account never reaches `aal2`.** That is expected;
         `requireMfaStepUp` treats "session verified" as equal to aal2. Do
         not "fix" any aal2 check you find by tightening it back.
@@ -139,13 +146,23 @@ hosted project (Dashboard → Authentication):
 - [ ] **Smoke-test on prod after deploying 0056**, with a real key:
       enrol at Account → "Add security key or Touch ID"; sign out; sign in;
       confirm the challenge appears and one touch clears it. Then confirm
-      the database agrees — as that user, in SQL Editor:
+      the database agrees. The SQL Editor runs with **no JWT claims**, so
+      calling the functions bare returns `true` for everyone and proves
+      nothing — the claims have to be set in the same statement batch:
 
+          select set_config('request.jwt.claims',
+            json_build_object(
+              'sub', '<your user uuid>',
+              'role', 'authenticated',
+              'aal', 'aal1',
+              'session_id', '<your session uuid>')::text, true);
           select public.mfa_satisfied(), public.mfa_gate_state();
 
-      Before the ceremony it must be `false`; after, `true`. Also open a
-      medical document while unverified and confirm it is refused rather
-      than returning an empty list.
+      Get both uuids from `select id, user_id from auth.sessions order by
+      created_at desc limit 5;`. Before the ceremony `mfa_satisfied()`
+      must be `false`; after it, `true`. Also open a medical document
+      while unverified and confirm it is refused rather than returning an
+      empty list.
 - [ ] **Leave "Limit duration of AAL1 sessions" OFF** (Authentication →
       Multi-Factor → Enhanced MFA Security), despite Supabase marking it
       "Recommendation: ON". That recommendation assumes MFA is mandatory.
