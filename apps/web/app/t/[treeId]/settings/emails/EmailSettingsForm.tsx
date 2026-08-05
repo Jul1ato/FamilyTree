@@ -109,6 +109,10 @@ export function EmailSettingsForm({ treeId, initial }: Props) {
       <MailingCard
         title={t("emailSettingsStoryTitle")}
         description={t("emailSettingsStoryDesc")}
+        // The person switching this on is switching it on for everyone
+        // else, so the disclosure belongs at the decision as well as in
+        // the mail. Same label as the notice at the top of the email.
+        notice={{ label: t("storyAiLabel"), body: t("emailSettingsStoryAiNotice") }}
         frequencyLabel={t("emailSettingsFrequencyLabel")}
         rolesLabel={t("emailSettingsRolesLabel")}
         rolesMin={t("emailSettingsRolesMin")}
@@ -156,6 +160,7 @@ export function EmailSettingsForm({ treeId, initial }: Props) {
 function MailingCard<V extends string>({
   title,
   description,
+  notice,
   frequencyLabel,
   rolesLabel,
   rolesMin,
@@ -167,6 +172,8 @@ function MailingCard<V extends string>({
 }: {
   title: string;
   description: string;
+  /** Disclosure that has to be read before the switch is flipped. */
+  notice?: { label: string; body: string };
   frequencyLabel: string;
   rolesLabel: string;
   rolesMin: string;
@@ -193,6 +200,18 @@ function MailingCard<V extends string>({
     <section className="rounded border border-neutral-200 bg-white p-4">
       <h3 className="text-sm font-medium text-neutral-900">{title}</h3>
       <p className="mt-1 text-xs text-neutral-500">{description}</p>
+
+      {/* Amber and bordered, matching the notice at the top of the email
+          itself. Not a grey hint among grey hints — this one is the
+          thing the reader has to have seen. */}
+      {notice ? (
+        <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+            {notice.label}
+          </p>
+          <p className="mt-0.5 text-xs leading-snug text-amber-900">{notice.body}</p>
+        </div>
+      ) : null}
 
       <div className="mt-4 flex items-center gap-3">
         <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">
