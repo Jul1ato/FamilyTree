@@ -20,10 +20,15 @@ import {
 // Props stay dumb (already-translated strings) so the whole thing
 // renders identically from a cron with no request context.
 //
-// The disclaimer is not decoration. This text is written by a model from
-// a dossier, and it will be forwarded, printed and quoted back at the
-// family; it has to say what it is on the page itself, not only in the
-// release notes.
+// The disclaimer is not decoration, and it is not footer chrome either.
+// This text is written by a model from a dossier, and it will be
+// forwarded, printed and quoted back at the family; disclosure has to
+// reach the reader BEFORE the prose does, in something that does not
+// look like the unsubscribe boilerplate. So it sits above the title, in
+// its own bordered notice, and it is the first thing under the header.
+//
+// It is also carried in the preheader, which is what an inbox shows in
+// the list before anything is opened — the first point of exposure.
 
 type Props = {
   appName: string;
@@ -32,6 +37,8 @@ type Props = {
   title: string;
   about: string;
   paragraphs: string[];
+  /** Short heading for the notice, e.g. "Written by AI". */
+  aiLabel: string;
   disclaimer: string;
   cta: string;
   ctaUrl: string;
@@ -48,6 +55,7 @@ export default function StoryEmail({
   title,
   about,
   paragraphs,
+  aiLabel,
   disclaimer,
   cta,
   ctaUrl,
@@ -70,6 +78,19 @@ export default function StoryEmail({
             </Section>
 
             <Section className="px-7 py-7">
+              {/* Amber, bordered, and above the fold on every client:
+                  this has to be legible as a notice at a glance, which
+                  11px grey next to an unsubscribe link is not. Do not
+                  move it into the footer to "tidy" the layout. */}
+              <Section className="mb-6 rounded-md border border-solid border-[#FCD34D] bg-[#FFFBEB] px-4 py-3">
+                <Text className="m-0 text-[12px] font-semibold uppercase tracking-wide text-[#92400E]">
+                  {aiLabel}
+                </Text>
+                <Text className="m-0 mt-1 text-[12px] leading-snug text-[#78350F]">
+                  {disclaimer}
+                </Text>
+              </Section>
+
               <Text className="m-0 mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
                 {kicker}
               </Text>
@@ -102,9 +123,8 @@ export default function StoryEmail({
             <Hr className="m-0 border-[#E2E8F0]" />
 
             <Section className="bg-[#F8FAFC] px-7 py-4">
-              <Text className="m-0 mb-2 text-[11px] leading-snug text-[#64748B]">
-                {disclaimer}
-              </Text>
+              {/* The AI notice used to live here, which is exactly why
+                  it was easy to miss. It is at the top now. */}
               <Text className="m-0 text-[11px] leading-snug text-[#64748B]">
                 {footer}
               </Text>

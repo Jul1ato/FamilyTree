@@ -479,6 +479,7 @@ async function storyForOneTree(args: {
         title={story.title}
         about={t("storyAbout", { name: subjectLine(protagonist.name, dossier) })}
         paragraphs={story.paragraphs}
+        aiLabel={t("storyAiLabel")}
         disclaimer={t("storyDisclaimer")}
         cta={t("storyCta")}
         ctaUrl={ctaUrl}
