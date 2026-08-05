@@ -45,22 +45,22 @@ describe("buildDigest counts", () => {
 
   test("the subject carries the tree and the volume", () => {
     expect(buildDigest([row(), row()], "en", "De Groot").subject).toBe(
-      "De Groot: 2 changes this week"
+      "De Groot: 2 changes"
     );
   });
 
   test("one change doesn't say \"1 changes\"", () => {
     expect(buildDigest([row()], "en", "De Groot").subject).toBe(
-      "De Groot: one change this week"
+      "De Groot: one change"
     );
     expect(buildDigest([row()], "nl", "De Groot").subject).toBe(
-      "De Groot: één wijziging deze week"
+      "De Groot: één wijziging"
     );
   });
 
   test("renders in the recipient's language, not the browser's", () => {
     const d = buildDigest([row({ action: "insert" })], "nl", "De Groot");
-    expect(d.headline).toBe("Deze week in De Groot");
+    expect(d.headline).toBe("Nieuw in De Groot");
     expect(d.lines[0].sentence).toBe("Anna voegde Jan toe");
   });
 });

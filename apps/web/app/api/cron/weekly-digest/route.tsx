@@ -6,13 +6,19 @@ import { sendEmail } from "@/lib/email";
 import { buildDigest, type DigestContent } from "@/lib/digest/render";
 import { unsubUrl } from "@/lib/digest/unsub-token";
 import { cronSecretOk } from "@/lib/digest/cron-auth";
-import { weekWindow } from "@/lib/digest/window";
+import { cadenceWindow } from "@/lib/digest/cadence";
+import {
+  fetchAllTreeEmailSettings,
+  TREE_EMAIL_DEFAULTS,
+  type TreeRoleName,
+} from "@/lib/digest/tree-email-settings";
 import { normalizeAppOrigin } from "@/lib/app-origin";
 import type { Locale } from "@/lib/i18n/translations";
 import type { ChangeRow } from "@/lib/changes/types";
 import logger from "@/lib/logger";
 
-// "This week in your family tree", once a week, from GitHub Actions.
+// "This week in your family tree" — except each tree decides what "this
+// week" means. Dispatched daily from GitHub Actions.
 //
 // Vercel cron isn't on this plan and Supabase pg_cron can't render React,
 // so the scheduler is a workflow that curls this route with a shared
@@ -21,9 +27,15 @@ import logger from "@/lib/logger";
 // means the Bearer check below is the ONLY thing guarding a route that
 // can email every member of every tree.
 //
-// Everything here is written to survive being run twice: the ledger row
-// goes in before the first send, and a run that finds the row already
-// there does nothing at all.
+// THE DISPATCH DOES NOT DECIDE WHEN. It fires every morning; each tree's
+// own cadence (tree_email_settings, 0058) decides which period has just
+// completed, and the ledger decides whether that period has already been
+// mailed. There is no "is today the send day" check anywhere — a weekly
+// tree simply finds its row already there on the other six mornings.
+//
+// Which is the same property that has always made this route safe to run
+// twice: the ledger row goes in before the first send, and a run that
+// finds the row already there does nothing at all.
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,6 +80,9 @@ interface TreeResult {
   sent: number;
   skipped: number;
   reason?: string;
+  /** This tree's cadence, and the period it resolved to. Null when off. */
+  frequency?: string;
+  window?: { since: string; until: string } | null;
 }
 
 function asLocale(v: unknown): Locale {
@@ -122,76 +137,83 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "not_configured" }, { status: 500 });
   }
 
-  const { since, until } = weekWindow(Date.now());
   const origin = normalizeAppOrigin(
     process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
   );
 
-  // Which trees moved this week. change_log has no index on created_at
-  // alone, but the table is small metadata and this runs once a week.
-  const ACTIVITY_SCAN_CAP = 20_000;
-  const { data: activity, error: activityErr } = await svc
-    .from("change_log")
-    .select("tree_id")
-    .gte("created_at", since.toISOString())
-    .lt("created_at", until.toISOString())
-    .limit(ACTIVITY_SCAN_CAP);
-  if (activityErr) {
-    logger.error({ err: activityErr }, "weekly-digest: activity scan failed");
+  // Every tree, oldest first for a stable order — the same enumeration
+  // the story cron does. This used to scan change_log for trees that had
+  // moved, which was cheaper but no longer possible: each tree's window
+  // now depends on its own cadence, so there is no single week to scan
+  // for. A tree with nothing to report costs two RPCs and bails at
+  // "no_changes" below, before any per-member work.
+  let query = svc.from("trees").select("id, name").order("created_at");
+  if (onlyTree) query = query.eq("id", onlyTree);
+  const { data: treeRows, error: treesErr } = await query;
+  if (treesErr) {
+    logger.error({ err: treesErr }, "weekly-digest: tree scan failed");
     return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
   }
-  if ((activity ?? []).length >= ACTIVITY_SCAN_CAP) {
-    // A truncated scan can silently drop a whole tree from the run, and
-    // "nobody got a digest" looks exactly like "nothing changed".
-    logger.warn(
-      { cap: ACTIVITY_SCAN_CAP },
-      "weekly-digest: activity scan hit its cap — some trees may be missing"
-    );
-  }
+  const trees = (treeRows ?? []) as Array<{ id: string; name: string }>;
 
-  let treeIds = [
-    ...new Set((activity ?? []).map((r) => (r as { tree_id: string }).tree_id)),
-  ];
-  if (onlyTree) treeIds = treeIds.filter((id) => id === onlyTree);
+  // One query for every tree's settings; absent rows mean the defaults,
+  // which are exactly the behaviour this route had before 0058. Throws
+  // rather than degrading — quietly defaulting the whole table would
+  // re-enable digests that families have switched off.
+  let settingsByTree;
+  try {
+    settingsByTree = await fetchAllTreeEmailSettings(svc);
+  } catch (err) {
+    logger.error({ err }, "weekly-digest: settings read failed");
+    return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
+  }
 
   const results: TreeResult[] = [];
   const deadline = Date.now() + DEADLINE_MS;
   let sentThisRun = 0;
   let sampleHtml: string | null = null;
 
-  for (const treeId of treeIds) {
+  for (const tree of trees) {
+    const settings = settingsByTree.get(tree.id) ?? TREE_EMAIL_DEFAULTS;
+    const frequency = settings.digestFrequency;
+    const blank: TreeResult = {
+      treeId: tree.id,
+      treeName: tree.name,
+      changes: 0,
+      sent: 0,
+      skipped: 0,
+      frequency,
+    };
+
+    // Checked before the clock and the budget, and honoured in a dry run
+    // too: a tree that has switched the digest off is not waiting for a
+    // quieter moment, and a preview of an email it will never receive is
+    // a misleading answer.
+    const window = cadenceWindow(frequency, Date.now());
+    if (!window) {
+      results.push({ ...blank, reason: "disabled", window: null });
+      continue;
+    }
+
     if (Date.now() > deadline && !dryRun) {
-      results.push({
-        treeId,
-        treeName: "",
-        changes: 0,
-        sent: 0,
-        skipped: 0,
-        reason: "out_of_time",
-      });
+      results.push({ ...blank, reason: "out_of_time" });
       continue;
     }
     if (sentThisRun >= MAX_EMAILS_PER_RUN && !dryRun) {
       // No ledger row for this tree, and the window is anchored to the
-      // week rather than to "now" — so a dispatch any time before next
-      // Monday computes the same key and picks this tree up whole.
-      results.push({
-        treeId,
-        treeName: "",
-        changes: 0,
-        sent: 0,
-        skipped: 0,
-        reason: "run_cap_reached",
-      });
+      // calendar rather than to "now" — so tomorrow's dispatch computes
+      // the same key and picks this tree up whole.
+      results.push({ ...blank, reason: "run_cap_reached" });
       continue;
     }
 
     try {
       const outcome = await digestOneTree({
         svc,
-        treeId,
-        since,
-        until,
+        tree,
+        since: window.since,
+        until: window.until,
+        roles: settings.digestRoles,
         origin,
         dryRun,
         deadline,
@@ -201,25 +223,24 @@ export async function GET(req: NextRequest) {
         },
       });
       sentThisRun += outcome.sent;
-      results.push(outcome);
+      results.push({
+        ...outcome,
+        frequency,
+        window: {
+          since: window.since.toISOString(),
+          until: window.until.toISOString(),
+        },
+      });
     } catch (err) {
       // One broken tree must not cost every other tree its digest.
-      logger.error({ err, treeId }, "weekly-digest: tree failed");
-      results.push({
-        treeId,
-        treeName: "",
-        changes: 0,
-        sent: 0,
-        skipped: 0,
-        reason: "error",
-      });
+      logger.error({ err, treeId: tree.id }, "weekly-digest: tree failed");
+      results.push({ ...blank, reason: "error" });
     }
   }
 
   return NextResponse.json({
     ok: true,
     dryRun,
-    window: { since: since.toISOString(), until: until.toISOString() },
     trees: results,
     sent: sentThisRun,
     ...(dryRun && sampleHtml ? { sampleHtml } : {}),
@@ -228,26 +249,34 @@ export async function GET(req: NextRequest) {
 
 async function digestOneTree(args: {
   svc: ReturnType<typeof serviceSupabase>;
-  treeId: string;
+  tree: { id: string; name: string };
   since: Date;
   until: Date;
+  roles: TreeRoleName[];
   origin: string;
   dryRun: boolean;
   deadline: number;
   remainingBudget: number;
   onSample: (html: string) => void;
 }): Promise<TreeResult> {
-  const { svc, treeId, since, until, origin, dryRun, onSample } = args;
-
-  const { data: tree, error: treeErr } = await svc
-    .from("trees")
-    .select("id, name")
-    .eq("id", treeId)
-    .maybeSingle();
-  if (treeErr) throw new Error(treeErr.message);
-  const treeName = (tree as { name?: string } | null)?.name ?? "";
+  const { svc, tree, since, until, roles, origin, dryRun, onSample } = args;
+  const treeId = tree.id;
+  const treeName = tree.name;
   const base: TreeResult = { treeId, treeName, changes: 0, sent: 0, skipped: 0 };
-  if (!tree) return { ...base, reason: "tree_gone" };
+
+  // Cheapest disqualifier first, and the one that matters most now that
+  // the dispatch is daily: has this period already been mailed? The
+  // insert further down is the real lock (two concurrent runs both pass
+  // this check), but reading it here is what keeps six mornings out of
+  // seven at one query for a weekly tree.
+  const { data: already, error: alreadyErr } = await svc
+    .from("digest_runs")
+    .select("id")
+    .eq("tree_id", treeId)
+    .eq("period_end", until.toISOString())
+    .maybeSingle();
+  if (alreadyErr) throw new Error(alreadyErr.message);
+  if (already && !dryRun) return { ...base, reason: "already_sent" };
 
   // Every query below is error-checked and throws to the per-tree catch.
   // Reading `data` alone would be quietly catastrophic here: a failed
@@ -259,11 +288,23 @@ async function digestOneTree(args: {
     .eq("tree_id", treeId);
   if (memberErr) throw new Error(memberErr.message);
   const members = (memberRows ?? []) as Array<{ user_id: string; role: string }>;
+  // Counted over everyone, not over the addressed roles: a family of
+  // five that has narrowed the digest to its owner is still a family.
   if (members.length < MIN_MEMBERS) {
     return { ...base, reason: "solo_tree" };
   }
 
-  // Two views of the same week: what an owner/admin may see, and what
+  // Who the tree addresses. The raw membership role, deliberately — the
+  // owner-heal that trees.owner_id gets in the UI is not applied here,
+  // for the same reason the privileged check below reads the raw role.
+  const addressed = members.filter((m) =>
+    roles.includes(m.role as TreeRoleName)
+  );
+  if (addressed.length === 0) {
+    return { ...base, reason: "no_recipients" };
+  }
+
+  // Two views of the same period: what an owner/admin may see, and what
   // everyone else may. The RPC has no caller identity to work it out
   // per member, which is exactly why it takes the flag.
   const [privilegedRows, plainRows] = await Promise.all([
@@ -271,7 +312,17 @@ async function digestOneTree(args: {
     fetchRows(svc, treeId, since, until, false),
   ]);
 
-  const profileIds = members.map((m) => m.user_id);
+  // The privileged rows are a superset of the plain ones (0050 only ever
+  // filters rows OUT for non-privileged readers), so an empty privileged
+  // set means nothing at all happened. Bailing here is what the old
+  // change_log scan used to do by never enumerating the tree: without
+  // it, every quiet tree would write a sent_count=0 ledger row and burn
+  // an admin lookup per member, every morning.
+  if (privilegedRows.length === 0) {
+    return { ...base, reason: "no_changes" };
+  }
+
+  const profileIds = addressed.map((m) => m.user_id);
   const { data: profileRows, error: profileErr } = await svc
     .from("profiles")
     .select("id, locale, digest_opt_out")
@@ -305,7 +356,7 @@ async function digestOneTree(args: {
 
   const recipients: Recipient[] = [];
   let skipped = 0;
-  for (const member of members) {
+  for (const member of addressed) {
     const profile = profiles.get(member.user_id);
     if (profile?.digest_opt_out) {
       skipped += 1;
@@ -322,7 +373,7 @@ async function digestOneTree(args: {
     // only source, and it's one admin call per member. N is a family.
     const { data: authUser, error: authErr } =
       await svc.auth.admin.getUserById(member.user_id);
-    // A blip here would silently cost this member their week, and the
+    // A blip here would silently cost this member their digest, and the
     // ledger row below would say the tree was done. Fail the tree.
     if (authErr) throw new Error(authErr.message);
     const email = authUser?.user?.email ?? null;
@@ -341,12 +392,12 @@ async function digestOneTree(args: {
   const mailable = recipients.filter((r) => contentFor(r).total > 0);
   skipped += recipients.length - mailable.length;
 
-  // Claim the week only if the whole tree fits in what's left of this
+  // Claim the period only if the whole tree fits in what's left of this
   // run. The ledger has no per-recipient granularity, so a tree that is
-  // served halfway is a tree whose other half never gets that week at
-  // all. Leaving it unclaimed instead means a dispatch any time before
-  // next Monday picks it up whole — the window is week-anchored, so the
-  // retry computes the identical key.
+  // served halfway is a tree whose other half never gets that period at
+  // all. Leaving it unclaimed instead means a later dispatch picks it up
+  // whole — the window is calendar-anchored, so every run inside the
+  // period computes the identical key.
   const estimatedMs = mailable.length * (SEND_SPACING_MS + PER_SEND_ESTIMATE_MS);
   if (!dryRun && mailable.length > args.remainingBudget) {
     return { ...base, skipped, reason: "run_cap_reached" };
@@ -356,7 +407,7 @@ async function digestOneTree(args: {
   }
 
   // The ledger row is the lock, and it goes in BEFORE anything is sent.
-  // Losing a week to a crash between the insert and the first send is
+  // Losing a period to a crash between the insert and the first send is
   // the better failure: a duplicate digest is the one mistake a reader
   // notices and resents.
   let runId: string | null = null;

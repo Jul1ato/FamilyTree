@@ -5,7 +5,12 @@ import { serviceSupabase } from "@/lib/supabase/service";
 import { sendEmail } from "@/lib/email";
 import { unsubUrl } from "@/lib/digest/unsub-token";
 import { cronSecretOk } from "@/lib/digest/cron-auth";
-import { weekWindow } from "@/lib/digest/window";
+import { cadenceWindow } from "@/lib/digest/cadence";
+import {
+  fetchAllTreeEmailSettings,
+  TREE_EMAIL_DEFAULTS,
+  type TreeRoleName,
+} from "@/lib/digest/tree-email-settings";
 import { normalizeAppOrigin } from "@/lib/app-origin";
 import { normalizeTreePayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
@@ -21,14 +26,21 @@ import { translate, type Locale } from "@/lib/i18n/translations";
 import type { TreePayload } from "@/lib/tree/types";
 import logger from "@/lib/logger";
 
-// "This week's story", once a week, from GitHub Actions.
+// "This week's story", from GitHub Actions — weekly unless the tree has
+// asked for a fortnight or a month (tree_email_settings, 0058).
 //
 // Sibling of weekly-digest: same trigger (Actions curls it with the
 // shared secret, because Vercel cron isn't on this plan), same
 // calendar-anchored ledger, same rule that the ledger row goes in BEFORE
-// the first send so a crash costs a week rather than sending twice.
-// Different day of the week on purpose — Resend's free tier is ~100
-// mails a day and the two mailings should never compete for it.
+// the first send so a crash costs a period rather than sending twice,
+// and the same principle that the dispatch never decides when — the
+// tree's cadence and the ledger do. Sunday on purpose: the digest goes
+// out in the mornings, Resend's free tier is ~100 mails a day, and the
+// two mailings should never compete for it.
+//
+// No daily cadence here, unlike the digest. One story is one model call
+// per tree per locale, and the rotation would run out of ancestors
+// worth a whole letter inside a fortnight.
 //
 // What is different: this one calls a model, so it is slow (30-90s of
 // generation per locale) and it costs money. Hence the tighter tree cap
@@ -50,14 +62,14 @@ export const maxDuration = 300;
 /**
  * Stop with time to spare rather than being killed mid-loop. A run that
  * the platform terminates never writes its counts back, and — worse —
- * may have claimed a week it did not finish.
+ * may have claimed a period it did not finish.
  */
 const DEADLINE_MS = 270_000;
 
 /**
  * Trees per run. Deliberately small: one story is one Opus call, and a
  * tree that doesn't fit is simply left unclaimed for the next dispatch,
- * which computes the same week-anchored key and picks it up whole.
+ * which computes the same calendar-anchored key and picks it up whole.
  *
  * If the deployment's plan caps functions at 60s, drop this to 1 — the
  * ledger makes repeated dispatches safe, and Actions can be re-fired.
@@ -93,6 +105,9 @@ interface TreeResult {
   sent: number;
   skipped: number;
   reason?: string;
+  /** This tree's cadence, and the period it resolved to. Null when off. */
+  frequency?: string;
+  window?: { since: string; until: string } | null;
 }
 
 function asLocale(v: unknown): Locale {
@@ -115,7 +130,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "bad_tree" }, { status: 400 });
   }
 
-  // Checked BEFORE any ledger row is written. A week is not recoverable
+  // Checked BEFORE any ledger row is written. A period is not recoverable
   // once its row exists, so a misconfiguration has to be a loud 500 up
   // here rather than a tree quietly marked done with nothing sent.
   // ANTHROPIC_API_KEY is required even for a dry run — a dry run whose
@@ -142,14 +157,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "not_configured" }, { status: 500 });
   }
 
-  const { since, until } = weekWindow(Date.now());
   const origin = normalizeAppOrigin(
     process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
   );
 
-  // Unlike the digest, this doesn't need a tree to have changed — a tree
-  // nobody has touched in a year is exactly the one whose ancestors are
-  // worth a reminder. So: every tree, oldest first for a stable order.
+  // Every tree, oldest first for a stable order. Nothing needs to have
+  // happened for a story to be worth writing — a tree nobody has touched
+  // in a year is exactly the one whose ancestors are worth a reminder.
   let query = svc.from("trees").select("id, name").order("created_at");
   if (onlyTree) query = query.eq("id", onlyTree);
   const { data: treeRows, error: treesErr } = await query;
@@ -159,6 +173,18 @@ export async function GET(req: NextRequest) {
   }
   const trees = (treeRows ?? []) as Array<{ id: string; name: string }>;
 
+  // One query for every tree's settings; absent rows mean the defaults,
+  // which are exactly the behaviour this route had before 0058. Throws
+  // rather than degrading — quietly defaulting the whole table would
+  // re-enable stories that families have switched off.
+  let settingsByTree;
+  try {
+    settingsByTree = await fetchAllTreeEmailSettings(svc);
+  } catch (err) {
+    logger.error({ err }, "weekly-story: settings read failed");
+    return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
+  }
+
   const results: TreeResult[] = [];
   const deadline = Date.now() + DEADLINE_MS;
   let sentThisRun = 0;
@@ -166,19 +192,31 @@ export async function GET(req: NextRequest) {
   let sampleHtml: string | null = null;
 
   for (const tree of trees) {
+    const settings = settingsByTree.get(tree.id) ?? TREE_EMAIL_DEFAULTS;
+    const frequency = settings.storyFrequency;
+
+    // Before the caps, and honoured in a dry run too: a tree that has
+    // switched stories off is not waiting for a free slot, and a preview
+    // of a mail it will never receive is a misleading answer.
+    const window = cadenceWindow(frequency, Date.now());
+    if (!window) {
+      results.push({ ...blank(tree, "disabled"), frequency, window: null });
+      continue;
+    }
+
     if (!dryRun && treesDone >= MAX_TREES_PER_RUN) {
-      // No ledger row, and the window is week-anchored — a dispatch any
-      // time before next Sunday computes the same key and picks this
-      // tree up whole.
-      results.push(blank(tree, "run_cap_reached"));
+      // No ledger row, and the window is calendar-anchored — a later
+      // dispatch inside the same period computes the same key and picks
+      // this tree up whole.
+      results.push({ ...blank(tree, "run_cap_reached"), frequency });
       continue;
     }
     if (!dryRun && sentThisRun >= MAX_STORY_EMAILS_PER_RUN) {
-      results.push(blank(tree, "email_cap_reached"));
+      results.push({ ...blank(tree, "email_cap_reached"), frequency });
       continue;
     }
     if (Date.now() > deadline) {
-      results.push(blank(tree, "out_of_time"));
+      results.push({ ...blank(tree, "out_of_time"), frequency });
       continue;
     }
 
@@ -186,8 +224,9 @@ export async function GET(req: NextRequest) {
       const outcome = await storyForOneTree({
         svc,
         tree,
-        since,
-        until,
+        since: window.since,
+        until: window.until,
+        roles: settings.storyRoles,
         origin,
         dryRun,
         onSample: (html) => {
@@ -198,18 +237,24 @@ export async function GET(req: NextRequest) {
       // Only a tree that actually cost a model call counts against the
       // cap; skipped ones are free.
       if (outcome.subject) treesDone += 1;
-      results.push(outcome);
+      results.push({
+        ...outcome,
+        frequency,
+        window: {
+          since: window.since.toISOString(),
+          until: window.until.toISOString(),
+        },
+      });
     } catch (err) {
       // One broken tree must not cost every other tree its story.
       logger.error({ err, treeId: tree.id }, "weekly-story: tree failed");
-      results.push(blank(tree, "error"));
+      results.push({ ...blank(tree, "error"), frequency });
     }
   }
 
   return NextResponse.json({
     ok: true,
     dryRun,
-    window: { since: since.toISOString(), until: until.toISOString() },
     trees: results,
     sent: sentThisRun,
     ...(dryRun && sampleHtml ? { sampleHtml } : {}),
@@ -232,11 +277,12 @@ async function storyForOneTree(args: {
   tree: { id: string; name: string };
   since: Date;
   until: Date;
+  roles: TreeRoleName[];
   origin: string;
   dryRun: boolean;
   onSample: (html: string) => void;
 }): Promise<TreeResult> {
-  const { svc, tree, since, until, origin, dryRun, onSample } = args;
+  const { svc, tree, since, until, roles, origin, dryRun, onSample } = args;
   const treeId = tree.id;
   const base: TreeResult = {
     treeId,
@@ -246,10 +292,11 @@ async function storyForOneTree(args: {
     skipped: 0,
   };
 
-  // Cheapest disqualifier first: has this week already been done? The
+  // Cheapest disqualifier first: has this period already been done? The
   // insert further down is the real lock (two concurrent runs both pass
   // this check), but reading it here saves a model call in the common
-  // case of a re-fired workflow.
+  // case of a re-fired workflow — and, now that a tree can ask for a
+  // fortnight or a month, on every Sunday that is not its Sunday.
   const { data: already, error: alreadyErr } = await svc
     .from("story_runs")
     .select("id")
@@ -265,13 +312,24 @@ async function storyForOneTree(args: {
   // unsubscribed gets mailed anyway.
   const { data: memberRows, error: memberErr } = await svc
     .from("memberships")
-    .select("user_id")
+    .select("user_id, role")
     .eq("tree_id", treeId);
   if (memberErr) throw new Error(memberErr.message);
-  const members = (memberRows ?? []) as Array<{ user_id: string }>;
+  const members = (memberRows ?? []) as Array<{ user_id: string; role: string }>;
+  // Counted over everyone, not over the addressed roles: a family of
+  // five that has narrowed the story to its owner is still a family.
   if (members.length < MIN_MEMBERS) return { ...base, reason: "solo_tree" };
 
-  // Who has been written about lately, so this week rotates away from
+  // Who the tree addresses, checked here rather than after generation —
+  // a tree whose audience is empty must not pay for a story. (The
+  // opt-out check below is the same idea one step later: it needs the
+  // profiles read, this one does not.)
+  const addressed = members.filter((m) =>
+    roles.includes(m.role as TreeRoleName)
+  );
+  if (addressed.length === 0) return { ...base, reason: "no_recipients" };
+
+  // Who has been written about lately, so this one rotates away from
   // them. Read before the payload — it is the cheaper query and it can
   // change which person the (deterministic) pick lands on.
   const { data: recentRows, error: recentErr } = await svc
@@ -318,7 +376,7 @@ async function storyForOneTree(args: {
     .select("id, locale, story_opt_out")
     .in(
       "id",
-      members.map((m) => m.user_id)
+      addressed.map((m) => m.user_id)
     );
   if (profileErr) throw new Error(profileErr.message);
   const profiles = new Map(
@@ -331,7 +389,7 @@ async function storyForOneTree(args: {
 
   const recipients: Recipient[] = [];
   let skipped = 0;
-  for (const member of members) {
+  for (const member of addressed) {
     const profile = profiles.get(member.user_id);
     if (profile?.story_opt_out) {
       skipped += 1;
@@ -342,7 +400,7 @@ async function storyForOneTree(args: {
     const { data: authUser, error: authErr } = await svc.auth.admin.getUserById(
       member.user_id
     );
-    // A blip here would silently cost this member their week while the
+    // A blip here would silently cost this member their story while the
     // ledger row below says the tree was done. Fail the tree instead.
     if (authErr) throw new Error(authErr.message);
     const email = authUser?.user?.email ?? null;
@@ -371,7 +429,7 @@ async function storyForOneTree(args: {
     if (story) stories.set(locale, story);
   }
   if (stories.size === 0) {
-    // Declined or unparseable. No ledger row — the week stays open, and
+    // Declined or unparseable. No ledger row — the period stays open, and
     // a later dispatch gets another attempt at the same subject.
     logger.warn({ treeId }, "weekly-story: no story produced");
     return { ...base, subject: protagonist.name, skipped, reason: "no_story" };
@@ -381,7 +439,7 @@ async function storyForOneTree(args: {
   skipped += recipients.length - mailable.length;
 
   // The ledger row is the lock, and it goes in BEFORE anything is sent.
-  // Losing a week to a crash between the insert and the first send is
+  // Losing a period to a crash between the insert and the first send is
   // the better failure: a duplicate is the one mistake a reader notices
   // and resents.
   let runId: string | null = null;
