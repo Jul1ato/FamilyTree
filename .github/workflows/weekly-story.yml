@@ -1,15 +1,22 @@
-name: Weekly story
+name: Story dispatch
 
 # The AI story's scheduler. Same shape as weekly-digest.yml and for the
 # same reasons: Vercel cron isn't on this plan, and Supabase's pg_cron
 # can neither render a React email nor call an inference API.
 #
-# The route is idempotent (story_runs, migration 0057), so a re-run or a
-# hand-fired dispatch inside the same week sends nothing — which is what
-# makes it safe to press this button when a run looks like it failed.
+# Like the digest, this dispatch doesn't decide when: the tree's cadence
+# (tree_email_settings, migration 0058 — weekly, every two weeks, monthly
+# or off; no daily, a story costs a model call) picks the period and the
+# story_runs ledger (migration 0057) refuses to repeat one. So a re-run
+# or a hand-fired dispatch inside a period already sent sends nothing —
+# press this button whenever a run looks like it failed.
 #
-# Deliberately NOT Monday. The digest goes out then, and Resend's free
-# tier is ~100 mails a day; two mailings sharing a morning would start
+# Still only once a week, unlike the digest's daily dispatch, because a
+# fortnightly or monthly tree loses nothing by being checked on Sundays
+# and a run that finds work to do costs real inference time.
+#
+# Deliberately a different time of day from the digest. Resend's free
+# tier is ~100 mails a day; two mailings sharing a slot would start
 # competing for it as soon as a second family joins.
 
 on:

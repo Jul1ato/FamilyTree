@@ -1,19 +1,26 @@
-name: Weekly digest
+name: Digest dispatch
 
 # The app's scheduler. Vercel cron isn't on this plan and Supabase's
 # pg_cron can't render a React email, so Actions fires the route and the
 # route does the work.
 #
-# The route is idempotent (digest_runs, migration 0050), so a re-run or a
-# hand-fired dispatch inside the same week sends nothing — which is what
-# makes it safe to hit this button when a run looks like it failed.
+# THIS DISPATCH DOES NOT DECIDE WHO GETS MAIL TODAY. It fires every
+# morning; each tree's own cadence (tree_email_settings, migration 0058 —
+# daily, weekly, every two weeks, monthly, or off) decides which period
+# has just completed, and the digest_runs ledger (migration 0050) decides
+# whether that period has already been mailed. A weekly tree therefore
+# finds its row already there on the other six mornings and does nothing.
+#
+# The same idempotency is what makes a re-run or a hand-fired dispatch
+# safe: inside a period that has already been sent, it sends nothing.
+# Press the button whenever a run looks like it failed.
 
 on:
   schedule:
-    # Monday 08:00 UTC — 09:00/10:00 in Amsterdam depending on the season.
-    # Actions queues can run minutes to hours late; the route truncates
-    # its window to whole UTC days precisely so that doesn't matter.
-    - cron: "0 8 * * 1"
+    # 08:00 UTC daily — 09:00/10:00 in Amsterdam depending on the season.
+    # Actions queues can run minutes to hours late; every cadence anchors
+    # its window to the calendar precisely so that doesn't matter.
+    - cron: "0 8 * * *"
   workflow_dispatch:
     inputs:
       dryRun:

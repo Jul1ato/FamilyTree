@@ -16,6 +16,7 @@ const en = {
   navTrash: "Trash",
   navPrivacy: "Privacy",
   navExport: "Export",
+  navEmails: "Emails",
   navHealth: "Health report",
 
   // Trees list page
@@ -397,6 +398,31 @@ const en = {
   hiddenPersonsCount: "Hidden persons ({count})",
   unhide: "Unhide",
   working: "Working…",
+
+  // Email settings page
+  emailSettingsTitle: "Email updates",
+  emailSettingsIntro:
+    "How often this tree emails its members, and which of them it writes to. Everyone can still switch either email off for themselves in their own account settings — that always wins.",
+  emailSettingsDigestTitle: "Change summary",
+  emailSettingsDigestDesc:
+    "What was added, edited or removed in the tree. Only sent when something actually changed.",
+  emailSettingsStoryTitle: "Ancestor story",
+  emailSettingsStoryDesc:
+    "A short piece about one person who has died, written from what this tree records. A different person each time.",
+  emailSettingsFrequencyLabel: "How often",
+  emailFreqOff: "Off",
+  emailFreqDaily: "Every day",
+  emailFreqWeekly: "Every week",
+  emailFreqBiweekly: "Every two weeks",
+  emailFreqMonthly: "Every month",
+  emailSettingsRolesLabel: "Send to",
+  emailSettingsRolesMin: "Pick at least one role, or set this email to “Off”.",
+  emailSettingsPersonalNote:
+    "Members who unsubscribed for themselves stay unsubscribed, whichever roles you pick here.",
+  emailSettingsSave: "Save settings",
+  emailSettingsSaving: "Saving…",
+  emailSettingsSaved: "Saved.",
+  emailSettingsFailed: "Couldn't save that. Try again.",
 
   // Invite landing page
   familyTreeInvite: "Family tree invite",
@@ -887,13 +913,13 @@ const en = {
   changesRevertPartialNote:
     "Notes and photos aren't stored in the history, so those stay as they are.",
 
-  // ── Weekly digest email ──
+  // ── Change digest email ──
   // Rendered on a cron with no browser and no cookie, so every string
   // here is resolved from profiles.locale rather than the UI language.
-  digestSubject: "{tree}: {count} changes this week",
-  digestSubjectSingle: "{tree}: one change this week",
-  digestHeadline: "This week in {tree}",
-  digestIntro: "Here's what your family changed over the past week.",
+  digestSubject: "{tree}: {count} changes",
+  digestSubjectSingle: "{tree}: one change",
+  digestHeadline: "What's new in {tree}",
+  digestIntro: "Here's what your family changed since the last summary.",
   digestCounts: "{added} added · {edited} edited · {removed} removed",
   digestActors: "Most active: {names}",
   digestMore: "…and {count} more changes",
@@ -901,48 +927,48 @@ const en = {
   digestCta: "Open the full history",
   digestUnsubscribe: "Turn these emails off",
   digestFooter:
-    "You're getting this because you're a member of {tree}. One email a week, only when something changed.",
-  digestUnsubConfirmTitle: "Turn off the weekly digest?",
+    "You're getting this because you're a member of {tree}. Sent only when something changed.",
+  digestUnsubConfirmTitle: "Turn off the change summary?",
   digestUnsubConfirmBody:
-    "You'll stop getting the weekly summary of changes. Everything else about your account stays as it is.",
+    "You'll stop getting the summary of changes. Everything else about your account stays as it is.",
   digestUnsubConfirmButton: "Yes, turn it off",
-  digestUnsubTitle: "Weekly digest turned off",
+  digestUnsubTitle: "Change summary turned off",
   digestUnsubBody:
-    "You won't get the weekly summary any more. You can turn it back on from your account settings whenever you like.",
+    "You won't get the change summary any more. You can turn it back on from your account settings whenever you like.",
   digestUnsubInvalidTitle: "That link didn't work",
   digestUnsubInvalidBody:
     "The unsubscribe link is incomplete or has been altered. Open your account settings to change the setting there instead.",
-  accountWeeklyEmailsTitle: "Weekly emails",
-  accountDigestTitle: "Weekly digest",
-  accountDigestLabel: "Email me a weekly summary of changes",
+  accountWeeklyEmailsTitle: "Email updates",
+  accountDigestTitle: "Change summary",
+  accountDigestLabel: "Email me a summary of changes",
   accountDigestHint:
-    "One email on Monday morning per tree, and only in weeks when something actually changed.",
+    "One email per tree, as often as that tree sends them, and only when something actually changed.",
   accountDigestFailed: "Couldn't save that. Try again.",
-  accountStoryLabel: "Email me a weekly story about an ancestor",
+  accountStoryLabel: "Email me stories about ancestors",
   accountStoryHint:
-    "One short piece on Sunday per tree, written from what the tree records. Only about people who have died.",
+    "One short piece per tree, written from what the tree records. Only about people who have died.",
   accountStoryFailed: "Couldn't save that. Try again.",
 
-  // ── Weekly AI story email ──
+  // ── AI story email ──
   // Same constraint as the digest: rendered on a cron with no browser
   // and no cookie, so every string resolves from profiles.locale.
   storySubject: "{tree}: {title}",
-  storyPreheader: "This week's story from your family tree.",
-  storyKicker: "This week's story",
+  storyPreheader: "A story from your family tree.",
+  storyKicker: "A story from your tree",
   storyAbout: "About {name}",
   storyCta: "Open the family tree",
   storyUnsubscribe: "Stop sending me these stories",
   storyFooter:
-    "You're getting this because you're a member of {tree}. One story a week, written from the records in the tree itself.",
+    "You're getting this because you're a member of {tree}. One story at a time, written from the records in the tree itself.",
   storyDisclaimer:
     "Written by AI from what the tree records. It can get things wrong — the records are the source, not this email.",
-  storyUnsubConfirmTitle: "Stop the weekly story?",
+  storyUnsubConfirmTitle: "Stop the ancestor stories?",
   storyUnsubConfirmBody:
-    "You'll stop getting the weekly story about an ancestor. Your weekly summary of changes, and everything else about your account, stays as it is.",
+    "You'll stop getting the stories about ancestors. Your summary of changes, and everything else about your account, stays as it is.",
   storyUnsubConfirmButton: "Yes, stop them",
-  storyUnsubTitle: "Weekly story turned off",
+  storyUnsubTitle: "Ancestor stories turned off",
   storyUnsubBody:
-    "You won't get the weekly story any more. You can turn it back on from your account settings whenever you like.",
+    "You won't get the stories any more. You can turn them back on from your account settings whenever you like.",
 
   // ── Ask AI panel ──
   aiPanelTitle: "Ask AI",
@@ -1010,6 +1036,7 @@ const nl: TranslationDict = {
   navTrash: "Prullenbak",
   navPrivacy: "Privacy",
   navExport: "Export",
+  navEmails: "E-mails",
   navHealth: "Gezondheidsrapport",
 
   // Trees list page
@@ -1406,6 +1433,31 @@ const nl: TranslationDict = {
   hiddenPersonsCount: "Verborgen personen ({count})",
   unhide: "Zichtbaar maken",
   working: "Bezig…",
+
+  // Email settings page
+  emailSettingsTitle: "E-mailupdates",
+  emailSettingsIntro:
+    "Hoe vaak deze stamboom zijn leden mailt, en wie hij aanschrijft. Iedereen kan beide e-mails voor zichzelf uitzetten bij de eigen accountinstellingen — dat gaat hier altijd voor.",
+  emailSettingsDigestTitle: "Samenvatting van wijzigingen",
+  emailSettingsDigestDesc:
+    "Wat er is toegevoegd, aangepast of verwijderd. Wordt alleen verstuurd als er echt iets is veranderd.",
+  emailSettingsStoryTitle: "Verhaal over een voorouder",
+  emailSettingsStoryDesc:
+    "Een kort stuk over één overleden persoon, geschreven op basis van wat deze stamboom vastlegt. Elke keer iemand anders.",
+  emailSettingsFrequencyLabel: "Hoe vaak",
+  emailFreqOff: "Uit",
+  emailFreqDaily: "Elke dag",
+  emailFreqWeekly: "Elke week",
+  emailFreqBiweekly: "Om de week",
+  emailFreqMonthly: "Elke maand",
+  emailSettingsRolesLabel: "Versturen naar",
+  emailSettingsRolesMin: "Kies minstens één rol, of zet deze e-mail op “Uit”.",
+  emailSettingsPersonalNote:
+    "Leden die zich zelf hebben afgemeld blijven afgemeld, welke rollen je hier ook kiest.",
+  emailSettingsSave: "Instellingen opslaan",
+  emailSettingsSaving: "Opslaan…",
+  emailSettingsSaved: "Opgeslagen.",
+  emailSettingsFailed: "Opslaan is niet gelukt. Probeer het opnieuw.",
 
   // Invite landing page
   familyTreeInvite: "Stamboom uitnodiging",
@@ -1876,10 +1928,10 @@ const nl: TranslationDict = {
   changesRevertPartialNote:
     "Notities en foto's staan niet in de geschiedenis; die blijven zoals ze nu zijn.",
 
-  digestSubject: "{tree}: {count} wijzigingen deze week",
-  digestSubjectSingle: "{tree}: één wijziging deze week",
-  digestHeadline: "Deze week in {tree}",
-  digestIntro: "Dit heeft je familie de afgelopen week aangepast.",
+  digestSubject: "{tree}: {count} wijzigingen",
+  digestSubjectSingle: "{tree}: één wijziging",
+  digestHeadline: "Nieuw in {tree}",
+  digestIntro: "Dit heeft je familie sinds de vorige samenvatting aangepast.",
   digestCounts: "{added} toegevoegd · {edited} bijgewerkt · {removed} verwijderd",
   digestActors: "Meest actief: {names}",
   digestMore: "…en nog {count} wijzigingen",
@@ -1887,45 +1939,45 @@ const nl: TranslationDict = {
   digestCta: "Bekijk de hele geschiedenis",
   digestUnsubscribe: "Deze e-mails uitzetten",
   digestFooter:
-    "Je krijgt dit omdat je lid bent van {tree}. Eén e-mail per week, alleen als er iets veranderd is.",
-  digestUnsubConfirmTitle: "Wekelijkse samenvatting uitzetten?",
+    "Je krijgt dit omdat je lid bent van {tree}. Wordt alleen verstuurd als er iets veranderd is.",
+  digestUnsubConfirmTitle: "Samenvatting van wijzigingen uitzetten?",
   digestUnsubConfirmBody:
-    "Je krijgt de wekelijkse samenvatting dan niet meer. Verder verandert er niets aan je account.",
+    "Je krijgt de samenvatting dan niet meer. Verder verandert er niets aan je account.",
   digestUnsubConfirmButton: "Ja, zet hem uit",
-  digestUnsubTitle: "Wekelijkse samenvatting uitgezet",
+  digestUnsubTitle: "Samenvatting van wijzigingen uitgezet",
   digestUnsubBody:
-    "Je krijgt de wekelijkse samenvatting niet meer. Je kunt hem altijd weer aanzetten bij je accountinstellingen.",
+    "Je krijgt de samenvatting van wijzigingen niet meer. Je kunt hem altijd weer aanzetten bij je accountinstellingen.",
   digestUnsubInvalidTitle: "Deze link werkt niet",
   digestUnsubInvalidBody:
     "De afmeldlink is onvolledig of aangepast. Pas de instelling aan bij je accountinstellingen.",
-  accountWeeklyEmailsTitle: "Wekelijkse e-mails",
-  accountDigestTitle: "Wekelijkse samenvatting",
-  accountDigestLabel: "Stuur me elke week een samenvatting van de wijzigingen",
+  accountWeeklyEmailsTitle: "E-mailupdates",
+  accountDigestTitle: "Samenvatting van wijzigingen",
+  accountDigestLabel: "Stuur me een samenvatting van de wijzigingen",
   accountDigestHint:
-    "Eén e-mail op maandagochtend per stamboom, en alleen in weken waarin er echt iets is veranderd.",
+    "Eén e-mail per stamboom, zo vaak als die stamboom ze verstuurt, en alleen als er echt iets is veranderd.",
   accountDigestFailed: "Opslaan is niet gelukt. Probeer het opnieuw.",
-  accountStoryLabel: "Stuur me elke week een verhaal over een voorouder",
+  accountStoryLabel: "Stuur me verhalen over voorouders",
   accountStoryHint:
-    "Eén kort stuk op zondag per stamboom, geschreven op basis van wat er in de stamboom staat. Alleen over mensen die zijn overleden.",
+    "Eén kort stuk per stamboom, geschreven op basis van wat er in de stamboom staat. Alleen over mensen die zijn overleden.",
   accountStoryFailed: "Opslaan is niet gelukt. Probeer het opnieuw.",
 
   storySubject: "{tree}: {title}",
-  storyPreheader: "Het verhaal van deze week uit je stamboom.",
-  storyKicker: "Het verhaal van deze week",
+  storyPreheader: "Een verhaal uit je stamboom.",
+  storyKicker: "Een verhaal uit je stamboom",
   storyAbout: "Over {name}",
   storyCta: "Open de stamboom",
   storyUnsubscribe: "Stuur mij deze verhalen niet meer",
   storyFooter:
-    "Je krijgt dit omdat je lid bent van {tree}. Eén verhaal per week, geschreven op basis van wat er in de stamboom zelf staat.",
+    "Je krijgt dit omdat je lid bent van {tree}. Eén verhaal per keer, geschreven op basis van wat er in de stamboom zelf staat.",
   storyDisclaimer:
     "Geschreven door AI op basis van wat er in de stamboom staat. Er kan iets niet kloppen — de bronnen in de stamboom zijn leidend, niet deze e-mail.",
-  storyUnsubConfirmTitle: "Wekelijks verhaal uitzetten?",
+  storyUnsubConfirmTitle: "Verhalen over voorouders uitzetten?",
   storyUnsubConfirmBody:
-    "Je krijgt het wekelijkse verhaal over een voorouder dan niet meer. Je wekelijkse samenvatting van de wijzigingen en de rest van je account blijven zoals ze zijn.",
+    "Je krijgt de verhalen over voorouders dan niet meer. Je samenvatting van de wijzigingen en de rest van je account blijven zoals ze zijn.",
   storyUnsubConfirmButton: "Ja, zet ze uit",
-  storyUnsubTitle: "Wekelijks verhaal uitgezet",
+  storyUnsubTitle: "Verhalen over voorouders uitgezet",
   storyUnsubBody:
-    "Je krijgt het wekelijkse verhaal niet meer. Je kunt het altijd weer aanzetten bij je accountinstellingen.",
+    "Je krijgt de verhalen niet meer. Je kunt ze altijd weer aanzetten bij je accountinstellingen.",
 
   aiPanelTitle: "Vraag de AI",
   aiClose: "Sluit het AI-paneel",

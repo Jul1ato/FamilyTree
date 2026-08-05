@@ -75,20 +75,28 @@ restored is not a backup.
 
 ## weekly-digest.yml
 
-Monday 08:00 UTC, plus `workflow_dispatch` (with a `dryRun` input).
-`curl`s `/api/cron/weekly-digest` with a Bearer token — that token is
-the only thing guarding a route that can email every member of every
-tree, so treat the secret like a password.
+**08:00 UTC every day**, plus `workflow_dispatch` (with a `dryRun`
+input). `curl`s `/api/cron/weekly-digest` with a Bearer token — that
+token is the only thing guarding a route that can email every member of
+every tree, so treat the secret like a password.
 
 Needs two repo secrets: `CRON_SECRET` (same value as the app's env var)
 and `DIGEST_SITE_URL` (the app origin, e.g. `https://app.stamboom.xyz`).
 
-The route is idempotent per (tree, week) via `digest_runs` (migration
-0050), so re-running inside the same week sends nothing. That is what
-makes the manual dispatch safe when a scheduled run looks like it
-failed. The job prints the route's JSON — which names every tree it
-skipped and why — even when the request fails, because that is where
-the diagnosis lives.
+Daily does not mean daily mail. Each tree's owner or admin picks its
+cadence on `/t/<id>/settings/emails` (`tree_email_settings`, migration
+0058): daily, weekly, every two weeks, monthly, or off, plus which
+member roles are addressed. The route computes that tree's most recently
+completed period and asks `digest_runs` (migration 0050) whether it has
+already been sent — so a weekly tree gets one mail and six mornings of
+`already_sent`, and the daily dispatch is what lets a tree that was
+skipped (out of time, over the run cap) be picked up the next morning
+with the same ledger key.
+
+The same idempotency makes the manual dispatch safe when a scheduled run
+looks like it failed. The job prints the route's JSON — which names
+every tree, its cadence, its window, and why it was skipped — even when
+the request fails, because that is where the diagnosis lives.
 
 ## weekly-story.yml
 
@@ -101,11 +109,15 @@ Reuses `CRON_SECRET` and `DIGEST_SITE_URL` — nothing new to provision on
 GitHub — but the app additionally needs `ANTHROPIC_API_KEY` set, and the
 route refuses to run (loud 500, naming the variable) without it.
 
-A different day from the digest on purpose: Resend's free tier is ~100
-mails a day, and the two mailings should never compete for it.
-Idempotent per (tree, week) via `story_runs` (migration 0057), which
-also records which person was written about so later weeks rotate away
-from them.
+Cadence is per tree here too — weekly, every two weeks, monthly or off,
+but no daily: one story is one model call per tree per locale. Still
+dispatched weekly rather than daily for the same reason. Idempotent per
+(tree, period) via `story_runs` (migration 0057), which also records who
+was written about so later periods rotate away from them.
+
+Kept at a different time of day from the digest on purpose: Resend's
+free tier is ~100 mails a day, and the two mailings should never compete
+for it.
 
 `dryRun=1` generates the story and returns the rendered HTML in
 `sampleHtml` without sending anything or writing a ledger row — the way

@@ -198,6 +198,15 @@ export default async function TreeLayout({
               {t("navExport")}
             </Link>
           ) : null}
+          {membership.role === "owner" || membership.role === "admin" || isTreeOwner ? (
+            <Link
+              href={`/t/${treeId}/settings/emails`}
+              className="hover:text-neutral-900"
+              prefetch={true}
+            >
+              {t("navEmails")}
+            </Link>
+          ) : null}
           <Link
             href={`/t/${treeId}/health`}
             className="hover:text-neutral-900"

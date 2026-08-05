@@ -182,3 +182,37 @@ export const RelationDetailsSchema = z.object({
   endPlace:         z.string().max(200),
 });
 export type RelationDetails = z.infer<typeof RelationDetailsSchema>;
+
+// Per-tree email settings — the form on /t/<id>/settings/emails. Mirrors
+// the check constraints in migration 0058; the database is the real
+// enforcement, this is what turns a bad request into a message rather
+// than a 400 from PostgREST.
+//
+// ROLE_ENUM above is the *invitable* roles and deliberately excludes
+// 'owner' — an audience, unlike an invitation, can include them.
+export const TREE_ROLE_ENUM = z.enum(["owner", "admin", "editor", "viewer"]);
+export const DIGEST_FREQUENCY_ENUM = z.enum([
+  "off",
+  "daily",
+  "weekly",
+  "biweekly",
+  "monthly",
+]);
+// No 'daily': one story is one model call per tree per locale.
+export const STORY_FREQUENCY_ENUM = z.enum([
+  "off",
+  "weekly",
+  "biweekly",
+  "monthly",
+]);
+
+export const TreeEmailSettingsSchema = z.object({
+  digestFrequency: DIGEST_FREQUENCY_ENUM,
+  storyFrequency:  STORY_FREQUENCY_ENUM,
+  // At least one role, always. "Send this to nobody" is expressible —
+  // and visible on the page — as frequency 'off'; an empty audience
+  // would be a second, silent way to say it that still reads as "on".
+  digestRoles:     z.array(TREE_ROLE_ENUM).min(1).max(4),
+  storyRoles:      z.array(TREE_ROLE_ENUM).min(1).max(4),
+});
+export type TreeEmailSettingsInput = z.infer<typeof TreeEmailSettingsSchema>;
