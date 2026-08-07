@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
@@ -227,7 +235,7 @@ interface Props {
   onBulkHide: (personIds: string[]) => void;
 }
 
-export function PersonDrawer({
+function PersonDrawerImpl({
   treeId,
   person,
   relations,
@@ -522,6 +530,18 @@ export function PersonDrawer({
         <div className="border-t border-neutral-100 px-4 py-2">
           {/* block + py-1.5 rather than inline-block: at 11px an inline
               link is a ~15px-tall tap target on a phone. */}
+          {/* Records. One link, not two: the page decides which of its two
+              doors to open from `?personId=`, and offers the external
+              search only for somebody recorded as deceased. Putting that
+              rule in one place is what keeps a living relative's name out
+              of a third-party index. */}
+          <Link
+            href={`/t/${treeId}/records?personId=${person.id}`}
+            className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
+          >
+            {person.alive === false ? t("drawerFindRecords") : t("drawerScanRecord")}{" "}
+            <span aria-hidden>→</span>
+          </Link>
           <Link
             href={`/t/${treeId}/health/${person.id}`}
             className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
@@ -540,6 +560,15 @@ export function PersonDrawer({
     </aside>
   );
 }
+
+// Memoized AT THE SOURCE MODULE, deliberately. Both tree viewers pull the
+// drawer in through `next/dynamic`, and that wrapper component is not
+// itself memoized — wrapping at the call site would never bail out. This
+// is a ~3.2k-line subtree that re-rendered on every viewport-version bump
+// from the canvas (i.e. every frame of a pan or fling) purely because its
+// parent re-rendered. Its props are all stable references from the
+// viewer, so a shallow compare bails out on every one of those.
+export const PersonDrawer = memo(PersonDrawerImpl);
 
 // Life-events timeline. The fetch itself lives in usePersonEvents, one
 // level up, because the Death section's burial/cremation fields read

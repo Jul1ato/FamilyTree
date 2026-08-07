@@ -35,7 +35,9 @@ import { fnv1aHash, parentsKeyOf } from "./hash";
 //   • COUPLE        — partners with shared kids; horizontal between inner edges
 //   • PARTNER-THIN  — partners without shared kids; faint dashed
 //   • CROSS-GEN     — partners in different gens; diagonal
-// Long-distance partner edges (>2*SLOT_W or >1.5*ROW_H) are skipped.
+// Long-distance PARTNER-THIN and CROSS-GEN edges (>2*SLOT_W or
+// >1.5*ROW_H) are always skipped. COUPLE edges are skipped only when the
+// caller passes `maxCoupleSpanX` — see RouteOpts.
 
 export type EdgeKind =
   // Tight families (busLength ≤ LONG_BUS_THRESHOLD): one trunk + one bus
@@ -117,9 +119,44 @@ const BEND_STUB_Y = 6;
 // claimLane collision resolution. The state map is created per
 // `routeEdges` call so consecutive layouts don't bleed lane-occupancy
 // state into each other.
+export interface RouteOpts {
+  // Maximum horizontal span, in px, that a same-row family connector may
+  // cover before it is treated as spanning two disjoint parts of the
+  // canvas rather than joining a family.
+  //
+  // Default Infinity — every existing caller and every golden snapshot
+  // sees exactly the routing they saw before this option existed.
+  // computePedigreeLayoutV3 passes a real value ONLY when leftover-
+  // component packing actually placed someone (see component-packing.ts).
+  //
+  // Two hazards it defuses, both invisible to layout-lint (which checks
+  // that endpoints meet cards, not how far a line travels to get there):
+  //
+  //   1. The shared-kid `couple` branch below has no long-distance skip,
+  //      unlike `cross-gen` and `partner-thin`. Two spouses whose blood
+  //      families were packed into different blocks are still a couple
+  //      with a shared child, so a horizontal connector is emitted at
+  //      card mid-height spanning the whole gap — hundreds of thousands
+  //      of pixels of line drawn straight through every card in between.
+  //
+  //   2. A family whose two parents ended up in different blocks routes
+  //      its trunk to the MIDPOINT of the two, which can be nowhere near
+  //      either parent or any of the children. (The `long-bus-curve`
+  //      fallback that might have softened this is dead code:
+  //      LONG_BUS_THRESHOLD is Infinity.) Such families are re-routed as
+  //      single-parent, anchored on whichever parent is nearer the
+  //      children.
+  //
+  // A long bus in the ordinary case — parents in the main cone, children
+  // in a packed block — is left alone on purpose: it rides the empty
+  // inter-row band and is the only thing showing the connection.
+  maxCoupleSpanX?: number;
+}
+
 export function routeEdges(
   indexes: TreeIndexes,
-  positions: Map<string, { x: number; y: number }>
+  positions: Map<string, { x: number; y: number }>,
+  opts: RouteOpts = {}
 ): RoutedEdge[] {
   // Map<parentBottomY, Map<lane, Array<[busLeft, busRight]>>>.
   // Keying by parentBottomY (not gen) so cross-gen couples whose
@@ -152,7 +189,12 @@ export function routeEdges(
     };
     return { busY, meta };
   };
-  return routeEdgesCore(indexes, positions, computeBusY);
+  return routeEdgesCore(
+    indexes,
+    positions,
+    computeBusY,
+    opts.maxCoupleSpanX ?? Number.POSITIVE_INFINITY
+  );
 }
 
 // Mutates `occupiedByParentBottomY` by claiming a lane for the given
@@ -206,7 +248,12 @@ export function routeEdgesV4Reference(
   indexes: TreeIndexes,
   positions: Map<string, { x: number; y: number }>
 ): RoutedEdge[] {
-  return routeEdgesCore(indexes, positions, midYBus);
+  return routeEdgesCore(
+    indexes,
+    positions,
+    midYBus,
+    Number.POSITIVE_INFINITY
+  );
 }
 
 function midYBus(
@@ -251,7 +298,8 @@ type ComputeBusY = (
 function routeEdgesCore(
   indexes: TreeIndexes,
   positions: Map<string, { x: number; y: number }>,
-  computeBusY: ComputeBusY
+  computeBusY: ComputeBusY,
+  maxCoupleSpanX: number
 ): RoutedEdge[] {
   const edges: RoutedEdge[] = [];
 
@@ -295,7 +343,29 @@ function routeEdgesCore(
   }
   const families: FamilyRouting[] = [];
 
-  for (const { parents, children } of byParents.values()) {
+  for (const { parents: parentsRaw, children } of byParents.values()) {
+    // A parents-set whose two halves are further apart than
+    // maxCoupleSpanX is not a couple standing side by side — it is one
+    // parent in the main layout and one in a packed block on the far
+    // side of the canvas. Routing from their midpoint would put the
+    // trunk in empty space between the two. Re-route as single-parent,
+    // anchored on whichever parent is nearer the children's centre, so
+    // the bus still lands on the family it belongs to.
+    let parents = parentsRaw;
+    if (parents.length === 2 && Number.isFinite(maxCoupleSpanX)) {
+      const a = positions.get(parents[0])!;
+      const b = positions.get(parents[1])!;
+      if (Math.abs(a.x - b.x) > maxCoupleSpanX) {
+        let sum = 0;
+        for (const cid of children) sum += positions.get(cid)!.x;
+        const childCenterX = sum / children.length;
+        parents =
+          Math.abs(a.x - childCenterX) <= Math.abs(b.x - childCenterX)
+            ? [parents[0]]
+            : [parents[1]];
+      }
+    }
+
     let trunkX: number;
     let parentBottomY: number;
     if (parents.length === 1) {
@@ -332,7 +402,9 @@ function routeEdgesCore(
     const busRight = Math.max(trunkX, ...childCenters);
     const busLength = busRight - busLeft;
 
-    const familyKey = parentsKeyOf(parents);
+    // Identity is the REAL parents-set, not the re-routed one, so hover
+    // grouping and the couple connector agree on which family this is.
+    const familyKey = parentsKeyOf(parentsRaw);
 
     if (busLength > LONG_BUS_THRESHOLD) {
       // Wide family: emit one asymmetric Bezier per child instead of
@@ -548,6 +620,12 @@ function routeEdgesCore(
         if (longDistance) continue;
         edges.push({ kind: "cross-gen", points: [ax, ay, bx, by], ended, endedYear });
       } else if (sharedKidPair.has(k)) {
+        // The one branch that historically had NO long-distance skip.
+        // Harmless while every card is in one connected layout; once
+        // leftover components are packed off to the side, a couple split
+        // across two blocks draws a full-width horizontal line at card
+        // mid-height through every card between them.
+        if (dx > maxCoupleSpanX) continue;
         const [left, right] = ax < bx ? [ap, bp] : [bp, ap];
         // Card occupies [slotX + slotPad, slotX + slotPad + CARD_W].
         // The couple connector spans the GAP between visible card edges,

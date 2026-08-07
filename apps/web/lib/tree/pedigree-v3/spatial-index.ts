@@ -24,6 +24,18 @@ export interface GridIndex {
 }
 
 const DEFAULT_CELL_SIZE = 512;
+// Upper bound on allocated cell arrays (~262k empty arrays ≈ a few MB).
+// Reached only on layouts far wider than any real tree; the escape hatch
+// is a coarser cell, never a truncated index.
+const MAX_GRID_CELLS = 1 << 18;
+// Stop growing here regardless — past this a "cell" is bigger than any
+// viewport and the index stops earning its keep.
+const MAX_CELL_SIZE = 1 << 22;
+
+const gridCols = (bboxW: number, slotPad: number, cellSize: number) =>
+  Math.max(1, Math.ceil((bboxW + slotPad * 2) / cellSize));
+const gridRows = (bboxH: number, cardH: number, cellSize: number) =>
+  Math.max(1, Math.ceil((bboxH + cardH) / cellSize));
 
 export function buildGridIndex(
   nodes: Map<string, { x: number; y: number }>,
@@ -35,10 +47,25 @@ export function buildGridIndex(
   cellSize: number = DEFAULT_CELL_SIZE,
 ): GridIndex {
   // Origin at (0, 0) — the layout's bbox is already normalised there by
-  // computePedigreeLayoutV3 (see index.ts:313-324). If that ever changes
-  // we'd want to seed originX/Y from the actual bbox.x/y.
-  const cols = Math.max(1, Math.ceil((bboxW + slotPad * 2) / cellSize));
-  const rows = Math.max(1, Math.ceil((bboxH + cardH) / cellSize));
+  // computePedigreeLayoutV3's node-build pass. If that ever changes we'd
+  // want to seed originX/Y from the actual bbox.x/y.
+  //
+  // The cell grid is allocated eagerly as cols × rows empty arrays, so a
+  // very wide bbox costs memory even where there is nothing to index.
+  // Leftover-component packing makes that reachable: a 13k tree with a
+  // thousand disconnected branches lays them out left to right and can
+  // run to seven figures of width. Grow the cell size until the grid is
+  // bounded — coarser cells only mean the caller's precise rect test
+  // rejects a few more candidates, which it does anyway.
+  let size = cellSize;
+  let cols = gridCols(bboxW, slotPad, size);
+  let rows = gridRows(bboxH, cardH, size);
+  while (cols * rows > MAX_GRID_CELLS && size < MAX_CELL_SIZE) {
+    size *= 2;
+    cols = gridCols(bboxW, slotPad, size);
+    rows = gridRows(bboxH, cardH, size);
+  }
+  cellSize = size;
   const cells: string[][] = new Array(cols * rows);
   for (let i = 0; i < cells.length; i++) cells[i] = [];
 

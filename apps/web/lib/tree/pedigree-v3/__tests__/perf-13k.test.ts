@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import { computePedigreeLayoutV3 } from "../index";
-import { largeSyntheticTree } from "./fixtures";
+import { largeMultiComponentTree, largeSyntheticTree } from "./fixtures";
 
 // M5 — performance guards at real-tree scale. The production HZB
 // import is 13,307 persons; largeSyntheticTree() builds a
@@ -73,4 +73,68 @@ test("13k-person tree lays out within budget under v5", () => {
   expect(prodLayout.lint.brokenEdges).toEqual([]);
   expect(prodLayout.lint.overlappingCards).toEqual([]);
   expect(prodLayout.lint.crossFamilyBusCollisions).toEqual([]);
+});
+
+// The same scale, but shaped like a REAL import rather than one perfect
+// pedigree: an unrelated clan, in-law parents behind a hundred
+// married-in spouses, and a handful of people with no relations at all.
+// Julian's HZB tree is this shape, and it is why "everyone" mode showed
+// 972 of 13,307 people. Two things are on trial here — that the packing
+// pass reaches EVERY one of them, and that running the placement
+// pipeline a few hundred more times still fits the same 600 ms budget.
+test("13k-person multi-component tree is laid out completely, within budget", () => {
+  const fx = largeMultiComponentTree();
+
+  computePedigreeLayoutV3(fx.indexes, {
+    focusedId: fx.focal,
+    mode: "everyone",
+    placement: "v5",
+  });
+
+  const t0 = performance.now();
+  const layout = computePedigreeLayoutV3(fx.indexes, {
+    focusedId: fx.focal,
+    mode: "everyone",
+    placement: "v5",
+  });
+  const ms = performance.now() - t0;
+
+  const withoutPacking = computePedigreeLayoutV3(fx.indexes, {
+    focusedId: fx.focal,
+    mode: "everyone",
+    placement: "v5",
+    packing: "off",
+  });
+
+  console.log(
+    `perf-13k multi-component: ${fx.personCount} persons ` +
+      `(${fx.leftoverCount} unreachable from the focal), ` +
+      `${layout.nodes.size} placed in ${ms.toFixed(1)} ms | ` +
+      `packing off: ${withoutPacking.nodes.size} placed`
+  );
+
+  // The headline. Not "most of them", not "enough of them".
+  expect(layout.nodes.size).toBe(fx.personCount);
+  const missing = [...fx.indexes.personById.keys()].filter(
+    (id) => !layout.nodes.has(id)
+  );
+  expect(missing).toEqual([]);
+  expect(ms).toBeLessThan(600);
+
+  // Negative control: without packing this fixture reproduces the
+  // production bug, so the assertion above cannot be passing for a
+  // trivial reason.
+  expect(withoutPacking.nodes.size).toBe(fx.personCount - fx.leftoverCount);
+
+  expect(layout.lint.brokenEdges).toEqual([]);
+  expect(layout.lint.overlappingCards).toEqual([]);
+  // Bus collisions are not asserted here for the same reason as above:
+  // a depth-10 ahnentafel saturates the 12-lane band by construction.
+
+  // Height stays bounded. fitToScreen's giant-width fallback fits on
+  // height on the explicit assumption that generations are bounded, so
+  // neither the packed blocks nor the trailing orphan grid may deepen
+  // the layout beyond what the connected tree already needs.
+  const connectedH = withoutPacking.bbox.h;
+  expect(layout.bbox.h).toBeLessThanOrEqual(connectedH);
 });
