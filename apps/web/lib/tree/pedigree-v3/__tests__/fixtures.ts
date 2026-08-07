@@ -36,16 +36,17 @@ interface Builder {
   build(): TreeIndexes;
 }
 
+const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => {
+  const arr = m.get(k);
+  if (arr) arr.push(v);
+  else m.set(k, [v]);
+};
+
 function builder(): Builder {
   const personById = new Map<string, TreePerson>();
   const parentsOf = new Map<string, string[]>();
   const childrenOf = new Map<string, string[]>();
   const partnersOf = new Map<string, string[]>();
-  const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => {
-    const arr = m.get(k);
-    if (arr) arr.push(v);
-    else m.set(k, [v]);
-  };
   return {
     add(id, name = id) {
       personById.set(id, person(id, name));
@@ -895,6 +896,182 @@ export function eightFamiliesOneGen(): { indexes: TreeIndexes; focal: string } {
 }
 
 // ─────────────────────────────────────────────────────────────────────
+// Leftover-component packing fixtures.
+//
+// Every fixture above this block is fully connected to its focal, which
+// is why leftover-component packing is a strict no-op on all of them
+// (the freeze guard in component-packing.test.ts asserts exactly that,
+// and it is what keeps their goldens frozen). The one pre-existing
+// exception is `eightFamiliesOneGen`, which was ALREADY eight
+// disconnected families — before packing, "everyone" mode showed 6 of
+// its 48 people and no test noticed.
+//
+// The four fixtures below each isolate one way the focal-anchored
+// classifier fails to reach someone. See component-packing.ts for why
+// each of these is unreachable in the first place.
+// ─────────────────────────────────────────────────────────────────────
+
+// A focal family, a completely unrelated family, and one person with no
+// relations at all. The plainest form of "everyone" incompleteness: two
+// GEDCOM files imported into one tree, plus a stray card.
+export function disconnectedBranches(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    // Focal family.
+    .add("PA1").add("PA2").add("FA").add("SibA")
+    .partner("PA1", "PA2")
+    .parent("FA", "PA1").parent("FA", "PA2")
+    .parent("SibA", "PA1").parent("SibA", "PA2")
+    // Unrelated family — no marriage, no blood link to the above.
+    .add("PB1").add("PB2").add("KB1").add("KB2")
+    .partner("PB1", "PB2")
+    .parent("KB1", "PB1").parent("KB1", "PB2")
+    .parent("KB2", "PB1").parent("KB2", "PB2")
+    // Nobody at all.
+    .add("Lone")
+    .build();
+  return { indexes: ix, focal: "FA" };
+}
+
+// The focal's spouse's own family. `classifyLineage` makes exactly ONE
+// spouse hop and never walks back UP from the spouse, so the spouse's
+// parents, siblings and nieces/nephews are all invisible — on a real
+// tree this is the single biggest source of missing people, because
+// every married-in person drags a whole family behind them.
+//
+// Also the fixture for the deliberate long bus: SPP1+SPP2's family has
+// one child in the main layout (SP) and one in the packed block (Sib).
+export function inLawFamily(): { indexes: TreeIndexes; focal: string } {
+  const ix = builder()
+    .add("F").add("SP")
+    .partner("F", "SP")
+    .add("SPP1").add("SPP2")
+    .partner("SPP1", "SPP2")
+    .parent("SP", "SPP1").parent("SP", "SPP2")
+    .add("Sib")
+    .parent("Sib", "SPP1").parent("Sib", "SPP2")
+    .add("Nep")
+    .parent("Nep", "Sib")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// A chain of marriages: M1–M2–M3–M4–M5. The classifier snapshots its
+// role map before adding spouses, so it reaches M2 and stops. Packing
+// reaches M3+M4 on its first pass and M5 on the second — this is the
+// fixture that proves the residual re-split loop is load-bearing and
+// not just defensive.
+export function marriageChain(): { indexes: TreeIndexes; focal: string } {
+  const ix = builder()
+    .add("M1").add("M2").add("M3").add("M4").add("M5")
+    .partner("M1", "M2")
+    .partner("M2", "M3")
+    .partner("M3", "M4")
+    .partner("M4", "M5")
+    .build();
+  return { indexes: ix, focal: "M1" };
+}
+
+// A family whose two parents end up in different blocks: S is the
+// focal's spouse (placed in the main layout), T is S's other partner
+// (a spouse-of-a-spouse, so packed), and C is their shared child. The
+// family (S, T) therefore straddles the gap — the case the
+// `maxCoupleSpanX` guard in edge-routing exists for.
+export function splitParentsAcrossBlocks(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("S").add("T").add("C")
+    .partner("F", "S")
+    .partner("S", "T")
+    .parent("C", "S").parent("C", "T")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// ── Scale fixture with leftover ──────────────────────────────────────
+// `largeSyntheticTree` plus everything the classifier cannot reach, in
+// the proportions a real import produces: one unrelated clan, in-law
+// parents behind a hundred married-in spouses, and a handful of people
+// with no recorded relations. Used by the perf guard — the packing pass
+// has to hold the same budget as the connected case.
+export function largeMultiComponentTree(): {
+  indexes: TreeIndexes;
+  focal: string;
+  personCount: number;
+  /** People the focal-anchored classifier cannot reach. */
+  leftoverCount: number;
+} {
+  const base = largeSyntheticTree();
+  const ix = base.indexes;
+  let count = base.personCount;
+  let leftoverCount = 0;
+
+  const add = (id: string): string => {
+    ix.personById.set(id, person(id, id));
+    count++;
+    leftoverCount++;
+    return id;
+  };
+  const parent = (child: string, p: string) => {
+    push(ix.parentsOf, child, p);
+    push(ix.childrenOf, p, child);
+  };
+  const partner = (a: string, b: string) => {
+    push(ix.partnersOf, a, b);
+    push(ix.partnersOf, b, a);
+  };
+
+  // (1) An unrelated clan, ~194 people over four generations.
+  add("Z0A");
+  add("Z0B");
+  partner("Z0A", "Z0B");
+  for (let i = 0; i < 6; i++) {
+    const kid = add(`Z1_${i}`);
+    parent(kid, "Z0A");
+    parent(kid, "Z0B");
+    const sp = add(`ZS1_${i}`);
+    partner(kid, sp);
+    for (let j = 0; j < 6; j++) {
+      const g = add(`Z2_${i}_${j}`);
+      parent(g, kid);
+      parent(g, sp);
+      const gsp = add(`ZS2_${i}_${j}`);
+      partner(g, gsp);
+      for (let k = 0; k < 3; k++) {
+        const gg = add(`Z3_${i}_${j}_${k}`);
+        parent(gg, g);
+        parent(gg, gsp);
+      }
+    }
+  }
+
+  // (2) In-law parents behind 100 of the tree's married-in spouses.
+  // Each pair is its own tiny component that attaches one row above an
+  // already-placed person.
+  for (let k = 2; k <= 200; k += 2) {
+    const a = add(`IP${k}A`);
+    const b = add(`IP${k}B`);
+    partner(a, b);
+    parent(`SS${k}`, a);
+    parent(`SS${k}`, b);
+  }
+
+  // (3) People with no recorded relations — the trailing grid.
+  for (let i = 0; i < 50; i++) add(`Lone${i}`);
+
+  return {
+    indexes: ix,
+    focal: base.focal,
+    personCount: count,
+    leftoverCount,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────
 // THE fixture registry (V5.1 M0a).
 //
 // Before this existed, every suite kept its own hand-written fixture
@@ -920,6 +1097,9 @@ export type FixtureMake = () => { indexes: TreeIndexes; focal: string };
 //   determinism  — placement-v5.test.ts repeat-run equality
 //   render       — scripts/render-fixtures.ts
 //   diagCanary   — placement-v5.test.ts Step-7 fallback canary
+//   packingNoop  — component-packing.test.ts freeze guard: "everyone"
+//                  mode leaves nothing for the packing pass to do, so
+//                  this fixture's goldens can never move because of it
 export type FixtureGroup =
   | "snapshot"
   | "pipeline"
@@ -927,7 +1107,8 @@ export type FixtureGroup =
   | "atomicity"
   | "determinism"
   | "render"
-  | "diagCanary";
+  | "diagCanary"
+  | "packingNoop";
 
 export interface FixtureEntry {
   name: string;
@@ -939,6 +1120,8 @@ export interface FixtureEntry {
 const CYCLE_EXCLUSION =
   "corrupted gen map stacks both cards on one slot under BOTH engines, " +
   "by design relying on the pipeline's resolveCollisions pass";
+
+const PACKING_FIXTURE = "exists to exercise leftover-component packing";
 
 export const FIXTURE_REGISTRY: FixtureEntry[] = [
   { name: "nuclearFamily", make: nuclearFamily },
@@ -959,7 +1142,16 @@ export const FIXTURE_REGISTRY: FixtureEntry[] = [
   { name: "focalWithTwoSiblings", make: focalWithTwoSiblings },
   { name: "widePaternalSide", make: widePaternalSide },
   { name: "orphanStackBetweenFamilies", make: orphanStackBetweenFamilies },
-  { name: "eightFamiliesOneGen", make: eightFamiliesOneGen },
+  {
+    name: "eightFamiliesOneGen",
+    make: eightFamiliesOneGen,
+    exclude: {
+      packingNoop:
+        "eight genuinely disconnected families — this fixture always " +
+        "had leftover, and before leftover-component packing 'everyone' " +
+        "mode showed 6 of its 48 people",
+    },
+  },
 
   // ── V5.1 spouse-bearing shapes ────────────────────────────────────
   { name: "descendantWithSpouse", make: descendantWithSpouse },
@@ -1004,6 +1196,32 @@ export const FIXTURE_REGISTRY: FixtureEntry[] = [
         "this fixture IS the adversarial Step-7 leftover — it has its " +
         "own test asserting fallbackSpouseIds === ['Sp']",
     },
+  },
+
+  // ── Leftover-component packing shapes ─────────────────────────────
+  // All four exist BECAUSE they have leftover, so all four opt out of
+  // the packingNoop freeze guard. They stay enrolled everywhere else:
+  // the packed blocks still have to land on the half-slot grid, keep
+  // couples atomic, lint clean and render deterministically.
+  {
+    name: "disconnectedBranches",
+    make: disconnectedBranches,
+    exclude: { packingNoop: PACKING_FIXTURE },
+  },
+  {
+    name: "inLawFamily",
+    make: inLawFamily,
+    exclude: { packingNoop: PACKING_FIXTURE },
+  },
+  {
+    name: "marriageChain",
+    make: marriageChain,
+    exclude: { packingNoop: PACKING_FIXTURE },
+  },
+  {
+    name: "splitParentsAcrossBlocks",
+    make: splitParentsAcrossBlocks,
+    exclude: { packingNoop: PACKING_FIXTURE },
   },
 ];
 

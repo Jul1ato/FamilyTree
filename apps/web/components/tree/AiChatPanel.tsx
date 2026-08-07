@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
 import type { TranslationFn } from "@/lib/i18n/translations";
 import type { TreePerson } from "@/lib/tree/types";
@@ -69,7 +69,7 @@ interface ProposalState {
 
 let nextId = 1;
 
-export function AiChatPanel({
+function AiChatPanelImpl({
   treeId,
   focusedPersonId,
   persons,
@@ -350,6 +350,13 @@ export function AiChatPanel({
     </aside>
   );
 }
+
+// Memoized at the source module for the same reason as PersonDrawer:
+// FamilyTreeViewerV6 renders this through a `next/dynamic` wrapper, so a
+// memo at the call site would never bail. The panel holds a live chat
+// transcript and re-mounting/re-rendering it on every canvas pan frame is
+// pure waste.
+export const AiChatPanel = memo(AiChatPanelImpl);
 
 function ProposalCard({
   state,

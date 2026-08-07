@@ -25,6 +25,7 @@ import {
   computePedigreeLayoutV3,
   SLOT,
   type FilterMode,
+  type PackingMode,
   type PedigreeV3Layout,
   type PlacementVersion,
 } from "./pedigree-v3";
@@ -44,6 +45,9 @@ type InMsg =
       // Optional placement-algorithm override (V5 rollout A/B);
       // omitted → pipeline default.
       placement?: PlacementVersion;
+      // Optional leftover-component packing override ("everyone" mode
+      // only); omitted → pipeline default ("on").
+      packing?: PackingMode;
     }
   | { type: "lineage"; id: number; focusedId: string };
 
@@ -94,6 +98,7 @@ self.addEventListener("message", (ev: MessageEvent<InMsg>) => {
       gensUp: msg.gensUp,
       gensDown: msg.gensDown,
       placement: msg.placement,
+      packing: msg.packing,
     });
     // Build a grid spatial index in the same worker tick so the main
     // thread never sees the O(nodes) build cost. Cell size 512 px is

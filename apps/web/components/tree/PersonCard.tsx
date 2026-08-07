@@ -6,10 +6,11 @@ import { avatarPublicUrl } from "@/lib/tree/avatar-url";
 import { yearOf } from "@/lib/date";
 
 // Positioning and hover effects live on the wrapper div in
-// FamilyTreeViewer so each card has a real layout box that
-// `content-visibility: auto` can cull on. Scale-on-hover must also be
-// on the wrapper because content-visibility implies paint containment
-// at the card level.
+// FamilyTreeViewer so each card has a real layout box of its own.
+// (That wrapper used to carry `content-visibility: auto`; it no longer
+// does — its relevancy check lagged the composited pan transform by a
+// frame and blanked cards mid-drag. Culling is done in JS instead. The
+// split is still the right shape, so it stays.)
 
 interface Props {
   person: TreePerson;

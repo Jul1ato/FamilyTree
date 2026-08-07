@@ -42,7 +42,6 @@ interface LayoutState {
   layoutMs: number;
   canvasW: number;
   canvasH: number;
-  gens: number;
 }
 
 const MIN_SCALE = 0.02;
@@ -63,6 +62,11 @@ export default function PedigreeV2DebugPage() {
     placementParam === "v4" || placementParam === "v5"
       ? placementParam
       : undefined;
+  // ?packing=on|off — mirrors the V6 viewer's kill switch for
+  // leftover-component packing in "everyone" mode.
+  const packingParam = searchParams?.get("packing");
+  const packing =
+    packingParam === "on" || packingParam === "off" ? packingParam : undefined;
   const [base, setBase] = useState<BaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Default to extended-family view so the focal-anchored algorithm has
@@ -183,24 +187,16 @@ export default function PedigreeV2DebugPage() {
       focusedId,
       mode,
       placement,
+      packing,
     });
     const t1 = performance.now();
-    const gens =
-      layout.nodes.size === 0
-        ? 0
-        : 1 +
-          Array.from(layout.nodes.values()).reduce(
-            (m, n) => Math.max(m, n.gen),
-            0
-          );
     return {
       layout,
       layoutMs: t1 - t0,
       canvasW: Math.round(layout.bbox.w + SLOT.SLOT_W * 2),
       canvasH: Math.round(layout.bbox.h + SLOT.ROW_H * 2),
-      gens,
     };
-  }, [base, focusedId, mode, placement]);
+  }, [base, focusedId, mode, placement, packing]);
 
   // Fit-to-screen
   const fitToScreen = useCallback(() => {
@@ -524,7 +520,7 @@ export default function PedigreeV2DebugPage() {
         <span>
           rendered:{" "}
           <strong>{layoutState.layout.nodes.size.toLocaleString()}</strong>{" "}
-          persons · {layoutState.gens} gens ·{" "}
+          persons · {layoutState.layout.genSpan} gens ·{" "}
           {layoutState.layout.edges.length.toLocaleString()} edges ·{" "}
           <span
             className={
@@ -719,8 +715,10 @@ export default function PedigreeV2DebugPage() {
                   top: n.y,
                   width: SLOT.CARD_W,
                   height: SLOT.CARD_H,
-                  contentVisibility: "auto",
-                  containIntrinsicSize: `${SLOT.CARD_W}px ${SLOT.CARD_H}px`,
+                  // No content-visibility here — see the note on
+                  // FULL_CARD_BASE_STYLE in FamilyTreeViewerV6.tsx: the
+                  // relevancy check lags the composited pan transform by
+                  // a frame and blanks cards as they scroll in.
                 }}
               >
                 <PersonCard

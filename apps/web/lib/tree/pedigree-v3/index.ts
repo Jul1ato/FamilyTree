@@ -6,12 +6,19 @@ import { placeV5 } from "./placement-v5";
 import { routeEdges, type RoutedEdge } from "./edge-routing";
 import { resolveCollisions } from "./collision-resolution";
 import { lintLayout, type LintReport } from "./layout-lint";
+import {
+  placeLeftoverComponents,
+  resolvePacking,
+  FAR_COUPLE_SPAN_X,
+  type PackingMode,
+} from "./component-packing";
 
 export { lintLayout, type LintReport };
 
 export { SLOT } from "./types";
 export type { LineageRole, Side } from "./types";
 export type { RoutedEdge, EdgeKind } from "./edge-routing";
+export { resolvePacking, type PackingMode } from "./component-packing";
 
 // Filter modes.
 // "production" replicates the framework wrapper's three-pass BFS
@@ -28,6 +35,15 @@ export interface PedigreeV3Layout {
   nodes: Map<string, { x: number; y: number; gen: number }>;
   edges: RoutedEdge[];
   bbox: { x: number; y: number; w: number; h: number };
+  // Generation span of the laid-out set. gens are SIGNED (focal 0,
+  // ancestors negative, descendants positive), so the number of
+  // generations on screen is maxGen - minGen + 1 — NOT max+1. Computed
+  // here once because every consumer that tried to derive it from
+  // `nodes` seeded a max-reduce at 0 and silently discarded every
+  // ancestor row (the "7 generations" bug).
+  minGen: number;
+  maxGen: number;
+  genSpan: number;
   // Counts for sidebar UI; cheap to surface here.
   counts: { everyone: number; extended: number; strictLineage: number };
   lint: LintReport;
@@ -67,6 +83,10 @@ export interface ComputeOpts {
   gensUp?: number;
   gensDown?: number;
   placement?: PlacementVersion;
+  // Only meaningful when mode === "everyone". "off" restores the
+  // pre-completeness-fix behaviour, where anyone the focal-anchored
+  // classifier could not reach was silently absent from the layout.
+  packing?: PackingMode;
 }
 
 export function computeRelatedSet(
@@ -247,6 +267,9 @@ const EMPTY: PedigreeV3Layout = {
   nodes: new Map(),
   edges: [],
   bbox: { x: 0, y: 0, w: 0, h: 0 },
+  minGen: 0,
+  maxGen: 0,
+  genSpan: 0,
   counts: { everyone: 0, extended: 0, strictLineage: 0 },
   lint: {
     brokenEdges: [],
@@ -264,12 +287,18 @@ export function computePedigreeLayoutV3(
   const focusedId = opts.focusedId ?? null;
   const mode = opts.mode ?? "everyone";
 
-  // V3's focal-anchored algorithm REQUIRES a focal person. For the
-  // unfocused/everyone case without a focal, we fall back to picking
-  // the first person in the tree and laying out their extended
-  // family. This is a reasonable behavior since rendering 13k people
-  // across multiple unconnected components in one canvas isn't really
-  // a "tree visualization" anyway.
+  // V3's focal-anchored algorithm REQUIRES a focal person: it is what
+  // anchors generations and lineage roles. For the unfocused case we
+  // pick the first person in the tree as the anchor.
+  //
+  // The anchor bounds what the CLASSIFIER can reach, not what the layout
+  // contains. In "everyone" mode the leftover-component pass below picks
+  // up every person the focal-anchored walk could not reach — separate
+  // branches, in-law families, spouse-of-spouse chains — and lays each
+  // out with the same pipeline, anchored on its own local focal. (This
+  // comment used to argue that 13k people across unconnected components
+  // "isn't really a tree visualization"; that was a rationalisation of a
+  // bug. The filter's own description promises those branches.)
   let actualFocal = focusedId;
   if (actualFocal === null) {
     const first = indexes.personById.keys().next().value;
@@ -296,6 +325,23 @@ export function computePedigreeLayoutV3(
       ? placeV5(indexes, allowed, gen, roles, actualFocal)
       : placeV4(indexes, allowed, gen, roles, actualFocal);
 
+  // "Everyone" completeness. Both placers only place people the
+  // focal-anchored classifier gave a role to; in every other mode that
+  // IS the requested set, but "everyone" means everyone. Pack whatever
+  // is left into blocks to the right of the main layout — see
+  // component-packing.ts. Strict no-op when nothing is left over, which
+  // is what keeps the golden snapshots frozen.
+  let packedCount = 0;
+  if (mode === "everyone" && resolvePacking(opts.packing) === "on") {
+    packedCount = placeLeftoverComponents(
+      indexes,
+      allowed,
+      gen,
+      positions,
+      placement
+    ).placedCount;
+  }
+
   // Belt-and-suspenders collision pass (V4 should produce no
   // overlaps but defend against edge cases on real data).
   const coupledPairs = new Set<string>();
@@ -308,7 +354,15 @@ export function computePedigreeLayoutV3(
   }
   resolveCollisions(positions, coupledPairs);
 
-  const edges = routeEdges(indexes, positions);
+  // The span guard is only armed when packing actually moved someone.
+  // With no packed blocks there are no cross-canvas couples to defuse,
+  // and passing a finite threshold would be a behaviour change on every
+  // existing layout (and every golden snapshot).
+  const edges = routeEdges(
+    indexes,
+    positions,
+    packedCount > 0 ? { maxCoupleSpanX: FAR_COUPLE_SPAN_X } : {}
+  );
 
   // Build node map with x, y, gen. Compute raw bbox.
   const nodes = new Map<string, { x: number; y: number; gen: number }>();
@@ -316,6 +370,8 @@ export function computePedigreeLayoutV3(
   let maxX = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
+  let minGen = Infinity;
+  let maxGen = -Infinity;
   for (const [id, p] of positions) {
     const g = gen.get(id) ?? 0;
     nodes.set(id, { x: p.x, y: p.y, gen: g });
@@ -323,6 +379,8 @@ export function computePedigreeLayoutV3(
     if (p.x > maxX) maxX = p.x;
     if (p.y < minY) minY = p.y;
     if (p.y > maxY) maxY = p.y;
+    if (g < minGen) minGen = g;
+    if (g > maxGen) maxGen = g;
   }
 
   // Lint runs against the unshifted positions/edges — pure geometric
@@ -368,6 +426,7 @@ export function computePedigreeLayoutV3(
         : indexes.personById.size,
   };
 
+  const empty = nodes.size === 0;
   return {
     nodes,
     edges,
@@ -377,6 +436,9 @@ export function computePedigreeLayoutV3(
       w: maxX === -Infinity ? 0 : maxX - minX,
       h: maxY === -Infinity ? 0 : maxY - minY,
     },
+    minGen: empty ? 0 : minGen,
+    maxGen: empty ? 0 : maxGen,
+    genSpan: empty ? 0 : maxGen - minGen + 1,
     counts,
     lint,
   };

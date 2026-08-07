@@ -26,6 +26,9 @@ export interface LintReport {
 const HALF_CARD = SLOT.SLOT_W / 2;
 const TOLERANCE = 0; // px — after integer-rounding pass, no slack
 const STITCH = 1;
+// Cap on reported cross-family bus collisions. See the scan below for
+// why an uncapped report is both useless and quadratic.
+const MAX_BUS_COLLISION_REPORTS = 2000;
 
 export function lintLayout(
   positions: Map<string, { x: number; y: number }>,
@@ -297,7 +300,15 @@ export function lintLayout(
     if (arr) arr.push(bus);
     else busesByY.set(bus.y, [bus]);
   }
-  for (const [y, group] of busesByY) {
+  // The pair scan is O(k²) within a y-bucket, and it REPORTS O(k²) too:
+  // a saturated lane on a dense row already produced ~56k pairs in
+  // everyone mode before leftover-component packing existed, and packing
+  // puts many more families on the same rows. Past the first few
+  // thousand the report tells a reader nothing they don't already know
+  // ("this row's lanes are saturated"), so cap it and stop scanning —
+  // the cap bounds the work, not just the array. Every fixture reports
+  // 0 here, so no golden is affected.
+  outer: for (const [y, group] of busesByY) {
     for (let i = 0; i < group.length; i++) {
       for (let j = i + 1; j < group.length; j++) {
         const a = group[i];
@@ -308,6 +319,9 @@ export function lintLayout(
             aRange: [a.left, a.right],
             bRange: [b.left, b.right],
           });
+          if (crossFamilyBusCollisions.length >= MAX_BUS_COLLISION_REPORTS) {
+            break outer;
+          }
         }
       }
     }
