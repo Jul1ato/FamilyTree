@@ -27,6 +27,18 @@ on:
         description: "Render and report without sending anything"
         type: boolean
         default: false
+      tree:
+        description: "Manual recovery only: tree UUID to target (required with since/until)"
+        type: string
+        default: ""
+      since:
+        description: "Manual recovery only: ISO window start — requires tree + until"
+        type: string
+        default: ""
+      until:
+        description: "Manual recovery only: ISO window end — requires tree + since"
+        type: string
+        default: ""
 
 jobs:
   send:
@@ -35,8 +47,15 @@ jobs:
       - name: Trigger the digest run
         run: |
           url="${DIGEST_SITE_URL}/api/cron/weekly-digest"
+          sep="?"
           if [ "${DRY_RUN}" = "true" ]; then
-            url="${url}?dryRun=1"
+            url="${url}${sep}dryRun=1"; sep="&"
+          fi
+          if [ -n "${TREE}" ]; then
+            url="${url}${sep}tree=${TREE}"; sep="&"
+          fi
+          if [ -n "${SINCE}" ] && [ -n "${UNTIL}" ]; then
+            url="${url}${sep}since=${SINCE}&until=${UNTIL}"
           fi
           # No --fail: it hides the error body, which is where the route
           # says WHICH env var is missing. The status is checked below
@@ -73,3 +92,6 @@ jobs:
           DIGEST_SITE_URL: ${{ secrets.DIGEST_SITE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           DRY_RUN: ${{ inputs.dryRun }}
+          TREE: ${{ inputs.tree }}
+          SINCE: ${{ inputs.since }}
+          UNTIL: ${{ inputs.until }}
