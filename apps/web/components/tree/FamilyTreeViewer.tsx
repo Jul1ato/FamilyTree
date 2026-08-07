@@ -13,6 +13,7 @@ import {
 import dynamic from "next/dynamic";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
+import { withCreatedPerson } from "@/lib/tree/created-person";
 import { CARD_DIMENSIONS, type TreeLayout } from "@/lib/tree/layout";
 import type { OutMsg as LayoutWorkerOut } from "@/lib/tree/layout.worker";
 import {
@@ -386,6 +387,23 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
             ...add,
           ],
         };
+        schedulePayloadWrite(treeId, next);
+        return next;
+      });
+    },
+    [treeId]
+  );
+
+  // A person created in the drawer isn't in `localPayload` — it was
+  // fetched before they existed, and a focus change here is a pushState
+  // too, so nothing refetches. Same patch as V6; see
+  // lib/tree/created-person.ts for why this matters.
+  const addCreatedPerson = useCallback(
+    (person: TreePerson, relations: TreeRelation[]) => {
+      setLocalPayload((prev) => {
+        if (!prev) return prev;
+        const next = withCreatedPerson(prev, person, relations);
+        if (next === prev) return prev;
         schedulePayloadWrite(treeId, next);
         return next;
       });
@@ -1459,6 +1477,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
           onClose={() => startViewTransition(() => setDrawerOpen(false))}
           onPatchPerson={patchPerson}
           onPatchRelations={patchRelations}
+          onPersonCreated={addCreatedPerson}
           onBulkHide={onBulkHide}
         />
       ) : null}

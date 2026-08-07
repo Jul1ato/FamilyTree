@@ -1726,8 +1726,22 @@ export async function updateRelationDetails(
 // transactions. If the link step fails we best-effort delete the
 // orphan person to keep the tree clean.
 
+// What the caller needs to show the new person immediately, straight
+// from the inserted row rather than re-derived on the client. The name
+// split below is the server's business, and `updatedAt` is the
+// optimistic-lock token the drawer's edit form will send back on the
+// first save — a guessed value there costs a lost edit.
+export type CreatedPerson = {
+  id: string;
+  name: string;
+  firstName: string;
+  surname: string;
+  gender: "M" | "V" | "X";
+  updatedAt: string;
+};
+
 export type CreateAndLinkResult =
-  | { ok: true; newPersonId: string }
+  | { ok: true; newPersonId: string; person: CreatedPerson }
   | {
       ok: false;
       error:
@@ -1778,7 +1792,7 @@ export async function createPersonAndLink(
       gender: newPerson.gender,
       is_placeholder: false,
     })
-    .select("id")
+    .select("id, name, first_name, surname, gender, updated_at")
     .single();
 
   if (insertErr) {
@@ -1819,7 +1833,25 @@ export async function createPersonAndLink(
   }
 
   revalidateTag(`dashboard:${treeId}`);
-  return { ok: true, newPersonId };
+  const row = created as unknown as {
+    name: string | null;
+    first_name: string | null;
+    surname: string | null;
+    gender: string | null;
+    updated_at: string | null;
+  };
+  return {
+    ok: true,
+    newPersonId,
+    person: {
+      id: newPersonId,
+      name: row.name ?? name,
+      firstName: row.first_name ?? firstName,
+      surname: row.surname ?? surname,
+      gender: (row.gender as "M" | "V" | "X" | null) ?? newPerson.gender,
+      updatedAt: row.updated_at ?? "",
+    },
+  };
 }
 
 // ─── Person avatar ─────────────────────────────────────────────────────
