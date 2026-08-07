@@ -6,6 +6,21 @@
 // client module can only be imported as a type; sharing it properly means
 // it lives here, where both graphs can reach it.
 
+/**
+ * Where a deleted person actually is now.
+ *
+ * A "deleted" row in the log says nothing about whether the person is
+ * still recoverable — the trash entry may have been purged, restored, or
+ * (before the deletePerson fix) never written at all. The feed resolves
+ * this per person and renders the answer instead of assuming one.
+ *
+ *   trash     — an unrestored deletion_audit entry is waiting
+ *   restored  — the person is back in the tree under the same id
+ *   gone      — no entry, no person: unrecoverable
+ *   unknown   — the lookup failed; say nothing rather than guess
+ */
+export type DeletedPersonState = "trash" | "restored" | "gone" | "unknown";
+
 /** One row of list_tree_changes (0047) / list_tree_changes_for_digest (0049). */
 export interface ChangeRow {
   id: string;

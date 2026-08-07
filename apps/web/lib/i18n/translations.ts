@@ -892,6 +892,8 @@ const en = {
   changesMedicalRedacted:
     "The details of medical records are deliberately kept out of the history.",
   changesDeletedRestoreHint: "Find it in the trash",
+  changesDeletedRestored: "Restored to the tree",
+  changesDeletedPermanently: "Permanently deleted — not in the trash",
   changesToday: "Today",
   changesYesterday: "Yesterday",
   // Undo. Deliberately "put back" rather than "revert": the audience is
@@ -1911,6 +1913,8 @@ const nl: TranslationDict = {
   changesMedicalRedacted:
     "De inhoud van medische gegevens wordt bewust buiten de geschiedenis gehouden.",
   changesDeletedRestoreHint: "Te vinden in de prullenbak",
+  changesDeletedRestored: "Teruggezet in de stamboom",
+  changesDeletedPermanently: "Definitief verwijderd — niet in de prullenbak",
   changesToday: "Vandaag",
   changesYesterday: "Gisteren",
   changesRevert: "Deze wijziging ongedaan maken",

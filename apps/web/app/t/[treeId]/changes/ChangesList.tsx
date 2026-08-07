@@ -10,7 +10,7 @@ import {
 } from "@/lib/changes/field-labels";
 import { actorName, sentenceLabel, sentenceTemplate } from "@/lib/changes/sentence";
 import { revertibleKeys } from "@/lib/changes/revert";
-import type { ChangeRow } from "@/lib/changes/types";
+import type { ChangeRow, DeletedPersonState } from "@/lib/changes/types";
 import { RevertButton } from "./RevertButton";
 
 export function ChangesList({
@@ -19,6 +19,7 @@ export function ChangesList({
   personId,
   isFirstPage,
   canWrite,
+  deletedState,
 }: {
   treeId: string;
   rows: ChangeRow[];
@@ -27,6 +28,12 @@ export function ChangesList({
   isFirstPage: boolean;
   /** Owner/admin/editor — decides whether rows offer a Revert button. */
   canWrite: boolean;
+  /**
+   * Where each deleted person actually is now, keyed by person id. The
+   * delete rows used to promise the trash without ever looking; this is
+   * the looking.
+   */
+  deletedState: Record<string, DeletedPersonState>;
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -88,7 +95,13 @@ export function ChangesList({
                     </p>
                     <Timestamp iso={row.created_at} />
                   </div>
-                  <Details row={row} treeId={treeId} />
+                  <Details
+                    row={row}
+                    treeId={treeId}
+                    deletedState={
+                      row.person_id ? deletedState[row.person_id] : undefined
+                    }
+                  />
                   <RowActions row={row} treeId={treeId} canWrite={canWrite} />
                 </div>
               </li>
@@ -196,7 +209,15 @@ function PersonRef({
 
 // ─── Detail block under the sentence ──────────────────────────────────
 
-function Details({ row, treeId }: { row: ChangeRow; treeId: string }) {
+function Details({
+  row,
+  treeId,
+  deletedState,
+}: {
+  row: ChangeRow;
+  treeId: string;
+  deletedState?: DeletedPersonState;
+}) {
   const t = useT();
 
   if (row.is_sensitive) {
@@ -208,15 +229,43 @@ function Details({ row, treeId }: { row: ChangeRow; treeId: string }) {
   }
 
   if (row.entity_type === "person" && row.action === "delete") {
-    return (
-      <Link
-        href={`/t/${treeId}/trash`}
-        className="mt-1 inline-block text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-800"
-      >
-        {t("changesDeletedRestoreHint")}{" "}
-        <span aria-hidden>→</span>
-      </Link>
-    );
+    // Only a trash entry that is actually there earns a link to it.
+    // "restored" and "gone" get plain text, and an unknown state gets
+    // nothing — silence beats a promise the trash can't keep.
+    if (deletedState === "trash") {
+      return (
+        <Link
+          href={`/t/${treeId}/trash`}
+          className="mt-1 inline-block text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-800"
+        >
+          {t("changesDeletedRestoreHint")}{" "}
+          <span aria-hidden>→</span>
+        </Link>
+      );
+    }
+    if (deletedState === "restored") {
+      // The id is only in `deletedState` at all because a `persons` read
+      // under the caller's own RLS returned it, so this link cannot
+      // point somewhere they may not go.
+      return row.person_id ? (
+        <Link
+          href={`/t/${treeId}/tree-v6/${row.person_id}`}
+          className="mt-1 inline-block text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-800"
+        >
+          {t("changesDeletedRestored")} <span aria-hidden>→</span>
+        </Link>
+      ) : (
+        <p className="mt-1 text-xs text-neutral-500">{t("changesDeletedRestored")}</p>
+      );
+    }
+    if (deletedState === "gone") {
+      return (
+        <p className="mt-1 text-xs text-neutral-500">
+          {t("changesDeletedPermanently")}
+        </p>
+      );
+    }
+    return null;
   }
 
   if (row.entity_type === "tree" && row.action === "import") {
