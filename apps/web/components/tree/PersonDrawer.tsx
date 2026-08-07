@@ -14,6 +14,7 @@ import {
   type TreeIndexes,
 } from "@/lib/tree/indexes";
 import { computeFamilyToHide } from "@/lib/tree/hide-family";
+import { createdRelationTuple, createdTreePerson } from "@/lib/tree/created-person";
 import { formatDateEuropean, yearOf } from "@/lib/date";
 import {
   addRelation,
@@ -213,6 +214,12 @@ interface Props {
   onClose: () => void;
   onPatchPerson: (updated: TreePerson) => void;
   onPatchRelations: (add: TreeRelation[], remove: TreeRelation[]) => void;
+  // Adds a person the drawer just created to the local payload, with the
+  // edge that was written alongside them. Separate from onPatchPerson,
+  // which updates someone the canvas already knows about — a created
+  // person is in no payload yet, so a map-over-existing patch would
+  // silently drop them and the tree would look unchanged.
+  onPersonCreated: (person: TreePerson, relations: TreeRelation[]) => void;
   // Removes the given person ids from the local payload after a bulk
   // hide succeeds, so the tree updates without a full reload. FamilyTreeViewer
   // chooses between "filter out" (when showHidden is off) and "mark hidden"
@@ -231,6 +238,7 @@ export function PersonDrawer({
   onClose,
   onPatchPerson,
   onPatchRelations,
+  onPersonCreated,
   onBulkHide,
 }: Props) {
   const t = useT();
@@ -498,6 +506,7 @@ export function PersonDrawer({
           indexes={indexes}
           onFocus={onFocus}
           onPatchRelations={onPatchRelations}
+          onPersonCreated={onPersonCreated}
           editing={editing}
           onSaved={() => setJustSaved(true)}
         />
@@ -2392,6 +2401,7 @@ function RelationsSection({
   indexes,
   onFocus,
   onPatchRelations,
+  onPersonCreated,
   editing,
   onSaved,
 }: {
@@ -2402,12 +2412,12 @@ function RelationsSection({
   indexes: TreeIndexes;
   onFocus: (id: string) => void;
   onPatchRelations: (add: TreeRelation[], remove: TreeRelation[]) => void;
+  onPersonCreated: (person: TreePerson, relations: TreeRelation[]) => void;
   // Drawer-wide edit mode, replacing this section's own Edit/Done
   // toggle — one switch for the whole panel.
   editing: boolean;
   onSaved: () => void;
 }) {
-  const router = useRouter();
   const t = useT();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -2504,8 +2514,15 @@ function RelationsSection({
       setError(null);
       const result = await createPersonAndLink(treeId, person.id, role, { name, gender });
       if (!result.ok) { setError(result.message); return; }
-      // The new person isn't in localPayload yet — refresh to get it.
-      router.refresh();
+      // The new person exists in the database but in no payload the
+      // canvas is holding, and nothing below refetches one: focus moves
+      // by pushState, and router.refresh() — which used to sit here —
+      // only re-renders the server shell around the client viewer. So
+      // the person goes in locally, together with the edge that was
+      // just written, or the add appears to have done nothing at all.
+      onPersonCreated(createdTreePerson(result.person), [
+        createdRelationTuple(role, person.id, result.person.id),
+      ]);
       if (role === "child" && relations.partners.length > 0) {
         // Brand-new person has no other parents yet — every partner of
         // `person` is a candidate. Delay the focus jump until the

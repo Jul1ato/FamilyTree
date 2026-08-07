@@ -58,6 +58,7 @@ import {
   schedulePayloadWrite,
 } from "@/lib/tree/cache";
 import { PersonCard } from "@/components/tree/PersonCard";
+import { withCreatedPerson } from "@/lib/tree/created-person";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
 import { useT } from "@/lib/i18n/context";
 import type { TranslationKey } from "@/lib/i18n/translations";
@@ -849,6 +850,27 @@ export function FamilyTreeViewerV6({
             ...add,
           ],
         };
+        schedulePayloadWrite(treeId, nextPayload);
+        return {
+          ...prev,
+          payload: nextPayload,
+          indexes: buildIndexes(nextPayload),
+        };
+      });
+    },
+    [treeId]
+  );
+
+  // A person created in the drawer isn't in `base` — the payload was
+  // fetched before they existed, and a focus change is a pushState, so
+  // nothing here refetches. Without this patch the add looks like it
+  // failed and the editor does it again. See lib/tree/created-person.ts.
+  const addCreatedPerson = useCallback(
+    (person: TreePerson, relations: TreeRelation[]) => {
+      setBase((prev) => {
+        if (!prev) return prev;
+        const nextPayload = withCreatedPerson(prev.payload, person, relations);
+        if (nextPayload === prev.payload) return prev;
         schedulePayloadWrite(treeId, nextPayload);
         return {
           ...prev,
@@ -2234,6 +2256,7 @@ export function FamilyTreeViewerV6({
           onClose={() => setDrawerOpen(false)}
           onPatchPerson={patchPerson}
           onPatchRelations={patchRelations}
+          onPersonCreated={addCreatedPerson}
           onBulkHide={onBulkHide}
         />
       ) : null}
