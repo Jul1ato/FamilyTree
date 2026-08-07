@@ -107,6 +107,37 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "bad_tree" }, { status: 400 });
   }
 
+  // Manual recovery window — the README's "delete the ledger row and
+  // re-dispatch" story covers a missed PERIOD; this covers the other
+  // case, where the boundary that would have caught real activity has
+  // already passed uncomputed (e.g. a tree's cadence changed after the
+  // fact) and no future boundary will ever re-cover it. Same auth as
+  // everything else on this route — this is not a new privilege, just a
+  // different way to pick the window an already-privileged caller could
+  // already choose by waiting.
+  //
+  // Requires `tree` too: a manual window is a single-tree, single-use
+  // decision, not something to apply blindly across every tree in one
+  // dispatch. Still respects `off` below — an operator override should
+  // not undo a family's explicit choice to not receive this mail.
+  const sinceParam = req.nextUrl.searchParams.get("since");
+  const untilParam = req.nextUrl.searchParams.get("until");
+  let manualWindow: { since: Date; until: Date } | null = null;
+  if (sinceParam || untilParam) {
+    if (!sinceParam || !untilParam || !onlyTree) {
+      return NextResponse.json(
+        { ok: false, error: "bad_window", detail: "since, until and tree are all required together" },
+        { status: 400 }
+      );
+    }
+    const since = new Date(sinceParam);
+    const until = new Date(untilParam);
+    if (Number.isNaN(since.getTime()) || Number.isNaN(until.getTime()) || since >= until) {
+      return NextResponse.json({ ok: false, error: "bad_window" }, { status: 400 });
+    }
+    manualWindow = { since, until };
+  }
+
   // Everything a real send needs, checked BEFORE any ledger row is
   // written. Each of these used to fail deeper in: the tree got marked
   // as done, nothing was mailed, and the workflow went green. A week is
@@ -189,7 +220,8 @@ export async function GET(req: NextRequest) {
     // too: a tree that has switched the digest off is not waiting for a
     // quieter moment, and a preview of an email it will never receive is
     // a misleading answer.
-    const window = cadenceWindow(frequency, Date.now());
+    const window =
+      manualWindow && tree.id === onlyTree ? manualWindow : cadenceWindow(frequency, Date.now());
     if (!window) {
       results.push({ ...blank, reason: "disabled", window: null });
       continue;
