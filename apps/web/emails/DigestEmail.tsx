@@ -21,10 +21,25 @@ import {
 //
 // Props stay dumb (strings and arrays, already translated) so the whole
 // thing renders identically from a cron with no request context.
+//
+// `ai` is the one optional part: a few sentences written by a model
+// from the same changes listed below it. It is absent whenever the
+// model wasn't reachable — the email is complete without it, and must
+// stay that way — and when it is present its disclosure sits directly
+// above it, amber and bordered, the same notice StoryEmail carries.
+// Disclosure has to be read BEFORE the sentences it applies to; do not
+// move it into the footer to tidy the layout.
 
 export type DigestEmailLine = {
   sentence: string;
   details: string[];
+};
+
+export type DigestEmailAi = {
+  paragraphs: string[];
+  /** Short heading for the notice, e.g. "Summarized by AI". */
+  label: string;
+  disclaimer: string;
 };
 
 type Props = {
@@ -32,6 +47,7 @@ type Props = {
   preheader: string;
   headline: string;
   intro: string;
+  ai?: DigestEmailAi;
   countsLine: string;
   actorsLine: string | null;
   lines: DigestEmailLine[];
@@ -49,6 +65,7 @@ export default function DigestEmail({
   preheader,
   headline,
   intro,
+  ai,
   countsLine,
   actorsLine,
   lines,
@@ -80,6 +97,31 @@ export default function DigestEmail({
               <Text className="m-0 mb-4 text-sm leading-relaxed text-[#334155]">
                 {intro}
               </Text>
+
+              {/* The week in a sentence or two, and the notice that says
+                  who wrote them. Nothing renders here at all when there
+                  is no summary — no empty box, and no mention of AI in
+                  an email that didn't use any. */}
+              {ai ? (
+                <>
+                  <Section className="mb-4 rounded-md border border-solid border-[#FCD34D] bg-[#FFFBEB] px-4 py-3">
+                    <Text className="m-0 text-[12px] font-semibold uppercase tracking-wide text-[#92400E]">
+                      {ai.label}
+                    </Text>
+                    <Text className="m-0 mt-1 text-[12px] leading-snug text-[#78350F]">
+                      {ai.disclaimer}
+                    </Text>
+                  </Section>
+                  {ai.paragraphs.map((paragraph, i) => (
+                    <Text
+                      key={i}
+                      className="m-0 mb-4 text-[15px] leading-7 text-[#0F172A]"
+                    >
+                      {paragraph}
+                    </Text>
+                  ))}
+                </>
+              ) : null}
 
               {/* The week at a glance — the one line a reader who opens
                   this on a phone and closes it again will actually take in. */}

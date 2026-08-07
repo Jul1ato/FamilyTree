@@ -98,6 +98,13 @@ looks like it failed. The job prints the route's JSON — which names
 every tree, its cadence, its window, and why it was skipped — even when
 the request fails, because that is where the diagnosis lives.
 
+The digest opens with two or three sentences written by Claude from that
+week's changes, marked as such in the mail. It is a bonus and never a
+precondition: no `ANTHROPIC_API_KEY`, no credit, a refusal or a timeout
+all mean the same email without its opening — never a tree that goes
+unmailed. `ai` in the per-tree JSON says whether a summary was written,
+and at most three trees pay for one per run.
+
 ## weekly-story.yml
 
 Sunday 16:00 UTC, plus `workflow_dispatch` (with a `dryRun` input).

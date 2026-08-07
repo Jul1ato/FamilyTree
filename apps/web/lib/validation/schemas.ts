@@ -216,3 +216,37 @@ export const TreeEmailSettingsSchema = z.object({
   storyRoles:      z.array(TREE_ROLE_ENUM).min(1).max(4),
 });
 export type TreeEmailSettingsInput = z.infer<typeof TreeEmailSettingsSchema>;
+
+// ─── Records: scans, citations, AI settings (migration 0059) ──────────
+
+// Per-tree AI settings — the form on /t/<id>/settings/ai. Mirrors the
+// check constraints in 0059; the database is the enforcement, this turns
+// a bad request into a sentence instead of a PostgREST error code.
+//
+// Unlike the email audiences, an EMPTY provider list is valid: "don't
+// search anything outside this tree" is a real answer, and the only way
+// to express it.
+export const APPLY_MODE_ENUM = z.enum(["review", "confirm_each", "auto"]);
+export const PROVIDER_ID_ENUM = z.enum(["openarch", "wikitree", "websearch"]);
+
+export const TreeAiSettingsSchema = z.object({
+  applyMode:        APPLY_MODE_ENUM,
+  enabledProviders: z.array(PROVIDER_ID_ENUM).max(8),
+});
+export type TreeAiSettingsInput = z.infer<typeof TreeAiSettingsSchema>;
+
+// A citation written from a reviewed record. `url` is the permalink at
+// the provider, empty for a scan the family holds themselves; the column
+// caps at 2048 characters and so does this.
+//
+// personIds is capped well above any real certificate (a marriage record
+// with two spouses, four parents and four witnesses is ten) but far below
+// anything that could turn one approval into a tree-wide write.
+export const CreateSourceSchema = z.object({
+  title:     z.string().max(300),
+  citation:  z.string().max(2000),
+  url:       z.string().max(2048),
+  scanId:    z.string().uuid().nullable(),
+  personIds: z.array(z.string().uuid()).min(1).max(40),
+});
+export type CreateSourceInput = z.infer<typeof CreateSourceSchema>;

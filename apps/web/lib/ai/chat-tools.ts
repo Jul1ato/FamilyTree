@@ -6,6 +6,7 @@ import type { TreeIndexes } from "@/lib/tree/indexes";
 import { partnerEdgeKey } from "@/lib/tree/indexes";
 import { computeRelatedSet } from "@/lib/tree/pedigree-v3";
 import type { Locale } from "@/lib/i18n/translations";
+import { fold } from "@/lib/text/fold";
 import {
   LIFE_EVENT_KINDS,
   type LifeEventKind,
@@ -80,14 +81,6 @@ function brief(p: TreePerson): BriefPerson {
 
 function json(value: unknown): string {
   return JSON.stringify(value);
-}
-
-/** Lowercase + strip diacritics, so "Groot" finds "Gróót". */
-function fold(s: string): string {
-  return s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
 }
 
 function personOr404(

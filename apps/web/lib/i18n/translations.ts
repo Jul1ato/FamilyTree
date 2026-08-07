@@ -928,6 +928,21 @@ const en = {
   digestActors: "Most active: {names}",
   digestMore: "…and {count} more changes",
   digestMoreSingle: "…and one more change",
+  // Several separate changes that read as the same sentence — three
+  // parent links between the same two people, say — are one line with
+  // this after it, rather than the same line three times.
+  digestRepeat: "({count}×)",
+  // Added and gone again before anyone read about it. Said quietly, and
+  // counted as neither an addition nor a removal, because the tree looks
+  // exactly as it did before.
+  digestChurn: "{person} was briefly added and removed again",
+  // The summary at the top is written by a model; the list under it is
+  // the actual record. Labelled "summarized", not "written", because
+  // that is the whole difference from the story email.
+  digestAiLabel: "Summarized by AI",
+  digestAiDisclaimer:
+    "This summary was written by an AI model from the changes listed below. It can misread what happened — the list itself, and the tree, are the record.",
+  digestAiPreheader: "What changed in your family tree, summarized by AI.",
   digestCta: "Open the full history",
   digestUnsubscribe: "Turn these emails off",
   digestFooter:
@@ -1022,6 +1037,182 @@ const en = {
   fieldPersonTwo: "Linked to",
   fieldLinkedPerson: "Person",
   fieldLinkedRelation: "Linked relationship",
+
+  // ── Records: scans, external searches, AI settings ──
+  navRecords: "Records",
+  navAi: "AI",
+  drawerScanRecord: "Scan a record for this person",
+  drawerFindRecords: "Find records for this person",
+
+  recPageTitle: "Records",
+  recPageIntro:
+    "Photograph a certificate and let the assistant read it, or ask it to look through the Dutch archives for someone who has died. Whatever it finds is a proposal: you decide what goes into the tree, and everything it writes can be undone from the history.",
+
+  // Uploading a scan
+  recUploadTitle: "Scan a record",
+  recUploadHelp:
+    "A birth, marriage or death certificate, a page from a church register, a photograph of a document in an archive. JPEG, PNG or WebP.",
+  recChooseFile: "Choose an image",
+  recUploading: "Uploading…",
+  recExtracting: "Reading the record…",
+  recExtractingHint: "This takes a few seconds.",
+  recBadType: "That file isn't an image. Use a JPEG, PNG or WebP.",
+  recTooLarge:
+    "That image is still too big after shrinking. Crop it to the record itself and try again.",
+  recExtractFailed: "That didn't work. Try again in a moment.",
+  recScanUnreadable: "The scan could not be opened. Try uploading it again.",
+  recRefusal:
+    "The assistant declined to read that one. If it's an ordinary record, try a clearer photo.",
+  recRateLimited: "That's a lot of records at once. Wait a minute and try again.",
+  recDailyLimit: "You've reached today's limit for reading records. It resets tomorrow.",
+  recScanAlt: "The scanned record",
+
+  // Searching outside the tree
+  recSearchTitle: "Find records about {name}",
+  recSearchHelp:
+    "The assistant searches the archives you've allowed, judges what comes back, and shows you only what it thinks is the right person. It never searches for anyone who is living.",
+  recSearchButton: "Search the archives",
+  recSearching: "Searching…",
+  recSearchingHint: "It may run several searches before it answers.",
+  recNothingFound: "Nothing turned up that was clearly about this person.",
+  recLivingPerson:
+    "Records are only searched for people recorded as deceased. Nobody living has their name sent to an outside service.",
+  recNoProviders:
+    "No record services are switched on for this tree. An owner or admin can enable them in the AI settings.",
+
+  // The review panel
+  recFoundVia: "Found via {provider}",
+  recOpenAtProvider: "Open the original",
+  recShowTranscript: "Show the transcript",
+  recHideTranscript: "Hide the transcript",
+  recModeLabel: "How changes are applied",
+  recQueue: "Records to review",
+  recDismissPlan: "Put this record aside",
+  recBackToPerson: "Back to {name}",
+  recCreateNew: "Add as a new person",
+  recSkip: "Leave this person out",
+  recDeceased: "Deceased",
+  recConflicts: "The tree already says something different",
+  recConflictsHelp:
+    "Nothing here is changed unless you tick it. A transcription is one reading of a document, and the tree may hold a better one.",
+  recRelations: "Relationships",
+  recRelationParent: "{child} is a child of {parent}",
+  recRelationPartner: "{one} and {two} are partners",
+  recEvents: "Life events",
+  recSource: "Source",
+  recSourceHelp:
+    "Written against everyone this record touches, so the next person to read the tree can see where it came from.",
+  recSourceTitle: "Title",
+  recSourceCitation: "Citation",
+  recSourceUrl: "Link",
+  recSourceWrite: "Save this source and cite it",
+  recApply: "Apply {count} of these",
+  recApplyHint: "Saved through your own account, and undoable from the history.",
+  recPrevious: "Previous",
+  recNext: "Next",
+  recStepOf: "{step} of {total}",
+  recApplying: "Applying…",
+  recAppliedTitle: "Done",
+  recSummaryCounts: "{applied} applied, {skipped} skipped, {failed} failed.",
+  recSourceNotUndoable:
+    "People, relationships and life events can be undone from the history. The source row cannot — remove it by hand if you change your mind.",
+  recOpenHistory: "Open the history",
+  recResultPersonCreate: "Added {name}",
+  recResultPersonMatch: "Matched {name}",
+  recResultFields: "Filled in details for {name}",
+  recResultRelation: "Linked {name}",
+  recResultEvent: "Life event for {name}",
+  recResultSource: "Source and citations",
+
+  // Record types
+  recTypeBirth: "Birth record",
+  recTypeBaptism: "Baptism record",
+  recTypeMarriage: "Marriage record",
+  recTypeMarriageBanns: "Marriage banns",
+  recTypeDeath: "Death record",
+  recTypeBurial: "Burial record",
+  recTypeCensus: "Census",
+  recTypeResidence: "Population register",
+  recTypeMilitary: "Militia register",
+  recTypeNotarial: "Notarial deed",
+  recTypeOther: "Record",
+
+  // Roles on a record
+  recRoleSubject: "subject",
+  recRoleChild: "child",
+  recRoleFather: "father",
+  recRoleMother: "mother",
+  recRoleBride: "bride",
+  recRoleGroom: "groom",
+  recRolePartner: "partner",
+  recRoleDeceased: "deceased",
+  recRoleWitness: "witness",
+  recRoleInformant: "informant",
+  recRoleOther: "also named",
+
+  recConfidenceHigh: "clearly legible",
+  recConfidenceMedium: "readable",
+  recConfidenceLow: "hard to read",
+
+  // Why the matcher thinks two people are the same
+  recWhyNameExact: "same name",
+  recWhySurname: "same surname",
+  recWhyFirstName: "same first name",
+  recWhyFirstNamePrefix: "similar first name",
+  recWhyBirthYearExact: "same birth year",
+  recWhyBirthYearClose: "birth year within two",
+  recWhyDeathYearExact: "same year of death",
+  recWhyDeathYearClose: "year of death within two",
+  recWhyBirthPlace: "same birthplace",
+  recWhyDeathPlace: "same place of death",
+
+  // Permission modes — named after the ones people already know
+  recModeConfirmEach: "Ask every time",
+  recModeConfirmEachLike: "like manual approve",
+  recModeConfirmEachDesc:
+    "Every person, link and event is put to you one at a time.",
+  recModeReview: "Review, then apply",
+  recModeReviewLike: "like plan mode",
+  recModeReviewDesc:
+    "The whole record is shown as a checklist; one button applies what you left ticked.",
+  recModeAuto: "Apply automatically",
+  recModeAutoLike: "like bypassing permissions",
+  recModeAutoDesc:
+    "Anything unmistakable is applied straight away; anything doubtful still waits for you.",
+  recModeAutoCount: "{count} were clear enough to apply on their own.",
+
+  // Providers
+  recProviderOpenarch: "Open Archives",
+  recProviderWikitree: "WikiTree",
+  recProviderWebsearch: "Web search",
+  recProviderScan: "a scan",
+  recProviderOpenarchDesc:
+    "The indexed registers of the Dutch archives — births, marriages and deaths from 1811, and church records before that.",
+  recProviderWikitreeDesc:
+    "Other researchers' profiles. Useful as a lead and a link, never as evidence on its own.",
+  recProviderWebsearchDesc:
+    "A search of genealogy websites. Off by default: it sends a name to a general search engine rather than to an archive index.",
+  recProviderNoKey: "no key set on this installation",
+
+  // AI settings page
+  recSettingsTitle: "AI settings",
+  recSettingsIntro:
+    "How much the assistant may do on its own when it reads a record, and which outside services it may search.",
+  recSettingsModeTitle: "Applying changes",
+  recSettingsModeDesc:
+    "Where each review starts. It works like the permission modes in Claude Code.",
+  recSettingsAutoWarnLabel: "Read this first",
+  recSettingsAutoWarnBody:
+    "Automatic applying still happens through the account of whoever is reviewing, under their permissions, and every change lands in the history where it can be undone. Only unmistakable items qualify: a confident match with nothing to overwrite, or a person the tree has never seen.",
+  recSettingsCeiling:
+    "This is both the starting point and the furthest anyone may go. A reviewer can always switch to something more careful for their own session; nobody can switch to something less careful.",
+  recSettingsProvidersTitle: "Where it may search",
+  recSettingsProvidersDesc:
+    "Only used by \"find records\", and only ever for someone recorded as deceased.",
+  recSettingsPrivacyNote:
+    "A search sends a name, a rough year and a place to the service you allow. Living relatives are never included — not filtered out afterwards, but never gathered in the first place.",
+  recSettingsSaved: "Saved.",
+  recSettingsFailed: "Could not save. Try again.",
 } as const;
 
 type TranslationDict = { [K in keyof typeof en]: string };
@@ -1945,6 +2136,12 @@ const nl: TranslationDict = {
   digestActors: "Meest actief: {names}",
   digestMore: "…en nog {count} wijzigingen",
   digestMoreSingle: "…en nog één wijziging",
+  digestRepeat: "({count}×)",
+  digestChurn: "{person} werd kort toegevoegd en weer verwijderd",
+  digestAiLabel: "Samengevat door AI",
+  digestAiDisclaimer:
+    "Deze samenvatting is door een AI-model geschreven op basis van de wijzigingen hieronder. Het model kan iets verkeerd lezen — de lijst zelf, en de stamboom, zijn leidend.",
+  digestAiPreheader: "Wat er veranderd is in je stamboom, samengevat door AI.",
   digestCta: "Bekijk de hele geschiedenis",
   digestUnsubscribe: "Deze e-mails uitzetten",
   digestFooter:
@@ -2033,6 +2230,182 @@ const nl: TranslationDict = {
   fieldPersonTwo: "Gekoppeld aan",
   fieldLinkedPerson: "Persoon",
   fieldLinkedRelation: "Gekoppelde relatie",
+
+  // ── Akten: scans, externe zoekopdrachten, AI-instellingen ──
+  navRecords: "Akten",
+  navAi: "AI",
+  drawerScanRecord: "Scan een akte voor deze persoon",
+  drawerFindRecords: "Zoek akten voor deze persoon",
+
+  recPageTitle: "Akten",
+  recPageIntro:
+    "Fotografeer een akte en laat de assistent hem lezen, of laat hem in de Nederlandse archieven zoeken naar iemand die is overleden. Wat hij vindt is een voorstel: jij bepaalt wat er in de stamboom komt, en alles wat wordt weggeschreven kun je terugdraaien via de geschiedenis.",
+
+  // Een scan uploaden
+  recUploadTitle: "Scan een akte",
+  recUploadHelp:
+    "Een geboorte-, huwelijks- of overlijdensakte, een bladzijde uit een doopboek, een foto van een document in het archief. JPEG, PNG of WebP.",
+  recChooseFile: "Kies een afbeelding",
+  recUploading: "Uploaden…",
+  recExtracting: "De akte wordt gelezen…",
+  recExtractingHint: "Dit duurt een paar seconden.",
+  recBadType: "Dat bestand is geen afbeelding. Gebruik JPEG, PNG of WebP.",
+  recTooLarge:
+    "Die afbeelding is na verkleinen nog te groot. Snijd hem bij tot de akte zelf en probeer het opnieuw.",
+  recExtractFailed: "Dat lukte niet. Probeer het zo nog eens.",
+  recScanUnreadable: "De scan kon niet worden geopend. Upload hem opnieuw.",
+  recRefusal:
+    "De assistent wilde deze niet lezen. Als het een gewone akte is, probeer dan een scherpere foto.",
+  recRateLimited: "Dat zijn veel akten achter elkaar. Wacht een minuut en probeer opnieuw.",
+  recDailyLimit: "Je hebt de daglimiet voor het lezen van akten bereikt. Morgen kan het weer.",
+  recScanAlt: "De gescande akte",
+
+  // Buiten de stamboom zoeken
+  recSearchTitle: "Zoek akten over {name}",
+  recSearchHelp:
+    "De assistent doorzoekt de archieven die je toestaat, beoordeelt wat er terugkomt en laat alleen zien wat volgens hem over de juiste persoon gaat. Er wordt nooit gezocht naar iemand die nog leeft.",
+  recSearchButton: "Zoek in de archieven",
+  recSearching: "Zoeken…",
+  recSearchingHint: "Er gaan vaak meerdere zoekopdrachten aan één antwoord vooraf.",
+  recNothingFound: "Er kwam niets naar boven dat duidelijk over deze persoon ging.",
+  recLivingPerson:
+    "Er wordt alleen gezocht naar mensen die als overleden zijn vastgelegd. Van niemand die leeft gaat de naam naar een dienst buiten de app.",
+  recNoProviders:
+    "Voor deze stamboom staat geen enkele zoekdienst aan. Een eigenaar of beheerder kan ze aanzetten bij de AI-instellingen.",
+
+  // Het beoordeelscherm
+  recFoundVia: "Gevonden via {provider}",
+  recOpenAtProvider: "Open het origineel",
+  recShowTranscript: "Toon de transcriptie",
+  recHideTranscript: "Verberg de transcriptie",
+  recModeLabel: "Hoe wijzigingen worden toegepast",
+  recQueue: "Te beoordelen akten",
+  recDismissPlan: "Leg deze akte opzij",
+  recBackToPerson: "Terug naar {name}",
+  recCreateNew: "Als nieuwe persoon toevoegen",
+  recSkip: "Deze persoon overslaan",
+  recDeceased: "Overleden",
+  recConflicts: "De stamboom zegt hier iets anders",
+  recConflictsHelp:
+    "Hier verandert niets tenzij je het aanvinkt. Een transcriptie is één lezing van een document; wat er al staat kan beter zijn.",
+  recRelations: "Relaties",
+  recRelationParent: "{child} is een kind van {parent}",
+  recRelationPartner: "{one} en {two} zijn partners",
+  recEvents: "Levensgebeurtenissen",
+  recSource: "Bron",
+  recSourceHelp:
+    "Wordt vastgelegd bij iedereen die in deze akte voorkomt, zodat de volgende lezer ziet waar het vandaan komt.",
+  recSourceTitle: "Titel",
+  recSourceCitation: "Bronvermelding",
+  recSourceUrl: "Link",
+  recSourceWrite: "Bewaar deze bron en verwijs ernaar",
+  recApply: "Pas er {count} toe",
+  recApplyHint: "Opgeslagen via je eigen account, en terug te draaien via de geschiedenis.",
+  recPrevious: "Vorige",
+  recNext: "Volgende",
+  recStepOf: "{step} van {total}",
+  recApplying: "Bezig met toepassen…",
+  recAppliedTitle: "Klaar",
+  recSummaryCounts: "{applied} toegepast, {skipped} overgeslagen, {failed} mislukt.",
+  recSourceNotUndoable:
+    "Personen, relaties en gebeurtenissen kun je terugdraaien via de geschiedenis. De bronregel niet — die verwijder je met de hand als je van gedachten verandert.",
+  recOpenHistory: "Open de geschiedenis",
+  recResultPersonCreate: "{name} toegevoegd",
+  recResultPersonMatch: "{name} herkend",
+  recResultFields: "Gegevens aangevuld bij {name}",
+  recResultRelation: "{name} gekoppeld",
+  recResultEvent: "Gebeurtenis bij {name}",
+  recResultSource: "Bron en verwijzingen",
+
+  // Soorten akten
+  recTypeBirth: "Geboorteakte",
+  recTypeBaptism: "Doopinschrijving",
+  recTypeMarriage: "Huwelijksakte",
+  recTypeMarriageBanns: "Huwelijksafkondiging",
+  recTypeDeath: "Overlijdensakte",
+  recTypeBurial: "Begraafinschrijving",
+  recTypeCensus: "Volkstelling",
+  recTypeResidence: "Bevolkingsregister",
+  recTypeMilitary: "Militieregister",
+  recTypeNotarial: "Notariële akte",
+  recTypeOther: "Akte",
+
+  // Rollen op een akte
+  recRoleSubject: "hoofdpersoon",
+  recRoleChild: "kind",
+  recRoleFather: "vader",
+  recRoleMother: "moeder",
+  recRoleBride: "bruid",
+  recRoleGroom: "bruidegom",
+  recRolePartner: "partner",
+  recRoleDeceased: "overledene",
+  recRoleWitness: "getuige",
+  recRoleInformant: "aangever",
+  recRoleOther: "ook genoemd",
+
+  recConfidenceHigh: "goed leesbaar",
+  recConfidenceMedium: "leesbaar",
+  recConfidenceLow: "moeilijk leesbaar",
+
+  // Waarom de app denkt dat het dezelfde persoon is
+  recWhyNameExact: "zelfde naam",
+  recWhySurname: "zelfde achternaam",
+  recWhyFirstName: "zelfde voornaam",
+  recWhyFirstNamePrefix: "vergelijkbare voornaam",
+  recWhyBirthYearExact: "zelfde geboortejaar",
+  recWhyBirthYearClose: "geboortejaar scheelt hooguit twee",
+  recWhyDeathYearExact: "zelfde sterfjaar",
+  recWhyDeathYearClose: "sterfjaar scheelt hooguit twee",
+  recWhyBirthPlace: "zelfde geboorteplaats",
+  recWhyDeathPlace: "zelfde plaats van overlijden",
+
+  // Toestemmingsmodi — genoemd naar wat mensen al kennen
+  recModeConfirmEach: "Vraag het elke keer",
+  recModeConfirmEachLike: "zoals handmatig goedkeuren",
+  recModeConfirmEachDesc:
+    "Elke persoon, koppeling en gebeurtenis krijg je stuk voor stuk voorgelegd.",
+  recModeReview: "Nakijken, dan toepassen",
+  recModeReviewLike: "zoals plan-modus",
+  recModeReviewDesc:
+    "De hele akte staat als lijst voor je; één knop past toe wat je hebt laten staan.",
+  recModeAuto: "Automatisch toepassen",
+  recModeAutoLike: "zoals toestemming overslaan",
+  recModeAutoDesc:
+    "Wat onmiskenbaar is wordt meteen toegepast; wat twijfelachtig is wacht nog steeds op jou.",
+  recModeAutoCount: "{count} waren duidelijk genoeg om vanzelf toe te passen.",
+
+  // Diensten
+  recProviderOpenarch: "Open Archieven",
+  recProviderWikitree: "WikiTree",
+  recProviderWebsearch: "Zoeken op het web",
+  recProviderScan: "een scan",
+  recProviderOpenarchDesc:
+    "De geïndexeerde registers van de Nederlandse archieven — geboorte, huwelijk en overlijden vanaf 1811, en daarvoor de kerkboeken.",
+  recProviderWikitreeDesc:
+    "Profielen van andere onderzoekers. Handig als spoor en als link, nooit als bewijs op zichzelf.",
+  recProviderWebsearchDesc:
+    "Een zoekopdracht op genealogiesites. Staat standaard uit: hij stuurt een naam naar een gewone zoekmachine in plaats van naar een archiefindex.",
+  recProviderNoKey: "geen sleutel ingesteld op deze installatie",
+
+  // AI-instellingenpagina
+  recSettingsTitle: "AI-instellingen",
+  recSettingsIntro:
+    "Hoeveel de assistent zelf mag doen als hij een akte leest, en welke diensten buiten de app hij mag doorzoeken.",
+  recSettingsModeTitle: "Wijzigingen toepassen",
+  recSettingsModeDesc:
+    "Waar elke beoordeling begint. Het werkt zoals de toestemmingsmodi in Claude Code.",
+  recSettingsAutoWarnLabel: "Lees dit eerst",
+  recSettingsAutoWarnBody:
+    "Automatisch toepassen gebeurt nog steeds via het account van degene die beoordeelt, met diens rechten, en elke wijziging komt in de geschiedenis te staan waar je hem terug kunt draaien. Alleen het onmiskenbare telt mee: een zekere match zonder iets te overschrijven, of iemand die de stamboom nog nooit heeft gezien.",
+  recSettingsCeiling:
+    "Dit is het beginpunt én het uiterste. Wie beoordeelt kan altijd overstappen op iets voorzichtigers voor de eigen sessie; op iets minder voorzichtigs kan niemand overstappen.",
+  recSettingsProvidersTitle: "Waar er gezocht mag worden",
+  recSettingsProvidersDesc:
+    "Alleen gebruikt door \"zoek akten\", en alleen voor iemand die als overleden is vastgelegd.",
+  recSettingsPrivacyNote:
+    "Een zoekopdracht stuurt een naam, een globaal jaartal en een plaats naar de dienst die je toestaat. Levende familieleden gaan nooit mee — ze worden er niet achteraf uitgefilterd, ze worden niet eens verzameld.",
+  recSettingsSaved: "Opgeslagen.",
+  recSettingsFailed: "Kon niet opslaan. Probeer het opnieuw.",
 };
 
 export type TranslationKey = keyof typeof en;
