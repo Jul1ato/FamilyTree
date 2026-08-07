@@ -13,6 +13,11 @@ import {
   type TreeRoleName,
 } from "@/lib/digest/tree-email-settings";
 import { normalizeAppOrigin } from "@/lib/app-origin";
+import { aiConfigured } from "@/lib/ai/client";
+import {
+  buildDigestSummaryInput,
+  generateDigestSummary,
+} from "@/lib/ai/digest-summary";
 import type { Locale } from "@/lib/i18n/translations";
 import type { ChangeRow } from "@/lib/changes/types";
 import logger from "@/lib/logger";
@@ -39,7 +44,10 @@ import logger from "@/lib/logger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// The same ceiling the story cron runs under, and for the same reason:
+// a summary is one Opus call of 30-90s, and a run that the platform
+// kills mid-loop never writes its counts back.
+export const maxDuration = 300;
 
 /**
  * Stop sending with time to spare rather than being killed mid-loop.
@@ -47,10 +55,21 @@ export const maxDuration = 60;
  * real work, so the ceiling is close enough to matter — and a run that
  * is terminated by the platform never gets to write its counts back.
  */
-const DEADLINE_MS = 50_000;
+const DEADLINE_MS = 270_000;
 
 /** Resend's free tier allows ~100/day; leave room for transactional mail. */
 const MAX_EMAILS_PER_RUN = 50;
+/**
+ * Trees that may pay for an AI opening in one run. Deliberately small,
+ * like the story cron's — but the failure mode is the opposite one:
+ * running out of this budget skips the SUMMARY, never the digest. A
+ * tree beyond the cap is mailed today without an opening rather than
+ * left for tomorrow, because the changes are the point and the summary
+ * is not.
+ */
+const MAX_AI_TREES_PER_RUN = 3;
+/** What one summary costs, for the headroom check before asking for one. */
+const AI_CALL_ESTIMATE_MS = 90_000;
 /** Gap between sends. Politeness towards the provider, not a rate limit. */
 const SEND_SPACING_MS = 600;
 /** Rough cost of one recipient beyond the pacing: two renders + the API call. */
@@ -83,6 +102,8 @@ interface TreeResult {
   /** This tree's cadence, and the period it resolved to. Null when off. */
   frequency?: string;
   window?: { since: string; until: string } | null;
+  /** Whether a model wrote this tree's opening paragraph. */
+  ai?: boolean;
 }
 
 function asLocale(v: unknown): Locale {
@@ -143,6 +164,11 @@ export async function GET(req: NextRequest) {
   // as done, nothing was mailed, and the workflow went green. A week is
   // not recoverable once its ledger row exists, so a misconfiguration
   // has to be a loud 500 up here instead.
+  //
+  // ANTHROPIC_API_KEY is deliberately NOT in this list, unlike in the
+  // story cron. A digest without its AI opening is a complete digest;
+  // refusing to run without a key would turn a nice-to-have into a
+  // reason a family stops hearing what changed.
   const missing = [
     !process.env.DIGEST_UNSUB_SECRET ? "DIGEST_UNSUB_SECRET" : null,
     // Only for a real run — a dry run renders and sends nothing.
@@ -202,6 +228,7 @@ export async function GET(req: NextRequest) {
   const results: TreeResult[] = [];
   const deadline = Date.now() + DEADLINE_MS;
   let sentThisRun = 0;
+  let aiTreesThisRun = 0;
   let sampleHtml: string | null = null;
 
   for (const tree of trees) {
@@ -250,11 +277,13 @@ export async function GET(req: NextRequest) {
         dryRun,
         deadline,
         remainingBudget: MAX_EMAILS_PER_RUN - sentThisRun,
+        aiBudget: MAX_AI_TREES_PER_RUN - aiTreesThisRun,
         onSample: (html) => {
           if (!sampleHtml) sampleHtml = html;
         },
       });
       sentThisRun += outcome.sent;
+      if (outcome.ai) aiTreesThisRun += 1;
       results.push({
         ...outcome,
         frequency,
@@ -289,6 +318,8 @@ async function digestOneTree(args: {
   dryRun: boolean;
   deadline: number;
   remainingBudget: number;
+  /** Model calls this run has left. Zero means "send it without one". */
+  aiBudget: number;
   onSample: (html: string) => void;
 }): Promise<TreeResult> {
   const { svc, tree, since, until, roles, origin, dryRun, onSample } = args;
@@ -354,6 +385,10 @@ async function digestOneTree(args: {
     return { ...base, reason: "no_changes" };
   }
 
+  // Who "A member" actually is. Done once for the tree, over the
+  // privileged rows because they are the superset.
+  const actorNames = await resolveActorNames(svc, privilegedRows);
+
   const profileIds = addressed.map((m) => m.user_id);
   const { data: profileRows, error: profileErr } = await svc
     .from("profiles")
@@ -367,24 +402,6 @@ async function digestOneTree(args: {
       digest_opt_out: boolean;
     }>).map((p) => [p.id, p])
   );
-
-  // buildDigest is per (variant, locale) — at most four combinations for
-  // a tree — so it's computed once and shared. The RENDER can't be
-  // shared: every footer carries that reader's own unsubscribe link.
-  const contentCache = new Map<string, DigestContent>();
-  const contentFor = (r: Recipient): DigestContent => {
-    const key = `${r.privileged}:${r.locale}`;
-    let content = contentCache.get(key);
-    if (!content) {
-      content = buildDigest(
-        r.privileged ? privilegedRows : plainRows,
-        r.locale,
-        treeName
-      );
-      contentCache.set(key, content);
-    }
-    return content;
-  };
 
   const recipients: Recipient[] = [];
   let skipped = 0;
@@ -421,6 +438,67 @@ async function digestOneTree(args: {
     });
   }
 
+  // The opening paragraph, if a model is reachable and there is room in
+  // this run for one. EVERY failure mode here is a warning and a digest
+  // without a summary — an unset key, a disabled organisation, a
+  // refusal, a timeout, a 500. None of them may reach the per-tree
+  // catch, because that would cost a family the changes as well.
+  //
+  // Built from the PLAIN rows for every reader: the summary must never
+  // contain something an ordinary member's own email doesn't.
+  const aiByLocale = new Map<Locale, string[]>();
+  const locales = [...new Set(recipients.map((r) => r.locale))];
+  const sendEstimateMs = dryRun
+    ? 0
+    : recipients.length * (SEND_SPACING_MS + PER_SEND_ESTIMATE_MS);
+  if (aiConfigured() && args.aiBudget > 0 && plainRows.length > 0) {
+    for (const locale of locales) {
+      // Leave room to actually send afterwards; an email that arrives
+      // beats an opening that never got written.
+      if (Date.now() + AI_CALL_ESTIMATE_MS + sendEstimateMs > args.deadline) break;
+      try {
+        const input = buildDigestSummaryInput(
+          plainRows,
+          locale,
+          treeName,
+          { since, until },
+          actorNames
+        );
+        // Locale-independent: nothing survived the filters, so there is
+        // nothing to summarize in any language.
+        if (!input) break;
+        const paragraphs = await generateDigestSummary(input, locale);
+        if (paragraphs) aiByLocale.set(locale, paragraphs);
+      } catch (err) {
+        logger.warn({ err, treeId }, "weekly-digest: summary unavailable");
+        break;
+      }
+    }
+  }
+
+  // buildDigest is per (variant, locale) — at most four combinations for
+  // a tree — so it's computed once and shared. The RENDER can't be
+  // shared: every footer carries that reader's own unsubscribe link.
+  //
+  // Deliberately built AFTER the summary above: a cached content object
+  // is the finished email, and one cached a moment too early would be
+  // the version without the opening.
+  const contentCache = new Map<string, DigestContent>();
+  const contentFor = (r: Recipient): DigestContent => {
+    const key = `${r.privileged}:${r.locale}`;
+    let content = contentCache.get(key);
+    if (!content) {
+      content = buildDigest(
+        r.privileged ? privilegedRows : plainRows,
+        r.locale,
+        treeName,
+        { actorNames, aiSummary: aiByLocale.get(r.locale) ?? null }
+      );
+      contentCache.set(key, content);
+    }
+    return content;
+  };
+
   const mailable = recipients.filter((r) => contentFor(r).total > 0);
   skipped += recipients.length - mailable.length;
 
@@ -432,10 +510,12 @@ async function digestOneTree(args: {
   // period computes the identical key.
   const estimatedMs = mailable.length * (SEND_SPACING_MS + PER_SEND_ESTIMATE_MS);
   if (!dryRun && mailable.length > args.remainingBudget) {
-    return { ...base, skipped, reason: "run_cap_reached" };
+    // `ai` reports what was SPENT, not what was sent: a summary that was
+    // generated and then not mailed still cost the run a model call.
+    return { ...base, skipped, reason: "run_cap_reached", ai: aiByLocale.size > 0 };
   }
   if (!dryRun && Date.now() + estimatedMs > args.deadline) {
-    return { ...base, skipped, reason: "out_of_time" };
+    return { ...base, skipped, reason: "out_of_time", ai: aiByLocale.size > 0 };
   }
 
   // The ledger row is the lock, and it goes in BEFORE anything is sent.
@@ -474,6 +554,7 @@ async function digestOneTree(args: {
         preheader={content.preheader}
         headline={content.headline}
         intro={content.intro}
+        ai={content.ai ?? undefined}
         countsLine={content.countsLine}
         actorsLine={content.actorsLine}
         lines={content.lines}
@@ -538,7 +619,76 @@ async function digestOneTree(args: {
     changes: privilegedRows.length,
     sent,
     skipped,
+    ai: aiByLocale.size > 0,
   };
+}
+
+/**
+ * A name for every actor whose row snapshot doesn't have one.
+ *
+ * change_log stores the actor's display_name at write time (0047), and
+ * a member who has never set one leaves that column null forever —
+ * which is how a whole digest came to be written by "A member". The
+ * chain here is snapshot (already on the row) → the name they have set
+ * since → the local part of their email address → nothing, and
+ * "A member" as before.
+ *
+ * The email fallback is not a new disclosure: every member of a tree
+ * already sees every other member's full address on the members page.
+ * Only the part before the @ is used, because a digest is a place for
+ * "julian", not for an address.
+ *
+ * Nothing here throws. Unlike the reads around it, a failure costs
+ * nobody their digest and leaks nothing — it just puts the old
+ * placeholder back — so a blip in one lookup must not lose the tree its
+ * whole mailing.
+ */
+async function resolveActorNames(
+  svc: ReturnType<typeof serviceSupabase>,
+  rows: ChangeRow[]
+): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const unresolved = [
+    ...new Set(
+      rows
+        .filter((r): r is ChangeRow & { actor_id: string } =>
+          Boolean(r.actor_id && !r.actor_name)
+        )
+        .map((r) => r.actor_id)
+    ),
+  ];
+  if (unresolved.length === 0) return names;
+
+  const { data, error } = await svc
+    .from("profiles")
+    .select("id, display_name")
+    .in("id", unresolved);
+  if (error) {
+    logger.warn({ err: error }, "weekly-digest: actor name lookup failed");
+    return names;
+  }
+  for (const profile of (data ?? []) as Array<{
+    id: string;
+    display_name: string | null;
+  }>) {
+    const name = profile.display_name?.trim();
+    if (name) names.set(profile.id, name);
+  }
+
+  // One admin call per member who still has no name — a handful at
+  // most, and only for a tree that actually changed.
+  for (const id of unresolved) {
+    if (names.has(id)) continue;
+    const { data: authUser, error: authErr } = await svc.auth.admin.getUserById(id);
+    if (authErr) {
+      logger.warn({ err: authErr }, "weekly-digest: actor email lookup failed");
+      continue;
+    }
+    const local = (authUser?.user?.email ?? "").split("@")[0].trim();
+    if (local) names.set(id, local);
+  }
+
+  return names;
 }
 
 async function fetchRows(

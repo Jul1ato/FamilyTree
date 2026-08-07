@@ -62,7 +62,10 @@ jobs:
           # instead — including 3xx, because a middleware redirect to
           # /login exits 0 under --fail and looks like a healthy run
           # that simply had no news.
-          status=$(curl -sS --max-time 300 \
+          # Longer than the route's own 300s ceiling: it stops working
+          # at 270s and needs the margin to answer. The digest asks a
+          # model for an opening paragraph now, which is slow.
+          status=$(curl -sS --max-time 600 \
             -o response.body -w "%{http_code}" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             "$url")

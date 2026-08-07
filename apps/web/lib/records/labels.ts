@@ -1,0 +1,131 @@
+// Words for the codes the record pipeline passes around.
+//
+// The matcher, the mapper and the providers all speak in machine codes —
+// "nameExact", "marriage_banns", "father" — precisely so that none of
+// them has to know which language the reviewer reads. This is where those
+// codes become sentences, once, in the reader's own language.
+//
+// Person fields go through the change feed's own fieldLabel(), keyed by
+// the column name rather than the API name. Reusing it means a conflict
+// on a birth date reads with exactly the caption the drawer puts above
+// that input and the history feed puts in front of that diff — three
+// surfaces, one word.
+
+import type { TranslationFn } from "@/lib/i18n/translations";
+import { fieldLabel } from "@/lib/changes/field-labels";
+import type { ProposedPersonFields } from "@/lib/ai/proposals";
+import type { ApplyMode } from "./ai-settings";
+import type { Confidence, PersonRole, RecordType } from "./extraction";
+import type { MatchReason } from "./plan";
+
+/** ProposedPersonFields key → the column the change feed knows it by. */
+const FIELD_COLUMNS: Record<keyof ProposedPersonFields, string> = {
+  name: "name",
+  firstName: "first_name",
+  middleName: "middle_name",
+  surname: "surname",
+  nickname: "nickname",
+  gender: "gender",
+  birthDateRaw: "birth_date",
+  deathDateRaw: "death_date",
+  birthPlace: "birth_place",
+  deathPlace: "death_place",
+  alive: "alive",
+  notes: "notes",
+};
+
+export function personFieldLabel(
+  field: keyof ProposedPersonFields,
+  t: TranslationFn
+): string {
+  return fieldLabel(FIELD_COLUMNS[field] ?? String(field), t);
+}
+
+export function recordTypeLabel(type: RecordType, t: TranslationFn): string {
+  switch (type) {
+    case "birth": return t("recTypeBirth");
+    case "baptism": return t("recTypeBaptism");
+    case "marriage": return t("recTypeMarriage");
+    case "marriage_banns": return t("recTypeMarriageBanns");
+    case "death": return t("recTypeDeath");
+    case "burial": return t("recTypeBurial");
+    case "census": return t("recTypeCensus");
+    case "residence": return t("recTypeResidence");
+    case "military": return t("recTypeMilitary");
+    case "notarial": return t("recTypeNotarial");
+    default: return t("recTypeOther");
+  }
+}
+
+export function personRoleLabel(role: PersonRole, t: TranslationFn): string {
+  switch (role) {
+    case "subject": return t("recRoleSubject");
+    case "child": return t("recRoleChild");
+    case "father": return t("recRoleFather");
+    case "mother": return t("recRoleMother");
+    case "bride": return t("recRoleBride");
+    case "groom": return t("recRoleGroom");
+    case "partner": return t("recRolePartner");
+    case "deceased": return t("recRoleDeceased");
+    case "witness": return t("recRoleWitness");
+    case "informant": return t("recRoleInformant");
+    default: return t("recRoleOther");
+  }
+}
+
+export function confidenceLabel(c: Confidence, t: TranslationFn): string {
+  switch (c) {
+    case "high": return t("recConfidenceHigh");
+    case "medium": return t("recConfidenceMedium");
+    default: return t("recConfidenceLow");
+  }
+}
+
+export function matchReasonLabel(reason: MatchReason, t: TranslationFn): string {
+  switch (reason) {
+    case "nameExact": return t("recWhyNameExact");
+    case "surname": return t("recWhySurname");
+    case "firstName": return t("recWhyFirstName");
+    case "firstNamePrefix": return t("recWhyFirstNamePrefix");
+    case "birthYearExact": return t("recWhyBirthYearExact");
+    case "birthYearClose": return t("recWhyBirthYearClose");
+    case "deathYearExact": return t("recWhyDeathYearExact");
+    case "deathYearClose": return t("recWhyDeathYearClose");
+    case "birthPlace": return t("recWhyBirthPlace");
+    default: return t("recWhyDeathPlace");
+  }
+}
+
+export function applyModeLabel(mode: ApplyMode, t: TranslationFn): string {
+  switch (mode) {
+    case "confirm_each": return t("recModeConfirmEach");
+    case "auto": return t("recModeAuto");
+    default: return t("recModeReview");
+  }
+}
+
+export function applyModeDescription(mode: ApplyMode, t: TranslationFn): string {
+  switch (mode) {
+    case "confirm_each": return t("recModeConfirmEachDesc");
+    case "auto": return t("recModeAutoDesc");
+    default: return t("recModeReviewDesc");
+  }
+}
+
+/** "Like Claude Code's manual approve" — the sentence that makes it click. */
+export function applyModeAnalogy(mode: ApplyMode, t: TranslationFn): string {
+  switch (mode) {
+    case "confirm_each": return t("recModeConfirmEachLike");
+    case "auto": return t("recModeAutoLike");
+    default: return t("recModeReviewLike");
+  }
+}
+
+export function providerLabel(provider: string, t: TranslationFn): string {
+  switch (provider) {
+    case "openarch": return t("recProviderOpenarch");
+    case "wikitree": return t("recProviderWikitree");
+    case "websearch": return t("recProviderWebsearch");
+    default: return t("recProviderScan");
+  }
+}

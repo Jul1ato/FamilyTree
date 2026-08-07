@@ -145,6 +145,25 @@ export const profileStoryRateLimit = makeLimiter("api-profile-story", 10, 60);
 export const aiChatRateLimit = makeLimiter("api-ai-chat", 10, 60);
 export const aiChatDailyRateLimit = makeLimiter("api-ai-chat-day", 150, 86_400);
 
+// Record scans and the two AI record features. Three separate costs, so
+// three separate buckets.
+//
+// The upload is hourly and generous-ish: a family sitting down with a
+// folder of certificates does ten in a session, and each one is a 4 MB
+// write into a private bucket.
+//
+// Extraction is one Opus vision call — cents, not fractions of a cent —
+// and enrichment is a tool-running loop that can spend several times
+// that. Both get a per-minute bucket (a stuck client, a double-click) and
+// a daily one (the money guard). The daily numbers are the ceiling the
+// plan's cost estimate is built on: 40 extracts + 20 enriches is the
+// worst a single account can spend in a day.
+export const recordScanUploadRateLimit = makeLimiter("record-scan-upload", 10, 60 * 60);
+export const aiExtractRateLimit = makeLimiter("api-ai-extract", 5, 60);
+export const aiExtractDailyRateLimit = makeLimiter("api-ai-extract-day", 40, 86_400);
+export const aiEnrichRateLimit = makeLimiter("api-ai-enrich", 3, 60);
+export const aiEnrichDailyRateLimit = makeLimiter("api-ai-enrich-day", 20, 86_400);
+
 // Undo from the change feed. Half the person-update budget: every revert
 // is a full person write plus two log reads, and there is no legitimate
 // reason to undo more than a handful of edits a minute by hand.
