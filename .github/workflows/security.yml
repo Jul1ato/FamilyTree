@@ -38,12 +38,14 @@ jobs:
       - name: ESLint
         run: npm run lint
 
-      # tests/import and tests/export are here rather than in a separate
-      # job because they guard the same thing this workflow exists for:
-      # the import path is where untrusted files become database rows, and
-      # the export path is where a whole family's data leaves the app.
+      # tests/import, tests/export and tests/trash are here rather than in
+      # a separate job because they guard the same thing this workflow
+      # exists for: the import path is where untrusted files become
+      # database rows, the export path is where a whole family's data
+      # leaves the app, and the trash path is the only thing standing
+      # between a delete and permanent loss.
       - name: Security regression tests
-        run: npx vitest run tests/security tests/import tests/export
+        run: npx vitest run tests/security tests/import tests/export tests/trash
 
   # The parsers are separate packages with their own tsconfigs and deps.
   # Without this job, a Dependabot bump there passes CI while breaking the

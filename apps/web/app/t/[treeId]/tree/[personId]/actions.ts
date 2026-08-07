@@ -472,38 +472,105 @@ export async function deletePerson(
     };
   }
 
-  const { error, count } = await db
+  // Ask for the deleted row back, not just a count. A count on its own
+  // has a silent failure mode: a response that arrives without its
+  // Content-Range header, or a connection that dies after the statement
+  // has already committed, both surface as `count: null` — which
+  // `(count ?? 0) === 0` cannot tell apart from "matched nothing".
+  const {
+    data: deletedRows,
+    error,
+    count,
+  } = await db
     .from("persons")
     .delete({ count: "exact" })
     .eq("id", personId)
-    .eq("tree_id", treeId);
+    .eq("tree_id", treeId)
+    .select("id");
 
-  if (error) {
-    // The snapshot outlived the delete it was taken for. Left in place it
-    // is a trash entry offering to restore a person who is still in the
-    // tree — and now one carrying a medical snapshot too.
-    await rollbackAudit();
-    if (error.code === "42501") {
+  const deleteConfirmed = (deletedRows?.length ?? 0) > 0 || (count ?? 0) > 0;
+
+  if (error || !deleteConfirmed) {
+    // Tread carefully: the audit row written above is the ONLY copy of
+    // this person, and rolling it back on an unconfirmed delete is
+    // exactly how one ends up permanently gone with nothing in the
+    // trash. A delete that commits and then fails to *report* lands in
+    // this branch, and the old code destroyed the snapshot here on the
+    // strength of a failure it never checked.
+    //
+    // So don't take the failure's word for it — ask whether the person
+    // is still there. Only a person we can still SEE justifies dropping
+    // their snapshot.
+    const { data: survivor, error: recheckErr } = await db
+      .from("persons")
+      .select("id")
+      .eq("id", personId)
+      .eq("tree_id", treeId)
+      .maybeSingle();
+
+    if (!recheckErr && survivor) {
+      // Genuinely still in the tree: the delete really did do nothing,
+      // and the snapshot outlived the delete it was taken for. Left in
+      // place it would be a trash entry offering to restore a person who
+      // never left — and now one carrying a medical snapshot too.
+      await rollbackAudit();
+      if (!error || error.code === "42501") {
+        // No error and no row deleted, yet the person is readable: RLS
+        // filtered the DELETE while the SELECT policy still shows them
+        // — a member who may read this tree but not write it.
+        return {
+          ok: false,
+          error: "forbidden",
+          message: "You don't have permission to delete from this tree.",
+        };
+      }
+      return { ok: false, error: "unknown", message: error.message };
+    }
+
+    if (recheckErr) {
+      // We don't know. Keep the snapshot and say so: a trash entry
+      // nobody needed can be purged in one click, a snapshot nobody kept
+      // cannot be rebuilt at all.
+      logger.error(
+        { err: recheckErr, treeId, personId, auditId },
+        "deletePerson could not confirm whether the person survived the delete — keeping the trash entry"
+      );
       return {
         ok: false,
-        error: "forbidden",
-        message: "You don't have permission to delete from this tree.",
+        error: "unknown",
+        message:
+          "Could not confirm the delete. Refresh the tree — the person may already be in the trash.",
       };
     }
-    return { ok: false, error: "unknown", message: error.message };
-  }
-  if ((count ?? 0) === 0) {
-    // Person vanished between our snapshot and delete — race. Drop the
-    // now-useless audit row to keep the trash clean. By id, not by
-    // original_person_id: the same person can have older trash entries
-    // from a previous delete-and-restore cycle, and those are still
-    // legitimate history.
-    await rollbackAudit();
-    return {
-      ok: false,
-      error: "not_found",
-      message: "Person no longer exists (or you can't see it).",
-    };
+
+    // The person is gone. Either our own delete landed and only its
+    // acknowledgement was lost, or somebody else deleted them first. The
+    // snapshot stays either way, with one exception: if the other
+    // deleter already wrote a trash entry, ours duplicates a snapshot
+    // that is already safe. Matched on the person, excluding our own row
+    // by id — the same person can have older entries from an earlier
+    // delete-and-restore cycle, and those are legitimate history.
+    const { data: otherEntry } = await db
+      .from("deletion_audit")
+      .select("id")
+      .eq("tree_id", treeId)
+      .eq("original_person_id", personId)
+      .is("restored_at", null)
+      .neq("id", auditId)
+      .limit(1)
+      .maybeSingle();
+    if (otherEntry) {
+      await rollbackAudit();
+      return {
+        ok: false,
+        error: "not_found",
+        message: "Person no longer exists (or you can't see it).",
+      };
+    }
+    logger.warn(
+      { err: error, treeId, personId, auditId },
+      "deletePerson could not confirm its own delete, but the person is gone — keeping the trash entry"
+    );
   }
 
   revalidateTag(`trash:${treeId}`);
@@ -947,12 +1014,17 @@ export async function deleteAuditPermanently(
     docPaths = collectStoragePaths(side?.documents_snapshot);
   }
 
-  const { error, count } = await db
+  const {
+    data: purgedRows,
+    error,
+    count,
+  } = await db
     .from("deletion_audit")
     .delete({ count: "exact" })
     .eq("id", auditId)
     .eq("tree_id", treeId)
-    .is("restored_at", null);
+    .is("restored_at", null)
+    .select("id");
 
   if (error) {
     if (error.code === "42501") {
@@ -964,12 +1036,27 @@ export async function deleteAuditPermanently(
     }
     return { ok: false, error: "unknown", message: error.message };
   }
-  if ((count ?? 0) === 0) {
-    return {
-      ok: false,
-      error: "not_found",
-      message: "That trash entry no longer exists.",
-    };
+  if ((purgedRows?.length ?? 0) === 0 && (count ?? 0) === 0) {
+    // A row back or a non-zero count is proof; the absence of both is
+    // not. `count` arrives as null whenever the Content-Range header
+    // does not survive the trip, and reporting "that entry no longer
+    // exists" for a row that has in fact just been deleted shows the
+    // user a failed purge on an entry that is gone — and skips the
+    // storage cleanup below, stranding those bytes with no row left
+    // naming them. So look before saying no.
+    const { data: stillThere, error: recheckErr } = await db
+      .from("deletion_audit")
+      .select("id")
+      .eq("id", auditId)
+      .eq("tree_id", treeId)
+      .maybeSingle();
+    if (recheckErr || stillThere) {
+      return {
+        ok: false,
+        error: "not_found",
+        message: "That trash entry no longer exists.",
+      };
+    }
   }
 
   // Snapshot first, bytes second — the same order deletePersonPhoto uses.
