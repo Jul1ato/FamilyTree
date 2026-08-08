@@ -25,11 +25,15 @@ export { resolvePacking, type PackingMode } from "./component-packing";
 // (apps/web/lib/tree/layout.ts) bounded by gensUp/gensDown — the same
 // shape the production tree page uses, but unconstrained by calcTree's
 // reachability cap.
+// "branch" is the only mode with no upward component at all: the focal
+// couple and everything below them. It exists so one family line can be
+// pulled out of a shared tree, printed, and shared on its own.
 export type FilterMode =
   | "everyone"
   | "extended"
   | "strict-lineage"
-  | "production";
+  | "production"
+  | "branch";
 
 export interface PedigreeV3Layout {
   nodes: Map<string, { x: number; y: number; gen: number }>;
@@ -100,6 +104,9 @@ export function computeRelatedSet(
   }
   if (!indexes.personById.has(focusedId)) return new Set([focusedId]);
   if (mode === "strict-lineage") return strictLineage(indexes, focusedId);
+  if (mode === "branch") {
+    return branchFamily(indexes, focusedId, opts.gensDown ?? 6);
+  }
   if (mode === "production") {
     return productionEquivalent(
       indexes,
@@ -199,6 +206,50 @@ function productionEquivalent(
   }
 
   return allowed;
+}
+
+// "Branch" filter — one family line, lifted out of a shared tree: the
+// focal person, their partner(s), every descendant down to gensDown, and
+// the people those descendants married. Nothing upward, nothing sideways.
+//
+// Set:
+//   1. Blood — focal + transitive children, BFS bounded by gensDown.
+//   2. One spouse hop over the BLOOD set only (no recursion).
+//
+// Restricting the hop to blood is what keeps the branch a branch. Hopping
+// from the whole set instead (what productionEquivalent does, deliberately,
+// to surface a parent's other partner) would walk out through a married-in
+// spouse to their earlier marriage, and from there to a family that has no
+// relation to this line at all.
+//
+// personById.has() guards everywhere, as in productionEquivalent: relations
+// can dangle past a person the payload stripped, and a dangling id would
+// otherwise re-enter the set as a card with nothing behind it.
+function branchFamily(
+  indexes: TreeIndexes,
+  focusedId: string,
+  gensDown: number
+): Set<string> {
+  const blood = new Set<string>([focusedId]);
+  const queue: Array<[string, number]> = [[focusedId, 0]];
+  while (queue.length) {
+    const [id, depth] = queue.shift()!;
+    if (depth >= gensDown) continue;
+    for (const cid of indexes.childrenOf.get(id) ?? []) {
+      if (blood.has(cid) || !indexes.personById.has(cid)) continue;
+      blood.add(cid);
+      queue.push([cid, depth + 1]);
+    }
+  }
+
+  const out = new Set(blood);
+  for (const id of blood) {
+    for (const sid of indexes.partnersOf.get(id) ?? []) {
+      if (out.has(sid) || !indexes.personById.has(sid)) continue;
+      out.add(sid);
+    }
+  }
+  return out;
 }
 
 function strictLineage(indexes: TreeIndexes, focusedId: string): Set<string> {
