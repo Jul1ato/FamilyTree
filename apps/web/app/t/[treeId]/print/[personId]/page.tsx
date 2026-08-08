@@ -11,7 +11,7 @@ import {
 } from "@/components/tree/BranchChartStatic";
 import { PrintToolbar } from "@/components/tree/PrintToolbar";
 import { getLocale, getT } from "@/lib/i18n/server";
-import "./print.css";
+import "@/components/tree/branch-chart.css";
 
 // /t/[treeId]/print/[personId] — the tree as a document. Sits under the
 // tree layout, so membership is already checked by the time this runs;

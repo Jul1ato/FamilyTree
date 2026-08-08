@@ -6,8 +6,9 @@ import { isTreeMember } from "@/lib/auth/member-gate";
 import { canManageMembers } from "@/lib/auth/member-perms";
 import { appOrigin } from "@/lib/app-origin";
 import { MembersManager, type InviteRow } from "./MembersManager";
-import { listMembers, type Member } from "./actions";
-import { getT } from "@/lib/i18n/server";
+import { BranchShares } from "./BranchShares";
+import { listMembers, listBranchShares, type Member } from "./actions";
+import { getT, getLocale } from "@/lib/i18n/server";
 
 // Self-gating: membership check before the service-role read (the page
 // additionally restricts to owner/admin via canManage before calling).
@@ -168,6 +169,23 @@ export default async function MembersPage({
 
   const siteUrl = await appOrigin();
 
+  // Branch links are tree-wide, not per creator like invites: a link that
+  // is out in the world showing the family to strangers is everyone's
+  // business, and the manager who needs it gone may not be its author.
+  const locale = await getLocale();
+  const shareRows = canManage ? await listBranchShares(treeId) : [];
+  const dateFmt = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "nl-NL", {
+    dateStyle: "medium",
+  });
+  const shares = shareRows.map((s) => ({
+    id: s.id,
+    url: s.url,
+    rootName: s.rootName,
+    // Formatted here so the server and the browser cannot disagree about
+    // what "8 August 2026" looks like.
+    createdLabel: dateFmt.format(new Date(s.createdAt)),
+  }));
+
   return (
     <main className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
@@ -206,6 +224,7 @@ export default async function MembersPage({
             invites={invites}
             siteUrl={siteUrl}
           />
+          <BranchShares treeId={treeId} shares={shares} />
         </>
       )}
     </main>

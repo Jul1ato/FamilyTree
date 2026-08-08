@@ -836,3 +836,251 @@ export async function peekInvite(code: string): Promise<InvitePreview | null> {
     emailLocked: row.emailLocked,
   };
 }
+
+// ─── Branch shares ───────────────────────────────────────────────────────
+//
+// A read-only link to one line of the tree, for relatives who want to see
+// their own side without an account and without seeing the rest of it.
+// Minting one is gated exactly like an invite — the same manager check,
+// the same second-factor step-up, the same rate limit — because it is the
+// same decision: showing family data to someone outside the tree.
+//
+// The link is revocable and never expires on its own. An invite that goes
+// stale is a small annoyance; a branch link that stops working is a
+// relative who thinks the family tree is broken.
+
+export interface BranchShareRow {
+  id: string;
+  code: string;
+  url: string;
+  rootPersonId: string;
+  rootName: string;
+  gensDown: number;
+  createdAt: string;
+}
+
+export type CreateBranchShareResult =
+  | { ok: true; share: BranchShareRow }
+  | {
+      ok: false;
+      error: "forbidden" | "mfa_verify" | "unknown";
+      message: string;
+      redirectTo?: string;
+    };
+
+export async function createBranchShare(
+  treeId: string,
+  rootPersonId: string,
+  gensDown: number
+): Promise<CreateBranchShareResult> {
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) {
+    return { ok: false, error: "forbidden", message: gate.message };
+  }
+
+  const mfa = await requireMfa(treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
+
+  const { success: rlOk } = await inviteRateLimit.limit(gate.userId);
+  if (!rlOk) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Share link rate limit reached. Try again later.",
+    };
+  }
+
+  const depth = Number.isInteger(gensDown) ? Math.min(6, Math.max(1, gensDown)) : 6;
+
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+
+  // The person has to be in THIS tree. Without this check a manager of
+  // one tree could mint a public link to a branch of another — the code
+  // is generated here, so nothing downstream would question it.
+  const { data: person } = await sv
+    .from("persons")
+    .select("id, name")
+    .eq("id", rootPersonId)
+    .eq("tree_id", treeId)
+    .maybeSingle();
+  if (!person) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "That person is not in this tree.",
+    };
+  }
+
+  const code = randomBytes(32).toString("hex");
+  const { data: inserted, error } = await sv
+    .from("branch_shares")
+    .insert({
+      tree_id: treeId,
+      root_person_id: rootPersonId,
+      code,
+      gens_down: depth,
+      created_by: gate.userId,
+    })
+    .select("id, created_at")
+    .single();
+  if (error) {
+    logger.error({ err: error, treeId }, "createBranchShare failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+
+  const db = await createSupabaseServerClient();
+  await db
+    .from("membership_audit")
+    .insert({
+      tree_id: treeId,
+      actor_id: gate.userId,
+      event: "branch_share_created",
+      metadata: { share_id: inserted.id, root_person_id: rootPersonId },
+    })
+    .then(({ error: auditErr }) => {
+      if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+    });
+
+  const { appOrigin } = await import("@/lib/app-origin");
+  const base = await appOrigin();
+
+  revalidateTag(`members:${treeId}`);
+  revalidatePath(`/t/${treeId}/members`);
+  return {
+    ok: true,
+    share: {
+      id: inserted.id as string,
+      code,
+      url: `${base}/share/${code}`,
+      rootPersonId,
+      rootName: (person.name as string | null) ?? "",
+      gensDown: depth,
+      createdAt: inserted.created_at as string,
+    },
+  };
+}
+
+export type RevokeBranchShareResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: "forbidden" | "mfa_verify" | "unknown";
+      message: string;
+      redirectTo?: string;
+    };
+
+export async function revokeBranchShare(
+  treeId: string,
+  shareId: string
+): Promise<RevokeBranchShareResult> {
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) {
+    return { ok: false, error: "forbidden", message: gate.message };
+  }
+
+  const mfa = await requireMfa(treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
+
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+
+  // Any manager may withdraw any of the tree's links, unlike invites,
+  // which only their creator can revoke. A link that is out in the world
+  // showing the family to strangers is the tree's problem, not its
+  // author's, and the person who needs it gone at 11pm may not be the
+  // person who created it.
+  const { data: revoked, error } = await sv
+    .from("branch_shares")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("id", shareId)
+    .eq("tree_id", treeId)
+    .is("revoked_at", null)
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    logger.error({ err: error, treeId }, "revokeBranchShare failed");
+    return { ok: false, error: "unknown", message: error.message };
+  }
+  if (!revoked) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Share link not found — it may already have been withdrawn.",
+    };
+  }
+
+  const db = await createSupabaseServerClient();
+  await db
+    .from("membership_audit")
+    .insert({
+      tree_id: treeId,
+      actor_id: gate.userId,
+      event: "branch_share_revoked",
+      metadata: { share_id: shareId },
+    })
+    .then(({ error: auditErr }) => {
+      if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+    });
+
+  revalidateTag(`members:${treeId}`);
+  revalidatePath(`/t/${treeId}/members`);
+  return { ok: true };
+}
+
+export async function listBranchShares(
+  treeId: string
+): Promise<BranchShareRow[]> {
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) return [];
+
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+  const { data, error } = await sv
+    .from("branch_shares")
+    .select("id, code, root_person_id, gens_down, created_at, persons(name)")
+    .eq("tree_id", treeId)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: false });
+  if (error) {
+    logger.warn({ err: error, treeId }, "listBranchShares failed");
+    return [];
+  }
+
+  const { appOrigin } = await import("@/lib/app-origin");
+  const base = await appOrigin();
+  return (data ?? []).map((r) => {
+    const row = r as unknown as {
+      id: string;
+      code: string;
+      root_person_id: string;
+      gens_down: number | null;
+      created_at: string;
+      persons: { name: string | null } | { name: string | null }[] | null;
+    };
+    const person = Array.isArray(row.persons) ? row.persons[0] : row.persons;
+    return {
+      id: row.id,
+      code: row.code,
+      url: `${base}/share/${row.code}`,
+      rootPersonId: row.root_person_id,
+      rootName: person?.name ?? "",
+      gensDown: row.gens_down ?? 6,
+      createdAt: row.created_at,
+    };
+  });
+}
