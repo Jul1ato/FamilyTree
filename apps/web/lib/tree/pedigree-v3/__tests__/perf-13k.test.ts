@@ -131,10 +131,23 @@ test("13k-person multi-component tree is laid out completely, within budget", ()
   // Bus collisions are not asserted here for the same reason as above:
   // a depth-10 ahnentafel saturates the 12-lane band by construction.
 
-  // Height stays bounded. fitToScreen's giant-width fallback fits on
-  // height on the explicit assumption that generations are bounded, so
-  // neither the packed blocks nor the trailing orphan grid may deepen
-  // the layout beyond what the connected tree already needs.
-  const connectedH = withoutPacking.bbox.h;
-  expect(layout.bbox.h).toBeLessThanOrEqual(connectedH);
+  // Packing must never make the layout HARDER to fit than the connected
+  // tree already is. This replaces an older "height never grows"
+  // assertion, which encoded the strip-era contract: leftover blocks
+  // went into one horizontal row, so the layout was allowed to be
+  // arbitrarily wide as long as it stayed as tall as the connected tree,
+  // and fitToScreen coped by fitting the height alone. That is exactly
+  // what made "fit everyone" show a stripe of specks. Shelf packing
+  // spends height to buy width back, so aspect is the honest invariant.
+  //
+  // Note this fixture cannot go below ~200:1 whatever the packer does:
+  // its main layout is a depth-10 ahnentafel, 933k px wide and 2.8k
+  // tall on its own, and 444 leftover people cannot offset that. What
+  // is on trial here is that packing adds no width to it. The fixture
+  // shaped like a REAL import — a small cone and hundreds of unlinked
+  // families — is manyDisconnectedFamilies in shelf-packing.test.ts.
+  const packedAspect = layout.bbox.w / layout.bbox.h;
+  const connectedAspect = withoutPacking.bbox.w / withoutPacking.bbox.h;
+  expect(packedAspect).toBeLessThanOrEqual(connectedAspect);
+  expect(layout.bbox.w).toBeLessThanOrEqual(withoutPacking.bbox.w);
 });

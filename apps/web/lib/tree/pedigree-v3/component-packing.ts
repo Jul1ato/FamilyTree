@@ -132,6 +132,10 @@ export interface PackingResult {
   gridCount: number;
   /** Placement passes consumed (> componentCount when residuals recur). */
   passes: number;
+  /** Blocks relocated onto shelves below the main band. */
+  shelvedClusters: number;
+  /** Shelf rows used. 0 ⇒ everything stayed in the horizontal strip. */
+  shelfRows: number;
 }
 
 const EMPTY_RESULT: PackingResult = {
@@ -139,7 +143,67 @@ const EMPTY_RESULT: PackingResult = {
   componentCount: 0,
   gridCount: 0,
   passes: 0,
+  shelvedClusters: 0,
+  shelfRows: 0,
 };
+
+// Shelf packing target aspect. After the sequential pass, blocks that
+// hang off the main tree stay in the strip beside it (their connectors
+// have to keep making sense), but blocks with no link to anything else
+// are rigid bodies we are free to move — and laying 400 of them out in
+// ONE row is what made "iedereen" 2.3 million pixels wide against a 4k
+// tall band, i.e. an aspect ratio of 500:1. No viewport can fit that, so
+// "Passend maken" gave up and fit the height only, which is the "fit
+// shows me a stripe of specks" report.
+//
+// Packing them into shelves of width √(area × ratio) targets a roughly
+// screen-shaped block instead. 1.8 rather than 1.0 because the free
+// blocks are individually wider than they are tall, and a landscape
+// target wastes less end-of-shelf space on them.
+const SHELF_ASPECT = 1.8;
+
+// One empty generation row above and below each shelf, so a shelf
+// boundary reads as a boundary and no two blocks can share a row.
+const SHELF_GAP_ROWS = 2;
+
+// How lopsided the plain strip has to get before shelving is worth its
+// cost. A block in the strip sits at the row of the person it married
+// into, which is genuinely useful — but only while you can see both ends
+// of the connector. At 12:1 the layout still fits a window at half the
+// vertical zoom it could otherwise use, so a handful of in-law blocks
+// keeps the alignment. Past that, alignment you cannot see loses to
+// being able to see the tree at all.
+const SHELF_TRIGGER_ASPECT = 12;
+
+// …and an absolute floor, because aspect alone fires on trivia. A
+// five-person marriage chain is one row tall, so ANY strip beside it is
+// lopsided by ratio — but the whole thing is 2,600 px wide and fits a
+// phone. 20,000 px is roughly a dozen screens at 100%: past that the
+// user is scrolling to find people, which is the problem shelving
+// solves. Below it, nothing moves and the layout is byte-identical to
+// what the strip produced.
+const SHELF_MIN_W = 20_000;
+
+// Block record kept for the relocation pass below: final coordinates as
+// the sequential loop committed them, plus the ids to translate.
+interface PackedBlock {
+  ids: string[];
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  /** Horizontal gap this block reserved after itself in the strip. */
+  gapAfter: number;
+}
+
+// Union-find over block indices, with MAIN standing in for "the main
+// layout". Two blocks join the same cluster when either of them has a
+// relation to the other; a block that relates to a main-layout person
+// joins MAIN's cluster. What we get out of it is the only question that
+// matters for relocation: does this block have an edge to anything
+// outside itself? If not, it can be moved anywhere without a single
+// connector changing meaning.
+const MAIN_CLUSTER = -1;
 
 /**
  * Places every member of `allowed` that `positions` does not already
@@ -175,10 +239,12 @@ export function placeLeftoverComponents(
   // grid must still start at the original top.
   let mainMinY = Infinity;
   let mainMaxY = -Infinity;
+  let mainMinX = Infinity;
   let mainMaxX = -Infinity;
   for (const p of positions.values()) {
     if (p.y < mainMinY) mainMinY = p.y;
     if (p.y > mainMaxY) mainMaxY = p.y;
+    if (p.x < mainMinX) mainMinX = p.x;
     if (p.x > mainMaxX) mainMaxX = p.x;
   }
   let packCursor: number;
@@ -188,6 +254,8 @@ export function placeLeftoverComponents(
     // than propagate Infinity into every coordinate.
     mainMinY = 0;
     mainMaxY = 0;
+    mainMinX = 0;
+    mainMaxX = 0;
     packCursor = 0;
   } else {
     packCursor = mainMaxX + COMPONENT_GAP_X;
@@ -314,6 +382,42 @@ export function placeLeftoverComponents(
   let componentCount = 0;
   let passes = 0;
 
+  // Relocation bookkeeping — see the comment on MAIN_CLUSTER.
+  const blocks: PackedBlock[] = [];
+  const blockOf = new Map<string, number>();
+  const dsuParent = new Map<number, number>();
+  const find = (x: number): number => {
+    let root = x;
+    for (;;) {
+      const p = dsuParent.get(root);
+      if (p === undefined) {
+        dsuParent.set(root, root);
+        break;
+      }
+      if (p === root) break;
+      root = p;
+    }
+    let cur = x;
+    for (;;) {
+      const p = dsuParent.get(cur) ?? cur;
+      if (p === root) break;
+      dsuParent.set(cur, root);
+      cur = p;
+    }
+    return root;
+  };
+  // MAIN_CLUSTER always wins the root, otherwise the smaller index does,
+  // so the resulting partition does not depend on union order.
+  const union = (a: number, b: number): void => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra === rb) return;
+    if (ra === MAIN_CLUSTER) dsuParent.set(rb, ra);
+    else if (rb === MAIN_CLUSTER) dsuParent.set(ra, rb);
+    else if (ra < rb) dsuParent.set(rb, ra);
+    else dsuParent.set(ra, rb);
+  };
+
   while (stack.length > 0) {
     if (passes >= MAX_PASSES) {
       // Cannot happen with the termination argument below, but if it
@@ -388,11 +492,19 @@ export function placeLeftoverComponents(
     // put such a block a row off. See betterAttachment for how a winner
     // is chosen when a block ties to the main tree in several places.
     let attachment: Attachment | null = null;
+    // Every already-placed thing this block touches, not just the one it
+    // aligns to. Alignment picks a single winner; cluster membership has
+    // to see all of them, or a block tied to both the main tree and an
+    // earlier free block would be recorded as belonging only to the main
+    // tree and the free block would be relocated out from under a real
+    // connector.
+    const owners = new Set<number>();
     for (const [m, lp] of localPos) {
       for (const kind of ATTACH_KINDS) {
         for (const other of kind.of(indexes).get(m) ?? []) {
           const pos = positions.get(other);
           if (!pos) continue;
+          owners.add(blockOf.get(other) ?? MAIN_CLUSTER);
           const cand: Attachment = {
             rank: kind.rank,
             member: m,
@@ -410,9 +522,18 @@ export function placeLeftoverComponents(
     const dy = attachment !== null ? attachment.dy : mainMinY - bMinY;
     const dx = packCursor - bMinX;
 
+    const block: PackedBlock = {
+      ids: [],
+      minX: Infinity,
+      maxX: -Infinity,
+      minY: Infinity,
+      maxY: -Infinity,
+      gapAfter: bMaxX === bMinX ? SINGLE_CARD_GAP_X : COMPONENT_GAP_X,
+    };
     for (const [id, lp] of localPos) {
       const y = lp.y + dy;
-      positions.set(id, { x: lp.x + dx, y });
+      const x = lp.x + dx;
+      positions.set(id, { x, y });
       // Rebase the generation from the FINAL y. The component-local gen
       // is relative to the component's own anchor and means nothing in
       // the merged layout; y is the single source of truth, and every y
@@ -421,12 +542,26 @@ export function placeLeftoverComponents(
       // this divides evenly. Math.round is belt-and-braces.
       gen.set(id, Math.round(y / SLOT.ROW_H));
       placedCount++;
+      block.ids.push(id);
+      if (x < block.minX) block.minX = x;
+      if (x > block.maxX) block.maxX = x;
+      if (y < block.minY) block.minY = y;
+      if (y > block.maxY) block.maxY = y;
+    }
+    block.ids.sort();
+    const blockIdx = blocks.length;
+    blocks.push(block);
+    for (const id of block.ids) blockOf.set(id, blockIdx);
+    if (owners.size === 0) {
+      // Roots its own cluster: nothing placed so far relates to it.
+      find(blockIdx);
+    } else {
+      for (const o of owners) union(blockIdx, o);
     }
     componentCount++;
 
     const blockW = bMaxX - bMinX + SLOT.SLOT_W;
-    packCursor +=
-      blockW + (bMaxX === bMinX ? SINGLE_CARD_GAP_X : COMPONENT_GAP_X);
+    packCursor += blockW + block.gapAfter;
 
     // Residual. The classifier provably misses whole classes of people
     // each pass — a spouse's own blood relatives, and any spouse-of-a-
@@ -450,14 +585,185 @@ export function placeLeftoverComponents(
     }
   }
 
+  // ── Relocation: shelves instead of one endless strip ──────────────
+  //
+  // The sequential loop above committed every block to ONE row to the
+  // right of the main tree, because at commit time it cannot know
+  // whether a later block will attach to this one. On a tree shaped like
+  // Julian's — 972 people reachable from the focal, twelve thousand
+  // not — that row runs to millions of pixels beside a four-thousand
+  // pixel band. No viewport can fit 500:1, so "Passend maken" fell back
+  // to fitting the height and showed a stripe of specks. Wrapping the
+  // row into shelves is what makes "show me everyone" a thing the
+  // screen can actually do.
+  //
+  // It only happens when the strip is genuinely unfittable. A tree with
+  // three in-law blocks beside it reads BETTER as a strip: each block
+  // sits at the row of the person it married into, close enough that you
+  // can follow the connector by eye. That alignment is worth keeping,
+  // and it is only worth losing once the blocks are so far away that
+  // nobody can see both ends of the connector anyway.
+  const layoutBounds = () => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of positions.values()) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    return { minX, maxX, minY, maxY };
+  };
+
+  let shelvedClusters = 0;
+  let shelfRows = 0;
+  let gridTop: number | null = null;
+  let gridLeft = packCursor;
+  let gridCols: number | null = null;
+
+  const strip = layoutBounds();
+  const stripW = strip.maxX - strip.minX + SLOT.SLOT_W;
+  const stripH = strip.maxY - strip.minY + SLOT.ROW_H;
+
+  if (
+    blocks.length > 0 &&
+    stripW > SHELF_MIN_W &&
+    stripW > stripH * SHELF_TRIGGER_ASPECT
+  ) {
+    // Shelf items. A free cluster — one with no relation to anything
+    // outside itself, per the union-find partition — moves as a single
+    // rigid body: translating it cannot change what one connector means,
+    // because it is the same family drawn somewhere else on the page.
+    // Main-tied blocks move as individual rigid bodies, in commit order,
+    // so they land nearest the main tree and a residual still sits
+    // beside the block it split off from.
+    const mainRoot = find(MAIN_CLUSTER);
+    interface ShelfItem {
+      blockIdx: number[];
+      minX: number;
+      maxX: number;
+      minY: number;
+      maxY: number;
+    }
+    const bboxOf = (idx: number[]): ShelfItem => {
+      const it: ShelfItem = {
+        blockIdx: idx,
+        minX: Infinity,
+        maxX: -Infinity,
+        minY: Infinity,
+        maxY: -Infinity,
+      };
+      for (const i of idx) {
+        const b = blocks[i];
+        if (b.minX < it.minX) it.minX = b.minX;
+        if (b.maxX > it.maxX) it.maxX = b.maxX;
+        if (b.minY < it.minY) it.minY = b.minY;
+        if (b.maxY > it.maxY) it.maxY = b.maxY;
+      }
+      return it;
+    };
+
+    const mainTied: ShelfItem[] = [];
+    const freeOf = new Map<number, number[]>();
+    for (let i = 0; i < blocks.length; i++) {
+      const root = find(i);
+      if (root === mainRoot) {
+        mainTied.push(bboxOf([i]));
+        continue;
+      }
+      const list = freeOf.get(root);
+      if (list) list.push(i);
+      else freeOf.set(root, [i]);
+    }
+    const freeItems: ShelfItem[] = [];
+    for (const list of freeOf.values()) {
+      list.sort((a, b) => a - b);
+      freeItems.push(bboxOf(list));
+    }
+    // Tallest first (first-fit-decreasing-height) so shelves are filled
+    // by items of similar height and little vertical space is wasted.
+    // Ties break on the lowest block index — commit order, hence
+    // deterministic for a given input.
+    freeItems.sort((a, b) => {
+      const ha = a.maxY - a.minY;
+      const hb = b.maxY - b.minY;
+      if (ha !== hb) return hb - ha;
+      return a.blockIdx[0] - b.blockIdx[0];
+    });
+    const items = [...mainTied, ...freeItems];
+
+    // The main layout keeps its place; everything packed goes below it.
+    const mainW = mainMaxX === -Infinity ? 0 : mainMaxX - mainMinX + SLOT.SLOT_W;
+    const mainH = mainMaxY - mainMinY + SLOT.ROW_H;
+
+    // Target width: the width at which the FINISHED layout — main tree
+    // plus shelves — comes closest to screen-shaped. Item areas include
+    // the gaps each one reserves, because on a set of small blocks the
+    // gaps ARE most of the space, and ignoring them yields a target so
+    // narrow that every block gets a shelf to itself.
+    //
+    // mainW is a floor rather than a target: when the main tree is
+    // already wider than the ideal (a deep ahnentafel is thousands of
+    // slots across), shelves narrower than it would only add height for
+    // nothing.
+    let totalArea = mainW * mainH;
+    for (const it of items) {
+      totalArea +=
+        (it.maxX - it.minX + SLOT.SLOT_W + COMPONENT_GAP_X) *
+        (it.maxY - it.minY + SLOT.ROW_H + SLOT.ROW_H * SHELF_GAP_ROWS);
+    }
+    const targetW = Math.max(mainW, Math.sqrt(totalArea * SHELF_ASPECT));
+
+    // Every offset below is an exact ROW_H multiple and every y already
+    // is one (see the gen-rebase note above), so the `gen = y / ROW_H`
+    // rebase after each translation stays exact.
+    const left = mainMinX === Infinity ? 0 : mainMinX;
+    let shelfY = mainMaxY + SLOT.ROW_H * SHELF_GAP_ROWS;
+    let shelfH = 0;
+    let x = left;
+    shelfRows = items.length > 0 ? 1 : 0;
+    for (const it of items) {
+      const w = it.maxX - it.minX + SLOT.SLOT_W;
+      const h = it.maxY - it.minY + SLOT.ROW_H;
+      if (x > left && x + w > left + targetW) {
+        shelfY += shelfH + SLOT.ROW_H * SHELF_GAP_ROWS;
+        shelfH = 0;
+        x = left;
+        shelfRows++;
+      }
+      const cdx = x - it.minX;
+      const cdy = Math.round((shelfY - it.minY) / SLOT.ROW_H) * SLOT.ROW_H;
+      for (const i of it.blockIdx) {
+        for (const id of blocks[i].ids) {
+          const p = positions.get(id)!;
+          const ny = p.y + cdy;
+          positions.set(id, { x: p.x + cdx, y: ny });
+          gen.set(id, Math.round(ny / SLOT.ROW_H));
+        }
+      }
+      x += w + COMPONENT_GAP_X;
+      if (h > shelfH) shelfH = h;
+      shelvedClusters++;
+    }
+
+    // The trailing grid continues the shelf block at the same width
+    // rather than extending a strip that no longer exists.
+    gridTop = shelfY + shelfH + SLOT.ROW_H * SHELF_GAP_ROWS;
+    gridLeft = left;
+    gridCols = Math.max(1, Math.floor(targetW / SLOT.SLOT_W));
+  }
+
   // Trailing grid for people with no relations at all.
   //
-  // The column count is chosen so the grid NEVER grows taller than the
-  // main layout's row band. fitToScreen has a giant-width fallback that
-  // fits on height instead of width, explicitly because "generations
-  // (height) are always bounded" (FamilyTreeViewerV6.tsx). A tall column
-  // of orphans here would break that assumption and make fit-to-screen
-  // useless.
+  // Two shapes. When nothing was shelved the grid still flows to the
+  // right of the strip, and its column count is chosen so it NEVER grows
+  // taller than the main layout's row band — fitToScreen's giant-width
+  // fallback fits on height, which only works while height is bounded.
+  // When shelving DID happen the fit is honest again (the whole layout
+  // is roughly screen-shaped), so the grid simply continues the shelf
+  // block at the same width.
   let gridCount = 0;
   if (gridIds.length > 0) {
     gridIds.sort();
@@ -465,16 +771,19 @@ export function placeLeftoverComponents(
       1,
       Math.round((mainMaxY - mainMinY) / SLOT.ROW_H) + 1
     );
-    const cols = Math.max(
-      8,
-      Math.ceil(Math.sqrt(gridIds.length)),
-      Math.ceil(gridIds.length / rowCount)
-    );
+    const cols =
+      gridCols ??
+      Math.max(
+        8,
+        Math.ceil(Math.sqrt(gridIds.length)),
+        Math.ceil(gridIds.length / rowCount)
+      );
+    const top = gridTop ?? mainMinY;
     let k = 0;
     for (const id of gridIds) {
       if (positions.has(id)) continue;
-      const x = packCursor + (k % cols) * SLOT.SLOT_W;
-      const y = mainMinY + Math.floor(k / cols) * SLOT.ROW_H;
+      const x = gridLeft + (k % cols) * SLOT.SLOT_W;
+      const y = top + Math.floor(k / cols) * SLOT.ROW_H;
       positions.set(id, { x, y });
       gen.set(id, Math.round(y / SLOT.ROW_H));
       placedCount++;
@@ -483,5 +792,12 @@ export function placeLeftoverComponents(
     }
   }
 
-  return { placedCount, componentCount, gridCount, passes };
+  return {
+    placedCount,
+    componentCount,
+    gridCount,
+    passes,
+    shelvedClusters,
+    shelfRows: shelvedClusters > 0 ? shelfRows : 0,
+  };
 }

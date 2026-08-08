@@ -45,7 +45,7 @@ export default async function TreeCanvas({
   // credentials mode aligned with the same-origin credentialed fetch.
   const payloadUrl = `/api/trees/${treeId}/payload?since=`;
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[50px]">
+    <div className="h-full overflow-hidden">
       <link rel="preload" as="fetch" href={payloadUrl} fetchPriority="high" />
       <FamilyTreeViewer
         treeId={treeId}

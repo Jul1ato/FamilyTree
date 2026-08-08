@@ -145,9 +145,18 @@ export default async function TreeLayout({
   const displayRole = isTreeOwner ? "owner" : membership.role;
   const roleLabel = treeRoleLabel(t, displayRole);
 
+  // h-dvh + a scrolling children pane, rather than min-h-screen: the
+  // tree pages used to size themselves with `position: fixed` and a
+  // hardcoded `top-[50px]`, which is a guess at this header's height.
+  // The guess is wrong whenever the header wraps (narrow window, long
+  // tree name, owner-only links), and a fixed element that starts too
+  // high simply paints over the header — that is the "header disappears"
+  // report. Owning the height here means the header is a flex row that
+  // can be any height it likes and the page below always starts exactly
+  // under it.
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-3">
+    <div className="flex h-dvh flex-col">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <Link
             href="/trees"
@@ -257,7 +266,12 @@ export default async function TreeLayout({
           />
         </div>
       </header>
-      <div className="flex-1">{children}</div>
+      {/* min-h-0 so a tall child can't stretch the flex item past the
+          viewport; overflow-y-auto so ordinary pages (settings, members,
+          changes…) scroll here instead of scrolling the document, which
+          keeps the header on screen. Full-bleed pages like the tree
+          canvas fill this box exactly and never scroll it. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
 }
