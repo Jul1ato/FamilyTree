@@ -32,6 +32,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
@@ -72,6 +73,7 @@ import {
   type FarZoomDots,
   type FarZoomEdges,
 } from "@/components/tree/FarZoomCanvas";
+import { searchPersons } from "@/lib/search";
 import { withCreatedPerson } from "@/lib/tree/created-person";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
 import { useT } from "@/lib/i18n/context";
@@ -188,6 +190,12 @@ function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
 }
 
+// Rows in the search dropdown. Twelve rather than the twenty this used
+// to show: the results are ranked now, so row thirteen is genuinely a
+// worse answer than row one, and a list long enough to need scrolling
+// invites reading it instead of refining the query.
+const SEARCH_RESULT_LIMIT = 12;
+
 // Filter dropdown choices, in display order. Labels and descriptions are
 // translation keys, not literals — this toolbar is customer-facing and the
 // default locale is Dutch. Each option carries a one-paragraph description
@@ -215,11 +223,23 @@ const FILTER_OPTIONS: ReadonlyArray<{
     descriptionKey: "toolbarViewDirectDesc",
   },
   {
+    value: "branch",
+    labelKey: "toolbarViewBranch",
+    descriptionKey: "toolbarViewBranchDesc",
+  },
+  {
     value: "everyone",
     labelKey: "toolbarViewEveryone",
     descriptionKey: "toolbarViewEveryoneDesc",
   },
 ];
+
+const FILTER_MODES: ReadonlySet<string> = new Set(
+  FILTER_OPTIONS.map((o) => o.value)
+);
+
+const isFilterMode = (v: string | null | undefined): v is FilterMode =>
+  typeof v === "string" && FILTER_MODES.has(v);
 
 // Card mount caps. Full PersonCard is heavier (avatar img, font work,
 // gradient backgrounds) so we cap mounted full cards at 1200; below
@@ -303,6 +323,20 @@ const GENS_DOWN_MIN = 1;
 const GENS_DOWN_MAX = 6;
 const DEFAULT_GENS_UP = 6;
 const DEFAULT_GENS_DOWN = 6;
+
+// A slider value read back out of the URL. Anything that isn't a whole
+// number inside the slider's own range falls back to the default — a
+// hand-edited `?gensUp=999` should look like an unset one, not stretch
+// the layout to a depth the control can't undo.
+function clampGens(
+  raw: string | null | undefined,
+  min: number,
+  max: number,
+  fallback: number
+): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+}
 
 interface FamilyTreeViewerV6Props {
   treeId: string;
@@ -551,9 +585,45 @@ export function FamilyTreeViewerV6({
   }, [currentFocusId]);
   const [base, setBase] = useState<BaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<FilterMode>("production");
-  const [gensUp, setGensUp] = useState<number>(DEFAULT_GENS_UP);
-  const [gensDown, setGensDown] = useState<number>(DEFAULT_GENS_DOWN);
+  // ?view= / ?gensUp= / ?gensDown= — the toolbar's own state, kept in the
+  // URL. Not a debug flag like the two above: a view someone arranged is
+  // a thing they want to hand over. Reload keeps it, a pasted link opens
+  // on the same family, and the print route can be handed the view that
+  // is actually on screen instead of guessing at it.
+  const [mode, setMode] = useState<FilterMode>(() => {
+    const v = searchParams?.get("view");
+    return isFilterMode(v) ? v : "production";
+  });
+  const [gensUp, setGensUp] = useState<number>(() =>
+    clampGens(searchParams?.get("gensUp"), GENS_UP_MIN, GENS_UP_MAX, DEFAULT_GENS_UP)
+  );
+  const [gensDown, setGensDown] = useState<number>(() =>
+    clampGens(
+      searchParams?.get("gensDown"),
+      GENS_DOWN_MIN,
+      GENS_DOWN_MAX,
+      DEFAULT_GENS_DOWN
+    )
+  );
+  // Write the three back on change. replaceState rather than router.push:
+  // the layout is already recomputing from state, so a navigation would
+  // only re-run the page for a result that is already on screen — and it
+  // would put every slider tick in the back button. Defaults are deleted
+  // rather than written, so an untouched toolbar leaves a clean URL.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const set = (k: string, v: string, isDefault: boolean) => {
+      if (isDefault) url.searchParams.delete(k);
+      else url.searchParams.set(k, v);
+    };
+    set("view", mode, mode === "production");
+    set("gensUp", String(gensUp), gensUp === DEFAULT_GENS_UP);
+    set("gensDown", String(gensDown), gensDown === DEFAULT_GENS_DOWN);
+    if (url.href !== window.location.href) {
+      window.history.replaceState(null, "", url);
+    }
+  }, [mode, gensUp, gensDown]);
   // Owner/admin-only "show hidden" toggle — mirrors the framework
   // viewer. When on, the loader re-fetches with includeHidden=1 so
   // hidden persons reappear (rendered at 0.45 opacity by the card).
@@ -1169,32 +1239,97 @@ export function FamilyTreeViewerV6({
   // render, so depending on `t` itself would recompute the search on every
   // render. The resolved string is stable per locale.
   const unnamedLabel = t("unnamed");
+  // Ranked, typo-tolerant, year-aware — see lib/search. The old rule here
+  // was `nameLower.includes(query)` capped at the first twenty rows in
+  // payload order, which meant the answer to "Janszen" was nothing at
+  // all, the answer to "1890" was nothing at all, and the answer to "Jan"
+  // was whichever twenty Jans happened to have the lowest source ids.
   const searchResults = useMemo(() => {
     if (!base) return [];
-    const q = queryDeferred.trim().toLowerCase();
-    if (!q) return [];
-    const out: Array<{ id: string; name: string; sub: string }> = [];
-    for (const p of base.payload.persons) {
-      const lower = p.nameLower ?? p.name.toLowerCase();
-      if (!lower.includes(q)) continue;
+    return searchPersons(base.payload.persons, queryDeferred, {
+      limit: SEARCH_RESULT_LIMIT,
+    }).map((hit) => {
       const years: string[] = [];
-      if (p.birth && typeof p.birth === "string") years.push(p.birth.slice(0, 4));
-      if (p.death && typeof p.death === "string") years.push(p.death.slice(0, 4));
-      out.push({
-        id: p.id,
-        name: p.name || unnamedLabel,
+      const { birth, death } = hit.person;
+      if (birth && typeof birth === "string") years.push(birth.slice(0, 4));
+      if (death && typeof death === "string") years.push(death.slice(0, 4));
+      return {
+        id: hit.person.id,
+        name: hit.person.name || unnamedLabel,
         sub: years.join("–"),
-      });
-      if (out.length >= 20) break;
-    }
-    return out;
+        // Only shown when the spelling differed, so a user who typed
+        // "Janszen" can see at a glance that the row says "Jansen" for a
+        // reason rather than wondering whether the search is broken.
+        via: hit.fuzzy ? hit.matchedText : null,
+      };
+    });
   }, [base, queryDeferred, unnamedLabel]);
+
+  // Keyboard navigation over the result list. Reset whenever the query
+  // changes: the row that was highlighted a keystroke ago is not the row
+  // sitting at that index now, and "type, arrow down, Enter" landing on
+  // a stale person is the kind of misnavigation that costs a user their
+  // place in a 13,000-person tree.
+  //
+  // Adjusted during render rather than in an effect. React re-runs this
+  // component immediately with the new state and before anything paints,
+  // so the highlight never flashes on the wrong row — where an effect
+  // would render the stale index once, then correct it.
+  const [activeResult, setActiveResult] = useState(0);
+  const [resultsFor, setResultsFor] = useState(queryDeferred);
+  if (resultsFor !== queryDeferred) {
+    setResultsFor(queryDeferred);
+    setActiveResult(0);
+  }
+  // Suppressed after a pick so the dropdown does not immediately reopen
+  // over the canvas the user just navigated to.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const resultsVisible = searchOpen && searchResults.length > 0;
+
+  const pickResult = useCallback(
+    (personId: string) => {
+      setQuery("");
+      setSearchOpen(false);
+      setActiveResult(0);
+      navigateToFocus(personId);
+    },
+    [navigateToFocus]
+  );
+
+  const onSearchKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Escape") {
+        setSearchOpen(false);
+        return;
+      }
+      if (!resultsVisible) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveResult((i) => (i + 1) % searchResults.length);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveResult(
+          (i) => (i - 1 + searchResults.length) % searchResults.length
+        );
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const chosen = searchResults[activeResult] ?? searchResults[0];
+        if (chosen) pickResult(chosen.id);
+      }
+    },
+    [resultsVisible, searchResults, activeResult, pickResult]
+  );
 
   const counts = useMemo(() => {
     if (!base) return null;
     const everyone = base.indexes.personById.size;
     if (currentFocusId === null || !base.indexes.personById.has(currentFocusId)) {
-      return { everyone, extended: everyone, strictLineage: everyone };
+      return {
+        everyone,
+        extended: everyone,
+        strictLineage: everyone,
+        branch: everyone,
+      };
     }
     const extended = computeRelatedSet(base.indexes, currentFocusId, "extended").size;
     const strictLineage = computeRelatedSet(
@@ -1202,8 +1337,13 @@ export function FamilyTreeViewerV6({
       currentFocusId,
       "strict-lineage"
     ).size;
-    return { everyone, extended, strictLineage };
-  }, [base, currentFocusId]);
+    // Unlike the other two, this one moves with a slider — the deferred
+    // value, so dragging doesn't re-walk the tree on every tick.
+    const branch = computeRelatedSet(base.indexes, currentFocusId, "branch", {
+      gensDown: gensDownDeferred,
+    }).size;
+    return { everyone, extended, strictLineage, branch };
+  }, [base, currentFocusId, gensDownDeferred]);
 
   // Layout computation runs entirely in a Web Worker so the main thread
   // stays interactive during the 100–200ms `computePedigreeLayoutV3`
@@ -2396,10 +2536,14 @@ export function FamilyTreeViewerV6({
   const focusedPerson = base.indexes.personById.get(currentFocusId);
   const activeFilter =
     FILTER_OPTIONS.find((o) => o.value === mode) ?? FILTER_OPTIONS[0];
-  // Only the "close family" view walks a bounded number of generations —
-  // the other three always take the whole reachable tree. Rather than
-  // letting the sliders sit there doing nothing, disable them and say why.
-  const generationsApply = mode === "production";
+  // Which sliders the current view actually reads. "Close family" bounds
+  // both directions; "this branch" has no upward component at all, so its
+  // ancestors slider would be a control with nothing behind it. The rest
+  // take the whole reachable tree. Rather than letting a slider sit there
+  // doing nothing, disable it and say why.
+  const gensUpApplies = mode === "production";
+  const gensDownApplies = mode === "production" || mode === "branch";
+  const generationsApply = gensUpApplies || gensDownApplies;
 
   return (
     // h-full, not calc(100vh - 50px): the tree layout owns the header
@@ -2428,24 +2572,65 @@ export function FamilyTreeViewerV6({
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              onFocus={() => setSearchOpen(true)}
+              // The result buttons preventDefault on mousedown, so focus
+              // never leaves the input when one is picked — a blur here
+              // is a genuine click somewhere else.
+              onBlur={() => setSearchOpen(false)}
+              onKeyDown={onSearchKeyDown}
               placeholder={t("toolbarSearchPlaceholder")}
               aria-label={t("toolbarSearchPlaceholder")}
+              title={t("searchHelp")}
+              role="combobox"
+              aria-expanded={resultsVisible}
+              aria-controls="tree-search-results"
+              aria-autocomplete="list"
+              aria-activedescendant={
+                resultsVisible
+                  ? `tree-search-result-${activeResult}`
+                  : undefined
+              }
               className="w-52 rounded-md border border-neutral-300 bg-white py-1.5 pl-8 pr-2.5 text-[13px] text-neutral-800 shadow-sm outline-none placeholder:text-neutral-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
             />
-            {searchResults.length > 0 ? (
-              <ul className="absolute left-0 top-full z-20 mt-1 max-h-64 w-72 overflow-auto rounded-md border border-neutral-200 bg-white py-1 shadow-lg">
-                {searchResults.map((r) => (
+            {resultsVisible ? (
+              <ul
+                id="tree-search-results"
+                role="listbox"
+                className="absolute left-0 top-full z-20 mt-1 max-h-72 w-80 overflow-auto rounded-md border border-neutral-200 bg-white py-1 shadow-lg"
+              >
+                {searchResults.map((r, i) => (
                   <li key={r.id}>
                     <button
                       type="button"
-                      onClick={() => {
-                        setQuery("");
-                        navigateToFocus(r.id);
+                      id={`tree-search-result-${i}`}
+                      role="option"
+                      aria-selected={i === activeResult}
+                      // Mouse-down rather than click: the input's blur
+                      // would otherwise close the list out from under
+                      // the press.
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        pickResult(r.id);
                       }}
-                      className="flex w-full items-baseline justify-between gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-neutral-50"
+                      onMouseEnter={() => setActiveResult(i)}
+                      className={`flex w-full items-baseline justify-between gap-2 px-3 py-1.5 text-left text-[13px] ${
+                        i === activeResult ? "bg-blue-50" : "hover:bg-neutral-50"
+                      }`}
                     >
-                      <span className="truncate">{r.name}</span>
+                      <span className="min-w-0 truncate">
+                        {r.name}
+                        {r.via ? (
+                          // The row does not say what was typed, so it
+                          // says why it is here instead.
+                          <span className="ml-1.5 text-[11px] text-neutral-400">
+                            ≈ {r.via}
+                          </span>
+                        ) : null}
+                      </span>
                       {r.sub ? (
                         <span className="shrink-0 text-neutral-500">
                           {r.sub}
@@ -2455,6 +2640,14 @@ export function FamilyTreeViewerV6({
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {/* Gated on the deferred query, not the live one, so the
+                message never flashes in the gap between a keystroke and
+                the scan that answers it. */}
+            {searchOpen && queryDeferred.trim() && searchResults.length === 0 ? (
+              <div className="absolute left-0 top-full z-20 mt-1 w-80 rounded-md border border-neutral-200 bg-white px-3 py-2 text-[12px] text-neutral-500 shadow-lg">
+                {t("searchNoResults")}
+              </div>
             ) : null}
           </div>
 
@@ -2493,7 +2686,9 @@ export function FamilyTreeViewerV6({
                           ? counts.extended
                           : opt.value === "strict-lineage"
                             ? counts.strictLineage
-                            : counts.everyone;
+                            : opt.value === "branch"
+                              ? counts.branch
+                              : counts.everyone;
                     const label = t(opt.labelKey);
                     return (
                       <FilterOptionRow
@@ -2518,29 +2713,39 @@ export function FamilyTreeViewerV6({
           <ToolbarDivider />
 
           <div
-            className={`flex items-center gap-3 ${generationsApply ? "" : "opacity-40"}`}
+            className="flex items-center gap-3"
             title={generationsApply ? undefined : t("toolbarGenerationsFixed")}
           >
-            <GenerationSlider
-              label={t("toolbarAncestors")}
-              tip={t("toolbarAncestorsTip")}
-              infoLabel={t("moreInfoAbout", { label: t("toolbarAncestors") })}
-              min={GENS_UP_MIN}
-              max={GENS_UP_MAX}
-              value={gensUp}
-              disabled={!generationsApply}
-              onChange={setGensUp}
-            />
-            <GenerationSlider
-              label={t("toolbarDescendants")}
-              tip={t("toolbarDescendantsTip")}
-              infoLabel={t("moreInfoAbout", { label: t("toolbarDescendants") })}
-              min={GENS_DOWN_MIN}
-              max={GENS_DOWN_MAX}
-              value={gensDown}
-              disabled={!generationsApply}
-              onChange={setGensDown}
-            />
+            <span
+              className={`flex items-center ${gensUpApplies ? "" : "opacity-40"}`}
+            >
+              <GenerationSlider
+                label={t("toolbarAncestors")}
+                tip={t("toolbarAncestorsTip")}
+                infoLabel={t("moreInfoAbout", { label: t("toolbarAncestors") })}
+                min={GENS_UP_MIN}
+                max={GENS_UP_MAX}
+                value={gensUp}
+                disabled={!gensUpApplies}
+                onChange={setGensUp}
+              />
+            </span>
+            <span
+              className={`flex items-center ${gensDownApplies ? "" : "opacity-40"}`}
+            >
+              <GenerationSlider
+                label={t("toolbarDescendants")}
+                tip={t("toolbarDescendantsTip")}
+                infoLabel={t("moreInfoAbout", {
+                  label: t("toolbarDescendants"),
+                })}
+                min={GENS_DOWN_MIN}
+                max={GENS_DOWN_MAX}
+                value={gensDown}
+                disabled={!gensDownApplies}
+                onChange={setGensDown}
+              />
+            </span>
           </div>
 
           {canManagePrivacy ? (
@@ -2569,26 +2774,43 @@ export function FamilyTreeViewerV6({
             </>
           ) : null}
 
-          {/* Pushed to the far end so it reads as a mode, not as one more
-              filter. Opening it closes the drawer: they share the slot. */}
-          <button
-            type="button"
-            onClick={() => {
-              setAiOpen((open) => {
-                if (!open) setDrawerOpen(false);
-                return !open;
-              });
-            }}
-            aria-pressed={aiOpen}
-            className={[
-              "ml-auto rounded-md border px-2.5 py-1 text-[13px] transition-colors",
-              aiOpen
-                ? "border-neutral-900 bg-neutral-900 text-white"
-                : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400 hover:bg-neutral-50",
-            ].join(" ")}
-          >
-            {t("aiPanelTitle")}
-          </button>
+          {/* Pushed to the far end so these read as things you DO with the
+              view, not as more ways to filter it. */}
+          <div className="ml-auto flex items-center gap-2">
+            {/* A plain link, opened in a new tab: the print page is a
+                server-rendered document, and the tree the user spent time
+                arranging should still be there when they come back from
+                the print dialog. It carries the current view so the paper
+                matches the screen. */}
+            <a
+              href={`/t/${treeId}/print/${currentFocusId}?view=${mode}&gensUp=${gensUp}&gensDown=${gensDown}`}
+              target="_blank"
+              rel="noopener"
+              className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-[13px] text-neutral-700 transition-colors hover:border-neutral-400 hover:bg-neutral-50"
+            >
+              {t("toolbarPrint")}
+            </a>
+
+            {/* Opening the AI panel closes the drawer: they share the slot. */}
+            <button
+              type="button"
+              onClick={() => {
+                setAiOpen((open) => {
+                  if (!open) setDrawerOpen(false);
+                  return !open;
+                });
+              }}
+              aria-pressed={aiOpen}
+              className={[
+                "rounded-md border px-2.5 py-1 text-[13px] transition-colors",
+                aiOpen
+                  ? "border-neutral-900 bg-neutral-900 text-white"
+                  : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400 hover:bg-neutral-50",
+              ].join(" ")}
+            >
+              {t("aiPanelTitle")}
+            </button>
+          </div>
 
         </div>
 
