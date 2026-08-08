@@ -30,6 +30,13 @@ const en = {
   treeNameLabel: "Tree name",
   importHzb: "Import a tree",
   newTree: "New tree",
+  // Cross-tree search on the overview. The placeholder names the years
+  // outright: it is the one thing about this box a user will not guess.
+  searchAllTreesPlaceholder: "Search all your trees — name, or name and year",
+  searching: "Searching…",
+  searchAllTreesFailed: "Search is unavailable right now. Try again shortly.",
+  searchTruncated:
+    "Showing the closest matches. Add a surname or a year to narrow it down.",
   newTreeTitle: "Create a family tree",
   newTreeHelp:
     "Start with an empty tree, then add people from the visual tree. Or import a Haza-Data .hzb or GEDCOM file instead.",
@@ -777,6 +784,12 @@ const en = {
   // lives behind ?diag=1 and stays untranslated on purpose.
   moreInfoAbout: "More information about {label}",
   toolbarSearchPlaceholder: "Search for a person…",
+  // Shown as the input's tooltip. Says what the box can do that a user
+  // would otherwise never try — the year, above all, because nobody
+  // types a date into a search box that has always ignored them.
+  searchHelp:
+    "Search by name — spelling differences and typos are forgiven. Add a year to narrow it down: “Jan Jansen 1890”.",
+  searchNoResults: "Nobody found. Try fewer words, or leave out the year.",
   toolbarViewLabel: "View",
   toolbarViewClose: "Close family",
   toolbarViewCloseDesc:
@@ -787,6 +800,9 @@ const en = {
   toolbarViewDirect: "Direct line only",
   toolbarViewDirectDesc:
     "Only the straight line: every ancestor above and every descendant below. Without brothers, sisters, partners or relatives by marriage.",
+  toolbarViewBranch: "This branch (descendants)",
+  toolbarViewBranchDesc:
+    "The person in view with their partner, their children and grandchildren, and the partners of those children. Nothing above them: one family line on its own, the way you would put it on paper for that part of the family.",
   toolbarViewEveryone: "Everyone in the tree",
   toolbarViewEveryoneDesc:
     "All persons in this family tree, including branches that are not connected to the person in view. Takes longest to draw on large trees.",
@@ -812,6 +828,25 @@ const en = {
   zoomResetTitle: "Back to actual size (100%)",
   toolbarHint:
     "Drag to move · scroll or pinch to zoom · click a line to highlight that family",
+
+  // Print / PDF. This is the one page in the app that leaves it: a sheet
+  // of paper or a PDF attached to an email. The wording assumes the
+  // reader has never seen the app and never will.
+  toolbarPrint: "Print / PDF",
+  printTitleBranch: "Descendants of {name}",
+  printTitleCouple: "Descendants of {name} and {partner}",
+  printTitleFamily: "Family of {name}",
+  printGeneratedOn: "Printed on {date}",
+  printSummary: "{persons} persons · {generations} generations",
+  printButton: "Print",
+  printBackToTree: "Back to the tree",
+  printHint:
+    "Choose “Save as PDF” in the print dialog to send this by email instead of on paper.",
+  printTooLargeTitle: "This view is too large to print",
+  printTooLargeBody:
+    "{count} persons would not fit on a readable page. Choose a smaller view — “This branch (descendants)” or “Close family” — or fewer generations, and print again.",
+  printEmpty: "There is nobody to show here.",
+  printAttribution: "Made with {app}",
 
   // Ancestor health report
   healthReportTitle: "Ancestor health report",
@@ -1246,6 +1281,11 @@ const nl: TranslationDict = {
   treeNameLabel: "Boomnaam",
   importHzb: "Boom importeren",
   newTree: "Nieuwe boom",
+  searchAllTreesPlaceholder: "Zoek in al uw bomen — naam, of naam en jaartal",
+  searching: "Bezig met zoeken…",
+  searchAllTreesFailed: "Zoeken is nu niet beschikbaar. Probeer het zo weer.",
+  searchTruncated:
+    "De beste treffers worden getoond. Voeg een achternaam of jaartal toe om te verfijnen.",
   newTreeTitle: "Stamboom aanmaken",
   newTreeHelp:
     "Begin met een lege boom en voeg daarna personen toe in de visualisatie. Of importeer een Haza-Data .hzb- of GEDCOM-bestand.",
@@ -1996,6 +2036,9 @@ const nl: TranslationDict = {
   // Stamboomweergave — werkbalk
   moreInfoAbout: "Meer informatie over {label}",
   toolbarSearchPlaceholder: "Zoek een persoon…",
+  searchHelp:
+    "Zoek op naam — spellingsverschillen en typefouten worden vergeven. Voeg een jaartal toe om te verfijnen: “Jan Jansen 1890”.",
+  searchNoResults: "Niemand gevonden. Probeer minder woorden, of laat het jaartal weg.",
   toolbarViewLabel: "Weergave",
   toolbarViewClose: "Naaste familie",
   toolbarViewCloseDesc:
@@ -2006,6 +2049,9 @@ const nl: TranslationDict = {
   toolbarViewDirect: "Alleen directe lijn",
   toolbarViewDirectDesc:
     "Alleen de rechte lijn: alle voorouders erboven en alle nakomelingen eronder. Zonder broers en zussen, partners of aangetrouwde familie.",
+  toolbarViewBranch: "Deze tak (nakomelingen)",
+  toolbarViewBranchDesc:
+    "De persoon in beeld met partner, kinderen en kleinkinderen, en de partners van die kinderen. Niets erboven: één familielijn op zichzelf, zoals u die voor dat deel van de familie op papier zou zetten.",
   toolbarViewEveryone: "Iedereen in de stamboom",
   toolbarViewEveryoneDesc:
     "Alle personen in deze stamboom, ook takken die niet met de persoon in beeld verbonden zijn. Duurt bij grote stambomen het langst om te tekenen.",
@@ -2031,6 +2077,23 @@ const nl: TranslationDict = {
   zoomResetTitle: "Terug naar werkelijke grootte (100%)",
   toolbarHint:
     "Sleep om te verplaatsen · scroll of knijp om te zoomen · klik op een lijn om die familie te markeren",
+
+  // Afdrukken / PDF
+  toolbarPrint: "Afdrukken / PDF",
+  printTitleBranch: "Nakomelingen van {name}",
+  printTitleCouple: "Nakomelingen van {name} en {partner}",
+  printTitleFamily: "Familie van {name}",
+  printGeneratedOn: "Afgedrukt op {date}",
+  printSummary: "{persons} personen · {generations} generaties",
+  printButton: "Afdrukken",
+  printBackToTree: "Terug naar de stamboom",
+  printHint:
+    "Kies “Opslaan als pdf” in het afdrukvenster om dit per e-mail te versturen in plaats van op papier.",
+  printTooLargeTitle: "Deze weergave is te groot om af te drukken",
+  printTooLargeBody:
+    "{count} personen passen niet leesbaar op een pagina. Kies een kleinere weergave — “Deze tak (nakomelingen)” of “Naaste familie” — of minder generaties, en druk opnieuw af.",
+  printEmpty: "Er is hier niemand om te tonen.",
+  printAttribution: "Gemaakt met {app}",
 
   // Gezondheidsrapport voorouders
   healthReportTitle: "Gezondheidsrapport voorouders",
