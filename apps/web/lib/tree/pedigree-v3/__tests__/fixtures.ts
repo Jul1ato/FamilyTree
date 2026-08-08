@@ -992,6 +992,41 @@ export function splitParentsAcrossBlocks(): {
   return { indexes: ix, focal: "F" };
 }
 
+// Julian's HZB import in miniature, and the shape shelf packing exists
+// for: a tiny cone around the focal, and then two hundred small families
+// that share no link with it or with each other. Laid out in a single
+// strip these run ~260,000 px wide against a 600 px band — an aspect no
+// window can fit, which is what made "Passend maken" in "iedereen" mode
+// show a stripe of specks.
+export function manyDisconnectedFamilies(): {
+  indexes: TreeIndexes;
+  focal: string;
+  personCount: number;
+  familyCount: number;
+} {
+  const b = builder()
+    .add("PA1").add("PA2").add("FA")
+    .partner("PA1", "PA2")
+    .parent("FA", "PA1").parent("FA", "PA2");
+  const familyCount = 200;
+  for (let i = 0; i < familyCount; i++) {
+    const p1 = `X${i}P1`;
+    const p2 = `X${i}P2`;
+    const c1 = `X${i}C1`;
+    const c2 = `X${i}C2`;
+    b.add(p1).add(p2).add(c1).add(c2)
+      .partner(p1, p2)
+      .parent(c1, p1).parent(c1, p2)
+      .parent(c2, p1).parent(c2, p2);
+  }
+  return {
+    indexes: b.build(),
+    focal: "FA",
+    personCount: 3 + familyCount * 4,
+    familyCount,
+  };
+}
+
 // ── Scale fixture with leftover ──────────────────────────────────────
 // `largeSyntheticTree` plus everything the classifier cannot reach, in
 // the proportions a real import produces: one unrelated clan, in-law

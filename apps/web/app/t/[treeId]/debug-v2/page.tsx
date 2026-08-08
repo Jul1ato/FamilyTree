@@ -349,7 +349,7 @@ export default function PedigreeV2DebugPage() {
   if (focusedId === null || !layoutState || !edgePaths) {
     // Empty-state prompt: V3 is focal-anchored and needs a focal.
     return (
-      <div className="flex flex-col" style={{ height: "calc(100vh - 50px)" }}>
+      <div className="flex h-full flex-col">
         <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 bg-white px-4 py-2 text-xs text-neutral-700">
           <span className="font-semibold">Pedigree V3 (debug)</span>
           <span className="text-neutral-300">|</span>
@@ -432,7 +432,7 @@ export default function PedigreeV2DebugPage() {
   const HARD_MOUNT_CAP = 1200; // never mount more than this regardless
 
   return (
-    <div className="flex flex-col" style={{ height: "calc(100vh - 50px)" }}>
+    <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 bg-white px-4 py-2 text-xs text-neutral-700">
         <span className="font-semibold">Pedigree V2 (debug)</span>
 

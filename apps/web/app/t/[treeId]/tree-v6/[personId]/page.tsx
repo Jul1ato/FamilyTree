@@ -36,8 +36,11 @@ export default async function TreeCanvasV6({
   // re-fetch — the V6 viewer reads the same /api/trees/[treeId]/payload
   // endpoint.
   const payloadUrl = `/api/trees/${treeId}/payload?since=`;
+  // h-full inside the tree layout's scrolling pane — NOT `fixed` with a
+  // hardcoded header offset. The offset was a guess at the header's
+  // height and painted over it whenever the header wrapped.
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[50px]">
+    <div className="h-full overflow-hidden">
       <link rel="preload" as="fetch" href={payloadUrl} fetchPriority="high" />
       <FamilyTreeViewerV6
         treeId={treeId}
