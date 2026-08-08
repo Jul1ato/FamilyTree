@@ -100,6 +100,12 @@ export async function updateSession(request: NextRequest) {
     // no way to get one. Bouncing it to /login would also copy the
     // unsubscribe HMAC into the login URL.
     pathname.startsWith("/api/digest/") ||
+    // Shared branch links, opened from an email by a relative who has no
+    // account and no way to get one. Also listed in AUTH_REFRESH_SKIP,
+    // which already means this line never runs — it is here so that
+    // removing it from there degrades to a slow page rather than to a
+    // login screen the visitor cannot get past.
+    pathname.startsWith("/share/") ||
     pathname.startsWith("/invite/") ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico";

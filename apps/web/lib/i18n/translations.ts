@@ -848,6 +848,36 @@ const en = {
   printEmpty: "There is nobody to show here.",
   printAttribution: "Made with {app}",
 
+  // Shared branch links. Every one of these is read by someone deciding
+  // whether to send family data to a person outside the tree, so they
+  // say what happens rather than what the feature is called.
+  shareBranchButton: "Share this branch",
+  shareBranchTitle: "A link to this branch",
+  shareBranchIntro:
+    "Send this link to the family in this branch. They see only the persons shown here, they do not need an account, and the page stays up to date: whatever you add later, they will see.",
+  shareBranchWarning:
+    "Anyone who has the link can view this branch, so send it to family only. Hidden persons are never shown. You can withdraw a link at any time on the members page.",
+  shareBranchCreate: "Create link",
+  shareBranchCreating: "Creating…",
+  shareBranchFailed: "The link could not be created. Try again in a moment.",
+  shareBranchCopy: "Copy",
+  shareBranchCopied: "Copied",
+  shareBranchOpen: "Open",
+  shareBranchClose: "Close",
+  shareBranchRevoke: "Withdraw",
+  shareBranchRevokeConfirm:
+    "Withdraw this link? Anyone who still has it will no longer be able to open the page.",
+  shareBranchListTitle: "Shared branches",
+  shareBranchListEmpty: "No branch has been shared yet.",
+  shareBranchListIntro:
+    "Read-only links to one branch of this tree. Whoever has such a link sees that branch and nothing else, without an account.",
+  shareBranchRootColumn: "Branch",
+  shareBranchCreatedColumn: "Created",
+  shareBranchOnlyInBranchView:
+    "Choose the view “This branch (descendants)” first — a link always shares one branch.",
+  sharePageLiveNote:
+    "This page always shows the most recent version of this family tree. You do not need an account; you are not able to make changes.",
+
   // Ancestor health report
   healthReportTitle: "Ancestor health report",
   healthReportFor: "For {name}",
@@ -2094,6 +2124,34 @@ const nl: TranslationDict = {
     "{count} personen passen niet leesbaar op een pagina. Kies een kleinere weergave — “Deze tak (nakomelingen)” of “Naaste familie” — of minder generaties, en druk opnieuw af.",
   printEmpty: "Er is hier niemand om te tonen.",
   printAttribution: "Gemaakt met {app}",
+
+  // Gedeelde takken
+  shareBranchButton: "Deel deze tak",
+  shareBranchTitle: "Een link naar deze tak",
+  shareBranchIntro:
+    "Stuur deze link naar de familie in deze tak. Zij zien alleen de personen die hier staan, hebben geen account nodig, en de pagina blijft actueel: wat u later toevoegt, zien zij er vanzelf bij staan.",
+  shareBranchWarning:
+    "Iedereen die de link heeft kan deze tak bekijken, stuur hem dus alleen naar familie. Verborgen personen worden nooit getoond. U kunt een link altijd weer intrekken op de ledenpagina.",
+  shareBranchCreate: "Link aanmaken",
+  shareBranchCreating: "Bezig…",
+  shareBranchFailed: "De link kon niet worden aangemaakt. Probeer het zo nog eens.",
+  shareBranchCopy: "Kopiëren",
+  shareBranchCopied: "Gekopieerd",
+  shareBranchOpen: "Openen",
+  shareBranchClose: "Sluiten",
+  shareBranchRevoke: "Intrekken",
+  shareBranchRevokeConfirm:
+    "Deze link intrekken? Wie hem nog heeft, kan de pagina daarna niet meer openen.",
+  shareBranchListTitle: "Gedeelde takken",
+  shareBranchListEmpty: "Er is nog geen tak gedeeld.",
+  shareBranchListIntro:
+    "Alleen-lezen links naar één tak van deze stamboom. Wie zo'n link heeft, ziet die tak en verder niets, zonder account.",
+  shareBranchRootColumn: "Tak",
+  shareBranchCreatedColumn: "Aangemaakt",
+  shareBranchOnlyInBranchView:
+    "Kies eerst de weergave “Deze tak (nakomelingen)” — een link deelt altijd één tak.",
+  sharePageLiveNote:
+    "Deze pagina toont altijd de nieuwste versie van deze stamboom. U hebt geen account nodig; wijzigen kunt u hier niets.",
 
   // Gezondheidsrapport voorouders
   healthReportTitle: "Gezondheidsrapport voorouders",

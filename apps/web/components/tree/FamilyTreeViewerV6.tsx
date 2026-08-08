@@ -66,6 +66,7 @@ import {
   schedulePayloadWrite,
 } from "@/lib/tree/cache";
 import { PersonCard } from "@/components/tree/PersonCard";
+import { ShareBranchButton } from "@/components/tree/ShareBranchButton";
 import {
   FarZoomCanvas,
   FAR_EDGE_POINT_BUDGET,
@@ -2777,6 +2778,18 @@ export function FamilyTreeViewerV6({
           {/* Pushed to the far end so these read as things you DO with the
               view, not as more ways to filter it. */}
           <div className="ml-auto flex items-center gap-2">
+            {/* Only in branch mode, and only for people who could invite
+                a member anyway — a link is the same decision as an
+                invitation, narrower. The server action re-checks both. */}
+            {mode === "branch" && canManagePrivacy ? (
+              <ShareBranchButton
+                treeId={treeId}
+                rootPersonId={currentFocusId}
+                gensDown={gensDown}
+                membersHref={`/t/${treeId}/members`}
+              />
+            ) : null}
+
             {/* A plain link, opened in a new tab: the print page is a
                 server-rendered document, and the tree the user spent time
                 arranging should still be there when they come back from

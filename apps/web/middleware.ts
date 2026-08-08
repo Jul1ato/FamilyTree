@@ -81,11 +81,20 @@ const AUTH_REFRESH_SKIP = [
   /^\/api\/trees\/[0-9a-f-]{36}\/ai\//,
   // Avatar proxy — authenticates in-route (ensureFreshSession + membership).
   /^\/api\/avatars\//,
+  // Cross-tree search from the trees overview. Type-ahead, so it fires
+  // several times per query; paying for a session round-trip on each one
+  // would be the slowest part of the search. It answers 401 in-route for
+  // a signed-out caller, for the same reason /api/changes does.
+  /^\/api\/search\//,
   // Cron and unsubscribe authenticate on a shared secret and an HMAC
   // respectively. Neither carries a session cookie, so refreshing one is
   // a guaranteed-useless round-trip on every call.
   /^\/api\/cron\//,
   /^\/api\/digest\//,
+  // Shared branch links. The visitor is a relative with no account, so
+  // there is no session to refresh — and the page authenticates on the
+  // code in the URL, which is the whole of its credential.
+  /^\/share\//,
   /^\/t\/[0-9a-f-]{36}(\/|$)/,
   // /trees (list) and its sub-routes: the page handler owns its own
   // freshness via ensureFreshSession(). Skipping updateSession() here
