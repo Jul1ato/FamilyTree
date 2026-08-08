@@ -155,8 +155,11 @@ export default async function TreeLayout({
   // can be any height it likes and the page below always starts exactly
   // under it.
   return (
-    <div className="flex h-dvh flex-col">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-3">
+    <div className="flex h-dvh flex-col print:h-auto">
+      {/* print:hidden — the print page lives under this layout so it
+          inherits the membership gate, and app chrome on a sheet of paper
+          is just ink. */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-3 print:hidden">
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <Link
             href="/trees"
@@ -270,8 +273,14 @@ export default async function TreeLayout({
           viewport; overflow-y-auto so ordinary pages (settings, members,
           changes…) scroll here instead of scrolling the document, which
           keeps the header on screen. Full-bleed pages like the tree
-          canvas fill this box exactly and never scroll it. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+          canvas fill this box exactly and never scroll it.
+
+          print:overflow-visible — paper has no scrollbar. A chart taller
+          than the window would otherwise print as its first screenful
+          and nothing else, which looks like a complete page. */}
+      <div className="min-h-0 flex-1 overflow-y-auto print:overflow-visible">
+        {children}
+      </div>
     </div>
   );
 }

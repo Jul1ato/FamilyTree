@@ -1,0 +1,54 @@
+/* Print sheet. Landscape because family charts are wider than they are
+   tall — a portrait page throws away a third of the width and scales
+   everything down to pay for it. */
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+/* Screen preview: a paper-coloured sheet on a grey desk, so what the
+   user sees before pressing Print already looks like the thing they are
+   about to get. */
+.print-sheet {
+  background: #ffffff;
+  margin: 0 auto;
+  padding: 16px 20px 24px;
+  max-width: 1120px;
+}
+
+@media screen {
+  body:has(.print-sheet) {
+    background: #f5f5f4;
+  }
+  .print-sheet {
+    margin: 24px auto;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+    border-radius: 4px;
+  }
+}
+
+@media print {
+  /* Anything that only makes sense while looking at a screen: the
+     toolbar, the app header, the back link. */
+  .print-hide {
+    display: none !important;
+  }
+  .print-sheet {
+    margin: 0;
+    padding: 0;
+    max-width: none;
+    box-shadow: none;
+  }
+  /* Gender stripes and the faint connector greys are the chart's only
+     colour, and they carry meaning. Without this most browsers drop
+     backgrounds and borders on the assumption they are decoration. */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* A chart taller than one sheet continues onto the next rather than
+     being cut mid-card wherever the page happens to end. */
+  .branch-chart {
+    break-inside: auto;
+  }
+}
