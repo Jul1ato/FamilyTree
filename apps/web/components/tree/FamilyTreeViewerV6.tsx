@@ -66,10 +66,11 @@ import {
   schedulePayloadWrite,
 } from "@/lib/tree/cache";
 import { PersonCard } from "@/components/tree/PersonCard";
-import { ShareBranchButton } from "@/components/tree/ShareBranchButton";
+import { ShareDialog } from "@/components/tree/ShareDialog";
 import {
   FarZoomCanvas,
   FAR_EDGE_POINT_BUDGET,
+  DOT_FILL,
   type FarZoomCanvasHandle,
   type FarZoomDots,
   type FarZoomEdges,
@@ -339,6 +340,20 @@ function clampGens(
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 }
 
+// Quantized view identity for scheduleViewBump's cull-tick skip. A drag
+// slower than one 100-screen-px cell per tick (or a zoom that doesn't
+// move the rounded percentage) produces an identical cull key, so the
+// tick can skip the render + card-set re-derivation entirely — cell
+// size is in screen px and comfortably inside the 200 px viewport
+// margin every cull uses, so a skipped tick can never expose an
+// unculled strip. tx/ty are screen-space (see writeTransform), so no
+// scale division is needed here.
+function cullKeyOf(tx: number, ty: number, scale: number, width: number): string {
+  return `${Math.round(tx / 100)}:${Math.round(ty / 100)}:${Math.round(
+    scale * 100
+  )}:${width}`;
+}
+
 interface FamilyTreeViewerV6Props {
   treeId: string;
   focusedId: string;
@@ -351,6 +366,10 @@ interface FamilyTreeViewerV6Props {
   // proposals are gated server-side, where the role is re-read rather
   // than taken from the client.
   canEdit?: boolean;
+  // The viewer's exact membership role. Used by the Share dialog to
+  // decide whether the invite tab may offer the admin option — a
+  // boolean like canManagePrivacy can't tell owner and admin apart.
+  memberRole?: "owner" | "admin" | "editor" | "viewer";
 }
 
 // Hoisted so React doesn't see a fresh object reference per render
@@ -394,17 +413,27 @@ const LOW_CARD_BASE_STYLE: React.CSSProperties = {
   borderRadius: 4,
   cursor: "pointer",
 };
+// The body colour blends from the far-canvas dot hue (at the
+// canvas↔DOM handover, where a pale fill would be invisible — see the
+// contrast note in FarZoomCanvas.tsx) toward this pale value (once
+// cards are big enough to read on their own) via a CSS custom property
+// written imperatively by the palette-handover effect below. The var
+// fallback is the pre-handover pale colour so SSR/first-paint (which
+// never lands inside the low-detail band) still looks right.
 const LOW_CARD_BG: Record<"M" | "V" | "X", string> = {
-  M: SIMPLE_CARD.M.bg,
-  V: SIMPLE_CARD.V.bg,
-  X: SIMPLE_CARD.X.bg,
+  M: `linear-gradient(to right, #3a5474 0, #3a5474 3px, var(--ld-body-m, #e6edf6) 3px, var(--ld-body-m, #e6edf6) 100%)`,
+  V: `linear-gradient(to right, #8e3a52 0, #8e3a52 3px, var(--ld-body-v, #f5e3e9) 3px, var(--ld-body-v, #f5e3e9) 100%)`,
+  X: `linear-gradient(to right, #78716c 0, #78716c 3px, var(--ld-body-x, #ece9e5) 3px, var(--ld-body-x, #ece9e5) 100%)`,
 };
 const LOW_CARD_BORDER: Record<"M" | "V" | "X", string> = {
   M: `1px solid ${SIMPLE_CARD.M.border}`,
   V: `1px solid ${SIMPLE_CARD.V.border}`,
   X: `1px solid ${SIMPLE_CARD.X.border}`,
 };
-const FOCUSED_BOX_SHADOW = "0 0 0 3px #0f172a";
+// Ring width grows as the card shrinks (see the palette-handover effect)
+// so a focused person stays findable even when their card is a few
+// screen pixels wide.
+const FOCUSED_BOX_SHADOW = "0 0 0 var(--ld-ring, 3px) #0f172a";
 
 // Frozen empties for the far-zoom branch of the edge memo. Hoisted so
 // the returned object keeps stable identities and the downstream memos
@@ -544,6 +573,7 @@ export function FamilyTreeViewerV6({
   focusedId,
   canManagePrivacy = false,
   canEdit = false,
+  memberRole = "viewer",
 }: FamilyTreeViewerV6Props) {
   // Focus is URL-driven: clicking a card mutates the URL via
   // `history.pushState` (cheap — no Next.js re-route, no RSC fetch) and
@@ -890,6 +920,11 @@ export function FamilyTreeViewerV6({
   const mountedCardsRef = useRef(0);
   const cullTimerRef = useRef<number | null>(null);
   const GESTURE_CULL_MS = 160;
+  // Last view key a cull tick actually bumped viewVer for — see
+  // cullKeyOf. Lets scheduleViewBump skip a tick whose view is
+  // indistinguishable from the one already rendered (a slow drag inside
+  // one 100px cell, or a zoom that didn't move the rounded percentage).
+  const lastCullKeyRef = useRef<string | null>(null);
   // The toolbar's zoom percentage. Deliberately NOT updated from
   // `applyTransform`: that runs once per animation frame, and a setState
   // there re-rendered this whole component at ~60 Hz for the entire
@@ -907,6 +942,14 @@ export function FamilyTreeViewerV6({
       cullTimerRef.current = window.setTimeout(() => {
         cullTimerRef.current = null;
         syncScaleDisplay();
+        const key = cullKeyOf(
+          txRef.current,
+          tyRef.current,
+          scaleRef.current,
+          rectRef.current?.width ?? 0
+        );
+        if (key === lastCullKeyRef.current) return;
+        lastCullKeyRef.current = key;
         setViewVer((v) => v + 1);
       }, GESTURE_CULL_MS);
       return;
@@ -915,6 +958,14 @@ export function FamilyTreeViewerV6({
     viewVerRafRef.current = requestAnimationFrame(() => {
       viewVerRafRef.current = null;
       syncScaleDisplay();
+      const key = cullKeyOf(
+        txRef.current,
+        tyRef.current,
+        scaleRef.current,
+        rectRef.current?.width ?? 0
+      );
+      if (key === lastCullKeyRef.current) return;
+      lastCullKeyRef.current = key;
       setViewVer((v) => v + 1);
     });
   }, [syncScaleDisplay]);
@@ -929,7 +980,26 @@ export function FamilyTreeViewerV6({
       clearTimeout(cullTimerRef.current);
       cullTimerRef.current = null;
     }
+    // The gesture's last applyTransform() frame may have blitted a
+    // scaled (stale) edge snapshot rather than paying for a fresh stroke
+    // every frame — see FarZoomCanvas's edge-snapshot cache. Nothing
+    // else calls draw() once the gesture stops, so without this the
+    // snapshot could stay stale-and-scaled on screen until the next
+    // interaction; this draw() re-checks staleness and, if the cache is
+    // out of date, refreshes it for one final crisp frame.
+    farCanvasRef.current?.draw();
     syncScaleDisplay();
+    // Unconditional, unlike scheduleViewBump's ticks: a gesture end must
+    // always snap the cull to the exact final viewport, even if it's a
+    // no-op relative to the last tick (e.g. a tap that didn't move
+    // anything). Recording the key keeps the next scheduleViewBump call
+    // from immediately re-bumping for the same view.
+    lastCullKeyRef.current = cullKeyOf(
+      txRef.current,
+      tyRef.current,
+      scaleRef.current,
+      rectRef.current?.width ?? 0
+    );
     setViewVer((v) => v + 1);
   }, [syncScaleDisplay]);
 
@@ -1720,6 +1790,52 @@ export function FamilyTreeViewerV6({
     layoutStateRef.current = layoutState;
     recomputeMinScale();
   }, [layoutState, recomputeMinScale]);
+
+  // Palette handover for the low-detail band (0.15–0.40 zoom): blend the
+  // card body from the far-canvas dot hue toward the pale full-detail
+  // colour as scale climbs, so a card is never a near-white body on a
+  // near-white page (contrast ~1.15:1 — effectively invisible; measured
+  // against #fafafa). Written imperatively as CSS custom properties on
+  // the canvas div, not through per-card props: `scaleDisplay` already
+  // updates at cull rate, and a var write here costs one DOM call per
+  // tick instead of re-rendering every mounted LowDetailCard. React's
+  // style-prop diffing only touches keys present in the JSX style object
+  // (position/transformOrigin/willChange — see the canvasRef div below),
+  // so these custom properties survive every subsequent render, the same
+  // contract writeTransform already relies on for `transform`.
+  useLayoutEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const s = scaleDisplay / 100;
+    // 1 at the far-canvas handover (FAR_SCALE) — matches the dot colour
+    // exactly, so crossing into the DOM band is seamless — fading to 0
+    // by the full-card handover (LOW_DETAIL_EXIT_SCALE).
+    const t = Math.min(
+      1,
+      Math.max(0, (LOW_DETAIL_EXIT_SCALE - s) / (LOW_DETAIL_EXIT_SCALE - FAR_SCALE))
+    );
+    const pct = Math.round(t * 100);
+    el.style.setProperty(
+      "--ld-body-m",
+      `color-mix(in oklab, ${DOT_FILL[0]} ${pct}%, #e6edf6)`
+    );
+    el.style.setProperty(
+      "--ld-body-v",
+      `color-mix(in oklab, ${DOT_FILL[1]} ${pct}%, #f5e3e9)`
+    );
+    el.style.setProperty(
+      "--ld-body-x",
+      `color-mix(in oklab, ${DOT_FILL[2]} ${pct}%, #ece9e5)`
+    );
+    // Focus ring: fixed 3 canvas px, but never thinner than ~2 screen
+    // px — otherwise the ring anti-aliases away at the same scales that
+    // make the body colour matter most.
+    el.style.setProperty(
+      "--ld-ring",
+      `${Math.max(3, 2 / Math.max(s, 0.01)).toFixed(1)}px`
+    );
+  }, [scaleDisplay, layoutState]);
+
   useEffect(() => {
     if (!layoutState) return;
     const last = lastFittedDimsRef.current;
@@ -2778,15 +2894,25 @@ export function FamilyTreeViewerV6({
           {/* Pushed to the far end so these read as things you DO with the
               view, not as more ways to filter it. */}
           <div className="ml-auto flex items-center gap-2">
-            {/* Only in branch mode, and only for people who could invite
-                a member anyway — a link is the same decision as an
-                invitation, narrower. The server action re-checks both. */}
-            {mode === "branch" && canManagePrivacy ? (
-              <ShareBranchButton
+            {/* Only for people who could invite a member anyway — sharing
+                a link is the same decision as an invitation, narrower.
+                The server action re-checks both. Always visible (not
+                gated on branch mode) so it doesn't require switching
+                views first to discover it exists. */}
+            {canManagePrivacy ? (
+              <ShareDialog
                 treeId={treeId}
-                rootPersonId={currentFocusId}
-                gensDown={gensDown}
-                membersHref={`/t/${treeId}/members`}
+                persons={base.payload.persons}
+                indexes={base.indexes}
+                currentFocusId={currentFocusId}
+                currentMode={mode}
+                currentGensDown={gensDown}
+                memberRole={memberRole}
+                onPreviewBranch={(rootId, depth) => {
+                  setMode("branch");
+                  setGensDown(depth);
+                  if (rootId !== currentFocusId) navigateToFocus(rootId);
+                }}
               />
             ) : null}
 

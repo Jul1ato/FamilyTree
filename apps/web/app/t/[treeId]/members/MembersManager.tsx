@@ -2,7 +2,6 @@
 
 import { useCallback, useState, useTransition } from "react";
 import {
-  createInvite,
   revokeInvite,
   removeMember,
   changeMemberRole,
@@ -15,6 +14,7 @@ import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { PremiumSelect } from "@/components/ui/PremiumSelect";
 import { Toast } from "@/components/ui/Toast";
 import { LeaveTreeButton } from "../LeaveTreeButton";
+import { InviteCreateCard, roleOptions } from "@/components/members/InviteCreateCard";
 import { MfaReverifyLink } from "@/components/MfaReverifyLink";
 
 export interface InviteRow {
@@ -30,14 +30,6 @@ export interface InviteRow {
   acceptedByDisplayName: string | null;
   /** Current membership role if they are still a member. */
   currentMemberRole: Member["role"] | null;
-}
-
-function roleOptions(t: ReturnType<typeof useT>) {
-  return [
-    { value: "viewer" as const, label: t("roleViewer"), description: t("viewerDescription") },
-    { value: "editor" as const, label: t("roleEditor"), description: t("editorDescription") },
-    { value: "admin" as const, label: t("roleAdmin"), description: t("adminDescription") },
-  ];
 }
 
 export function MembersManager({
@@ -60,9 +52,6 @@ export function MembersManager({
 }) {
   const t = useT();
   const [pending, startTransition] = useTransition();
-  const [role, setRole] = useState<InviteRole>("viewer");
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [justCreated, setJustCreated] = useState<{ code: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Set when the failure was the 2FA gate rather than a permissions
   // problem: the server hands back where to re-verify, and the link is
@@ -95,42 +84,33 @@ export function MembersManager({
     setReverifyTo(null);
   }
 
-  function makeInvite() {
-    clearError();
-    startTransition(async () => {
-      const result = await createInvite(
-        treeId,
-        inviteRole,
-        inviteEmail.trim() || undefined
-      );
-      if (!result.ok) {
-        showError(result);
-        return;
-      }
-      setInviteEmail("");
-      setJustCreated({ code: result.code, url: result.url });
-      setInvites((prev) => [
-        {
-          id: result.id,
-          code: result.code,
-          role: result.role,
-          created_at: new Date().toISOString(),
-          expires_at: result.expiresAt,
-          accepted_at: null,
-          accepted_by: null,
-          acceptedByEmail: null,
-          acceptedByDisplayName: null,
-          currentMemberRole: null,
-        },
-        ...prev,
-      ]);
-      setToast(t("inviteCreatedOk"));
-    });
+  function onInviteCreated(result: {
+    id: string;
+    code: string;
+    url: string;
+    role: InviteRole;
+    expiresAt: string;
+  }) {
+    setInvites((prev) => [
+      {
+        id: result.id,
+        code: result.code,
+        role: result.role,
+        created_at: new Date().toISOString(),
+        expires_at: result.expiresAt,
+        accepted_at: null,
+        accepted_by: null,
+        acceptedByEmail: null,
+        acceptedByDisplayName: null,
+        currentMemberRole: null,
+      },
+      ...prev,
+    ]);
+    setToast(t("inviteCreatedOk"));
   }
 
   function doRevoke(inviteId: string) {
     clearError();
-    const revokedCode = invites.find((i) => i.id === inviteId)?.code;
     const prevInvites = invites;
     setInvites((prev) => prev.filter((i) => i.id !== inviteId));
     startTransition(async () => {
@@ -140,7 +120,6 @@ export function MembersManager({
         setInvites(prevInvites);
         return;
       }
-      setJustCreated((prev) => (prev && revokedCode && prev.code === revokedCode ? null : prev));
       setToast(t("inviteRevokedOk"));
     });
   }
@@ -229,16 +208,21 @@ export function MembersManager({
   }
 
   const options = roleOptions(t);
-  const inviteRoleOptions =
-    currentUserRole === "owner"
-      ? options
-      : options.filter((o) => o.value !== "admin");
-  const inviteRole = inviteRoleOptions.some((o) => o.value === role)
-    ? role
-    : "viewer";
 
   return (
     <div className="space-y-6">
+      {error ? (
+        <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+          {error}
+          {reverifyTo ? (
+            <>
+              {" "}
+              <MfaReverifyLink href={reverifyTo} />
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Current members — role upgrades live here */}
       <section className="rounded border border-neutral-200 bg-white">
         <div className="border-b border-neutral-200 px-4 py-3">
@@ -314,73 +298,7 @@ export function MembersManager({
         </section>
       ) : null}
 
-      {/* Create invite */}
-      <section className="rounded border border-neutral-200 bg-white p-4">
-        <h3 className="mb-3 text-sm font-semibold">{t("createInviteLink")}</h3>
-        <div className="flex items-end gap-2">
-          <div className="flex-1">
-            <div className="mb-1 text-xs text-neutral-600">{t("roleLabel")}</div>
-            <PremiumSelect<InviteRole>
-              value={inviteRole}
-              onChange={(next) => setRole(next)}
-              ariaLabel={t("roleLabel")}
-              className="w-full px-3 py-1.5 text-sm"
-              options={inviteRoleOptions}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={makeInvite}
-            disabled={pending}
-            className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
-          >
-            {pending ? t("creating") : t("createLink")}
-          </button>
-        </div>
-        <div className="mt-2">
-          <div className="mb-1 text-xs text-neutral-600">{t("inviteEmailLabel")}</div>
-          <input
-            type="email"
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder={t("inviteEmailPlaceholder")}
-            className="w-full rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-neutral-600"
-          />
-          <p className="mt-1 text-xs text-neutral-500">{t("inviteEmailHint")}</p>
-        </div>
-
-        {justCreated ? (
-          <div className="mt-3 rounded border border-green-200 bg-green-50 p-3">
-            <div className="mb-1 text-xs font-medium text-green-900">
-              {t("shareLinkExpires")}
-            </div>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 truncate rounded bg-white px-2 py-1 font-mono text-xs text-neutral-700">
-                {justCreated.url}
-              </code>
-              <button
-                type="button"
-                onClick={() => copy(justCreated.code, justCreated.url)}
-                className="rounded bg-neutral-900 px-3 py-1 text-xs text-white hover:bg-neutral-800"
-              >
-                {copiedId === justCreated.code ? t("copied") : t("copy")}
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {error ? (
-          <div className="mt-3 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
-            {error}
-            {reverifyTo ? (
-              <>
-                {" "}
-                <MfaReverifyLink href={reverifyTo} />
-              </>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
+      <InviteCreateCard treeId={treeId} actorRole={currentUserRole} onCreated={onInviteCreated} />
 
       {/* All invites with status */}
       <section className="rounded border border-neutral-200 bg-white">

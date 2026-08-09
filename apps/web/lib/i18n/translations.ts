@@ -921,8 +921,19 @@ const en = {
     "Read-only links to one branch of this tree. Whoever has such a link sees that branch and nothing else, without an account.",
   shareBranchRootColumn: "Branch",
   shareBranchCreatedColumn: "Created",
-  shareBranchOnlyInBranchView:
-    "Choose the view “This branch (descendants)” first — a link always shares one branch.",
+  toolbarShare: "Share",
+  shareDialogTitle: "Share this family tree",
+  shareTabBranch: "Link to one branch (no account needed)",
+  shareTabInvite: "Invite a member (with account)",
+  shareBranchRootLabel: "Whose branch",
+  shareBranchChangeRoot: "Choose someone else",
+  shareBranchDepthLabel: "Generations of descendants",
+  shareBranchPreviewInTree: "Show this branch in the tree first",
+  shareBranchTooLarge:
+    "{count} persons is too many for one shared page (limit {max}). Choose fewer generations.",
+  shareBranchRowDepth: "{count} generations",
+  shareBranchPersonsLoading: "Loading persons…",
+  shareBranchPersonsLoadFailed: "Could not load the persons list. Try again.",
   sharePageLiveNote:
     "This page always shows the most recent version of this family tree. You do not need an account; you are not able to make changes.",
 
@@ -2248,8 +2259,19 @@ const nl: TranslationDict = {
     "Alleen-lezen links naar één tak van deze stamboom. Wie zo'n link heeft, ziet die tak en verder niets, zonder account.",
   shareBranchRootColumn: "Tak",
   shareBranchCreatedColumn: "Aangemaakt",
-  shareBranchOnlyInBranchView:
-    "Kies eerst de weergave “Deze tak (nakomelingen)” — een link deelt altijd één tak.",
+  toolbarShare: "Delen",
+  shareDialogTitle: "Deze stamboom delen",
+  shareTabBranch: "Link naar één tak (zonder account)",
+  shareTabInvite: "Lid uitnodigen (met account)",
+  shareBranchRootLabel: "Wiens tak",
+  shareBranchChangeRoot: "Kies iemand anders",
+  shareBranchDepthLabel: "Generaties nakomelingen",
+  shareBranchPreviewInTree: "Bekijk deze tak eerst in de boom",
+  shareBranchTooLarge:
+    "{count} personen is te veel voor één gedeelde pagina (maximaal {max}). Kies minder generaties.",
+  shareBranchRowDepth: "{count} generaties",
+  shareBranchPersonsLoading: "Personen laden…",
+  shareBranchPersonsLoadFailed: "De personenlijst kon niet worden geladen. Probeer het opnieuw.",
   sharePageLiveNote:
     "Deze pagina toont altijd de nieuwste versie van deze stamboom. U hebt geen account nodig; wijzigen kunt u hier niets.",
 

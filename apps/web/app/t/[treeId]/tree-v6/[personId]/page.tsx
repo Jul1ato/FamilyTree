@@ -17,20 +17,28 @@ export default async function TreeCanvasV6({
   const {
     data: { session },
   } = await db.auth.getSession();
-  const { data: membership } = session?.user
-    ? await db
-        .from("memberships")
-        .select("role")
-        .eq("tree_id", treeId)
-        .eq("user_id", session.user.id)
-        .maybeSingle()
-    : { data: null };
-  const canManagePrivacy =
-    membership?.role === "owner" || membership?.role === "admin";
+  const user = session?.user ?? null;
+  const [{ data: membership }, { data: treeMeta }] = user
+    ? await Promise.all([
+        db
+          .from("memberships")
+          .select("role")
+          .eq("tree_id", treeId)
+          .eq("user_id", user.id)
+          .maybeSingle(),
+        db.from("trees").select("owner_id").eq("id", treeId).maybeSingle(),
+      ])
+    : [{ data: null }, { data: null }];
+  const isTreeOwner =
+    membership?.role === "owner" || (!!user && treeMeta?.owner_id === user.id);
+  const memberRole = (isTreeOwner
+    ? "owner"
+    : membership?.role ?? "viewer") as "owner" | "admin" | "editor" | "viewer";
+  const canManagePrivacy = memberRole === "owner" || memberRole === "admin";
   // Wording only — the AI panel's edit proposals are gated server-side
   // in the chat route, which re-reads the role rather than believing
   // this prop.
-  const canEdit = canManagePrivacy || membership?.role === "editor";
+  const canEdit = canManagePrivacy || memberRole === "editor";
 
   // Match the framework tree's preload URL so a warm IDB miss doesn't
   // re-fetch — the V6 viewer reads the same /api/trees/[treeId]/payload
@@ -47,6 +55,7 @@ export default async function TreeCanvasV6({
         focusedId={personId}
         canManagePrivacy={canManagePrivacy}
         canEdit={canEdit}
+        memberRole={memberRole}
       />
     </div>
   );
