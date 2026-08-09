@@ -6,7 +6,6 @@ import { isTreeMember } from "@/lib/auth/member-gate";
 import { canManageMembers } from "@/lib/auth/member-perms";
 import { appOrigin } from "@/lib/app-origin";
 import { MembersManager, type InviteRow } from "./MembersManager";
-import { BranchShares } from "./BranchShares";
 import { listMembers, listBranchShares, type Member } from "./actions";
 import { getT, getLocale } from "@/lib/i18n/server";
 
@@ -223,9 +222,9 @@ export default async function MembersPage({
             treeName={treeMeta?.name ?? ""}
             members={members}
             invites={invites}
+            shares={shares}
             siteUrl={siteUrl}
           />
-          <BranchShares treeId={treeId} shares={shares} />
         </>
       )}
     </main>

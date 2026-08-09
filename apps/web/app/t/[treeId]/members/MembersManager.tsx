@@ -16,6 +16,7 @@ import { Toast } from "@/components/ui/Toast";
 import { LeaveTreeButton } from "../LeaveTreeButton";
 import { InviteCreateCard, roleOptions } from "@/components/members/InviteCreateCard";
 import { MfaReverifyLink } from "@/components/MfaReverifyLink";
+import { BranchShares, type BranchShareDisplay } from "./BranchShares";
 
 export interface InviteRow {
   id: string;
@@ -39,6 +40,7 @@ export function MembersManager({
   treeName,
   members: membersProp,
   invites: invitesProp,
+  shares,
   siteUrl,
 }: {
   treeId: string;
@@ -48,6 +50,7 @@ export function MembersManager({
   treeName: string;
   members: Member[];
   invites: InviteRow[];
+  shares: BranchShareDisplay[];
   siteUrl: string;
 }) {
   const t = useT();
@@ -298,6 +301,13 @@ export function MembersManager({
         </section>
       ) : null}
 
+      {/* Sharing: invite a member (with account) or hand out a read-only
+          link to one branch (no account). Both are the same decision at
+          different scopes, so they live under one heading — an invite
+          card, the invites it created, then the branch links, in the
+          order someone would reach for them. */}
+      <h2 className="text-lg font-semibold text-neutral-900">{t("sharingGroupTitle")}</h2>
+
       <InviteCreateCard treeId={treeId} actorRole={currentUserRole} onCreated={onInviteCreated} />
 
       {/* All invites with status */}
@@ -404,6 +414,8 @@ export function MembersManager({
           </ul>
         )}
       </section>
+
+      <BranchShares treeId={treeId} shares={shares} />
 
       <Toast message={toast} onDismiss={dismissToast} />
     </div>

@@ -148,8 +148,8 @@ describe("BranchShareForm defaults + preview", () => {
   });
 });
 
-describe("BranchShareForm too-large guard", () => {
-  it("disables Create and warns once the branch exceeds PRINT_MAX_CARDS", async () => {
+describe("BranchShareForm print-limit note", () => {
+  it("keeps Create enabled and shows a non-blocking note once the branch exceeds PRINT_MAX_CARDS", async () => {
     const { BranchShareForm } = await import("@/components/share/BranchShareForm");
     const persons = [person("root", "Root Person")];
     const parentChild: Array<[string, string]> = [];
@@ -169,10 +169,9 @@ describe("BranchShareForm too-large guard", () => {
       />
     );
 
-    expect(document.body.textContent).toContain("shareBranchTooLarge");
+    expect(document.body.textContent).toContain("shareBranchPrintLimitNote");
     const button = screen.getByText("shareBranchCreate").closest("button");
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    expect(createBranchShare).not.toHaveBeenCalled();
+    expect((button as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

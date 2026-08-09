@@ -106,6 +106,11 @@ export async function updateSession(request: NextRequest) {
     // removing it from there degrades to a slow page rather than to a
     // login screen the visitor cannot get past.
     pathname.startsWith("/share/") ||
+    // Same link, called via fetch() from the viewer rather than
+    // navigated to — also in AUTH_REFRESH_SKIP, which already means
+    // this line never runs; kept in sync for the same reason /share/
+    // is.
+    pathname.startsWith("/api/share/") ||
     pathname.startsWith("/invite/") ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico";

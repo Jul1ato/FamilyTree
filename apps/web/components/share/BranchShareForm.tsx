@@ -26,6 +26,7 @@ export function BranchShareForm({
   initialRootId = null,
   initialGensDown = 6,
   onPreviewBranch,
+  showManageLink = true,
 }: {
   treeId: string;
   persons: TreePerson[];
@@ -33,6 +34,10 @@ export function BranchShareForm({
   initialRootId?: string | null;
   initialGensDown?: number;
   onPreviewBranch?: (rootId: string, depth: number) => void;
+  // False when the form already lives on the page it would otherwise
+  // link to (the members page's own "shared branches" card) — a link
+  // to the page you're standing on is not a link.
+  showManageLink?: boolean;
 }) {
   const t = useT();
   const [rootId, setRootId] = useState<string | null>(initialRootId);
@@ -80,7 +85,11 @@ export function BranchShareForm({
     return { personCount, generations: maxLevel + 1 };
   }, [indexes, rootId, depth]);
 
-  const tooLarge = !!preview && preview.personCount > PRINT_MAX_CARDS;
+  // Over the print cap: the shared page itself works at any size (the
+  // far-zoom canvas handles thousands of cards) — only its print
+  // sub-route can't produce a readable document past this many people.
+  // Create stays enabled; the note below just sets that expectation.
+  const overPrintLimit = !!preview && preview.personCount > PRINT_MAX_CARDS;
 
   async function create() {
     if (!rootId) return;
@@ -162,9 +171,9 @@ export function BranchShareForm({
         </p>
       ) : null}
 
-      {tooLarge ? (
-        <p className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
-          {t("shareBranchTooLarge", { count: preview!.personCount, max: PRINT_MAX_CARDS })}
+      {overPrintLimit ? (
+        <p className="mt-2 text-xs text-neutral-500">
+          {t("shareBranchPrintLimitNote", { max: PRINT_MAX_CARDS })}
         </p>
       ) : null}
 
@@ -217,7 +226,7 @@ export function BranchShareForm({
         <button
           type="button"
           onClick={create}
-          disabled={busy || !rootId || tooLarge}
+          disabled={busy || !rootId}
           className="mt-3 rounded-md bg-neutral-900 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
         >
           {busy ? t("shareBranchCreating") : t("shareBranchCreate")}
@@ -237,10 +246,15 @@ export function BranchShareForm({
       ) : null}
 
       <p className="mt-2.5 border-t border-neutral-100 pt-2 text-[11px] leading-relaxed text-neutral-500">
-        {t("shareBranchWarning")}{" "}
-        <a href={`/t/${treeId}/members`} className="underline hover:text-neutral-800">
-          {t("shareBranchListTitle")}
-        </a>
+        {t("shareBranchWarning")}
+        {showManageLink ? (
+          <>
+            {" "}
+            <a href={`/t/${treeId}/members`} className="underline hover:text-neutral-800">
+              {t("shareBranchListTitle")}
+            </a>
+          </>
+        ) : null}
       </p>
     </div>
   );

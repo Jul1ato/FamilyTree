@@ -13,6 +13,14 @@
 // through them. Everything here is arithmetic on rectangles — no React,
 // no DOM — because the alternative is checking page geometry by printing
 // things and holding them up to the light.
+//
+// A chart's bounding box is not the chart: a pedigree is a triangle (or
+// a diamond) inside its rectangle, so a plain grid over that rectangle
+// has cells with nothing in them — typically the very first one, reading
+// order being left-to-right-then-down while the oldest generation sits
+// near the horizontal middle. Those cells are dropped rather than
+// printed as a blank sheet, and the sheet budget and the chosen scale
+// are both judged by how many sheets actually have something on them.
 
 export type PrintOrientation = "landscape" | "portrait";
 
@@ -33,7 +41,9 @@ export interface PrintRect {
 }
 
 export interface PrintSheetPlan {
-  /** 0-based, in reading order: left to right, then down. */
+  /** 0-based, in reading order over the sheets that were actually kept
+   *  — a chart with an empty corner has a gap in `col`/`row`, not in
+   *  this. */
   index: number;
   col: number;
   row: number;
@@ -48,6 +58,8 @@ export interface PrintPlan {
   paper: PrintPaper;
   orientation: PrintOrientation;
   scale: number;
+  /** Grid shape the cuts produced — not the sheet count, once empty
+   *  cells are dropped. Still what `sheet.col`/`row` are positions in. */
   cols: number;
   rows: number;
   sheets: PrintSheetPlan[];
@@ -55,6 +67,15 @@ export interface PrintPlan {
   page: PrintBox;
   /** What is left of it for the chart, after the title and footer bands. */
   chartArea: PrintBox;
+  /** The header band this plan was made against — PRINT_HEADER_H on a
+   *  single sheet, PRINT_RUNNING_HEADER_H once the chart needs more than
+   *  one, with the full title moved to a cover sheet instead. Renderers
+   *  must read this rather than assume a constant. */
+  headerH: number;
+  /** The full grid the sheets were cut from, including the cells that
+   *  turned out empty — what a "how do these go together" map draws. */
+  xCuts: number[];
+  yCuts: number[];
   /** The CSS `@page { size: … }` value, in whole millimetres. */
   pageSizeMm: { width: number; height: number };
 }
@@ -78,11 +99,29 @@ export const PRINT_PAGE: Record<PrintOrientation, PrintBox> = {
   portrait: { width: A4_SHORT - 2 * MARGIN, height: A4_LONG - 2 * MARGIN },
 };
 
+// The paper's own full width, margins included — what the on-screen
+// toolbar should line up with, instead of a hardcoded guess that only
+// matched landscape A4. Capped at a landscape sheet's width, since "one
+// large sheet" can come out metres wide and the toolbar living on the
+// desk has no reason to follow it out there.
+export function printPageWidthPx(plan: PrintPlan): number {
+  return Math.min(plan.page.width + 2 * MARGIN, A4_LONG);
+}
+
 // The title block and the footer rule are part of every sheet, so the
 // chart never gets the whole page. They live here rather than only in
 // CSS because the pagination has to know about them — a chart planned
 // against the full page height would be cut off by exactly this much.
-export const PRINT_HEADER_H = 76;
+// 96, not 76: a two-line couple heading plus the meta line needs it, and
+// a header that can overflow its own band is worse than one that costs
+// a few millimetres of chart on every sheet.
+export const PRINT_HEADER_H = 96;
+// What a sheet gets instead, once the full header would have meant more
+// than one sheet anyway: a single-line running title, small enough that
+// giving every sheet back most of a header's worth of chart is worth
+// more than repeating the title in full. The title itself moves to a
+// cover sheet — see PrintDocument.hasCover.
+export const PRINT_RUNNING_HEADER_H = 40;
 export const PRINT_FOOTER_H = 30;
 
 // A name is set at 13px, scaled. Below about 0.62 that is under six
@@ -92,12 +131,17 @@ export const PRINT_MIN_SCALE = 0.62;
 // Above this a three-person chart becomes a poster of itself.
 export const PRINT_MAX_SCALE = 1.6;
 // Past a dozen sheets "print it larger" has stopped being useful and the
-// honest advice is to narrow the view.
+// honest advice is to narrow the view. Counted in sheets that actually
+// have something on them, not grid cells.
 export const PRINT_MAX_SHEETS = 12;
 
 export interface PlanPrintOpts {
   paper?: PrintPaper;
-  /** Card rectangles, in chart coordinates — cuts avoid slicing these. */
+  /** Card rectangles, in chart coordinates — cuts avoid slicing these,
+   *  and a grid cell with none of them in it is not a sheet. Omitting
+   *  this (the blockless callers this module has always had — tests, in
+   *  practice) is read as "everything is occupied", the old behaviour:
+   *  there is no shape to cull against. */
   blocks?: readonly PrintRect[];
   minScale?: number;
   maxScale?: number;
@@ -118,21 +162,35 @@ export function planPrint(
   const xGaps = mergeSpans(blocks.map((b) => [b.x, b.x + b.width]));
   const yGaps = mergeSpans(blocks.map((b) => [b.y, b.y + b.height]));
 
-  const best = chooseLayout(content, {
-    minScale,
-    maxScale,
-    maxSheets,
-    xGaps,
-    yGaps,
-  });
-  const { orientation, scale, xCuts, yCuts } = best;
-  const area = chartArea(orientation);
+  const layoutOpts = { minScale, maxScale, maxSheets, xGaps, yGaps, blocks };
+
+  // Plan against the full header first. If the chart still fits on one
+  // sheet with it, that is the better sheet — a cover page for a chart
+  // that was never going to need assembling would be a page of nothing
+  // but the same title twice. Only once a full header would cost a
+  // second sheet does the running header — and the cover it implies —
+  // earn its keep, and once it does every chart sheet gets it, uniformly,
+  // because a header height that changed sheet to sheet would mean the
+  // tiles no longer share a row height and stop butting together.
+  let best = chooseLayout(content, { ...layoutOpts, headerH: PRINT_HEADER_H });
+  let headerH = PRINT_HEADER_H;
+  if (best.occupied.size > 1) {
+    best = chooseLayout(content, {
+      ...layoutOpts,
+      headerH: PRINT_RUNNING_HEADER_H,
+    });
+    headerH = PRINT_RUNNING_HEADER_H;
+  }
+
+  const { orientation, scale, xCuts, yCuts, occupied } = best;
+  const area = chartArea(orientation, headerH);
 
   const cols = xCuts.length - 1;
   const rows = yCuts.length - 1;
   const sheets: PrintSheetPlan[] = [];
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
+      if (!occupied.has(row * cols + col)) continue;
       const w = xCuts[col + 1] - xCuts[col];
       const h = yCuts[row + 1] - yCuts[row];
       sheets.push({
@@ -158,6 +216,9 @@ export function planPrint(
     sheets,
     page: PRINT_PAGE[orientation],
     chartArea: area,
+    headerH,
+    xCuts,
+    yCuts,
     pageSizeMm:
       orientation === "landscape"
         ? { width: A4_LONG_MM, height: A4_SHORT_MM }
@@ -165,11 +226,11 @@ export function planPrint(
   };
 }
 
-function chartArea(orientation: PrintOrientation): PrintBox {
+function chartArea(orientation: PrintOrientation, headerH: number): PrintBox {
   const page = PRINT_PAGE[orientation];
   return {
     width: page.width,
-    height: page.height - PRINT_HEADER_H - PRINT_FOOTER_H,
+    height: page.height - headerH - PRINT_FOOTER_H,
   };
 }
 
@@ -178,7 +239,8 @@ interface Candidate {
   scale: number;
   xCuts: number[];
   yCuts: number[];
-  sheets: number;
+  /** Grid cells (row * cols + col) that actually contain a card. */
+  occupied: Set<number>;
 }
 
 // Fewest sheets, then the largest scale that fits in them.
@@ -196,7 +258,10 @@ interface Candidate {
 // width by page width. Snapping a cut back to the gap before a card
 // costs up to a card's width, and five of those add up to a whole extra
 // column: a grid that divides neatly on paper does not always survive
-// contact with the cards.
+// contact with the cards. And "sheets" here counts the cells a card
+// actually landed in — a triangle-shaped chart wastes some of a
+// rectangular grid on cells with nothing in them, and neither the sheet
+// budget nor the chosen scale should be spent on printing blank paper.
 function chooseLayout(
   content: PrintBox,
   opts: {
@@ -205,37 +270,36 @@ function chooseLayout(
     maxSheets: number;
     xGaps: Array<[number, number]>;
     yGaps: Array<[number, number]>;
+    blocks: readonly PrintRect[];
+    headerH: number;
   }
 ): Candidate {
-  // The largest scale achievable at each sheet count, across both
-  // orientations — the only thing either ranking rule needs.
+  // The largest scale achievable at each occupied-sheet count, across
+  // both orientations — the only thing either ranking rule needs.
   const bySheets = new Map<number, Candidate>();
   let widest: Candidate | null = null;
 
   for (const orientation of ["landscape", "portrait"] as const) {
-    const area = chartArea(orientation);
+    const area = chartArea(orientation, opts.headerH);
     for (const scale of candidateScales(content, area, opts)) {
       const xCuts = cutAxis(content.width, area.width / scale, opts.xGaps);
       const yCuts = cutAxis(content.height, area.height / scale, opts.yGaps);
-      const sheets = (xCuts.length - 1) * (yCuts.length - 1);
-      if (sheets > opts.maxSheets) continue;
+      const occupied = occupiedCells(xCuts, yCuts, opts.blocks);
+      const sheetCount = occupied.size;
+      if (sheetCount > opts.maxSheets) continue;
       // The scale that produced this partition is a lower bound, not the
       // answer. Snapping the cuts back off card edges left every tile
       // narrower than the sheet it goes on — sometimes a fifth narrower,
       // which is a fifth of every page thrown away. The partition itself
-      // is what has to fit, so the real scale is set by the widest tile.
-      const tight = tighten(xCuts, yCuts, area, opts.maxScale);
-      const cand: Candidate = {
-        orientation,
-        scale: tight,
-        xCuts,
-        yCuts,
-        sheets,
-      };
+      // is what has to fit, so the real scale is set by the widest tile
+      // that actually has something on it: an empty column or row no
+      // longer costs the rest of the chart its type size.
+      const tight = tighten(xCuts, yCuts, occupied, area, opts.maxScale);
+      const cand: Candidate = { orientation, scale: tight, xCuts, yCuts, occupied };
       if (!widest || tight > widest.scale) widest = cand;
       if (tight < opts.minScale) continue;
-      const held = bySheets.get(sheets);
-      if (!held || tight > held.scale) bySheets.set(sheets, cand);
+      const held = bySheets.get(sheetCount);
+      if (!held || tight > held.scale) bySheets.set(sheetCount, cand);
     }
   }
 
@@ -285,19 +349,26 @@ function candidateScales(
 // sheets, much smaller type".
 const RELAX = [1, 0.97, 0.94, 0.91, 0.88, 0.85, 0.82, 0.79];
 
-/** The largest scale at which every tile of this partition still fits. */
+/** The largest scale at which every OCCUPIED tile of this partition
+ *  still fits — a row or column with nothing in it doesn't get a vote. */
 function tighten(
   xCuts: number[],
   yCuts: number[],
+  occupied: Set<number>,
   area: PrintBox,
   maxScale: number
 ): number {
+  const cols = xCuts.length - 1;
+  const occCols = new Set<number>();
+  const occRows = new Set<number>();
+  for (const cell of occupied) {
+    occCols.add(cell % cols);
+    occRows.add(Math.floor(cell / cols));
+  }
   let w = 0;
   let h = 0;
-  for (let i = 1; i < xCuts.length; i++)
-    w = Math.max(w, xCuts[i] - xCuts[i - 1]);
-  for (let i = 1; i < yCuts.length; i++)
-    h = Math.max(h, yCuts[i] - yCuts[i - 1]);
+  for (const c of occCols) w = Math.max(w, xCuts[c + 1] - xCuts[c]);
+  for (const r of occRows) h = Math.max(h, yCuts[r + 1] - yCuts[r]);
   if (!(w > 0) || !(h > 0)) return maxScale;
   return Math.min(maxScale, area.width / w, area.height / h);
 }
@@ -308,7 +379,7 @@ function oneSheet(content: PrintBox): Candidate {
     scale: 1,
     xCuts: [0, content.width],
     yCuts: [0, content.height],
-    sheets: 1,
+    occupied: new Set([0]),
   };
 }
 
@@ -338,6 +409,9 @@ function singleSheetPlan(content: PrintBox): PrintPlan {
     ],
     page,
     chartArea: { width: content.width, height: content.height },
+    headerH: PRINT_HEADER_H,
+    xCuts: [0, content.width],
+    yCuts: [0, content.height],
     pageSizeMm: {
       width: Math.ceil((page.width + 2 * MARGIN) / PX_PER_MM),
       height: Math.ceil((page.height + 2 * MARGIN) / PX_PER_MM),
@@ -409,4 +483,50 @@ function snapBack(pos: number, gaps: Array<[number, number]>): number {
   if (found < 0) return pos;
   const [start, end] = gaps[found];
   return pos < end ? start : pos;
+}
+
+// Which cells of the (xCuts × yCuts) grid have a card in them. No
+// blocks at all is read as "the whole grid" — the shape this module had
+// before culling existed, kept for callers (tests, in practice) that
+// don't have card rectangles to cull against.
+function occupiedCells(
+  xCuts: number[],
+  yCuts: number[],
+  blocks: readonly PrintRect[]
+): Set<number> {
+  const cols = xCuts.length - 1;
+  const rows = yCuts.length - 1;
+  const occupied = new Set<number>();
+  if (blocks.length === 0) {
+    for (let i = 0; i < cols * rows; i++) occupied.add(i);
+    return occupied;
+  }
+  const EPS = 1e-6;
+  for (const b of blocks) {
+    if (!(b.width > 0) || !(b.height > 0)) continue;
+    const c0 = cellIndex(xCuts, b.x);
+    const c1 = cellIndex(xCuts, b.x + b.width - EPS);
+    const r0 = cellIndex(yCuts, b.y);
+    const r1 = cellIndex(yCuts, b.y + b.height - EPS);
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        occupied.add(r * cols + c);
+      }
+    }
+  }
+  return occupied;
+}
+
+/** The rightmost cell whose cut is at or before `pos` — i.e. the cell
+ *  `pos` falls inside, given `cuts` runs 0..total with one more entry
+ *  than there are cells. */
+function cellIndex(cuts: number[], pos: number): number {
+  let lo = 0;
+  let hi = cuts.length - 2;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (cuts[mid] <= pos) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
 }

@@ -218,6 +218,14 @@ interface Props {
   // whether the edit form renders privacy controls (single-person
   // "Hide" checkbox + the "Hide family" button).
   canManagePrivacy: boolean;
+  // Set by the /share/{code} viewer for a session-less visitor. Suppresses
+  // every lazy fetch that would 401 anonymously (details, life events,
+  // medical, gallery) and every section and link that has nothing to show
+  // without them — Edit, timeline, medical, photo gallery, and the
+  // records/health/changes links, none of which have a session-less
+  // server side to talk to. ReadView and RelationsSection work from the
+  // payload alone and stay.
+  restricted?: boolean;
   onFocus: (id: string) => void;
   onClose: () => void;
   onPatchPerson: (updated: TreePerson) => void;
@@ -242,6 +250,7 @@ function PersonDrawerImpl({
   allPersons,
   indexes,
   canManagePrivacy,
+  restricted = false,
   onFocus,
   onClose,
   onPatchPerson,
@@ -263,8 +272,10 @@ function PersonDrawerImpl({
 
   // One events fetch per drawer open, shared by the Life events section
   // and the Death section's burial/cremation fields. Hoisted here so
-  // toggling read ↔ edit doesn't refetch.
-  const personEvents = usePersonEvents(person?.id ?? null);
+  // toggling read ↔ edit doesn't refetch. Restricted mode passes null —
+  // the endpoint needs a session, and TimelineSection doesn't render
+  // there anyway.
+  const personEvents = usePersonEvents(restricted ? null : person?.id ?? null);
 
   // Reset edit mode whenever the focused person changes.
   useEffect(() => {
@@ -314,7 +325,7 @@ function PersonDrawerImpl({
   // Patches the result into the parent's payload so later drawer opens
   // on the same person hit the cache.
   const personId = person?.id;
-  const needsDetails = person !== null && person.notes === null;
+  const needsDetails = person !== null && person.notes === null && !restricted;
   useEffect(() => {
     if (!personId || !needsDetails) return;
     let cancelled = false;
@@ -378,27 +389,29 @@ function PersonDrawerImpl({
               {t("saved")}
             </span>
           ) : null}
-          <button
-            type="button"
-            onClick={() => {
-              if (editing && formDirty) {
-                setLeaveIntent("exitEdit");
-                return;
-              }
-              setJustSaved(false);
-              setLeaveIntent(null);
-              setEditing((v) => !v);
-            }}
-            disabled={person.notes === null}
-            className={btnSecondaryCls}
-          >
-            {editing ? (
-              <CheckIcon className="h-3.5 w-3.5 text-neutral-400" />
-            ) : (
-              <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />
-            )}
-            {editing ? t("done") : t("edit")}
-          </button>
+          {restricted ? null : (
+            <button
+              type="button"
+              onClick={() => {
+                if (editing && formDirty) {
+                  setLeaveIntent("exitEdit");
+                  return;
+                }
+                setJustSaved(false);
+                setLeaveIntent(null);
+                setEditing((v) => !v);
+              }}
+              disabled={person.notes === null}
+              className={btnSecondaryCls}
+            >
+              {editing ? (
+                <CheckIcon className="h-3.5 w-3.5 text-neutral-400" />
+              ) : (
+                <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />
+              )}
+              {editing ? t("done") : t("edit")}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -483,29 +496,33 @@ function PersonDrawerImpl({
             themselves when they have nothing to show and the drawer is
             in read mode, and a wrapper div here would survive that as a
             hairline across the panel with no section under it. */}
-        <TimelineSection
-          treeId={treeId}
-          personId={person.id}
-          personEvents={personEvents}
-          editing={editing}
-          onSaved={() => setJustSaved(true)}
-        />
-        <MedicalSection
-          treeId={treeId}
-          personId={person.id}
-          editing={editing}
-          canManagePrivacy={canManagePrivacy}
-          onSaved={() => setJustSaved(true)}
-        />
-        {/* Lazy-loaded per person like the two above, and mounted by the
-            drawer rather than by ReadView/EditForm so switching modes
-            doesn't remount it and re-fetch the gallery. */}
-        <PhotoGallerySection
-          treeId={treeId}
-          personId={person.id}
-          editing={editing}
-          onSaved={() => setJustSaved(true)}
-        />
+        {restricted ? null : (
+          <>
+            <TimelineSection
+              treeId={treeId}
+              personId={person.id}
+              personEvents={personEvents}
+              editing={editing}
+              onSaved={() => setJustSaved(true)}
+            />
+            <MedicalSection
+              treeId={treeId}
+              personId={person.id}
+              editing={editing}
+              canManagePrivacy={canManagePrivacy}
+              onSaved={() => setJustSaved(true)}
+            />
+            {/* Lazy-loaded per person like the two above, and mounted by the
+                drawer rather than by ReadView/EditForm so switching modes
+                doesn't remount it and re-fetch the gallery. */}
+            <PhotoGallerySection
+              treeId={treeId}
+              personId={person.id}
+              editing={editing}
+              onSaved={() => setJustSaved(true)}
+            />
+          </>
+        )}
         <RelationsSection
           treeId={treeId}
           person={person}
@@ -526,35 +543,40 @@ function PersonDrawerImpl({
             now hides itself when the person has no conditions — and the
             report is about their *ancestors*, so that is exactly when it
             matters most. Down here it is in one place regardless of what
-            the sections above decided to show. */}
-        <div className="border-t border-neutral-100 px-4 py-2">
-          {/* block + py-1.5 rather than inline-block: at 11px an inline
-              link is a ~15px-tall tap target on a phone. */}
-          {/* Records. One link, not two: the page decides which of its two
-              doors to open from `?personId=`, and offers the external
-              search only for somebody recorded as deceased. Putting that
-              rule in one place is what keeps a living relative's name out
-              of a third-party index. */}
-          <Link
-            href={`/t/${treeId}/records?personId=${person.id}`}
-            className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
-          >
-            {person.alive === false ? t("drawerFindRecords") : t("drawerScanRecord")}{" "}
-            <span aria-hidden>→</span>
-          </Link>
-          <Link
-            href={`/t/${treeId}/health/${person.id}`}
-            className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
-          >
-            {t("viewHealthReport")} <span aria-hidden>→</span>
-          </Link>
-          <Link
-            href={`/t/${treeId}/changes?person=${person.id}`}
-            className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
-          >
-            {t("viewPersonHistory")} <span aria-hidden>→</span>
-          </Link>
-        </div>
+            the sections above decided to show.
+
+            All three lead to member-only pages, so none render here in
+            restricted mode. */}
+        {restricted ? null : (
+          <div className="border-t border-neutral-100 px-4 py-2">
+            {/* block + py-1.5 rather than inline-block: at 11px an inline
+                link is a ~15px-tall tap target on a phone. */}
+            {/* Records. One link, not two: the page decides which of its two
+                doors to open from `?personId=`, and offers the external
+                search only for somebody recorded as deceased. Putting that
+                rule in one place is what keeps a living relative's name out
+                of a third-party index. */}
+            <Link
+              href={`/t/${treeId}/records?personId=${person.id}`}
+              className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
+            >
+              {person.alive === false ? t("drawerFindRecords") : t("drawerScanRecord")}{" "}
+              <span aria-hidden>→</span>
+            </Link>
+            <Link
+              href={`/t/${treeId}/health/${person.id}`}
+              className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
+            >
+              {t("viewHealthReport")} <span aria-hidden>→</span>
+            </Link>
+            <Link
+              href={`/t/${treeId}/changes?person=${person.id}`}
+              className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
+            >
+              {t("viewPersonHistory")} <span aria-hidden>→</span>
+            </Link>
+          </div>
+        )}
       </div>
 
     </aside>

@@ -1,10 +1,22 @@
 "use client";
 
-// The only interactive thing on a print page: a button that opens the
-// browser's own print dialog, and a choice of what to put the chart on.
-// There is no way to call print() from a server component, and no reason
-// for this to know anything else — the labels and the hrefs arrive as
-// props so the page stays the single place that reads the locale.
+import { useState } from "react";
+import type { PrintModelOk } from "@/lib/tree/print-model";
+import type { PrintDocument } from "@/lib/tree/print-document";
+
+// The only interactive things on a print page: a button that opens the
+// browser's own print dialog, a button that builds a PDF from the same
+// model right here in the browser and hands it back as a download, and
+// a choice of what to put the chart on. There is no way to call print()
+// or save a file from a server component, and no reason for this to
+// know anything else — the labels arrive as props so the page stays the
+// single place that reads the locale.
+//
+// The PDF is not fetched from a server: the model and the page plan are
+// already sitting in this component's props (the server built them for
+// the on-screen chart anyway), so pdf-lib draws straight from those.
+// That is also why this works unmodified on the public share page —
+// there is no session to check, because there is no request to make.
 //
 // The paper choice is plain links rather than state: which sheets exist,
 // how large the type is and which way up the page goes are all decided
@@ -16,38 +28,94 @@
 export interface PrintPaperOption {
   href: string;
   label: string;
-  title?: string;
+  sub?: string;
   active: boolean;
+}
+
+export interface PrintToolbarPdf {
+  model: PrintModelOk;
+  doc: PrintDocument;
+  fileName: string;
 }
 
 export function PrintToolbar({
   printLabel,
-  hint,
+  printTip,
   backHref,
   backLabel,
   paperLabel,
   paperOptions,
   sheetSummary,
+  pdf,
+  downloadLabel,
+  downloadBusyLabel,
+  downloadErrorLabel,
 }: {
   printLabel: string;
-  hint: string;
+  /** Shown as a tooltip on the Print button — the one piece of print-
+   *  dialog advice worth keeping now that a real download exists. */
+  printTip?: string;
   backHref?: string;
   backLabel?: string;
   paperLabel?: string;
   paperOptions?: PrintPaperOption[];
   /** "2 sheets", "1 page" — what pressing Print will actually produce. */
   sheetSummary?: string;
+  /** Present only when there is a chart to download — the too-large and
+   *  empty states pass none of this. */
+  pdf?: PrintToolbarPdf;
+  downloadLabel?: string;
+  downloadBusyLabel?: string;
+  downloadErrorLabel?: string;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function download() {
+    if (!pdf || busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const { renderPrintPdf } = await import("@/lib/tree/print-pdf");
+      const bytes = await renderPrintPdf(pdf.model, pdf.doc);
+      const blob = new Blob([new Uint8Array(bytes)], {
+        type: "application/pdf",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = pdf.fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="print-hide print-aside">
-      <div className="flex flex-wrap items-center gap-3 text-[13px]">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-[13px] shadow-sm">
         <button
           type="button"
           onClick={() => window.print()}
+          title={printTip}
           className="rounded-md bg-neutral-900 px-3.5 py-1.5 font-medium text-white hover:bg-neutral-700"
         >
           {printLabel}
         </button>
+
+        {pdf ? (
+          <button
+            type="button"
+            onClick={download}
+            disabled={busy}
+            className="rounded-md border border-neutral-300 bg-white px-3.5 py-1.5 font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-60"
+          >
+            {busy ? downloadBusyLabel : downloadLabel}
+          </button>
+        ) : null}
 
         {paperOptions?.length ? (
           <span className="flex items-center gap-2">
@@ -59,15 +127,23 @@ export function PrintToolbar({
                 <a
                   key={o.href}
                   href={o.href}
-                  title={o.title}
                   aria-current={o.active ? "page" : undefined}
-                  className={`px-2.5 py-1.5 ${
+                  className={`flex flex-col justify-center px-2.5 py-1 leading-tight ${
                     o.active
-                      ? "bg-neutral-800 font-medium text-white"
+                      ? "bg-neutral-800 text-white"
                       : "text-neutral-600 hover:bg-neutral-100"
                   }`}
                 >
-                  {o.label}
+                  <span className="font-medium">{o.label}</span>
+                  {o.sub ? (
+                    <span
+                      className={`text-[11px] ${
+                        o.active ? "text-neutral-300" : "text-neutral-500"
+                      }`}
+                    >
+                      {o.sub}
+                    </span>
+                  ) : null}
                 </a>
               ))}
             </span>
@@ -87,9 +163,9 @@ export function PrintToolbar({
           </a>
         ) : null}
       </div>
-      <p className="mt-2 text-[12px] leading-relaxed text-neutral-500">
-        {hint}
-      </p>
+      {failed && downloadErrorLabel ? (
+        <p className="mt-2 text-[12px] text-red-600">{downloadErrorLabel}</p>
+      ) : null}
     </div>
   );
 }

@@ -197,6 +197,12 @@ export const photoUploadRateLimit = makeLimiter("photo-upload", 20, 60);
 export const medicalDocUploadRateLimit = makeLimiter("meddoc-upload", 10, 60);
 export const medicalDocOpenRateLimit = makeLimiter("meddoc-open", 30, 60);
 
+// Session-less branch-share payload. Per IP (there is no user id) — a
+// visitor's whole viewing session is a handful of loads, and the code
+// itself is the only credential, so this exists to slow a scripted
+// sweep of share codes rather than to police a normal visit.
+export const sharePayloadRateLimit = makeLimiter("share-payload", 30, 60);
+
 // Two-factor. Verification is the brute-forceable one — a 6-digit TOTP
 // code is a million guesses — so it gets a tight per-minute bucket.
 //

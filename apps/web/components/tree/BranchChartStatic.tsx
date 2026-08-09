@@ -1,18 +1,21 @@
 import { SLOT } from "@/lib/tree/pedigree-v3";
 import { PRINT_PATH_OFFSET, type PrintModelOk } from "@/lib/tree/print-model";
+import type { PrintDocument } from "@/lib/tree/print-document";
 import {
   PRINT_FOOTER_H,
-  PRINT_HEADER_H,
   PRINT_MARGIN_MM,
+  PRINT_RUNNING_HEADER_H,
   type PrintPlan,
   type PrintSheetPlan,
 } from "@/lib/tree/print-page";
+import { SheetMap } from "./PrintSheetMap";
 
 // The chart as a document: absolutely positioned divs and one <svg> per
 // sheet, no client JavaScript at all. Rendered by the print page and by
 // the public share page, which is why it takes a finished model and a
-// finished page plan rather than a tree — neither of them should be able
-// to draw a different chart from the other.
+// finished document (page plan plus every string that goes on it)
+// rather than a tree — neither of them should be able to draw a
+// different chart from the other.
 //
 // Deliberately NOT <PersonCard>: that is a client component built for a
 // canvas that pans and zooms, with avatars, hover shadows and a focus
@@ -22,30 +25,19 @@ import {
 
 export function BranchChartDocument({
   model,
-  plan,
-  title,
-  meta,
-  footLeft,
-  sheetLabels,
+  doc,
 }: {
   model: PrintModelOk;
-  plan: PrintPlan;
-  title: string;
-  /** The small-caps line under the title. */
-  meta: string;
-  /** Left of the footer rule — the tree this came from. */
-  footLeft: string;
-  /** Right of it, per sheet: "Sheet 2 of 7", or the attribution alone. */
-  sheetLabels: string[];
+  doc: PrintDocument;
 }) {
-  // A fragment, not a wrapper: the page owns the `.print-doc` element so
-  // that the toolbar above the paper is part of the same document flow.
+  const { plan } = doc;
   return (
     <>
       {/* The page size is a property of this particular chart, not of the
           stylesheet: a wide family gets landscape, a deep one portrait,
           and "one large sheet" gets a page measured in metres. */}
       <style>{`@page { size: ${pageSize(plan)}; margin: ${PRINT_MARGIN_MM}mm; }`}</style>
+      {doc.hasCover ? <CoverSheet model={model} doc={doc} /> : null}
       {plan.sheets.map((sheet) => (
         <article
           key={sheet.index}
@@ -56,10 +48,25 @@ export function BranchChartDocument({
             className="print-page-inner"
             style={{ width: plan.page.width, height: plan.page.height }}
           >
-            <header className="print-head" style={{ height: PRINT_HEADER_H }}>
-              <h1 className="print-title">{title}</h1>
-              <p className="print-meta">{meta}</p>
-            </header>
+            {plan.headerH === PRINT_RUNNING_HEADER_H ? (
+              <header
+                className="print-head-running"
+                style={{ height: plan.headerH }}
+              >
+                <span className="print-head-running-title">{doc.title}</span>
+                <SheetMap
+                  model={model}
+                  plan={plan}
+                  detail="grid"
+                  highlightIndex={sheet.index}
+                />
+              </header>
+            ) : (
+              <header className="print-head" style={{ height: plan.headerH }}>
+                <h1 className="print-title">{doc.title}</h1>
+                <p className="print-meta">{doc.meta}</p>
+              </header>
+            )}
 
             <div
               className="print-canvas"
@@ -72,13 +79,55 @@ export function BranchChartDocument({
             </div>
 
             <footer className="print-foot" style={{ height: PRINT_FOOTER_H }}>
-              <span>{footLeft}</span>
-              <span>{sheetLabels[sheet.index] ?? ""}</span>
+              <span>{doc.footLeft}</span>
+              <span>{doc.sheetLabels[sheet.index] ?? ""}</span>
             </footer>
           </div>
         </article>
       ))}
     </>
+  );
+}
+
+// The sheet that carries the full title once the chart itself needed the
+// running header instead — same page box as every other sheet in the
+// document, so it sits in the stack at the same size and orientation.
+function CoverSheet({
+  model,
+  doc,
+}: {
+  model: PrintModelOk;
+  doc: PrintDocument;
+}) {
+  const { plan } = doc;
+  return (
+    <article
+      className="print-page print-cover"
+      style={{ width: plan.page.width, height: plan.page.height }}
+    >
+      <div
+        className="print-page-inner print-cover-inner"
+        style={{ width: plan.page.width, height: plan.page.height }}
+      >
+        <div className="print-cover-head">
+          <h1 className="print-cover-title">{doc.title}</h1>
+          <p className="print-meta">{doc.meta}</p>
+        </div>
+        <p className="print-cover-hint">{doc.coverHint}</p>
+        <div className="print-cover-map">
+          <SheetMap
+            model={model}
+            plan={plan}
+            detail="full"
+            width={Math.min(560, plan.chartArea.width)}
+          />
+        </div>
+        <footer className="print-foot" style={{ height: PRINT_FOOTER_H }}>
+          <span>{doc.footLeft}</span>
+          <span>{doc.coverLabel}</span>
+        </footer>
+      </div>
+    </article>
   );
 }
 
@@ -179,7 +228,7 @@ function Window({
               fontSize={9.5}
               fill="#a8a29e"
             >
-              {l.year ?? "\u00d7"}
+              {l.year ?? "×"}
             </text>
           ))}
         </g>
