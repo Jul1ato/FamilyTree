@@ -4,11 +4,10 @@ import { serviceSupabase } from "@/lib/supabase/service";
 import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { buildPrintModel } from "@/lib/tree/print-model";
+import { buildPrintDocument, isPrintPaper } from "@/lib/tree/print-document";
+import type { PrintPaper } from "@/lib/tree/print-page";
 import type { FilterMode } from "@/lib/tree/pedigree-v3";
-import {
-  BranchChartStatic,
-  branchChartTitle,
-} from "@/components/tree/BranchChartStatic";
+import { BranchChartDocument } from "@/components/tree/BranchChartStatic";
 import { PrintToolbar } from "@/components/tree/PrintToolbar";
 import { getLocale, getT } from "@/lib/i18n/server";
 import "@/components/tree/branch-chart.css";
@@ -55,6 +54,8 @@ export default async function PrintPage({
     : "branch";
   const gensUp = gens(one(sp.gensUp), 19, 6);
   const gensDown = gens(one(sp.gensDown), 6, 6);
+  const rawPaper = one(sp.paper);
+  const paper: PrintPaper = isPrintPaper(rawPaper) ? rawPaper : "a4";
 
   const db = await createSupabaseServerClient();
   const t = await getT();
@@ -71,31 +72,36 @@ export default async function PrintPage({
     gensDown,
   });
 
-  const backHref = `/t/${treeId}/tree-v6/${personId}?view=${mode}&gensUp=${gensUp}&gensDown=${gensDown}`;
+  const view = `view=${mode}&gensUp=${gensUp}&gensDown=${gensDown}`;
+  const backHref = `/t/${treeId}/tree-v6/${personId}?${view}`;
+  const paperHref = (p: PrintPaper) =>
+    `/t/${treeId}/print/${personId}?${view}&paper=${p}`;
 
   if (model.kind !== "ok") {
     return (
-      <div className="print-sheet">
-        <PrintToolbar
-          printLabel={t("printButton")}
-          hint={t("printHint")}
-          backHref={backHref}
-          backLabel={t("printBackToTree")}
-        />
-        <h1 className="text-lg font-semibold text-neutral-900">
-          {model.kind === "too-large"
-            ? t("printTooLargeTitle")
-            : t("printEmpty")}
-        </h1>
-        {model.kind === "too-large" ? (
-          <p className="mt-2 max-w-prose text-sm text-neutral-600">
-            {t("printTooLargeBody", {
-              count: model.personCount.toLocaleString(
-                locale === "en" ? "en-GB" : "nl-NL"
-              ),
-            })}
-          </p>
-        ) : null}
+      <div className="print-doc">
+        <div className="print-aside">
+          <PrintToolbar
+            printLabel={t("printButton")}
+            hint={t("printHint")}
+            backHref={backHref}
+            backLabel={t("printBackToTree")}
+          />
+          <h1 className="mt-4 text-lg font-semibold text-neutral-900">
+            {model.kind === "too-large"
+              ? t("printTooLargeTitle")
+              : t("printEmpty")}
+          </h1>
+          {model.kind === "too-large" ? (
+            <p className="mt-2 max-w-prose text-sm text-neutral-600">
+              {t("printTooLargeBody", {
+                count: model.personCount.toLocaleString(
+                  locale === "en" ? "en-GB" : "nl-NL"
+                ),
+              })}
+            </p>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -108,35 +114,47 @@ export default async function PrintPage({
     .eq("id", treeId)
     .maybeSingle();
 
-  const nf = locale === "en" ? "en-GB" : "nl-NL";
-  const printedOn = new Intl.DateTimeFormat(nf, { dateStyle: "long" }).format(
-    new Date()
-  );
+  const doc = buildPrintDocument({
+    t,
+    locale,
+    model,
+    mode,
+    paper,
+    treeName: (tree?.name as string | undefined) ?? "",
+  });
 
   return (
-    <div className="print-sheet">
+    <div className="print-doc">
       <PrintToolbar
         printLabel={t("printButton")}
         hint={t("printHint")}
         backHref={backHref}
         backLabel={t("printBackToTree")}
+        paperLabel={t("printPaperLabel")}
+        paperOptions={[
+          {
+            href: paperHref("a4"),
+            label: t("printPaperA4"),
+            title: t("printPaperA4Hint"),
+            active: paper === "a4",
+          },
+          {
+            href: paperHref("sheet"),
+            label: t("printPaperSheet"),
+            title: t("printPaperSheetHint"),
+            active: paper === "sheet",
+          },
+        ]}
+        sheetSummary={doc.sheetSummary}
       />
-      <header className="mb-4">
-        <h1 className="text-xl font-semibold text-neutral-900">
-          {branchChartTitle(t, model, mode)}
-        </h1>
-        <p className="mt-1 text-[12px] text-neutral-500">
-          {(tree?.name as string | undefined) ?? ""}
-          {tree?.name ? " · " : ""}
-          {t("printSummary", {
-            persons: model.personCount.toLocaleString(nf),
-            generations: model.genSpan,
-          })}
-          {" · "}
-          {t("printGeneratedOn", { date: printedOn })}
-        </p>
-      </header>
-      <BranchChartStatic model={model} />
+      <BranchChartDocument
+        model={model}
+        plan={doc.plan}
+        title={doc.title}
+        meta={doc.meta}
+        footLeft={doc.footLeft}
+        sheetLabels={doc.sheetLabels}
+      />
     </div>
   );
 }

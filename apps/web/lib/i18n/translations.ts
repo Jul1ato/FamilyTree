@@ -25,7 +25,8 @@ const en = {
   yourRoleBadge: "Your role: {role}",
   renameTree: "Rename tree",
   renameTreeTitle: "Rename family tree",
-  renameTreeHelp: "Choose a new name for this tree. Only the owner can rename it.",
+  renameTreeHelp:
+    "Choose a new name for this tree. Only the owner can rename it.",
   renameTreeEmpty: "Enter a name.",
   treeNameLabel: "Tree name",
   importHzb: "Import a tree",
@@ -61,7 +62,8 @@ const en = {
   signedInWithEmail: "Signed in with email",
   signedInWithGoogle: "Signed in with Google",
   displayName: "Display name",
-  displayNameHelp: "Shown to other members of trees you share. Leave blank to use your email.",
+  displayNameHelp:
+    "Shown to other members of trees you share. Leave blank to use your email.",
   displayNamePlaceholder: "e.g. Julian de Groot",
   displayNameSaved: "Saved.",
   save: "Save",
@@ -100,14 +102,16 @@ const en = {
   verifyAndEnable: "Verify & enable",
   verificationCode: "Verification code",
   manualKey: "Manual setup key",
-  twoFactorStep1: "Install an authenticator app (Google Authenticator, 1Password, Authy).",
+  twoFactorStep1:
+    "Install an authenticator app (Google Authenticator, 1Password, Authy).",
   twoFactorStep2: "Scan the QR code, or paste the manual key.",
   twoFactorStep3: "Enter the 6-digit code your app shows to confirm.",
   twoFactorEnabledOk: "Two-factor authentication enabled.",
   twoFactorDisabledOk: "Two-factor authentication disabled.",
   statusEnabled: "Enabled",
   statusDisabled: "Not enabled",
-  twoFactorPromptHelp: "Open your authenticator app and enter the 6-digit code.",
+  twoFactorPromptHelp:
+    "Open your authenticator app and enter the 6-digit code.",
   verifyAndContinue: "Verify & continue",
 
   // Two-factor: multiple methods (security keys, Touch ID, authenticator apps)
@@ -139,12 +143,15 @@ const en = {
   twoFactorTooManyAttempts: "Too many attempts. Wait a moment and try again.",
   twoFactorMethodNotFound: "That method is no longer on your account.",
   twoFactorNotSignedIn: "You're not signed in any more. Sign in and try again.",
-  twoFactorBadCode: "That code isn't right. Check your authenticator app and try again.",
+  twoFactorBadCode:
+    "That code isn't right. Check your authenticator app and try again.",
   twoFactorUseKey: "Use your security key",
   twoFactorUseAppInstead: "Use an authenticator app instead",
   twoFactorUseKeyInstead: "Use a security key instead",
-  twoFactorKeyPrompt: "Touch your security key, or use Touch ID / Windows Hello.",
-  twoFactorKeyFailed: "Could not verify your security key. Try again, or use your authenticator app.",
+  twoFactorKeyPrompt:
+    "Touch your security key, or use Touch ID / Windows Hello.",
+  twoFactorKeyFailed:
+    "Could not verify your security key. Try again, or use your authenticator app.",
   twoFactorKeyEnrollFailed:
     "Could not add that security key. Try again — and if your browser didn't ask you for it, check the key is plugged in.",
   twoFactorKeyDuplicate:
@@ -183,7 +190,8 @@ const en = {
   giveTreeName: "Give the tree a name.",
   importing: "Importing…",
   import: "Import",
-  importedLine: "Imported {persons} persons and {relations} relations in {seconds} s.",
+  importedLine:
+    "Imported {persons} persons and {relations} relations in {seconds} s.",
   orphanSkipped: "({n} orphan relations skipped.)",
   redirecting: "Redirecting…",
 
@@ -193,8 +201,10 @@ const en = {
     "Download everything in this tree as a GEDCOM 5.5.1 file — the format Ancestry, FamilySearch, Gramps, MyHeritage and RootsMagic all read. Your data is yours; this is how it leaves.",
   exportIncludedHeading: "What the file contains",
   exportIncludedPersons: "{n} people, with names, dates and places",
-  exportIncludedRelations: "{n} relationships, including marriages and divorces",
-  exportIncludedEvents: "Life events — baptisms, burials, professions, residences and the rest",
+  exportIncludedRelations:
+    "{n} relationships, including marriages and divorces",
+  exportIncludedEvents:
+    "Life events — baptisms, burials, professions, residences and the rest",
   exportIncludedSources: "Sources and citations",
   exportIncludedHidden:
     "{n} hidden people. They ARE included: you can see them in the app, so an export of your own tree gives you your own tree.",
@@ -227,7 +237,8 @@ const en = {
   gedcomCountSources: "Sources",
   gedcomCountCitations: "Source citations",
   gedcomSkippedHeading: "Skipped",
-  gedcomSkippedOrphanRelations: "{n} relations whose people were not in the file",
+  gedcomSkippedOrphanRelations:
+    "{n} relations whose people were not in the file",
   gedcomSkippedDuplicateRelations: "{n} duplicate relations merged",
   gedcomSkippedOrphanEvents: "{n} events with nothing to attach to",
   gedcomEncodingHeading: "Character set",
@@ -240,7 +251,8 @@ const en = {
   gedcomArchivedLine:
     "{n} records carried tags this app has no place for. They are archived with the original file and will be written back out if you export this tree.",
   gedcomUnknownTagsLine: "Unrecognised tags: {tags}",
-  gedcomStatsTruncated: "This list was shortened — the full detail is in the archived file.",
+  gedcomStatsTruncated:
+    "This list was shortened — the full detail is in the archived file.",
   gedcomOpenTree: "Open tree",
   gedcomBackToTrees: "Back to trees",
   gedcomWarningLine: "line {line}",
@@ -252,39 +264,51 @@ const en = {
     "The file said it was {declared} but the bytes are {detected}. We used the bytes.",
   gedcomWarn_encoding_undecodable_byte:
     "{count} characters could not be decoded and were replaced.",
-  gedcomWarn_encoding_unknown_charset: "Unrecognised character set “{declared}”.",
+  gedcomWarn_encoding_unknown_charset:
+    "Unrecognised character set “{declared}”.",
   gedcomWarn_encoding_ansel_unknown_byte: "Unknown ANSEL byte {byte}.",
   gedcomWarn_line_too_long: "A line of {length} characters was skipped.",
   gedcomWarn_line_malformed: "A line could not be read.",
-  gedcomWarn_level_jump: "The file skipped a level; the data was kept and reattached.",
-  gedcomWarn_cap_lines: "The file has more lines than we read ({seen} of {limit}).",
+  gedcomWarn_level_jump:
+    "The file skipped a level; the data was kept and reattached.",
+  gedcomWarn_cap_lines:
+    "The file has more lines than we read ({seen} of {limit}).",
   gedcomWarn_cap_records: "The file has more records than we read.",
   gedcomWarn_cap_depth: "Some deeply nested data was skipped.",
   gedcomWarn_cap_value_length: "A very long value was shortened.",
-  gedcomWarn_missing_trailer: "The file ends without a trailer — it may be truncated.",
+  gedcomWarn_missing_trailer:
+    "The file ends without a trailer — it may be truncated.",
   gedcomWarn_missing_header: "The file has no header record.",
-  gedcomWarn_date_unparsed: "A date was kept exactly as written but could not be read as a date.",
+  gedcomWarn_date_unparsed:
+    "A date was kept exactly as written but could not be read as a date.",
   gedcomWarn_date_calendar_escape:
     "A {calendar} calendar date was kept as written; we do not convert it.",
-  gedcomWarn_date_phrase_only: "A date was written as free text and kept as written.",
-  gedcomWarn_xref_dangling: "A {from} link pointed at {xref}, which is not in the file.",
-  gedcomWarn_xref_duplicate: "{xref} is defined twice; the first definition was used.",
+  gedcomWarn_date_phrase_only:
+    "A date was written as free text and kept as written.",
+  gedcomWarn_xref_dangling:
+    "A {from} link pointed at {xref}, which is not in the file.",
+  gedcomWarn_xref_duplicate:
+    "{xref} is defined twice; the first definition was used.",
   gedcomWarn_parent_child_cycle:
     "Someone is their own ancestor ({length} steps). Imported as written.",
-  gedcomWarn_extra_parents: "A person has {count} parents. All of them were kept.",
+  gedcomWarn_extra_parents:
+    "A person has {count} parents. All of them were kept.",
   gedcomWarn_second_name_aliased: "An extra name was saved as an alias event.",
   gedcomWarn_notes_truncated: "A note of {length} characters was shortened.",
   gedcomWarn_remarriage_collision:
     "A couple appears in more than one family. The later marriage was saved as events.",
-  gedcomWarn_asso_duplicate: "An association recorded from both sides was merged.",
+  gedcomWarn_asso_duplicate:
+    "An association recorded from both sides was merged.",
   gedcomWarn_duplicate_vital_event:
     "A second {tag} was saved as an event rather than replacing the first.",
-  gedcomWarn_adoption_archived: "An adoption was saved as an event; the pedigree detail is archived.",
+  gedcomWarn_adoption_archived:
+    "An adoption was saved as an event; the pedigree detail is archived.",
   gedcomWarn_sensitive_tag_archived:
     "A {tag} was archived rather than shown — identity numbers stay out of the timeline.",
   gedcomWarn_divorce_filing_not_ending:
     "A {tag} was saved as an event. It does not end the relationship on its own.",
-  gedcomWarn_single_spouse_family: "A family with one spouse and no children was skipped.",
+  gedcomWarn_single_spouse_family:
+    "A family with one spouse and no children was skipped.",
   gedcomWarn_same_sex_slot_assignment:
     "GEDCOM has one husband and one wife slot; both partners were kept.",
   gedcomWarn_version_not_551:
@@ -302,15 +326,17 @@ const en = {
   // Trash page
   recentlyDeleted: "Recently deleted",
   backToTree: "Back to tree",
-  nothingInTrash: "Nothing here. Deleted persons appear here so you can restore them.",
+  nothingInTrash:
+    "Nothing here. Deleted persons appear here so you can restore them.",
   restore: "Restore",
   restoring: "Restoring…",
   deleted: "Deleted",
   relationSingular: "relation",
   relationPlural: "relations",
   saved: "saved",
-  restoredOk: "Restored \"{name}\".",
-  restoredWithSkipped: "Restored \"{name}\" but {n} {relations} skipped (the other endpoint no longer exists).",
+  restoredOk: 'Restored "{name}".',
+  restoredWithSkipped:
+    'Restored "{name}" but {n} {relations} skipped (the other endpoint no longer exists).',
   trashCount: "{count} in trash",
   selectAll: "Select all",
   selectRow: "Select {name}",
@@ -332,7 +358,8 @@ const en = {
 
   // Members page
   members: "Members",
-  notOwnerMsg: "Only the tree owner can manage members and invites. Your current role:",
+  notOwnerMsg:
+    "Only the tree owner can manage members and invites. Your current role:",
   notManagerMsg:
     "Only an admin (beheerder) or the tree owner can manage members and invites. Your current role:",
   membersCount: "Members ({count})",
@@ -354,7 +381,8 @@ const en = {
   leaveTreeConfirmYes: "Yes, leave",
   leavingTree: "Leaving…",
   thisTree: "this tree",
-  leaveTreeSectionHint: "Remove your own access to this tree. You will need a new invite to rejoin.",
+  leaveTreeSectionHint:
+    "Remove your own access to this tree. You will need a new invite to rejoin.",
   roleChangedOk: "Role for {name} updated to {role}.",
   inviteRoleChangedOk: "Invite role updated to {role}.",
   inviteCreatedOk: "Invite link created.",
@@ -382,7 +410,8 @@ const en = {
   expired: "expired",
   acceptedInvites: "Accepted ({count})",
   acceptedAt: "accepted {date}",
-  membersSectionIntro: "People who have access to this tree. Change their role anytime.",
+  membersSectionIntro:
+    "People who have access to this tree. Change their role anytime.",
   membersSectionIntroReadonly:
     "People who have access to this tree. Only the owner can change roles or remove members.",
   invitesSectionTitle: "Invites ({count})",
@@ -401,7 +430,8 @@ const en = {
   privacySettingsTitle: "Privacy — hidden persons",
   privacySettingsIntro:
     "People on this list are hidden from everyone who opens the tree, except owners and admins who turn on “Show hidden” in the tree view. Unhiding brings them back for everyone.",
-  noHiddenPersons: "No hidden persons yet. Use the checkbox in a person's edit drawer to hide them.",
+  noHiddenPersons:
+    "No hidden persons yet. Use the checkbox in a person's edit drawer to hide them.",
   hiddenPersonsCount: "Hidden persons ({count})",
   unhide: "Unhide",
   working: "Working…",
@@ -438,7 +468,7 @@ const en = {
   invalidInvite: "This invite link isn't valid or has already expired.",
   goToYourTrees: "Go to your trees",
   inviteAlreadyUsed: "This invite has already been used.",
-  openTree: "Open \"{name}\"",
+  openTree: 'Open "{name}"',
   inviteExpired: "This invite has expired. Ask the owner for a new one.",
   youveBeenInvitedTo: "You've been invited to",
   youllJoinAs: "You'll join as",
@@ -471,7 +501,8 @@ const en = {
   orDivider: "or",
   alreadyHaveAccount: "Already have an account? Sign in",
   needAnAccount: "Need an account? Sign up",
-  needAnAccountInviteOnly: "Need an account? Ask the tree owner for an invite link.",
+  needAnAccountInviteOnly:
+    "Need an account? Ask the tree owner for an invite link.",
   signupInviteOnlyTitle: "Invite required",
   signupNeedsInviteNotice:
     "To join a family tree you need an invite link from the owner. Open that link to create your account — registering here without an invite will not give you access to anyone else's tree.",
@@ -502,7 +533,8 @@ const en = {
   signupConfirmPasswordHint: "Re-enter the same password to confirm.",
   signupPasswordTooShort: "Password must be at least 12 characters.",
   creatingAccount: "Creating account…",
-  resendVerificationPrompt: "Didn't receive the verification email for {email}?",
+  resendVerificationPrompt:
+    "Didn't receive the verification email for {email}?",
   resendVerificationButton: "Resend verification email",
   backToSignIn: "Back to sign in",
 
@@ -591,7 +623,8 @@ const en = {
     "This condition has documents attached. An admin has to remove them first.",
   medDocConditionHasDocumentsOwner:
     "Remove the attached documents before deleting this condition.",
-  medDocActionFailed: "That didn't go through. Check your connection and try again.",
+  medDocActionFailed:
+    "That didn't go through. Check your connection and try again.",
   medCatCardiovascular: "Cardiovascular",
   medCatCancer: "Cancer",
   medCatMetabolic: "Diabetes & metabolic",
@@ -618,15 +651,18 @@ const en = {
   photoPrevious: "Previous photo",
   photoNext: "Next photo",
   photoClose: "Close",
-  photoUploadFailed: "Couldn't upload that photo. Check your connection and try again.",
-  photoActionFailed: "That didn't go through. Check your connection and try again.",
+  photoUploadFailed:
+    "Couldn't upload that photo. Check your connection and try again.",
+  photoActionFailed:
+    "That didn't go through. Check your connection and try again.",
   loading: "Loading…",
   status: "Status",
   notes: "Notes",
   statusLiving: "Living",
   statusDeceased: "Deceased",
   statusUnknown: "Unknown",
-  placeholderNotice: "Flagged as N.N. placeholder — hidden from the visual tree.",
+  placeholderNotice:
+    "Flagged as N.N. placeholder — hidden from the visual tree.",
   personHiddenBadge: "Hidden from other members of this tree.",
   edit: "Edit",
 
@@ -742,7 +778,7 @@ const en = {
   typeAName: "Type a name…",
   noMatchCreate: "No match — create new",
   genderForNew: "Gender for new person",
-  createNew: "+ Create \"{name}\"",
+  createNew: '+ Create "{name}"',
 
   // FamilyTreeViewer — sidebar
   focused: "Focused",
@@ -821,7 +857,8 @@ const en = {
   toolbarPersonsShown: "{count} persons",
   toolbarGenerationsShown: "{count} generations",
   toolbarCenter: "Center",
-  toolbarCenterTitle: "Move the view back to the person in view, without changing the zoom",
+  toolbarCenterTitle:
+    "Move the view back to the person in view, without changing the zoom",
   toolbarFit: "Fit to screen",
   toolbarFitTitle:
     "Zoom out until the whole tree is in view. In the larger views the tree is too wide for that, so it centres on the person in view instead",
@@ -841,7 +878,18 @@ const en = {
   printButton: "Print",
   printBackToTree: "Back to the tree",
   printHint:
-    "Choose “Save as PDF” in the print dialog to send this by email instead of on paper.",
+    "Choose “Save as PDF” in the print dialog to send this by email instead of on paper, and switch “Headers and footers” off so the date and web address stay off the chart.",
+  printPaperLabel: "Paper",
+  printPaperA4: "A4 sheets",
+  printPaperA4Hint:
+    "Ordinary paper. A chart too wide for one sheet continues on the next, at a size you can still read.",
+  printPaperSheet: "One large sheet",
+  printPaperSheetHint:
+    "A single page the size of the whole chart — best saved as a PDF, or taken to a print shop.",
+  printSheetOf: "Sheet {n} of {total}",
+  printSheetOfGrid: "Sheet {n} of {total} · row {row}, column {col}",
+  printSheetCount: "{count} sheets",
+  printOnePage: "One page",
   printTooLargeTitle: "This view is too large to print",
   printTooLargeBody:
     "{count} persons would not fit on a readable page. Choose a smaller view — “This branch (descendants)” or “Close family” — or fewer generations, and print again.",
@@ -894,22 +942,26 @@ const en = {
   generationN: "Generation {n}",
   healthOccurrenceCount: "{count} occurrence(s)",
   healthNoConditions: "No conditions recorded for this person's ancestors yet.",
-  healthLoadFailed: "Couldn't load the health report. Reload the page to try again.",
+  healthLoadFailed:
+    "Couldn't load the health report. Reload the page to try again.",
   healthReportDisclaimer:
     "Based on what family members have reported here — this is not medical advice. Always consult a healthcare professional.",
 
   // Change history
   navChanges: "History",
   changesTitle: "Change history",
-  changesIntro: "Everything members have added, edited or removed in this tree.",
+  changesIntro:
+    "Everything members have added, edited or removed in this tree.",
   changesEmpty: "No changes recorded yet. Edits from now on will show up here.",
   changesEmptyPerson: "No recorded changes for this person yet.",
-  changesNoOlder: "You've reached the beginning of this tree's recorded history.",
+  changesNoOlder:
+    "You've reached the beginning of this tree's recorded history.",
   changesForPerson: "History of {name}",
   changesShowAll: "← All changes",
   changesOlder: "Older changes",
   changesBackToLatest: "Back to the latest",
-  changesLoadFailed: "Couldn't load the change history. Reload the page to try again.",
+  changesLoadFailed:
+    "Couldn't load the change history. Reload the page to try again.",
   changesYou: "You",
   changesSomeone: "A member",
   changesFormerMember: "A former member",
@@ -921,7 +973,8 @@ const en = {
   changesPersonUpdate: "{actor} updated {person}",
   changesPersonDelete: "{actor} deleted {person}",
   changesRelationInsert: "{actor} linked {person} and {related}",
-  changesRelationUpdate: "{actor} updated the relationship between {person} and {related}",
+  changesRelationUpdate:
+    "{actor} updated the relationship between {person} and {related}",
   changesRelationDelete: "{actor} unlinked {person} and {related}",
   // person1 is the child on a parent_child edge, so these read in the
   // opposite order to the partner sentences above. Kept as separate
@@ -977,7 +1030,8 @@ const en = {
   changesRevertAlready: "This change has already been undone.",
   changesRevertPersonGone:
     "This person has since been deleted. Restore them from the trash first.",
-  changesRevertTooFast: "That's a lot of undoing at once. Wait a minute and try again.",
+  changesRevertTooFast:
+    "That's a lot of undoing at once. Wait a minute and try again.",
   changesRevertDone: "Undone.",
   changesRevertPartialNote:
     "Notes and photos aren't stored in the history, so those stay as they are.",
@@ -1078,7 +1132,8 @@ const en = {
   aiFailed: "That didn't work. Try again in a moment.",
   aiRefusal:
     "The assistant declined to answer that one. Try asking it a different way.",
-  aiRateLimited: "That's a lot of questions at once. Wait a minute and try again.",
+  aiRateLimited:
+    "That's a lot of questions at once. Wait a minute and try again.",
   aiDailyLimit:
     "You've reached today's limit for the assistant. It resets tomorrow.",
   aiNotConfigured:
@@ -1128,8 +1183,10 @@ const en = {
   recScanUnreadable: "The scan could not be opened. Try uploading it again.",
   recRefusal:
     "The assistant declined to read that one. If it's an ordinary record, try a clearer photo.",
-  recRateLimited: "That's a lot of records at once. Wait a minute and try again.",
-  recDailyLimit: "You've reached today's limit for reading records. It resets tomorrow.",
+  recRateLimited:
+    "That's a lot of records at once. Wait a minute and try again.",
+  recDailyLimit:
+    "You've reached today's limit for reading records. It resets tomorrow.",
   recScanAlt: "The scanned record",
 
   // Searching outside the tree
@@ -1172,7 +1229,8 @@ const en = {
   recSourceUrl: "Link",
   recSourceWrite: "Save this source and cite it",
   recApply: "Apply {count} of these",
-  recApplyHint: "Saved through your own account, and undoable from the history.",
+  recApplyHint:
+    "Saved through your own account, and undoable from the history.",
   recPrevious: "Previous",
   recNext: "Next",
   recStepOf: "{step} of {total}",
@@ -1273,7 +1331,7 @@ const en = {
     "This is both the starting point and the furthest anyone may go. A reviewer can always switch to something more careful for their own session; nobody can switch to something less careful.",
   recSettingsProvidersTitle: "Where it may search",
   recSettingsProvidersDesc:
-    "Only used by \"find records\", and only ever for someone recorded as deceased.",
+    'Only used by "find records", and only ever for someone recorded as deceased.',
   recSettingsPrivacyNote:
     "A search sends a name, a rough year and a place to the service you allow. Living relatives are never included — not filtered out afterwards, but never gathered in the first place.",
   recSettingsSaved: "Saved.",
@@ -1306,7 +1364,8 @@ const nl: TranslationDict = {
   yourRoleBadge: "Uw rol: {role}",
   renameTree: "Boom hernoemen",
   renameTreeTitle: "Stamboom hernoemen",
-  renameTreeHelp: "Kies een nieuwe naam voor deze boom. Alleen de eigenaar kan hernoemen.",
+  renameTreeHelp:
+    "Kies een nieuwe naam voor deze boom. Alleen de eigenaar kan hernoemen.",
   renameTreeEmpty: "Vul een naam in.",
   treeNameLabel: "Boomnaam",
   importHzb: "Boom importeren",
@@ -1340,7 +1399,8 @@ const nl: TranslationDict = {
   signedInWithEmail: "Ingelogd met e-mail",
   signedInWithGoogle: "Ingelogd met Google",
   displayName: "Weergavenaam",
-  displayNameHelp: "Zichtbaar voor andere leden van bomen die u deelt. Laat leeg om uw e-mail te gebruiken.",
+  displayNameHelp:
+    "Zichtbaar voor andere leden van bomen die u deelt. Laat leeg om uw e-mail te gebruiken.",
   displayNamePlaceholder: "bijv. Julian de Groot",
   displayNameSaved: "Opgeslagen.",
   save: "Opslaan",
@@ -1355,7 +1415,8 @@ const nl: TranslationDict = {
   forgotPasswordSendAgain: "Niets ontvangen? Stuur opnieuw een link",
   sendResetLink: "Resetlink versturen",
   resetPasswordTitle: "Kies een nieuw wachtwoord",
-  resetPasswordHelp: "U bent ingelogd als {email}. Kies hieronder een nieuw wachtwoord.",
+  resetPasswordHelp:
+    "U bent ingelogd als {email}. Kies hieronder een nieuw wachtwoord.",
   setNewPassword: "Nieuw wachtwoord instellen",
   changeEmail: "E-mail wijzigen",
   changeEmailHelp:
@@ -1382,12 +1443,14 @@ const nl: TranslationDict = {
   twoFactorStep1:
     "Installeer een authenticator-app (Google Authenticator, 1Password, Authy).",
   twoFactorStep2: "Scan de QR-code, of plak de handmatige sleutel.",
-  twoFactorStep3: "Voer de 6-cijferige code in die de app toont om te bevestigen.",
+  twoFactorStep3:
+    "Voer de 6-cijferige code in die de app toont om te bevestigen.",
   twoFactorEnabledOk: "Tweestapsverificatie ingeschakeld.",
   twoFactorDisabledOk: "Tweestapsverificatie uitgeschakeld.",
   statusEnabled: "Ingeschakeld",
   statusDisabled: "Niet ingeschakeld",
-  twoFactorPromptHelp: "Open uw authenticator-app en voer de 6-cijferige code in.",
+  twoFactorPromptHelp:
+    "Open uw authenticator-app en voer de 6-cijferige code in.",
   verifyAndContinue: "Verifiëren & doorgaan",
 
   // Tweestapsverificatie: meerdere methodes (beveiligingssleutels, Touch ID, apps)
@@ -1416,14 +1479,18 @@ const nl: TranslationDict = {
     "U heeft het maximum van {max} methodes bereikt. Verwijder er eerst één.",
   twoFactorSomethingWentWrong:
     "Er ging zojuist iets mis. Probeer het zo meteen opnieuw.",
-  twoFactorTooManyAttempts: "Te veel pogingen. Wacht even en probeer het opnieuw.",
+  twoFactorTooManyAttempts:
+    "Te veel pogingen. Wacht even en probeer het opnieuw.",
   twoFactorMethodNotFound: "Die methode staat niet meer op uw account.",
-  twoFactorNotSignedIn: "U bent niet meer ingelogd. Log opnieuw in en probeer het nog eens.",
-  twoFactorBadCode: "Die code klopt niet. Controleer uw authenticator-app en probeer het opnieuw.",
+  twoFactorNotSignedIn:
+    "U bent niet meer ingelogd. Log opnieuw in en probeer het nog eens.",
+  twoFactorBadCode:
+    "Die code klopt niet. Controleer uw authenticator-app en probeer het opnieuw.",
   twoFactorUseKey: "Gebruik uw beveiligingssleutel",
   twoFactorUseAppInstead: "Gebruik in plaats daarvan een authenticator-app",
   twoFactorUseKeyInstead: "Gebruik in plaats daarvan een beveiligingssleutel",
-  twoFactorKeyPrompt: "Raak uw beveiligingssleutel aan, of gebruik Touch ID / Windows Hello.",
+  twoFactorKeyPrompt:
+    "Raak uw beveiligingssleutel aan, of gebruik Touch ID / Windows Hello.",
   twoFactorKeyFailed:
     "Kon uw beveiligingssleutel niet verifiëren. Probeer opnieuw, of gebruik uw authenticator-app.",
   twoFactorKeyEnrollFailed:
@@ -1464,7 +1531,8 @@ const nl: TranslationDict = {
   giveTreeName: "Geef de boom een naam.",
   importing: "Importeren…",
   import: "Importeer",
-  importedLine: "Geïmporteerd {persons} personen en {relations} relaties in {seconds} s.",
+  importedLine:
+    "Geïmporteerd {persons} personen en {relations} relaties in {seconds} s.",
   orphanSkipped: "({n} verweesde relaties overgeslagen.)",
   redirecting: "Doorverwijzen…",
 
@@ -1509,7 +1577,8 @@ const nl: TranslationDict = {
   gedcomCountSources: "Bronnen",
   gedcomCountCitations: "Bronverwijzingen",
   gedcomSkippedHeading: "Overgeslagen",
-  gedcomSkippedOrphanRelations: "{n} relaties waarvan de personen niet in het bestand stonden",
+  gedcomSkippedOrphanRelations:
+    "{n} relaties waarvan de personen niet in het bestand stonden",
   gedcomSkippedDuplicateRelations: "{n} dubbele relaties samengevoegd",
   gedcomSkippedOrphanEvents: "{n} gebeurtenissen zonder aanknopingspunt",
   gedcomEncodingHeading: "Tekenset",
@@ -1539,9 +1608,12 @@ const nl: TranslationDict = {
   gedcomWarn_encoding_ansel_unknown_byte: "Onbekende ANSEL-byte {byte}.",
   gedcomWarn_line_too_long: "Een regel van {length} tekens is overgeslagen.",
   gedcomWarn_line_malformed: "Een regel kon niet worden gelezen.",
-  gedcomWarn_level_jump: "Het bestand sloeg een niveau over; de gegevens zijn behouden.",
-  gedcomWarn_cap_lines: "Het bestand heeft meer regels dan we hebben gelezen ({seen} van {limit}).",
-  gedcomWarn_cap_records: "Het bestand heeft meer records dan we hebben gelezen.",
+  gedcomWarn_level_jump:
+    "Het bestand sloeg een niveau over; de gegevens zijn behouden.",
+  gedcomWarn_cap_lines:
+    "Het bestand heeft meer regels dan we hebben gelezen ({seen} van {limit}).",
+  gedcomWarn_cap_records:
+    "Het bestand heeft meer records dan we hebben gelezen.",
   gedcomWarn_cap_depth: "Enkele diep geneste gegevens zijn overgeslagen.",
   gedcomWarn_cap_value_length: "Een zeer lange waarde is ingekort.",
   gedcomWarn_missing_trailer:
@@ -1555,11 +1627,14 @@ const nl: TranslationDict = {
     "Een datum stond er als vrije tekst en is zo overgenomen.",
   gedcomWarn_xref_dangling:
     "Een {from}-verwijzing wees naar {xref}, dat niet in het bestand staat.",
-  gedcomWarn_xref_duplicate: "{xref} is twee keer gedefinieerd; de eerste is gebruikt.",
+  gedcomWarn_xref_duplicate:
+    "{xref} is twee keer gedefinieerd; de eerste is gebruikt.",
   gedcomWarn_parent_child_cycle:
     "Iemand is zijn of haar eigen voorouder ({length} stappen). Overgenomen zoals aangetroffen.",
-  gedcomWarn_extra_parents: "Een persoon heeft {count} ouders. Alle ouders zijn behouden.",
-  gedcomWarn_second_name_aliased: "Een extra naam is bewaard als alias-gebeurtenis.",
+  gedcomWarn_extra_parents:
+    "Een persoon heeft {count} ouders. Alle ouders zijn behouden.",
+  gedcomWarn_second_name_aliased:
+    "Een extra naam is bewaard als alias-gebeurtenis.",
   gedcomWarn_notes_truncated: "Een notitie van {length} tekens is ingekort.",
   gedcomWarn_remarriage_collision:
     "Een paar komt in meerdere gezinnen voor. Het latere huwelijk is als gebeurtenis bewaard.",
@@ -1592,16 +1667,17 @@ const nl: TranslationDict = {
   // Trash page
   recentlyDeleted: "Onlangs verwijderd",
   backToTree: "Terug naar boom",
-  nothingInTrash: "Niets hier. Verwijderde personen verschijnen hier zodat u ze kunt herstellen.",
+  nothingInTrash:
+    "Niets hier. Verwijderde personen verschijnen hier zodat u ze kunt herstellen.",
   restore: "Herstellen",
   restoring: "Herstellen…",
   deleted: "Verwijderd",
   relationSingular: "relatie",
   relationPlural: "relaties",
   saved: "opgeslagen",
-  restoredOk: "Hersteld \"{name}\".",
+  restoredOk: 'Hersteld "{name}".',
   restoredWithSkipped:
-    "Hersteld \"{name}\" maar {n} {relations} overgeslagen (het andere eindpunt bestaat niet meer).",
+    'Hersteld "{name}" maar {n} {relations} overgeslagen (het andere eindpunt bestaat niet meer).',
   trashCount: "{count} in prullenbak",
   selectAll: "Alles selecteren",
   selectRow: "Selecteer {name}",
@@ -1615,7 +1691,8 @@ const nl: TranslationDict = {
   typePhraseToConfirm: "Typ “{phrase}” om te bevestigen:",
   yesDeleteSelected: "Ja, verwijderen",
   deletedSelectedOk: "{count} voorgoed verwijderd.",
-  deletedSelectedPartial: "{deleted} verwijderd, {failed} kon niet verwijderd worden.",
+  deletedSelectedPartial:
+    "{deleted} verwijderd, {failed} kon niet verwijderd worden.",
   restoredCountOk: "{count} hersteld uit de prullenbak.",
   restoredAllWithSkipped:
     "{restored} hersteld, maar {skipped} relaties konden niet opnieuw worden gekoppeld ({relations}).",
@@ -1642,7 +1719,8 @@ const nl: TranslationDict = {
   sending: "Versturen…",
   remove: "Verwijderen",
   leaveTree: "Stamboom verlaten",
-  leaveTreeConfirm: "“{name}” verlaten? U verliest toegang tot u opnieuw wordt uitgenodigd.",
+  leaveTreeConfirm:
+    "“{name}” verlaten? U verliest toegang tot u opnieuw wordt uitgenodigd.",
   leaveTreeConfirmYes: "Ja, verlaten",
   leavingTree: "Bezig met verlaten…",
   thisTree: "deze stamboom",
@@ -1675,7 +1753,8 @@ const nl: TranslationDict = {
   expired: "verlopen",
   acceptedInvites: "Geaccepteerd ({count})",
   acceptedAt: "geaccepteerd {date}",
-  membersSectionIntro: "Mensen met toegang tot deze boom. Pas hun rol op elk moment aan.",
+  membersSectionIntro:
+    "Mensen met toegang tot deze boom. Pas hun rol op elk moment aan.",
   membersSectionIntroReadonly:
     "Mensen met toegang tot deze boom. Alleen de eigenaar kan rollen wijzigen of leden verwijderen.",
   invitesSectionTitle: "Uitnodigingen ({count})",
@@ -1732,8 +1811,9 @@ const nl: TranslationDict = {
   invalidInvite: "Deze uitnodigingslink is ongeldig of al verlopen.",
   goToYourTrees: "Ga naar uw bomen",
   inviteAlreadyUsed: "Deze uitnodiging is al gebruikt.",
-  openTree: "Open \"{name}\"",
-  inviteExpired: "Deze uitnodiging is verlopen. Vraag de eigenaar om een nieuwe.",
+  openTree: 'Open "{name}"',
+  inviteExpired:
+    "Deze uitnodiging is verlopen. Vraag de eigenaar om een nieuwe.",
   youveBeenInvitedTo: "U bent uitgenodigd voor",
   youllJoinAs: "U wordt lid als",
   signInToAccept: "Inloggen om te accepteren",
@@ -1765,7 +1845,8 @@ const nl: TranslationDict = {
   orDivider: "of",
   alreadyHaveAccount: "Heb je al een account? Inloggen",
   needAnAccount: "Geen account? Registreren",
-  needAnAccountInviteOnly: "Geen account? Vraag de eigenaar van de stamboom om een uitnodigingslink.",
+  needAnAccountInviteOnly:
+    "Geen account? Vraag de eigenaar van de stamboom om een uitnodigingslink.",
   signupInviteOnlyTitle: "Uitnodiging vereist",
   signupNeedsInviteNotice:
     "Om lid te worden van een stamboom heb je een uitnodigingslink van de eigenaar nodig. Open die link om je account aan te maken — registreren hier zonder uitnodiging geeft geen toegang tot andermans stamboom.",
@@ -1793,7 +1874,8 @@ const nl: TranslationDict = {
   authEmailCooldown:
     "Wacht {seconds} seconden voordat u opnieuw een e-mail aanvraagt.",
   loginTooManyAttempts: "Te veel pogingen. Wacht even.",
-  signupConfirmPasswordHint: "Vul hetzelfde wachtwoord nog eens in ter bevestiging.",
+  signupConfirmPasswordHint:
+    "Vul hetzelfde wachtwoord nog eens in ter bevestiging.",
   signupPasswordTooShort: "Wachtwoord moet minstens 12 tekens zijn.",
   creatingAccount: "Account aanmaken…",
   resendVerificationPrompt: "Geen verificatiemail ontvangen voor {email}?",
@@ -1883,7 +1965,8 @@ const nl: TranslationDict = {
     "Bij deze aandoening horen documenten. Een beheerder moet die eerst verwijderen.",
   medDocConditionHasDocumentsOwner:
     "Verwijder eerst de gekoppelde documenten voordat je deze aandoening verwijdert.",
-  medDocActionFailed: "Dat is niet gelukt. Controleer je verbinding en probeer het opnieuw.",
+  medDocActionFailed:
+    "Dat is niet gelukt. Controleer je verbinding en probeer het opnieuw.",
   medCatCardiovascular: "Hart- en vaatziekten",
   medCatCancer: "Kanker",
   medCatMetabolic: "Diabetes & stofwisseling",
@@ -1910,15 +1993,18 @@ const nl: TranslationDict = {
   photoPrevious: "Vorige foto",
   photoNext: "Volgende foto",
   photoClose: "Sluiten",
-  photoUploadFailed: "Kon die foto niet uploaden. Controleer je verbinding en probeer opnieuw.",
-  photoActionFailed: "Dat is niet gelukt. Controleer je verbinding en probeer opnieuw.",
+  photoUploadFailed:
+    "Kon die foto niet uploaden. Controleer je verbinding en probeer opnieuw.",
+  photoActionFailed:
+    "Dat is niet gelukt. Controleer je verbinding en probeer opnieuw.",
   loading: "Laden…",
   status: "Status",
   notes: "Notities",
   statusLiving: "Levend",
   statusDeceased: "Overleden",
   statusUnknown: "Onbekend",
-  placeholderNotice: "Gemarkeerd als N.N. plaatshouder — verborgen in de visuele boom.",
+  placeholderNotice:
+    "Gemarkeerd als N.N. plaatshouder — verborgen in de visuele boom.",
   personHiddenBadge: "Verborgen voor andere leden van deze stamboom.",
   edit: "Bewerken",
 
@@ -2029,7 +2115,7 @@ const nl: TranslationDict = {
   typeAName: "Typ een naam…",
   noMatchCreate: "Geen overeenkomst — nieuwe aanmaken",
   genderForNew: "Geslacht voor nieuwe persoon",
-  createNew: "+ Aanmaken \"{name}\"",
+  createNew: '+ Aanmaken "{name}"',
 
   // FamilyTreeViewer — sidebar
   focused: "Gefocust",
@@ -2068,7 +2154,8 @@ const nl: TranslationDict = {
   toolbarSearchPlaceholder: "Zoek een persoon…",
   searchHelp:
     "Zoek op naam — spellingsverschillen en typefouten worden vergeven. Voeg een jaartal toe om te verfijnen: “Jan Jansen 1890”.",
-  searchNoResults: "Niemand gevonden. Probeer minder woorden, of laat het jaartal weg.",
+  searchNoResults:
+    "Niemand gevonden. Probeer minder woorden, of laat het jaartal weg.",
   toolbarViewLabel: "Weergave",
   toolbarViewClose: "Naaste familie",
   toolbarViewCloseDesc:
@@ -2100,7 +2187,8 @@ const nl: TranslationDict = {
   toolbarPersonsShown: "{count} personen",
   toolbarGenerationsShown: "{count} generaties",
   toolbarCenter: "Centreren",
-  toolbarCenterTitle: "Zet de weergave terug op de persoon in beeld, zonder de zoom te wijzigen",
+  toolbarCenterTitle:
+    "Zet de weergave terug op de persoon in beeld, zonder de zoom te wijzigen",
   toolbarFit: "Passend maken",
   toolbarFitTitle:
     "Zoom uit tot de hele stamboom in beeld past. In de grotere weergaven is de stamboom daarvoor te breed; dan wordt op de persoon in beeld gecentreerd",
@@ -2118,7 +2206,18 @@ const nl: TranslationDict = {
   printButton: "Afdrukken",
   printBackToTree: "Terug naar de stamboom",
   printHint:
-    "Kies “Opslaan als pdf” in het afdrukvenster om dit per e-mail te versturen in plaats van op papier.",
+    "Kies “Opslaan als pdf” in het afdrukvenster om dit per e-mail te versturen in plaats van op papier, en zet “Kop- en voetteksten” uit, zodat de datum en het webadres niet op de kaart komen.",
+  printPaperLabel: "Papier",
+  printPaperA4: "A4-vellen",
+  printPaperA4Hint:
+    "Gewoon papier. Een kaart die te breed is voor één vel loopt door op het volgende, op een formaat dat leesbaar blijft.",
+  printPaperSheet: "Één groot vel",
+  printPaperSheetHint:
+    "Één pagina zo groot als de hele kaart — het beste opgeslagen als pdf, of mee naar de drukker.",
+  printSheetOf: "Blad {n} van {total}",
+  printSheetOfGrid: "Blad {n} van {total} · rij {row}, kolom {col}",
+  printSheetCount: "{count} vellen",
+  printOnePage: "Eén pagina",
   printTooLargeTitle: "Deze weergave is te groot om af te drukken",
   printTooLargeBody:
     "{count} personen passen niet leesbaar op een pagina. Kies een kleinere weergave — “Deze tak (nakomelingen)” of “Naaste familie” — of minder generaties, en druk opnieuw af.",
@@ -2134,7 +2233,8 @@ const nl: TranslationDict = {
     "Iedereen die de link heeft kan deze tak bekijken, stuur hem dus alleen naar familie. Verborgen personen worden nooit getoond. U kunt een link altijd weer intrekken op de ledenpagina.",
   shareBranchCreate: "Link aanmaken",
   shareBranchCreating: "Bezig…",
-  shareBranchFailed: "De link kon niet worden aangemaakt. Probeer het zo nog eens.",
+  shareBranchFailed:
+    "De link kon niet worden aangemaakt. Probeer het zo nog eens.",
   shareBranchCopy: "Kopiëren",
   shareBranchCopied: "Gekopieerd",
   shareBranchOpen: "Openen",
@@ -2168,23 +2268,28 @@ const nl: TranslationDict = {
   generationGrandparents: "Grootouders",
   generationN: "Generatie {n}",
   healthOccurrenceCount: "{count}×",
-  healthNoConditions: "Nog geen aandoeningen vastgelegd voor de voorouders van deze persoon.",
-  healthLoadFailed: "Kon het gezondheidsrapport niet laden. Herlaad de pagina om het opnieuw te proberen.",
+  healthNoConditions:
+    "Nog geen aandoeningen vastgelegd voor de voorouders van deze persoon.",
+  healthLoadFailed:
+    "Kon het gezondheidsrapport niet laden. Herlaad de pagina om het opnieuw te proberen.",
   healthReportDisclaimer:
     "Gebaseerd op wat familieleden hier hebben gerapporteerd — dit is geen medisch advies. Raadpleeg altijd een zorgverlener.",
 
   // Wijzigingsgeschiedenis
   navChanges: "Geschiedenis",
   changesTitle: "Wijzigingsgeschiedenis",
-  changesIntro: "Alles wat leden in deze stamboom hebben toegevoegd, aangepast of verwijderd.",
-  changesEmpty: "Nog geen wijzigingen vastgelegd. Alles wat je vanaf nu aanpast, verschijnt hier.",
+  changesIntro:
+    "Alles wat leden in deze stamboom hebben toegevoegd, aangepast of verwijderd.",
+  changesEmpty:
+    "Nog geen wijzigingen vastgelegd. Alles wat je vanaf nu aanpast, verschijnt hier.",
   changesEmptyPerson: "Nog geen wijzigingen vastgelegd voor deze persoon.",
   changesNoOlder: "Hier begint de vastgelegde geschiedenis van deze stamboom.",
   changesForPerson: "Geschiedenis van {name}",
   changesShowAll: "← Alle wijzigingen",
   changesOlder: "Oudere wijzigingen",
   changesBackToLatest: "Terug naar de nieuwste",
-  changesLoadFailed: "Kon de wijzigingsgeschiedenis niet laden. Herlaad de pagina om het opnieuw te proberen.",
+  changesLoadFailed:
+    "Kon de wijzigingsgeschiedenis niet laden. Herlaad de pagina om het opnieuw te proberen.",
   changesYou: "Jij",
   changesSomeone: "Een lid",
   changesFormerMember: "Een oud-lid",
@@ -2197,14 +2302,18 @@ const nl: TranslationDict = {
   changesPersonUpdate: "{actor} werkte {person} bij",
   changesPersonDelete: "{actor} verwijderde {person}",
   changesRelationInsert: "{actor} koppelde {person} en {related}",
-  changesRelationUpdate: "{actor} werkte de relatie tussen {person} en {related} bij",
+  changesRelationUpdate:
+    "{actor} werkte de relatie tussen {person} en {related} bij",
   changesRelationDelete: "{actor} ontkoppelde {person} en {related}",
   changesParentInsert: "{actor} maakte {related} ouder van {person}",
   changesParentUpdate: "{actor} wijzigde wie de ouder van {person} is",
   changesParentDelete: "{actor} haalde {related} weg als ouder van {person}",
-  changesEventInsert: "{actor} voegde een gebeurtenis ({label}) toe bij {person}",
-  changesEventUpdate: "{actor} werkte een gebeurtenis ({label}) bij bij {person}",
-  changesEventDelete: "{actor} verwijderde een gebeurtenis ({label}) bij {person}",
+  changesEventInsert:
+    "{actor} voegde een gebeurtenis ({label}) toe bij {person}",
+  changesEventUpdate:
+    "{actor} werkte een gebeurtenis ({label}) bij bij {person}",
+  changesEventDelete:
+    "{actor} verwijderde een gebeurtenis ({label}) bij {person}",
   changesEventInsertPlain: "{actor} voegde een gebeurtenis toe bij {person}",
   changesEventUpdatePlain: "{actor} werkte een gebeurtenis bij bij {person}",
   changesEventDeletePlain: "{actor} verwijderde een gebeurtenis bij {person}",
@@ -2253,7 +2362,8 @@ const nl: TranslationDict = {
   digestSubjectSingle: "{tree}: één wijziging",
   digestHeadline: "Nieuw in {tree}",
   digestIntro: "Dit heeft je familie sinds de vorige samenvatting aangepast.",
-  digestCounts: "{added} toegevoegd · {edited} bijgewerkt · {removed} verwijderd",
+  digestCounts:
+    "{added} toegevoegd · {edited} bijgewerkt · {removed} verwijderd",
   digestActors: "Meest actief: {names}",
   digestMore: "…en nog {count} wijzigingen",
   digestMoreSingle: "…en nog één wijziging",
@@ -2377,8 +2487,10 @@ const nl: TranslationDict = {
   recScanUnreadable: "De scan kon niet worden geopend. Upload hem opnieuw.",
   recRefusal:
     "De assistent wilde deze niet lezen. Als het een gewone akte is, probeer dan een scherpere foto.",
-  recRateLimited: "Dat zijn veel akten achter elkaar. Wacht een minuut en probeer opnieuw.",
-  recDailyLimit: "Je hebt de daglimiet voor het lezen van akten bereikt. Morgen kan het weer.",
+  recRateLimited:
+    "Dat zijn veel akten achter elkaar. Wacht een minuut en probeer opnieuw.",
+  recDailyLimit:
+    "Je hebt de daglimiet voor het lezen van akten bereikt. Morgen kan het weer.",
   recScanAlt: "De gescande akte",
 
   // Buiten de stamboom zoeken
@@ -2387,8 +2499,10 @@ const nl: TranslationDict = {
     "De assistent doorzoekt de archieven die je toestaat, beoordeelt wat er terugkomt en laat alleen zien wat volgens hem over de juiste persoon gaat. Er wordt nooit gezocht naar iemand die nog leeft.",
   recSearchButton: "Zoek in de archieven",
   recSearching: "Zoeken…",
-  recSearchingHint: "Er gaan vaak meerdere zoekopdrachten aan één antwoord vooraf.",
-  recNothingFound: "Er kwam niets naar boven dat duidelijk over deze persoon ging.",
+  recSearchingHint:
+    "Er gaan vaak meerdere zoekopdrachten aan één antwoord vooraf.",
+  recNothingFound:
+    "Er kwam niets naar boven dat duidelijk over deze persoon ging.",
   recLivingPerson:
     "Er wordt alleen gezocht naar mensen die als overleden zijn vastgelegd. Van niemand die leeft gaat de naam naar een dienst buiten de app.",
   recNoProviders:
@@ -2421,13 +2535,15 @@ const nl: TranslationDict = {
   recSourceUrl: "Link",
   recSourceWrite: "Bewaar deze bron en verwijs ernaar",
   recApply: "Pas er {count} toe",
-  recApplyHint: "Opgeslagen via je eigen account, en terug te draaien via de geschiedenis.",
+  recApplyHint:
+    "Opgeslagen via je eigen account, en terug te draaien via de geschiedenis.",
   recPrevious: "Vorige",
   recNext: "Volgende",
   recStepOf: "{step} van {total}",
   recApplying: "Bezig met toepassen…",
   recAppliedTitle: "Klaar",
-  recSummaryCounts: "{applied} toegepast, {skipped} overgeslagen, {failed} mislukt.",
+  recSummaryCounts:
+    "{applied} toegepast, {skipped} overgeslagen, {failed} mislukt.",
   recSourceNotUndoable:
     "Personen, relaties en gebeurtenissen kun je terugdraaien via de geschiedenis. De bronregel niet — die verwijder je met de hand als je van gedachten verandert.",
   recOpenHistory: "Open de geschiedenis",
@@ -2522,7 +2638,7 @@ const nl: TranslationDict = {
     "Dit is het beginpunt én het uiterste. Wie beoordeelt kan altijd overstappen op iets voorzichtigers voor de eigen sessie; op iets minder voorzichtigs kan niemand overstappen.",
   recSettingsProvidersTitle: "Waar er gezocht mag worden",
   recSettingsProvidersDesc:
-    "Alleen gebruikt door \"zoek akten\", en alleen voor iemand die als overleden is vastgelegd.",
+    'Alleen gebruikt door "zoek akten", en alleen voor iemand die als overleden is vastgelegd.',
   recSettingsPrivacyNote:
     "Een zoekopdracht stuurt een naam, een globaal jaartal en een plaats naar de dienst die je toestaat. Levende familieleden gaan nooit mee — ze worden er niet achteraf uitgefilterd, ze worden niet eens verzameld.",
   recSettingsSaved: "Opgeslagen.",

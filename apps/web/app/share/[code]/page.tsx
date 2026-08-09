@@ -5,10 +5,9 @@ import { resolveBranchShare, type ShareReader } from "@/lib/tree/branch-share";
 import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { buildPrintModel } from "@/lib/tree/print-model";
-import {
-  BranchChartStatic,
-  branchChartTitle,
-} from "@/components/tree/BranchChartStatic";
+import { buildPrintDocument, isPrintPaper } from "@/lib/tree/print-document";
+import type { PrintPaper } from "@/lib/tree/print-page";
+import { BranchChartDocument } from "@/components/tree/BranchChartStatic";
 import { PrintToolbar } from "@/components/tree/PrintToolbar";
 import { getLocale, getT } from "@/lib/i18n/server";
 import "@/components/tree/branch-chart.css";
@@ -42,10 +41,15 @@ export const metadata: Metadata = {
 
 export default async function SharedBranchPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ code: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { code } = await params;
+  const sp = await searchParams;
+  const rawPaper = Array.isArray(sp.paper) ? sp.paper[0] : sp.paper;
+  const paper: PrintPaper = isPrintPaper(rawPaper) ? rawPaper : "a4";
   const sv = serviceSupabase();
 
   // Cast because structurally checking the Supabase client against
@@ -81,39 +85,63 @@ export default async function SharedBranchPage({
 
   if (model.kind === "too-large") {
     return (
-      <main className="print-sheet">
-        <h1 className="text-lg font-semibold text-neutral-900">
-          {t("printTooLargeTitle")}
-        </h1>
-        <p className="mt-2 max-w-prose text-sm text-neutral-600">
-          {t("printTooLargeBody", {
-            count: model.personCount.toLocaleString(nf),
-          })}
-        </p>
+      <main className="print-doc">
+        <div className="print-aside">
+          <h1 className="text-lg font-semibold text-neutral-900">
+            {t("printTooLargeTitle")}
+          </h1>
+          <p className="mt-2 max-w-prose text-sm text-neutral-600">
+            {t("printTooLargeBody", {
+              count: model.personCount.toLocaleString(nf),
+            })}
+          </p>
+        </div>
       </main>
     );
   }
 
+  const doc = buildPrintDocument({
+    t,
+    locale,
+    model,
+    mode: "branch",
+    paper,
+    treeName,
+  });
+
   return (
-    <main className="print-sheet">
-      <PrintToolbar printLabel={t("printButton")} hint={t("printHint")} />
-      <header className="mb-4">
-        <h1 className="text-xl font-semibold text-neutral-900">
-          {branchChartTitle(t, model, "branch")}
-        </h1>
-        <p className="mt-1 text-[12px] text-neutral-500">
-          {treeName}
-          {treeName ? " · " : ""}
-          {t("printSummary", {
-            persons: model.personCount.toLocaleString(nf),
-            generations: model.genSpan,
-          })}
-        </p>
-        <p className="print-hide mt-2 max-w-prose rounded-md bg-neutral-50 px-3 py-2 text-[12px] text-neutral-600">
-          {t("sharePageLiveNote")}
-        </p>
-      </header>
-      <BranchChartStatic model={model} />
+    <main className="print-doc">
+      <PrintToolbar
+        printLabel={t("printButton")}
+        hint={t("printHint")}
+        paperLabel={t("printPaperLabel")}
+        paperOptions={[
+          {
+            href: `/share/${code}?paper=a4`,
+            label: t("printPaperA4"),
+            title: t("printPaperA4Hint"),
+            active: paper === "a4",
+          },
+          {
+            href: `/share/${code}?paper=sheet`,
+            label: t("printPaperSheet"),
+            title: t("printPaperSheetHint"),
+            active: paper === "sheet",
+          },
+        ]}
+        sheetSummary={doc.sheetSummary}
+      />
+      <p className="print-hide print-aside rounded-md bg-white/70 px-3 py-2 text-[12px] text-neutral-600">
+        {t("sharePageLiveNote")}
+      </p>
+      <BranchChartDocument
+        model={model}
+        plan={doc.plan}
+        title={doc.title}
+        meta={doc.meta}
+        footLeft={doc.footLeft}
+        sheetLabels={doc.sheetLabels}
+      />
     </main>
   );
 }

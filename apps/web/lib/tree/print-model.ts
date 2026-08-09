@@ -53,6 +53,7 @@ export interface PrintModelOk {
   width: number;
   height: number;
   /** The person the chart is about, and their first partner if any. */
+  rootId: string;
   rootName: string;
   partnerName: string | null;
   personCount: number;
@@ -169,11 +170,22 @@ export function buildPrintModel(
     paths,
     width: Math.round(maxRight + MARGIN),
     height: Math.round(maxBottom + MARGIN),
+    rootId: focusedId,
     rootName: root.name || "",
     partnerName: partner?.name || null,
     personCount: cards.length,
     genSpan: layout.genSpan,
   };
+}
+
+/** Card rectangles, for the page planner deciding where it may cut. */
+export function chartBlocks(model: PrintModelOk) {
+  return model.cards.map((c) => ({
+    x: c.left,
+    y: c.top,
+    width: SLOT.CARD_W,
+    height: SLOT.CARD_H,
+  }));
 }
 
 // The edge paths are built from unshifted layout coordinates, so they
