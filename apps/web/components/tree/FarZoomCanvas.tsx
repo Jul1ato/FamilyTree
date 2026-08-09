@@ -73,7 +73,7 @@ interface FarZoomCanvasProps {
 // page. These are the card accent hues lightened toward the body colour:
 // same three families of colour as the cards, but with enough contrast
 // against #fafafa to survive at 6×2 device pixels.
-const DOT_FILL = ["#6b87a8", "#b07186", "#a29b94"] as const;
+export const DOT_FILL = ["#6b87a8", "#b07186", "#a29b94"] as const;
 // Hidden people (owner/admin "show hidden" mode) keep their hue and lose
 // weight, matching the 0.45 opacity the DOM cards use.
 const HIDDEN_ALPHA = 0.45;
@@ -88,6 +88,184 @@ const EDGE_COLOR = "#94a3b8";
 // exists so a pathological tree degrades to "dots only" rather than to
 // a stuttering frame loop.
 export const FAR_EDGE_POINT_BUDGET = 600_000;
+
+// The connector wash used to be re-stroked into the live canvas on
+// every single frame — ~100k polyline points through a dpr-scaled
+// Retina backing store, which is a 5–30ms Skia stroke and occasionally
+// blows the 16ms frame budget during a drag. Edges only need to look
+// crisp; they don't need to be *live* the way the dots and focus ring
+// do (those must track the finger exactly). So connectors are stroked
+// into an offscreen snapshot at cull cadence (`EDGE_SNAPSHOT_MS`,
+// matching FamilyTreeViewerV6's GESTURE_CULL_MS) and every frame just
+// blits that snapshot with one `drawImage`, scaled/translated to the
+// live transform. The snapshot canvas is oversized by
+// `EDGE_SNAPSHOT_MARGIN` so small pans between refreshes stay fully
+// covered without a redraw.
+const EDGE_SNAPSHOT_MS = 160;
+const EDGE_SNAPSHOT_MARGIN = 0.25;
+
+export interface EdgeSnapshotView {
+  s: number;
+  tx: number;
+  ty: number;
+}
+
+export interface EdgeSnapshotSize {
+  w: number;
+  h: number;
+  dpr: number;
+}
+
+export interface EdgeSnapshotCache {
+  // View + backing-store size at capture time.
+  s: number;
+  tx: number;
+  ty: number;
+  mainW: number;
+  mainH: number;
+  dpr: number;
+  // Extra device pixels the offscreen canvas carries beyond mainW/mainH
+  // (split evenly on both sides of each dimension).
+  marginW: number;
+  marginH: number;
+  stamp: number;
+}
+
+// Pure so it's unit-testable without a 2D context (jsdom has none).
+// Decides whether `draw()` must re-stroke the offscreen snapshot before
+// blitting it, or whether the cached bitmap still covers what's about
+// to be drawn.
+export function edgeSnapshotStale(
+  cache: EdgeSnapshotCache | null,
+  view: EdgeSnapshotView,
+  size: EdgeSnapshotSize,
+  now: number
+): boolean {
+  if (!cache || !(cache.s > 0)) return true;
+  if (cache.mainW !== size.w || cache.mainH !== size.h || cache.dpr !== size.dpr) {
+    return true;
+  }
+  if (now - cache.stamp > EDGE_SNAPSHOT_MS) return true;
+  // Coverage: map the current viewport's four corners back into the
+  // snapshot's own pixel space (the inverse of the blit transform in
+  // `blitEdgeSnapshot`) and check they still land inside the bitmap
+  // the snapshot actually stroked. A pan or zoom large enough to exit
+  // that margin needs a fresh stroke even though the snapshot is young.
+  const scaleRatio = view.s / cache.s;
+  const dx =
+    cache.dpr * view.tx - scaleRatio * (cache.dpr * cache.tx + cache.marginW / 2);
+  const dy =
+    cache.dpr * view.ty - scaleRatio * (cache.dpr * cache.ty + cache.marginH / 2);
+  const ox0 = (0 - dx) / scaleRatio;
+  const ox1 = (size.w - dx) / scaleRatio;
+  const oy0 = (0 - dy) / scaleRatio;
+  const oy1 = (size.h - dy) / scaleRatio;
+  const offW = cache.mainW + cache.marginW;
+  const offH = cache.mainH + cache.marginH;
+  if (ox0 < 0 || oy0 < 0 || ox1 > offW || oy1 > offH) return true;
+  return false;
+}
+
+// Offscreen edge-snapshot helpers. Module-scoped (not component
+// closures) and parameterized by ref objects: `draw()` below is a
+// `useCallback` created once (its only dependency, `readView`, never
+// changes), so anything it calls must be stable across renders too —
+// these never close over component state, only over the ref objects
+// passed in, so there is nothing for them to go stale against.
+
+function ensureEdgeCanvas(
+  ref: { current: HTMLCanvasElement | null },
+  w: number,
+  h: number
+): CanvasRenderingContext2D | null {
+  let el = ref.current;
+  if (!el) {
+    el = document.createElement("canvas");
+    ref.current = el;
+  }
+  if (el.width !== w || el.height !== h) {
+    el.width = w;
+    el.height = h;
+  }
+  return el.getContext("2d");
+}
+
+function refreshEdgeSnapshot(
+  canvasRef: { current: HTMLCanvasElement | null },
+  cacheRef: { current: EdgeSnapshotCache | null },
+  e: FarZoomEdges,
+  view: EdgeSnapshotView,
+  size: EdgeSnapshotSize,
+  now: number
+) {
+  const marginW = size.w * EDGE_SNAPSHOT_MARGIN;
+  const marginH = size.h * EDGE_SNAPSHOT_MARGIN;
+  const offW = Math.round(size.w + marginW);
+  const offH = Math.round(size.h + marginH);
+  const offCtx = ensureEdgeCanvas(canvasRef, offW, offH);
+  if (!offCtx) return;
+  offCtx.setTransform(1, 0, 0, 1, 0, 0);
+  offCtx.clearRect(0, 0, offW, offH);
+  // Same canvas-space coordinates as the live view, just shifted by
+  // half the margin so the extra bitmap area surrounds the current
+  // viewport on every side.
+  offCtx.setTransform(
+    size.dpr * view.s,
+    0,
+    0,
+    size.dpr * view.s,
+    size.dpr * view.tx + marginW / 2,
+    size.dpr * view.ty + marginH / 2
+  );
+  offCtx.strokeStyle = EDGE_COLOR;
+  offCtx.lineWidth = 1 / view.s;
+  offCtx.globalAlpha = Math.max(0.12, Math.min(0.5, view.s * 3));
+  offCtx.beginPath();
+  const { xy, starts, count } = e;
+  for (let i = 0; i < count; i++) {
+    const from = starts[i];
+    const to = starts[i + 1];
+    if (to - from < 4) continue;
+    offCtx.moveTo(xy[from], xy[from + 1]);
+    for (let p = from + 2; p < to; p += 2) offCtx.lineTo(xy[p], xy[p + 1]);
+  }
+  offCtx.stroke();
+  offCtx.globalAlpha = 1;
+  cacheRef.current = {
+    s: view.s,
+    tx: view.tx,
+    ty: view.ty,
+    mainW: size.w,
+    mainH: size.h,
+    dpr: size.dpr,
+    marginW,
+    marginH,
+    stamp: now,
+  };
+}
+
+// Blit the cached bitmap onto the live canvas with one `drawImage`,
+// composing (current view) ∘ (snapshot view)⁻¹ into a single affine
+// transform. Pixel-exact for a pure pan since the last refresh;
+// slightly scaled (and therefore slightly blurred) mid-zoom until the
+// next refresh re-strokes crisp — imperceptible at far-zoom scales.
+function blitEdgeSnapshot(
+  canvasRef: { current: HTMLCanvasElement | null },
+  cacheRef: { current: EdgeSnapshotCache | null },
+  ctx: CanvasRenderingContext2D,
+  view: EdgeSnapshotView
+) {
+  const cache = cacheRef.current;
+  const el = canvasRef.current;
+  if (!cache || !el) return;
+  const scaleRatio = view.s / cache.s;
+  const dx =
+    cache.dpr * view.tx - scaleRatio * (cache.dpr * cache.tx + cache.marginW / 2);
+  const dy =
+    cache.dpr * view.ty - scaleRatio * (cache.dpr * cache.ty + cache.marginH / 2);
+  ctx.setTransform(scaleRatio, 0, 0, scaleRatio, dx, dy);
+  ctx.drawImage(el, 0, 0);
+}
 
 export const FarZoomCanvas = forwardRef<
   FarZoomCanvasHandle,
@@ -104,6 +282,12 @@ export const FarZoomCanvas = forwardRef<
   // given prop value, so it must never close over a stale one.
   const dataRef = useRef({ active, dots, edges, focus });
 
+  // Offscreen edge snapshot. `edgeCanvasElRef` is never attached to the
+  // DOM — it exists purely as a bitmap `draw()` strokes into and blits
+  // from.
+  const edgeCacheRef = useRef<EdgeSnapshotCache | null>(null);
+  const edgeCanvasElRef = useRef<HTMLCanvasElement | null>(null);
+
   const draw = useCallback(() => {
     const d = dataRef.current;
     const ctx = ctxRef.current;
@@ -115,31 +299,27 @@ export const FarZoomCanvas = forwardRef<
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
+
+    // Connectors first, so dots sit on top of them. Blitted from the
+    // offscreen snapshot (see the module doc comment above
+    // `edgeSnapshotStale`) instead of re-stroked every frame — this
+    // sets and uses its own transform, so it must run before the
+    // canvas-space transform below is established.
+    const e = d.edges;
+    if (e && e.count > 0) {
+      const view = { s, tx, ty };
+      const size = { w, h, dpr };
+      const now = performance.now();
+      if (edgeSnapshotStale(edgeCacheRef.current, view, size, now)) {
+        refreshEdgeSnapshot(edgeCanvasElRef, edgeCacheRef, e, view, size, now);
+      }
+      blitEdgeSnapshot(edgeCanvasElRef, edgeCacheRef, ctx, view);
+    }
+
     // Canvas coordinates from here on: identical to the coordinate
     // space the DOM card layer uses, so nothing downstream has to know
     // about devicePixelRatio or the pan offset.
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * tx, dpr * ty);
-
-    // Connectors first, so dots sit on top of them.
-    const e = d.edges;
-    if (e && e.count > 0) {
-      ctx.strokeStyle = EDGE_COLOR;
-      // One device pixel wide however far out we are; expressed in
-      // canvas units because the context is scaled.
-      ctx.lineWidth = 1 / s;
-      ctx.globalAlpha = Math.max(0.12, Math.min(0.5, s * 3));
-      ctx.beginPath();
-      const { xy, starts, count } = e;
-      for (let i = 0; i < count; i++) {
-        const from = starts[i];
-        const to = starts[i + 1];
-        if (to - from < 4) continue;
-        ctx.moveTo(xy[from], xy[from + 1]);
-        for (let p = from + 2; p < to; p += 2) ctx.lineTo(xy[p], xy[p + 1]);
-      }
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
 
     // Dots, batched by draw class: six `rect` paths and six fills for
     // the whole tree, rather than 13k individual fillRect calls.
