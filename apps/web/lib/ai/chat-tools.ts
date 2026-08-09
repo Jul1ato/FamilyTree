@@ -7,6 +7,10 @@ import { partnerEdgeKey } from "@/lib/tree/indexes";
 import { computeRelatedSet } from "@/lib/tree/pedigree-v3";
 import type { Locale } from "@/lib/i18n/translations";
 import { fold } from "@/lib/text/fold";
+// Aliased: the tool below is itself called searchPersons, and the two
+// names meeting in one scope is exactly the confusion this import is
+// meant to remove.
+import { searchPersons as rankPersons } from "@/lib/search";
 import {
   LIFE_EVENT_KINDS,
   type LifeEventKind,
@@ -119,8 +123,11 @@ export function buildChatTools(ctx: ChatToolContext) {
   const searchPersons = betaTool({
     name: "search_persons",
     description:
-      "Find people in this family tree by name. Matches any part of the " +
-      "name (first, middle, surname, nickname), ignoring case and accents. " +
+      "Find people in this family tree by name, best match first. Matches " +
+      "any part of the name (first, middle, surname, nickname), ignoring " +
+      "case and accents, and forgives spelling differences: 'Janszen' " +
+      "finds 'Jansen', 'Meyer' finds 'Meijer'. A four-digit year in the " +
+      "query is read as a birth or death year, so 'Jan 1890' works. " +
       "Always start here when the user names someone — you need the id " +
       "before any other tool is useful.",
     inputSchema: {
@@ -128,38 +135,47 @@ export function buildChatTools(ctx: ChatToolContext) {
       properties: {
         query: {
           type: "string",
-          description: "Name or part of a name, e.g. 'de Groot' or 'Willem'.",
+          description:
+            "Name or part of a name, optionally with a year: " +
+            "'de Groot', 'Willem', 'Jan Jansen 1890'.",
         },
         birthYear: {
           type: "string",
           description:
-            "Optional 4-digit year to narrow the result to people born then.",
+            "Optional 4-digit birth year. People born within a year or " +
+            "two of it are returned; people with no recorded birth date " +
+            "are also returned, ranked last, because an unrecorded date " +
+            "is not a contradicted one.",
         },
       },
       required: ["query"],
       additionalProperties: false,
     },
     run: async (input) => {
-      const needle = fold((input.query ?? "").trim());
-      if (!needle) return json({ error: "query is empty" });
-      const year = (input.birthYear ?? "").trim();
+      const typed = (input.query ?? "").trim();
+      if (!typed) return json({ error: "query is empty" });
 
-      const hits: TreePerson[] = [];
-      for (const p of ctx.payload.persons) {
-        if (year && !(p.birth ?? "").startsWith(year)) continue;
-        const haystack = fold(
-          `${p.name} ${p.firstName} ${p.middleName} ${p.surname} ${p.nickname}`
-        );
-        if (haystack.includes(needle)) {
-          hits.push(p);
-          if (hits.length >= MAX_RESULTS + 1) break;
-        }
-      }
+      // The separate birthYear argument becomes a birth sigil in the
+      // query string, so one parser handles both ways of asking and the
+      // tool cannot develop its own opinion about what a year means.
+      const year = (input.birthYear ?? "").trim();
+      const full = /^\d{4}$/.test(year) ? `${typed} *${year}` : typed;
+
+      const hits = rankPersons(ctx.payload.persons, full, {
+        limit: MAX_RESULTS + 1,
+      });
       const truncated = hits.length > MAX_RESULTS;
       return json({
         count: truncated ? `${MAX_RESULTS}+` : hits.length,
         truncated,
-        persons: hits.slice(0, MAX_RESULTS).map(brief),
+        persons: hits.slice(0, MAX_RESULTS).map((hit) => {
+          const row: BriefPerson & { approx?: string } = brief(hit.person);
+          // Flagged, because the difference between "your tree contains
+          // Janszen" and "your tree contains Jansen, which may be the
+          // same family" is a difference the model must be able to see.
+          if (hit.fuzzy && hit.matchedText) row.approx = hit.matchedText;
+          return row;
+        }),
       });
     },
   });
