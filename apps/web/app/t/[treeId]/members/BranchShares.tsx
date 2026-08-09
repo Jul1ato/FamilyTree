@@ -3,11 +3,13 @@
 import { useState, useTransition } from "react";
 import { useT } from "@/lib/i18n/context";
 import { revokeBranchShare } from "./actions";
+import { BranchShareCreate } from "./BranchShareCreate";
 
 export interface BranchShareDisplay {
   id: string;
   url: string;
   rootName: string;
+  gensDown: number;
   createdLabel: string;
 }
 
@@ -43,6 +45,8 @@ export function BranchShares({
         {t("shareBranchListIntro")}
       </p>
 
+      <BranchShareCreate treeId={treeId} />
+
       {visible.length === 0 ? (
         <p className="mt-3 rounded border border-neutral-200 bg-white p-3 text-sm text-neutral-500">
           {t("shareBranchListEmpty")}
@@ -59,7 +63,8 @@ export function BranchShares({
                   {s.url}
                 </div>
                 <div className="mt-0.5 text-[11px] text-neutral-400">
-                  {t("shareBranchCreatedColumn")}: {s.createdLabel}
+                  {t("shareBranchCreatedColumn")}: {s.createdLabel} ·{" "}
+                  {t("shareBranchRowDepth", { count: s.gensDown })}
                 </div>
               </div>
               <button
