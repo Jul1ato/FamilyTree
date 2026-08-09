@@ -8,6 +8,7 @@ import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { AccountMenu } from "@/components/AccountMenu";
 import { LeaveTreeButton } from "@/app/t/[treeId]/LeaveTreeButton";
 import { RenameTreeButton } from "./RenameTreeButton";
+import { AllTreesSearch } from "./AllTreesSearch";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
@@ -97,6 +98,12 @@ export default async function TreesPage() {
           {error.message}
         </p>
       ) : null}
+
+      {/* Only worth showing once there is something to search. With a
+          single tree it is still useful — it beats opening the tree to
+          find out whether someone is in it — but with none it is a box
+          that can only ever answer "nobody". */}
+      {trees.length > 0 ? <AllTreesSearch /> : null}
 
       {trees.length > 0 ? (
         <ul className="divide-y divide-neutral-200 rounded border border-neutral-200 bg-white">

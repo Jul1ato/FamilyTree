@@ -4,10 +4,17 @@ import { useMemo, useState } from "react";
 import type { TreePerson } from "@/lib/tree/types";
 import { useT } from "@/lib/i18n/context";
 import { yearOf } from "@/lib/date";
+import { searchPersons } from "@/lib/search";
 
 // Type-ahead picker over an in-memory list of persons. We already load
 // the full payload for the viewer, so search stays client-side and
 // instant even at 13k rows.
+//
+// Ranked by the shared engine (lib/search), which matters more here than
+// in the toolbar: this box is how a parent gets attached to a child, and
+// a picker that cannot find "Jansen" when the user types "Janszen" is a
+// picker that quietly invites a duplicate person to be created instead.
+// The "+ Create" row below is right there, one line down.
 //
 // Optional "+ Create" row: if `onCreate` is supplied, we surface a
 // "+ Create '<typed>'" action when the user has typed something and no
@@ -38,21 +45,17 @@ export function PersonPicker({
   const resolvedPlaceholder = placeholder ?? t("typeAName");
 
   const matches = useMemo(() => {
-    const query = q.trim().toLowerCase();
+    const query = q.trim();
     if (query.length < 2) return [];
-    const out: TreePerson[] = [];
-    for (const p of persons) {
-      if (excludeIds.has(p.id)) continue;
-      if (p.isPlaceholder && !query.startsWith("n.n")) continue;
-      if (
-        p.name.toLowerCase().includes(query) ||
-        p.surname.toLowerCase().includes(query)
-      ) {
-        out.push(p);
-        if (out.length >= 10) break;
-      }
-    }
-    return out;
+    const wantsPlaceholders = query.toLowerCase().startsWith("n.n");
+    return searchPersons(persons, query, {
+      limit: 10,
+      exclude: (p) =>
+        excludeIds.has(p.id) ||
+        // N.N. stand-ins are noise in a picker unless they are what was
+        // asked for — they have no name to tell them apart by.
+        (!wantsPlaceholders && (p as TreePerson).isPlaceholder),
+    }).map((hit) => hit.person);
   }, [q, persons, excludeIds]);
 
   const trimmed = q.trim();

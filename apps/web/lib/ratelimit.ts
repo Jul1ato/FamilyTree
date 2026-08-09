@@ -134,6 +134,11 @@ export const personUpdateRateLimit = makeLimiter("api-person-update", 60, 60);
 export const profileLocaleRateLimit = makeLimiter("api-profile-locale", 10, 60);
 export const profileDigestRateLimit = makeLimiter("api-profile-digest", 10, 60);
 export const profileStoryRateLimit = makeLimiter("api-profile-story", 10, 60);
+// Cross-tree search. Generous because it is type-ahead: the client
+// debounces, but a fast typist on a slow link can still put six or seven
+// requests in flight in a few seconds, and a limit that clips normal
+// typing reads as a broken search box rather than as a limit.
+export const searchRateLimit = makeLimiter("api-search", 90, 60);
 
 // "Ask AI" chat. Two buckets, because the two ways this hurts are
 // different. The per-minute one stops a stuck client (or a bored family
