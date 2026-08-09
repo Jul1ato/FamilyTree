@@ -1,6 +1,11 @@
 import type { Locale, TranslationFn } from "@/lib/i18n/translations";
 import { chartBlocks, type PrintModelOk } from "./print-model";
-import { planPrint, type PrintPaper, type PrintPlan } from "./print-page";
+import {
+  planPrint,
+  PRINT_RUNNING_HEADER_H,
+  type PrintPaper,
+  type PrintPlan,
+} from "./print-page";
 
 // Everything a printed chart needs besides the chart itself: which pages
 // it goes on, what the heading says, and what runs along the bottom.
@@ -21,6 +26,16 @@ export interface PrintDocument {
   sheetLabels: string[];
   /** What pressing Print will produce: "One page", "3 sheets". */
   sheetSummary: string;
+  /** True once the plan moved the title to its own sheet — the running
+   *  header went on every chart sheet instead. */
+  hasCover: boolean;
+  /** The cover sheet's explanation of how the sheets go together. */
+  coverHint: string;
+  /** What the cover sheet's own footer calls itself. */
+  coverLabel: string;
+  /** A safe download name for the PDF: no diacritics, no punctuation a
+   *  filesystem would mangle. */
+  fileName: string;
 }
 
 export function isPrintPaper(v: string | undefined | null): v is PrintPaper {
@@ -95,13 +110,43 @@ export function buildPrintDocument(opts: {
             : t("printSheetOf", { n: s.index + 1, total })
         );
 
+  const hasCover = plan.paper === "a4" && plan.headerH === PRINT_RUNNING_HEADER_H;
+  const title = branchChartTitle(t, model, mode);
+
+  let sheetSummary: string;
+  if (hasCover) {
+    sheetSummary =
+      total === 1
+        ? t("printOnePageCover")
+        : t("printSheetCountCover", { count: total });
+  } else {
+    sheetSummary =
+      total === 1 ? t("printOnePage") : t("printSheetCount", { count: total });
+  }
+
   return {
     plan,
-    title: branchChartTitle(t, model, mode),
+    title,
     meta,
     footLeft: t("printAttribution", { app: t("appName") }),
     sheetLabels,
-    sheetSummary:
-      total === 1 ? t("printOnePage") : t("printSheetCount", { count: total }),
+    sheetSummary,
+    hasCover,
+    coverHint: t("printCoverHint", { count: total }),
+    coverLabel: t("printCoverLabel"),
+    fileName: sanitizeFileName(title),
   };
+}
+
+// Strip to a name a filesystem won't mangle: diacritics folded to their
+// base letter, everything else that isn't alphanumeric collapsed to a
+// dash. "Familie van der Berg — Piet & Truus" becomes
+// "Familie-van-der-Berg-Piet-Truus.pdf", not a string with characters
+// that need escaping in an email attachment or a Windows save dialog.
+function sanitizeFileName(title: string): string {
+  const stripped = title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+  const slug = stripped
+    .replace(/[^A-Za-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${slug || "family-tree"}.pdf`;
 }

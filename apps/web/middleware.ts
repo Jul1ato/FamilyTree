@@ -95,6 +95,10 @@ const AUTH_REFRESH_SKIP = [
   // there is no session to refresh — and the page authenticates on the
   // code in the URL, which is the whole of its credential.
   /^\/share\//,
+  // The interactive viewer's own payload fetch for a shared branch —
+  // same reasoning, called via fetch() from the client rather than
+  // navigated to, so it must answer directly rather than redirect.
+  /^\/api\/share\//,
   /^\/t\/[0-9a-f-]{36}(\/|$)/,
   // /trees (list) and its sub-routes: the page handler owns its own
   // freshness via ensureFreshSession(). Skipping updateSession() here

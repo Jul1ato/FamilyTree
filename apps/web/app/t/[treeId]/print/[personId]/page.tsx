@@ -5,7 +5,7 @@ import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { buildPrintModel } from "@/lib/tree/print-model";
 import { buildPrintDocument, isPrintPaper } from "@/lib/tree/print-document";
-import type { PrintPaper } from "@/lib/tree/print-page";
+import { printPageWidthPx, type PrintPaper } from "@/lib/tree/print-page";
 import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import { BranchChartDocument } from "@/components/tree/BranchChartStatic";
 import { PrintToolbar } from "@/components/tree/PrintToolbar";
@@ -80,14 +80,14 @@ export default async function PrintPage({
   if (model.kind !== "ok") {
     return (
       <div className="print-doc">
+        <PrintToolbar
+          printLabel={t("printButton")}
+          printTip={t("printTip")}
+          backHref={backHref}
+          backLabel={t("printBackToTree")}
+        />
         <div className="print-aside">
-          <PrintToolbar
-            printLabel={t("printButton")}
-            hint={t("printHint")}
-            backHref={backHref}
-            backLabel={t("printBackToTree")}
-          />
-          <h1 className="mt-4 text-lg font-semibold text-neutral-900">
+          <h1 className="text-lg font-semibold text-neutral-900">
             {model.kind === "too-large"
               ? t("printTooLargeTitle")
               : t("printEmpty")}
@@ -124,10 +124,13 @@ export default async function PrintPage({
   });
 
   return (
-    <div className="print-doc">
+    <div
+      className="print-doc"
+      style={{ "--print-aside-w": `${printPageWidthPx(doc.plan)}px` } as React.CSSProperties}
+    >
       <PrintToolbar
         printLabel={t("printButton")}
-        hint={t("printHint")}
+        printTip={t("printTip")}
         backHref={backHref}
         backLabel={t("printBackToTree")}
         paperLabel={t("printPaperLabel")}
@@ -135,26 +138,23 @@ export default async function PrintPage({
           {
             href: paperHref("a4"),
             label: t("printPaperA4"),
-            title: t("printPaperA4Hint"),
+            sub: t("printPaperA4Sub"),
             active: paper === "a4",
           },
           {
             href: paperHref("sheet"),
             label: t("printPaperSheet"),
-            title: t("printPaperSheetHint"),
+            sub: t("printPaperSheetSub"),
             active: paper === "sheet",
           },
         ]}
         sheetSummary={doc.sheetSummary}
+        pdf={{ model, doc, fileName: doc.fileName }}
+        downloadLabel={t("printDownloadPdf")}
+        downloadBusyLabel={t("printDownloadPdfBusy")}
+        downloadErrorLabel={t("printDownloadPdfError")}
       />
-      <BranchChartDocument
-        model={model}
-        plan={doc.plan}
-        title={doc.title}
-        meta={doc.meta}
-        footLeft={doc.footLeft}
-        sheetLabels={doc.sheetLabels}
-      />
+      <BranchChartDocument model={model} doc={doc} />
     </div>
   );
 }

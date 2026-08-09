@@ -876,20 +876,26 @@ const en = {
   printGeneratedOn: "Printed on {date}",
   printSummary: "{persons} persons · {generations} generations",
   printButton: "Print",
+  printTip: "Tip: switch “Headers and footers” off in the print dialog.",
+  printDownloadPdf: "Download PDF",
+  printDownloadPdfBusy: "Preparing PDF…",
+  printDownloadPdfError:
+    "The PDF could not be created. Use Print and choose “Save as PDF”.",
   printBackToTree: "Back to the tree",
-  printHint:
-    "Choose “Save as PDF” in the print dialog to send this by email instead of on paper, and switch “Headers and footers” off so the date and web address stay off the chart.",
   printPaperLabel: "Paper",
   printPaperA4: "A4 sheets",
-  printPaperA4Hint:
-    "Ordinary paper. A chart too wide for one sheet continues on the next, at a size you can still read.",
+  printPaperA4Sub: "For home printers",
   printPaperSheet: "One large sheet",
-  printPaperSheetHint:
-    "A single page the size of the whole chart — best saved as a PDF, or taken to a print shop.",
+  printPaperSheetSub: "For email or a print shop",
   printSheetOf: "Sheet {n} of {total}",
   printSheetOfGrid: "Sheet {n} of {total} · row {row}, column {col}",
   printSheetCount: "{count} sheets",
+  printSheetCountCover: "{count} sheets + cover sheet",
   printOnePage: "One page",
+  printOnePageCover: "1 sheet + cover sheet",
+  printCoverLabel: "Cover sheet",
+  printCoverHint:
+    "This chart continues across {count} sheets. Lay them out as shown; grey cells are empty and not printed.",
   printTooLargeTitle: "This view is too large to print",
   printTooLargeBody:
     "{count} persons would not fit on a readable page. Choose a smaller view — “This branch (descendants)” or “Close family” — or fewer generations, and print again.",
@@ -929,13 +935,14 @@ const en = {
   shareBranchChangeRoot: "Choose someone else",
   shareBranchDepthLabel: "Generations of descendants",
   shareBranchPreviewInTree: "Show this branch in the tree first",
-  shareBranchTooLarge:
-    "{count} persons is too many for one shared page (limit {max}). Choose fewer generations.",
+  shareBranchPrintLimitNote:
+    "More than {max} persons: the shared page works, but its print version will not be available.",
   shareBranchRowDepth: "{count} generations",
   shareBranchPersonsLoading: "Loading persons…",
   shareBranchPersonsLoadFailed: "Could not load the persons list. Try again.",
   sharePageLiveNote:
     "This page always shows the most recent version of this family tree. You do not need an account; you are not able to make changes.",
+  sharingGroupTitle: "Sharing",
 
   // Ancestor health report
   healthReportTitle: "Ancestor health report",
@@ -2215,20 +2222,26 @@ const nl: TranslationDict = {
   printGeneratedOn: "Afgedrukt op {date}",
   printSummary: "{persons} personen · {generations} generaties",
   printButton: "Afdrukken",
+  printTip: "Tip: zet “Kop- en voetteksten” uit in het afdrukvenster.",
+  printDownloadPdf: "Pdf downloaden",
+  printDownloadPdfBusy: "Pdf wordt gemaakt…",
+  printDownloadPdfError:
+    "De pdf kon niet worden gemaakt. Gebruik Afdrukken en kies “Opslaan als pdf”.",
   printBackToTree: "Terug naar de stamboom",
-  printHint:
-    "Kies “Opslaan als pdf” in het afdrukvenster om dit per e-mail te versturen in plaats van op papier, en zet “Kop- en voetteksten” uit, zodat de datum en het webadres niet op de kaart komen.",
   printPaperLabel: "Papier",
   printPaperA4: "A4-vellen",
-  printPaperA4Hint:
-    "Gewoon papier. Een kaart die te breed is voor één vel loopt door op het volgende, op een formaat dat leesbaar blijft.",
+  printPaperA4Sub: "Voor de printer thuis",
   printPaperSheet: "Één groot vel",
-  printPaperSheetHint:
-    "Één pagina zo groot als de hele kaart — het beste opgeslagen als pdf, of mee naar de drukker.",
+  printPaperSheetSub: "Voor e-mail of de drukker",
   printSheetOf: "Blad {n} van {total}",
   printSheetOfGrid: "Blad {n} van {total} · rij {row}, kolom {col}",
   printSheetCount: "{count} vellen",
+  printSheetCountCover: "{count} vellen + voorblad",
   printOnePage: "Eén pagina",
+  printOnePageCover: "1 vel + voorblad",
+  printCoverLabel: "Voorblad",
+  printCoverHint:
+    "Deze kaart loopt door over {count} vellen. Leg ze neer zoals hieronder; grijze vakken zijn leeg en worden niet afgedrukt.",
   printTooLargeTitle: "Deze weergave is te groot om af te drukken",
   printTooLargeBody:
     "{count} personen passen niet leesbaar op een pagina. Kies een kleinere weergave — “Deze tak (nakomelingen)” of “Naaste familie” — of minder generaties, en druk opnieuw af.",
@@ -2267,13 +2280,14 @@ const nl: TranslationDict = {
   shareBranchChangeRoot: "Kies iemand anders",
   shareBranchDepthLabel: "Generaties nakomelingen",
   shareBranchPreviewInTree: "Bekijk deze tak eerst in de boom",
-  shareBranchTooLarge:
-    "{count} personen is te veel voor één gedeelde pagina (maximaal {max}). Kies minder generaties.",
+  shareBranchPrintLimitNote:
+    "Meer dan {max} personen: de gedeelde pagina werkt, maar de printversie is dan niet beschikbaar.",
   shareBranchRowDepth: "{count} generaties",
   shareBranchPersonsLoading: "Personen laden…",
   shareBranchPersonsLoadFailed: "De personenlijst kon niet worden geladen. Probeer het opnieuw.",
   sharePageLiveNote:
     "Deze pagina toont altijd de nieuwste versie van deze stamboom. U hebt geen account nodig; wijzigen kunt u hier niets.",
+  sharingGroupTitle: "Delen",
 
   // Gezondheidsrapport voorouders
   healthReportTitle: "Gezondheidsrapport voorouders",

@@ -6,17 +6,19 @@ import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { buildPrintModel } from "@/lib/tree/print-model";
 import { buildPrintDocument, isPrintPaper } from "@/lib/tree/print-document";
-import type { PrintPaper } from "@/lib/tree/print-page";
+import { printPageWidthPx, type PrintPaper } from "@/lib/tree/print-page";
 import { BranchChartDocument } from "@/components/tree/BranchChartStatic";
 import { PrintToolbar } from "@/components/tree/PrintToolbar";
 import { getLocale, getT } from "@/lib/i18n/server";
 import "@/components/tree/branch-chart.css";
 
-// /share/[code] — one branch of one tree, to anyone holding the link.
+// /share/[code]/print — the same branch as /share/[code], reduced to a
+// document. Split out from the interactive viewer rather than folded
+// into it: this route stays a plain server component with no client
+// bundle, which is what lets it produce finished HTML for the print
+// dialog instead of a page that has to be interactive first.
 //
-// This is the only page in the app that serves family data to someone
-// with no account, so it is worth being explicit about what keeps it
-// safe:
+// Safety notes carried over from when this WAS the whole share page:
 //
 //   * The payload is read with the SERVICE client, which has no
 //     auth.uid(). `get_tree_payload_slim` filters hidden persons on
@@ -26,8 +28,6 @@ import "@/components/tree/branch-chart.css";
 //   * The visitor is then narrowed again, to the branch: buildPrintModel
 //     runs `computeRelatedSet(..., "branch")` and only those people are
 //     rendered. Nobody outside that set exists on this page.
-//   * What is sent is finished HTML. There is no payload in the client,
-//     no API the page calls, and nothing to click through to.
 //
 // force-dynamic is the feature, not an optimisation: the reason to send
 // a link rather than a PDF is that the link keeps up with the tree.
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function SharedBranchPage({
+export default async function SharedBranchPrintPage({
   params,
   searchParams,
 }: {
@@ -52,10 +52,6 @@ export default async function SharedBranchPage({
   const paper: PrintPaper = isPrintPaper(rawPaper) ? rawPaper : "a4";
   const sv = serviceSupabase();
 
-  // Cast because structurally checking the Supabase client against
-  // ShareReader sends the compiler into PostgREST's generic depth limit;
-  // the call is one select on one table, and the test suite exercises it
-  // against the same interface.
   const share = await resolveBranchShare(sv as unknown as ShareReader, code);
   if (!share) notFound();
 
@@ -78,6 +74,8 @@ export default async function SharedBranchPage({
   const treeName = (tree?.name as string | undefined) ?? "";
   const nf = locale === "en" ? "en-GB" : "nl-NL";
 
+  const backHref = `/share/${code}`;
+
   // A branch whose root has since been hidden, or emptied, resolves to
   // nothing to draw. 404 rather than an empty chart: the honest reading
   // is that this link no longer names anything.
@@ -86,6 +84,12 @@ export default async function SharedBranchPage({
   if (model.kind === "too-large") {
     return (
       <main className="print-doc">
+        <PrintToolbar
+          printLabel={t("printButton")}
+          printTip={t("printTip")}
+          backHref={backHref}
+          backLabel={t("printBackToTree")}
+        />
         <div className="print-aside">
           <h1 className="text-lg font-semibold text-neutral-900">
             {t("printTooLargeTitle")}
@@ -110,38 +114,40 @@ export default async function SharedBranchPage({
   });
 
   return (
-    <main className="print-doc">
+    <main
+      className="print-doc"
+      style={{ "--print-aside-w": `${printPageWidthPx(doc.plan)}px` } as React.CSSProperties}
+    >
       <PrintToolbar
         printLabel={t("printButton")}
-        hint={t("printHint")}
+        printTip={t("printTip")}
+        backHref={backHref}
+        backLabel={t("printBackToTree")}
         paperLabel={t("printPaperLabel")}
         paperOptions={[
           {
-            href: `/share/${code}?paper=a4`,
+            href: `/share/${code}/print?paper=a4`,
             label: t("printPaperA4"),
-            title: t("printPaperA4Hint"),
+            sub: t("printPaperA4Sub"),
             active: paper === "a4",
           },
           {
-            href: `/share/${code}?paper=sheet`,
+            href: `/share/${code}/print?paper=sheet`,
             label: t("printPaperSheet"),
-            title: t("printPaperSheetHint"),
+            sub: t("printPaperSheetSub"),
             active: paper === "sheet",
           },
         ]}
         sheetSummary={doc.sheetSummary}
+        pdf={{ model, doc, fileName: doc.fileName }}
+        downloadLabel={t("printDownloadPdf")}
+        downloadBusyLabel={t("printDownloadPdfBusy")}
+        downloadErrorLabel={t("printDownloadPdfError")}
       />
       <p className="print-hide print-aside rounded-md bg-white/70 px-3 py-2 text-[12px] text-neutral-600">
         {t("sharePageLiveNote")}
       </p>
-      <BranchChartDocument
-        model={model}
-        plan={doc.plan}
-        title={doc.title}
-        meta={doc.meta}
-        footLeft={doc.footLeft}
-        sheetLabels={doc.sheetLabels}
-      />
+      <BranchChartDocument model={model} doc={doc} />
     </main>
   );
 }

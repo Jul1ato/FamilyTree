@@ -11,7 +11,13 @@ import { BranchShareForm } from "@/components/share/BranchShareForm";
 // expanded it's full parity with the in-viewer form — root picker, depth,
 // live preview, too-large guard — because minting a link should not
 // require going back into the tree first.
-export function BranchShareCreate({ treeId }: { treeId: string }) {
+export function BranchShareCreate({
+  treeId,
+  showManageLink = true,
+}: {
+  treeId: string;
+  showManageLink?: boolean;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [payload, setPayload] = useState<TreePayload | null>(null);
@@ -72,6 +78,7 @@ export function BranchShareCreate({ treeId }: { treeId: string }) {
           indexes={indexes}
           initialRootId={null}
           initialGensDown={6}
+          showManageLink={showManageLink}
         />
       ) : null}
     </div>

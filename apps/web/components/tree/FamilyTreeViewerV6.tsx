@@ -370,6 +370,17 @@ interface FamilyTreeViewerV6Props {
   // decide whether the invite tab may offer the admin option — a
   // boolean like canManagePrivacy can't tell owner and admin apart.
   memberRole?: "owner" | "admin" | "editor" | "viewer";
+  // Set only by the /share/{code} shell. Switches the viewer into
+  // session-less read-only mode: the payload comes from
+  // /api/share/{code}/payload instead of the member API (and skips the
+  // IndexedDB cache, whose key would otherwise collide with a member's
+  // own cached copy of the same tree), focus URLs are rooted at
+  // /share/{code} instead of /t/{treeId}/tree-v6, and the view opens on
+  // the shared branch at the depth the link was minted with. Nothing
+  // downstream needs to know share mode exists beyond reading this prop
+  // — canManagePrivacy/canEdit are already false for an anonymous
+  // visitor, so every write path and privacy control is already off.
+  share?: { code: string; rootPersonId: string; gensDown: number };
 }
 
 // Hoisted so React doesn't see a fresh object reference per render
@@ -574,6 +585,7 @@ export function FamilyTreeViewerV6({
   canManagePrivacy = false,
   canEdit = false,
   memberRole = "viewer",
+  share,
 }: FamilyTreeViewerV6Props) {
   // Focus is URL-driven: clicking a card mutates the URL via
   // `history.pushState` (cheap — no Next.js re-route, no RSC fetch) and
@@ -623,19 +635,19 @@ export function FamilyTreeViewerV6({
   // is actually on screen instead of guessing at it.
   const [mode, setMode] = useState<FilterMode>(() => {
     const v = searchParams?.get("view");
-    return isFilterMode(v) ? v : "production";
+    if (isFilterMode(v)) return v;
+    return share ? "branch" : "production";
   });
   const [gensUp, setGensUp] = useState<number>(() =>
     clampGens(searchParams?.get("gensUp"), GENS_UP_MIN, GENS_UP_MAX, DEFAULT_GENS_UP)
   );
-  const [gensDown, setGensDown] = useState<number>(() =>
-    clampGens(
-      searchParams?.get("gensDown"),
-      GENS_DOWN_MIN,
-      GENS_DOWN_MAX,
-      DEFAULT_GENS_DOWN
-    )
-  );
+  const [gensDown, setGensDown] = useState<number>(() => {
+    const v = searchParams?.get("gensDown");
+    if (v != null) return clampGens(v, GENS_DOWN_MIN, GENS_DOWN_MAX, DEFAULT_GENS_DOWN);
+    return share
+      ? clampGens(String(share.gensDown), GENS_DOWN_MIN, GENS_DOWN_MAX, DEFAULT_GENS_DOWN)
+      : DEFAULT_GENS_DOWN;
+  });
   // Write the three back on change. replaceState rather than router.push:
   // the layout is already recomputing from state, so a navigation would
   // only re-run the page for a result that is already on screen — and it
@@ -803,13 +815,14 @@ export function FamilyTreeViewerV6({
       // The trail rides in the history entry's state, so browser
       // back/forward restore the breadcrumb that belonged to *that*
       // entry rather than whatever the user clicked most recently.
+      const base = share ? `/share/${share.code}` : `/t/${treeId}/tree-v6`;
       window.history.pushState(
         { ftTrail: nextTrail },
         "",
-        `/t/${treeId}/tree-v6/${personId}${qs}`
+        `${base}/${personId}${qs}`
       );
     },
-    [treeId]
+    [treeId, share]
   );
 
   // Sync `currentFocusId` when the user navigates with the browser
@@ -821,7 +834,16 @@ export function FamilyTreeViewerV6({
     const onPopState = (e: PopStateEvent) => {
       const parts = window.location.pathname.split("/");
       const id = parts[parts.length - 1];
-      if (!id || id.length !== 36) return;
+      if (!id || id.length !== 36) {
+        // A share URL with no person segment (back to /share/{code}
+        // itself) ends in the share code, not a person id — land on the
+        // shared root rather than ignoring the event.
+        if (!share) return;
+        setCurrentFocusId(share.rootPersonId);
+        trailRef.current = [share.rootPersonId];
+        setTrail([share.rootPersonId]);
+        return;
+      }
       setCurrentFocusId(id);
       // Restore the breadcrumb stored on the entry we landed on. Entries
       // Next.js wrote itself (the initial load) carry no trail — those
@@ -832,7 +854,7 @@ export function FamilyTreeViewerV6({
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+  }, [share]);
 
   // Imperative pan/zoom state
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -1122,11 +1144,14 @@ export function FamilyTreeViewerV6({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      // IDB cache represents the non-hidden view only — when showHidden
-      // flips on we skip it and fetch fresh with includeHidden=1 so an
-      // admin gets the full set immediately. Mirrors FamilyTreeViewer.
+      // Share mode has no session and no member-scoped cache to read —
+      // a bare-treeId IDB key would otherwise collide with a member's
+      // own cached copy of the same tree on a shared device. Every load
+      // is a fresh fetch of the already-restricted payload.
       const cached =
-        showHidden || reloadKey > 0 ? null : await loadTreePayload(treeId);
+        share || showHidden || reloadKey > 0
+          ? null
+          : await loadTreePayload(treeId);
       if (cancelled) return;
       let sinceVersion = "";
       if (cached) {
@@ -1142,17 +1167,25 @@ export function FamilyTreeViewerV6({
         sinceVersion = cached.version;
       }
       try {
-        const qs = new URLSearchParams();
-        qs.set("since", sinceVersion);
-        if (showHidden) qs.set("includeHidden", "1");
         const t0 = performance.now();
-        const res = await fetch(
-          `/api/trees/${treeId}/payload?${qs.toString()}`,
-          // priority: "high" races the payload against the worker chunk
-          // on the network — without it the browser scheduler can park
-          // the payload behind other low-priority fetches.
-          { cache: "no-store", priority: "high" } as RequestInit
-        );
+        let res: Response;
+        if (share) {
+          res = await fetch(`/api/share/${share.code}/payload?since=`, {
+            cache: "no-store",
+            priority: "high",
+          } as RequestInit);
+        } else {
+          const qs = new URLSearchParams();
+          qs.set("since", sinceVersion);
+          if (showHidden) qs.set("includeHidden", "1");
+          res = await fetch(
+            `/api/trees/${treeId}/payload?${qs.toString()}`,
+            // priority: "high" races the payload against the worker chunk
+            // on the network — without it the browser scheduler can park
+            // the payload behind other low-priority fetches.
+            { cache: "no-store", priority: "high" } as RequestInit
+          );
+        }
         if (cancelled) return;
         if (res.status === 204) return; // IDB copy is fresh
         if (!res.ok) {
@@ -1173,10 +1206,11 @@ export function FamilyTreeViewerV6({
           fetchMs: t1 - t0,
           indexMs: t2 - t1,
         });
-        // Only cache the non-hidden view — IDB is shared across viewers
-        // for this tree and shouldn't carry hidden-bearing rows that a
-        // regular user isn't allowed to see.
-        if (body.version && !showHidden)
+        // Only cache the non-hidden, non-share view — IDB is shared
+        // across viewers for this tree and shouldn't carry hidden-bearing
+        // rows a regular user can't see, or a branch-restricted copy that
+        // would collide with a member's full-tree cache.
+        if (body.version && !showHidden && !share)
           saveTreePayload(treeId, body.payload, body.version);
       } catch (e) {
         if (!cancelled && !cached) setError((e as Error).message);
@@ -1185,7 +1219,7 @@ export function FamilyTreeViewerV6({
     return () => {
       cancelled = true;
     };
-  }, [treeId, showHidden, reloadKey]);
+  }, [treeId, showHidden, reloadKey, share]);
 
   // Optimistic patch callbacks for the drawer. Mutations apply locally
   // first (instant UI) and write to IndexedDB on a 150ms debounce so the
@@ -2922,7 +2956,11 @@ export function FamilyTreeViewerV6({
                 the print dialog. It carries the current view so the paper
                 matches the screen. */}
             <a
-              href={`/t/${treeId}/print/${currentFocusId}?view=${mode}&gensUp=${gensUp}&gensDown=${gensDown}`}
+              href={
+                share
+                  ? `/share/${share.code}/print`
+                  : `/t/${treeId}/print/${currentFocusId}?view=${mode}&gensUp=${gensUp}&gensDown=${gensDown}`
+              }
               target="_blank"
               rel="noopener"
               className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-[13px] text-neutral-700 transition-colors hover:border-neutral-400 hover:bg-neutral-50"
@@ -2930,25 +2968,29 @@ export function FamilyTreeViewerV6({
               {t("toolbarPrint")}
             </a>
 
-            {/* Opening the AI panel closes the drawer: they share the slot. */}
-            <button
-              type="button"
-              onClick={() => {
-                setAiOpen((open) => {
-                  if (!open) setDrawerOpen(false);
-                  return !open;
-                });
-              }}
-              aria-pressed={aiOpen}
-              className={[
-                "rounded-md border px-2.5 py-1 text-[13px] transition-colors",
-                aiOpen
-                  ? "border-neutral-900 bg-neutral-900 text-white"
-                  : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400 hover:bg-neutral-50",
-              ].join(" ")}
-            >
-              {t("aiPanelTitle")}
-            </button>
+            {/* Opening the AI panel closes the drawer: they share the slot.
+                Absent in share mode — the chat route needs a session and
+                would just 401 for an anonymous visitor. */}
+            {share ? null : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAiOpen((open) => {
+                    if (!open) setDrawerOpen(false);
+                    return !open;
+                  });
+                }}
+                aria-pressed={aiOpen}
+                className={[
+                  "rounded-md border px-2.5 py-1 text-[13px] transition-colors",
+                  aiOpen
+                    ? "border-neutral-900 bg-neutral-900 text-white"
+                    : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400 hover:bg-neutral-50",
+                ].join(" ")}
+              >
+                {t("aiPanelTitle")}
+              </button>
+            )}
           </div>
 
         </div>
@@ -3314,6 +3356,7 @@ export function FamilyTreeViewerV6({
           allPersons={base.payload.persons}
           indexes={base.indexes}
           canManagePrivacy={canManagePrivacy}
+          restricted={!!share}
           onFocus={navigateToFocus}
           onClose={closeDrawer}
           onPatchPerson={patchPerson}
@@ -3323,7 +3366,7 @@ export function FamilyTreeViewerV6({
         />
       ) : null}
 
-      {aiOpen ? (
+      {!share && aiOpen ? (
         <AiChatPanel
           treeId={treeId}
           focusedPersonId={currentFocusId}
