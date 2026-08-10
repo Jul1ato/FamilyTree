@@ -181,12 +181,18 @@ export default async function MembersPage({
     url: s.url,
     rootName: s.rootName,
     mode: s.mode,
+    gensUp: s.gensUp,
     gensDown: s.gensDown,
     showNotes: s.showNotes,
     showPhotos: s.showPhotos,
+    hideLiving: s.hideLiving,
+    yearOnlyDates: s.yearOnlyDates,
+    hasPassword: s.hasPassword,
     // Formatted here so the server and the browser cannot disagree about
     // what "8 August 2026" looks like.
     createdLabel: dateFmt.format(new Date(s.createdAt)),
+    expiresLabel: s.expiresAt ? dateFmt.format(new Date(s.expiresAt)) : null,
+    expired: !!s.expiresAt && new Date(s.expiresAt) < new Date(),
   }));
 
   return (

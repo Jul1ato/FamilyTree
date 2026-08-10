@@ -93,32 +93,33 @@ beforeEach(() => {
   allowEverything();
 });
 
+function wellFormedShareInput(overrides: Record<string, unknown> = {}) {
+  return {
+    treeId: TREE,
+    rootPersonId: ROOT,
+    mode: "production",
+    gensUp: 6,
+    gensDown: 6,
+    showNotes: false,
+    showPhotos: true,
+    hideLiving: true,
+    yearOnlyDates: false,
+    ...overrides,
+  };
+}
+
 describe("CreateBranchShareSchema", () => {
   it("accepts a well-formed set of scope options", async () => {
     const { CreateBranchShareSchema } = await import("@/lib/validation/schemas");
-    const result = CreateBranchShareSchema.safeParse({
-      treeId: TREE,
-      rootPersonId: ROOT,
-      mode: "production",
-      gensUp: 6,
-      gensDown: 6,
-      showNotes: false,
-      showPhotos: true,
-    });
+    const result = CreateBranchShareSchema.safeParse(wellFormedShareInput());
     expect(result.success).toBe(true);
   });
 
   it("rejects a mode outside the five-value allow-list", async () => {
     const { CreateBranchShareSchema } = await import("@/lib/validation/schemas");
-    const result = CreateBranchShareSchema.safeParse({
-      treeId: TREE,
-      rootPersonId: ROOT,
-      mode: "made-up-mode",
-      gensUp: 6,
-      gensDown: 6,
-      showNotes: false,
-      showPhotos: true,
-    });
+    const result = CreateBranchShareSchema.safeParse(
+      wellFormedShareInput({ mode: "made-up-mode" })
+    );
     expect(result.success).toBe(false);
   });
 
@@ -130,16 +131,185 @@ describe("CreateBranchShareSchema", () => {
       { gensUp: 6, gensDown: 0 },
       { gensUp: 6, gensDown: 7 },
     ]) {
-      const result = CreateBranchShareSchema.safeParse({
-        treeId: TREE,
-        rootPersonId: ROOT,
-        mode: "production",
-        showNotes: false,
-        showPhotos: true,
-        ...bad,
-      });
+      const result = CreateBranchShareSchema.safeParse(wellFormedShareInput(bad));
       expect(result.success, JSON.stringify(bad)).toBe(false);
     }
+  });
+
+  it("accepts an omitted password — a link stays passwordless by default", async () => {
+    const { CreateBranchShareSchema } = await import("@/lib/validation/schemas");
+    const result = CreateBranchShareSchema.safeParse(wellFormedShareInput());
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a password shorter than 4 characters", async () => {
+    const { CreateBranchShareSchema } = await import("@/lib/validation/schemas");
+    const result = CreateBranchShareSchema.safeParse(
+      wellFormedShareInput({ password: "abc" })
+    );
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts a 4-character password at the boundary", async () => {
+    const { CreateBranchShareSchema } = await import("@/lib/validation/schemas");
+    const result = CreateBranchShareSchema.safeParse(
+      wellFormedShareInput({ password: "abcd" })
+    );
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts a null or omitted expiresIn — a link stays permanent by default", async () => {
+    const { CreateBranchShareSchema } = await import("@/lib/validation/schemas");
+    expect(
+      CreateBranchShareSchema.safeParse(wellFormedShareInput({ expiresIn: null })).success
+    ).toBe(true);
+    expect(CreateBranchShareSchema.safeParse(wellFormedShareInput()).success).toBe(true);
+  });
+
+  it("rejects an expiresIn outside the three-value allow-list", async () => {
+    const { CreateBranchShareSchema } = await import("@/lib/validation/schemas");
+    const result = CreateBranchShareSchema.safeParse(
+      wellFormedShareInput({ expiresIn: "10y" })
+    );
+    expect(result.success).toBe(false);
+  });
+});
+
+// Unlike allowEverything()'s branch_shares stub (a plain select/maybeSingle
+// chain), createBranchShare INSERTs a row and reads back {id, created_at}.
+// Captures the insert payload so tests can assert on exactly what was
+// written — in particular, that a plaintext password never appears in it.
+function mockShareInsert(insertedRow: { id: string; created_at: string } = {
+  id: SHARE_ID,
+  created_at: "2026-08-10T12:00:00Z",
+}) {
+  let insertedPayload: Record<string, unknown> | null = null;
+  svFrom.mockImplementation((table: string) => {
+    if (table === "trees") return chain({ owner_id: "user-1", name: "De Groot family" });
+    if (table === "persons") return chain({ id: ROOT, name: "Jan" });
+    if (table === "branch_shares") {
+      return {
+        insert: (payload: Record<string, unknown>) => {
+          insertedPayload = payload;
+          return {
+            select: () => ({
+              single: async () => ({ data: insertedRow, error: null }),
+            }),
+          };
+        },
+      };
+    }
+    return chain(null);
+  });
+  membersFrom.mockImplementation((table: string) => {
+    if (table === "memberships") return chain({ role: "owner" });
+    if (table === "membership_audit") return { insert: () => Promise.resolve({ error: null }) };
+    return chain(null);
+  });
+  return () => insertedPayload;
+}
+
+async function callCreateBranchShare(overrides: Record<string, unknown> = {}) {
+  const { createBranchShare } = await import("@/app/t/[treeId]/members/actions");
+  return createBranchShare(TREE, {
+    rootPersonId: ROOT,
+    mode: "branch",
+    gensUp: 6,
+    gensDown: 6,
+    showNotes: false,
+    showPhotos: true,
+    hideLiving: true,
+    yearOnlyDates: false,
+    ...overrides,
+  } as Parameters<typeof createBranchShare>[1]);
+}
+
+describe("createBranchShare", () => {
+  it("hashes a password before it reaches the database — plaintext appears nowhere in the insert", async () => {
+    const getInsert = mockShareInsert();
+    const res = await callCreateBranchShare({ password: "hunter2" });
+    expect(res.ok).toBe(true);
+    const inserted = getInsert();
+    expect(inserted?.password_hash).toBeTruthy();
+    expect(JSON.stringify(inserted)).not.toContain("hunter2");
+  });
+
+  it("stores no password_hash when no password is given", async () => {
+    const getInsert = mockShareInsert();
+    await callCreateBranchShare();
+    expect(getInsert()?.password_hash).toBeNull();
+  });
+
+  it("reports hasPassword:true in the result without ever returning the hash itself", async () => {
+    const getInsert = mockShareInsert();
+    const res = await callCreateBranchShare({ password: "hunter2" });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.share.hasPassword).toBe(true);
+      expect(JSON.stringify(res.share)).not.toContain("hunter2");
+    }
+  });
+
+  it("computes a 1-week expiry as exactly 7 days out", async () => {
+    const getInsert = mockShareInsert();
+    vi.useFakeTimers();
+    const now = new Date(2026, 0, 10, 9, 0, 0);
+    vi.setSystemTime(now);
+    try {
+      await callCreateBranchShare({ expiresIn: "1w" });
+    } finally {
+      vi.useRealTimers();
+    }
+    const expected = new Date(now);
+    expected.setDate(expected.getDate() + 7);
+    expect(getInsert()?.expires_at).toBe(expected.toISOString());
+  });
+
+  it("computes a 1-month expiry as calendar-month math, not a fixed day count", async () => {
+    const getInsert = mockShareInsert();
+    vi.useFakeTimers();
+    // Jan 31 + 1 calendar month overflows past February (28 days in a
+    // non-leap year) — pinning this real Date behavior rather than
+    // hiding it, since "1 month from the 31st" is a real case.
+    const now = new Date(2026, 0, 31, 9, 0, 0);
+    vi.setSystemTime(now);
+    try {
+      await callCreateBranchShare({ expiresIn: "1m" });
+    } finally {
+      vi.useRealTimers();
+    }
+    const expected = new Date(now);
+    expected.setMonth(expected.getMonth() + 1);
+    expect(getInsert()?.expires_at).toBe(expected.toISOString());
+  });
+
+  it("computes a 1-year expiry as calendar-year math", async () => {
+    const getInsert = mockShareInsert();
+    vi.useFakeTimers();
+    const now = new Date(2028, 1, 29, 9, 0, 0); // Feb 29 of a leap year
+    vi.setSystemTime(now);
+    try {
+      await callCreateBranchShare({ expiresIn: "1y" });
+    } finally {
+      vi.useRealTimers();
+    }
+    const expected = new Date(now);
+    expected.setFullYear(expected.getFullYear() + 1);
+    expect(getInsert()?.expires_at).toBe(expected.toISOString());
+  });
+
+  it("leaves expires_at null when no expiry is requested", async () => {
+    const getInsert = mockShareInsert();
+    await callCreateBranchShare({ expiresIn: null });
+    expect(getInsert()?.expires_at).toBeNull();
+  });
+
+  it("writes hideLiving and yearOnlyDates through to their own columns", async () => {
+    const getInsert = mockShareInsert();
+    await callCreateBranchShare({ hideLiving: true, yearOnlyDates: true });
+    const inserted = getInsert();
+    expect(inserted?.hide_living).toBe(true);
+    expect(inserted?.year_only_dates).toBe(true);
   });
 });
 

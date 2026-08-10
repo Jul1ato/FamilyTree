@@ -208,6 +208,11 @@ export const sharePayloadRateLimit = makeLimiter("share-payload", 30, 60);
 // one RPC-free select — so it gets the same order-of-magnitude bucket.
 export const sharePersonRateLimit = makeLimiter("share-person", 60, 60);
 
+// Password-gated share links. Per IP, tight enough that guessing a
+// short password against a known code isn't practical, generous enough
+// that someone who fat-fingers it twice isn't locked out.
+export const shareUnlockRateLimit = makeLimiter("share-unlock", 10, 60);
+
 // Emailing a minted share/invite link. Separate from inviteRateLimit
 // (which guards minting): a manager can mint several links in a sitting
 // without wanting to email all of them, and an outbound send is a

@@ -17,6 +17,14 @@ export interface BranchShare {
   gensUp: number;
   showNotes: boolean;
   showPhotos: boolean;
+  hideLiving: boolean;
+  yearOnlyDates: boolean;
+  expiresAt: string | null;
+  // The scrypt hash, or null when the link has no password. NEVER
+  // serialize this to a client — every caller that builds a response
+  // for the browser must construct it field-by-field and either omit
+  // this or reduce it to a `hasPassword: boolean`.
+  passwordHash: string | null;
   createdAt: string;
 }
 
@@ -65,12 +73,16 @@ type Row = {
   gens_up: number | null;
   show_notes: boolean | null;
   show_photos: boolean | null;
+  hide_living: boolean | null;
+  year_only_dates: boolean | null;
+  expires_at: string | null;
+  password_hash: string | null;
   created_at: string;
   revoked_at: string | null;
 };
 
 const COLUMNS =
-  "id, tree_id, root_person_id, gens_down, mode, gens_up, show_notes, show_photos, created_at, revoked_at";
+  "id, tree_id, root_person_id, gens_down, mode, gens_up, show_notes, show_photos, hide_living, year_only_dates, expires_at, password_hash, created_at, revoked_at";
 
 // Fetches the row (or null on a malformed code / db error, which a
 // caller can't and shouldn't tell apart from "revoked" is up to it to
@@ -100,8 +112,16 @@ function rowToShare(row: Row): BranchShare {
     gensUp: row.gens_up ?? 6,
     showNotes: row.show_notes ?? false,
     showPhotos: row.show_photos ?? true,
+    hideLiving: row.hide_living ?? false,
+    yearOnlyDates: row.year_only_dates ?? false,
+    expiresAt: row.expires_at,
+    passwordHash: row.password_hash,
     createdAt: row.created_at,
   };
+}
+
+function isExpired(row: Row): boolean {
+  return !!row.expires_at && Date.parse(row.expires_at) <= Date.now();
 }
 
 export async function resolveBranchShare(
@@ -110,23 +130,29 @@ export async function resolveBranchShare(
 ): Promise<BranchShare | null> {
   const row = await queryRow(db, code);
   if (!row) return null;
-  // A withdrawn link is indistinguishable from one that never existed.
-  // Anything else tells whoever holds an old link that it used to work,
-  // which is a fact about the family they no longer have a right to.
-  if (row.revoked_at) return null;
+  // A withdrawn or expired link is indistinguishable from one that never
+  // existed. Anything else tells whoever holds an old link that it used
+  // to work, which is a fact about the family they no longer have a
+  // right to.
+  if (row.revoked_at || isExpired(row)) return null;
   return rowToShare(row);
 }
 
 export type ShareResolution =
   | { state: "ok"; share: BranchShare }
   | { state: "revoked" }
+  | { state: "expired" }
   | { state: "unknown" };
 
 // Same lookup as resolveBranchShare, but for the pages that show a
 // friendly explanation instead of a bare 404: they need to tell "this
-// link was withdrawn" apart from "this link never existed", which
-// resolveBranchShare deliberately can't (its callers are APIs, where
-// that distinction must stay hidden from a probe).
+// link was withdrawn" / "this link expired" apart from "this link never
+// existed", which resolveBranchShare deliberately can't (its callers are
+// APIs, where that distinction must stay hidden from a probe).
+//
+// Revoked is checked before expired: an owner who explicitly withdrew a
+// link that also happened to expire gets the "withdrawn" copy, since
+// that was the deliberate action.
 export async function resolveShareForPage(
   db: ShareReader,
   code: string
@@ -134,5 +160,6 @@ export async function resolveShareForPage(
   const row = await queryRow(db, code);
   if (!row) return { state: "unknown" };
   if (row.revoked_at) return { state: "revoked" };
+  if (isExpired(row)) return { state: "expired" };
   return { state: "ok", share: rowToShare(row) };
 }

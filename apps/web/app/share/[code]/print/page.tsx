@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { resolveShareForPage, type ShareReader } from "@/lib/tree/branch-share";
 import { fetchRawPayload } from "@/lib/tree/fetch";
+import { restrictPayloadToShare } from "@/lib/tree/share-payload";
+import { shareUnlockCookieName, sharePasswordOk } from "@/lib/tree/share-password";
+import { PasswordGate } from "@/components/share/PasswordGate";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { buildPrintModel } from "@/lib/tree/print-model";
 import { buildPrintDocument, isPrintPaper } from "@/lib/tree/print-document";
@@ -25,10 +29,17 @@ import "@/components/tree/branch-chart.css";
 //     `p_include_hidden AND can_manage_privacy()`, so under the service
 //     role hidden people are stripped unconditionally — passing `true`
 //     here would change nothing. We pass `false` regardless.
-//   * The visitor is then narrowed again, to the share's scope:
-//     buildPrintModel runs `computeRelatedSet(..., share.mode)` and
-//     only those people are rendered. Nobody outside that set exists on
-//     this page.
+//   * The visitor is then narrowed again, to the share's scope AND
+//     sanitized, via the same restrictPayloadToShare() the interactive
+//     page and the payload API use — notes/raw dates stripped, photos
+//     dropped when off, living people's details hidden, dates truncated
+//     to bare years, all before buildPrintModel ever sees the payload.
+//     buildPrintModel then re-runs `computeRelatedSet(..., share.mode)`
+//     on that already-restricted set, which reproduces the identical
+//     set of people (it's the same scope applied twice) — this is what
+//     lets buildPrintModel stay a pure function of (indexes, scope)
+//     shared with every other caller, rather than growing a "trust me,
+//     this is pre-filtered" flag.
 //
 // force-dynamic is the feature, not an optimisation: the reason to send
 // a link rather than a PDF is that the link keeps up with the tree.
@@ -45,14 +56,18 @@ function GonePanel({
   reason,
 }: {
   t: TranslationFn;
-  reason: "revoked" | "unknown";
+  reason: "revoked" | "unknown" | "expired";
 }) {
   return (
     <main className="print-doc">
       <div className="print-aside">
         <h1 className="text-lg font-semibold text-neutral-900">{t("shareGoneTitle")}</h1>
         <p className="mt-2 max-w-prose text-sm text-neutral-600">
-          {reason === "revoked" ? t("shareGoneRevokedBody") : t("shareGoneInvalidBody")}
+          {reason === "revoked"
+            ? t("shareGoneRevokedBody")
+            : reason === "expired"
+            ? t("shareGoneExpiredBody")
+            : t("shareGoneInvalidBody")}
         </p>
         <p className="mt-2 max-w-prose text-sm text-neutral-500">{t("shareGoneAskFamily")}</p>
       </div>
@@ -82,8 +97,29 @@ export default async function SharedBranchPrintPage({
   }
   const share = resolution.share;
 
-  const payload = await fetchRawPayload(sv, share.treeId, false);
-  const indexes = buildIndexes(payload);
+  const cookieStore = await cookies();
+  const unlockCookie = cookieStore.get(shareUnlockCookieName(code))?.value;
+  if (!sharePasswordOk(share.passwordHash, code, unlockCookie)) {
+    return <PasswordGate code={code} />;
+  }
+
+  const raw = await fetchRawPayload(sv, share.treeId, false);
+  const restricted = restrictPayloadToShare(raw, {
+    rootPersonId: share.rootPersonId,
+    mode: share.mode,
+    gensUp: share.gensUp,
+    gensDown: share.gensDown,
+    showPhotos: share.showPhotos,
+    hideLiving: share.hideLiving,
+    yearOnlyDates: share.yearOnlyDates,
+  });
+  // The root vanished after the link was minted (person deleted). Same
+  // friendly explanation as a revoked link — a visitor cannot tell the
+  // two apart, and shouldn't have to.
+  if (!restricted) {
+    return <GonePanel t={t} reason="revoked" />;
+  }
+  const indexes = buildIndexes(restricted);
   const model = buildPrintModel(indexes, {
     focusedId: share.rootPersonId,
     mode: share.mode,

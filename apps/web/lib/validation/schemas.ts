@@ -138,14 +138,22 @@ export const SHARE_MODE_ENUM = z.enum([
   "branch",
 ]);
 
+export const SHARE_EXPIRY_ENUM = z.enum(["1w", "1m", "1y"]);
+
 export const CreateBranchShareSchema = z.object({
-  treeId:       z.string().uuid(),
-  rootPersonId: z.string().uuid(),
-  mode:         SHARE_MODE_ENUM,
-  gensUp:       z.number().int().min(1).max(19),
-  gensDown:     z.number().int().min(1).max(6),
-  showNotes:    z.boolean(),
-  showPhotos:   z.boolean(),
+  treeId:        z.string().uuid(),
+  rootPersonId:  z.string().uuid(),
+  mode:          SHARE_MODE_ENUM,
+  gensUp:        z.number().int().min(1).max(19),
+  gensDown:      z.number().int().min(1).max(6),
+  showNotes:     z.boolean(),
+  showPhotos:    z.boolean(),
+  hideLiving:    z.boolean(),
+  yearOnlyDates: z.boolean(),
+  // Absent/blank means no password — kept optional rather than
+  // nullable so a plain omitted field behaves the same as "".
+  password:      z.string().min(4).max(72).optional(),
+  expiresIn:     SHARE_EXPIRY_ENUM.nullish(),
 });
 
 export const ShareEmailSchema = z.object({

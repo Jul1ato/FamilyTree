@@ -721,6 +721,17 @@ export function FamilyTreeViewerV6({
   // viewport bump.
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const closeAi = useCallback(() => setAiOpen(false), []);
+  // Same hoisting rule as above: an inline object literal at the drawer's
+  // shareContext prop would be a fresh identity every render, defeating
+  // memo() and restarting the notes-fetch effect on every viewport bump.
+  // `share` itself is a stable prop reference for the page's lifetime
+  // (set once by the server-rendered /share/{code} shell, never
+  // recreated by client-side pan/zoom state), so keying on it directly
+  // is both correct and exhaustive-deps clean.
+  const drawerShareContext = useMemo(
+    () => (share ? { code: share.code, showNotes: share.showNotes } : undefined),
+    [share]
+  );
   // Custom filter dropdown — replaces the native <select> so each option
   // can carry its own info button. Closes on outside-click or Escape.
   const [filterOpen, setFilterOpen] = useState(false);
@@ -1304,7 +1315,7 @@ export function FamilyTreeViewerV6({
             p.id === updated.id ? updated : p
           ),
         };
-        schedulePayloadWrite(treeId, nextPayload);
+        if (!share) schedulePayloadWrite(treeId, nextPayload);
         return {
           ...prev,
           payload: nextPayload,
@@ -1312,7 +1323,7 @@ export function FamilyTreeViewerV6({
         };
       });
     },
-    [treeId]
+    [treeId, share]
   );
 
   const patchRelations = useCallback(
@@ -1330,7 +1341,7 @@ export function FamilyTreeViewerV6({
             ...add,
           ],
         };
-        schedulePayloadWrite(treeId, nextPayload);
+        if (!share) schedulePayloadWrite(treeId, nextPayload);
         return {
           ...prev,
           payload: nextPayload,
@@ -1338,7 +1349,7 @@ export function FamilyTreeViewerV6({
         };
       });
     },
-    [treeId]
+    [treeId, share]
   );
 
   // A person created in the drawer isn't in `base` — the payload was
@@ -1351,7 +1362,7 @@ export function FamilyTreeViewerV6({
         if (!prev) return prev;
         const nextPayload = withCreatedPerson(prev.payload, person, relations);
         if (nextPayload === prev.payload) return prev;
-        schedulePayloadWrite(treeId, nextPayload);
+        if (!share) schedulePayloadWrite(treeId, nextPayload);
         return {
           ...prev,
           payload: nextPayload,
@@ -1359,7 +1370,7 @@ export function FamilyTreeViewerV6({
         };
       });
     },
-    [treeId]
+    [treeId, share]
   );
 
   // V6 has no "show hidden" toggle, so a successful bulk-hide always
@@ -1378,7 +1389,7 @@ export function FamilyTreeViewerV6({
             ([p1, p2]) => !idSet.has(p1) && !idSet.has(p2)
           ),
         };
-        schedulePayloadWrite(treeId, nextPayload);
+        if (!share) schedulePayloadWrite(treeId, nextPayload);
         return {
           ...prev,
           payload: nextPayload,
@@ -1386,7 +1397,7 @@ export function FamilyTreeViewerV6({
         };
       });
     },
-    [treeId]
+    [treeId, share]
   );
 
   // Relations summary for the drawer. Maps id arrays through personById
@@ -3586,7 +3597,7 @@ export function FamilyTreeViewerV6({
           indexes={base.indexes}
           canManagePrivacy={canManagePrivacy}
           restricted={!!share}
-          shareContext={share ? { code: share.code, showNotes: share.showNotes } : undefined}
+          shareContext={drawerShareContext}
           onFocus={navigateToFocus}
           onClose={closeDrawer}
           onPatchPerson={patchPerson}

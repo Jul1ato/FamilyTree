@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { restrictPayloadToShare } from "../share-payload";
+import { restrictPayloadToShare, isConsideredLiving } from "../share-payload";
 import type { TreePayload, TreePerson, TreeRelation } from "../types";
 
 // Same shape as pedigree-v3's branch-filter fixture: R is the focal
@@ -178,4 +178,165 @@ test("showPhotos:false strips avatarPath too — nothing left to sign", () => {
     expect(p.avatarPath, `${p.id}.avatarPath`).toBeNull();
     expect(p.avatarUrl, `${p.id}.avatarUrl`).toBeUndefined();
   }
+});
+
+// ─── isConsideredLiving ─────────────────────────────────────────────────
+
+const NOW = 2026;
+
+test("isConsideredLiving truth table", () => {
+  const cases: Array<[string, Parameters<typeof isConsideredLiving>[0], boolean]> = [
+    ["alive:false wins over everything else", { alive: false, death: null, deathPlace: null, birth: null }, false],
+    ["a death date makes someone not living", { alive: true, death: "1970-01-01", deathPlace: null, birth: null }, false],
+    ["a death place with no date still makes someone not living", { alive: null, death: null, deathPlace: "Rotterdam", birth: null }, false],
+    ["alive:true, no death, recent birth — living", { alive: true, death: null, deathPlace: null, birth: "1990-05-15" }, true],
+    ["alive:null (unknown), no death, recent birth — fails safe to living", { alive: null, death: null, deathPlace: null, birth: "1990-05-15" }, true],
+    ["alive:null, no birth at all — fails safe to living", { alive: null, death: null, deathPlace: null, birth: null }, true],
+    ["alive:true, no birth at all — living", { alive: true, death: null, deathPlace: null, birth: null }, true],
+    ["109 years old — just under the presumed-dead cutoff", { alive: null, death: null, deathPlace: null, birth: "1917-01-01" }, true],
+    ["110 years old — at the presumed-dead cutoff", { alive: null, death: null, deathPlace: null, birth: "1916-01-01" }, false],
+    ["126 years old — well past the cutoff", { alive: null, death: null, deathPlace: null, birth: "1900-01-01" }, false],
+  ];
+  for (const [label, input, expected] of cases) {
+    expect(isConsideredLiving(input, NOW), label).toBe(expected);
+  }
+});
+
+// ─── hideLiving ─────────────────────────────────────────────────────────
+
+function livingFixture(): TreePayload {
+  const persons = [
+    person("R", { alive: true, birth: "1990-05-15", birthPlace: "Amsterdam" }),
+    person("DEAD", { alive: false, birth: "1900-01-01", birthPlace: "Utrecht", death: "1970-01-01" }),
+    person("UNKNOWN", { alive: null, birth: "1995-06-01", birthPlace: "Haarlem" }),
+  ];
+  const relations: TreeRelation[] = [
+    relation("R", "DEAD", 1),
+  ];
+  // Marriage metadata lives on the tuple, not the person rows above —
+  // overwrite the plain relation() helper's null slots directly.
+  relations[0] = ["R", "DEAD", 1, "1980-05-01", "Townsville", "", "Townsville", "married"];
+  return { persons, relations };
+}
+
+test("hideLiving blanks a living person's birth, place and photo but keeps their name", () => {
+  const result = restrictPayloadToShare(
+    livingFixture(),
+    { rootPersonId: "R", mode: "everyone", gensUp: 6, gensDown: 6, showPhotos: true, hideLiving: true },
+    NOW
+  )!;
+  const r = result.persons.find((p) => p.id === "R")!;
+  expect(r.birth).toBeNull();
+  expect(r.birthPlace).toBeNull();
+  expect(r.avatarPath).toBeNull();
+  expect(r.name).toBe("R");
+});
+
+test("hideLiving leaves a dead person's details untouched", () => {
+  const result = restrictPayloadToShare(
+    livingFixture(),
+    { rootPersonId: "R", mode: "everyone", gensUp: 6, gensDown: 6, showPhotos: true, hideLiving: true },
+    NOW
+  )!;
+  const dead = result.persons.find((p) => p.id === "DEAD")!;
+  expect(dead.birth).toBe("1900-01-01");
+  expect(dead.birthPlace).toBe("Utrecht");
+  expect(dead.avatarPath).toBe("DEAD.jpg");
+});
+
+test("hideLiving:false leaves every living person's details alone", () => {
+  const result = restrictPayloadToShare(
+    livingFixture(),
+    { rootPersonId: "R", mode: "everyone", gensUp: 6, gensDown: 6, showPhotos: true, hideLiving: false },
+    NOW
+  )!;
+  const r = result.persons.find((p) => p.id === "R")!;
+  expect(r.birth).toBe("1990-05-15");
+  expect(r.birthPlace).toBe("Amsterdam");
+  expect(r.avatarPath).toBe("R.jpg");
+});
+
+test("hideLiving blanks marriage/end date and place on a partner relation touching a living person", () => {
+  const result = restrictPayloadToShare(
+    livingFixture(),
+    { rootPersonId: "R", mode: "everyone", gensUp: 6, gensDown: 6, showPhotos: true, hideLiving: true },
+    NOW
+  )!;
+  const rel = result.relations.find((r) => r[0] === "R" && r[1] === "DEAD")!;
+  expect(rel[3]).toBeNull(); // marriageDate
+  expect(rel[4]).toBeNull(); // marriagePlace
+  expect(rel[5]).toBeNull(); // endDate
+  expect(rel[6]).toBeNull(); // endPlace
+  expect(rel[7]).toBe("married"); // relationshipType is not date/place metadata
+});
+
+// ─── yearOnlyDates ──────────────────────────────────────────────────────
+
+test("yearOnlyDates truncates birth and death to a bare year", () => {
+  const result = restrictPayloadToShare(
+    livingFixture(),
+    { rootPersonId: "R", mode: "everyone", gensUp: 6, gensDown: 6, showPhotos: true, yearOnlyDates: true },
+    NOW
+  )!;
+  const dead = result.persons.find((p) => p.id === "DEAD")!;
+  expect(dead.birth).toBe("1900");
+  expect(dead.death).toBe("1970");
+});
+
+test("yearOnlyDates leaves places untouched — only dates truncate", () => {
+  const result = restrictPayloadToShare(
+    livingFixture(),
+    { rootPersonId: "R", mode: "everyone", gensUp: 6, gensDown: 6, showPhotos: true, yearOnlyDates: true },
+    NOW
+  )!;
+  const dead = result.persons.find((p) => p.id === "DEAD")!;
+  expect(dead.birthPlace).toBe("Utrecht");
+});
+
+test("yearOnlyDates truncates a relation's marriage date but preserves an ended-unknown-date endDate of ''", () => {
+  const result = restrictPayloadToShare(
+    livingFixture(),
+    { rootPersonId: "R", mode: "everyone", gensUp: 6, gensDown: 6, showPhotos: true, yearOnlyDates: true },
+    NOW
+  )!;
+  const rel = result.relations.find((r) => r[0] === "R" && r[1] === "DEAD")!;
+  expect(rel[3]).toBe("1980"); // marriageDate truncated
+  expect(rel[4]).toBe("Townsville"); // place untouched
+  expect(rel[5]).toBe(""); // endDate "" (ended, unknown date) must survive
+  expect(rel[6]).toBe("Townsville");
+});
+
+test("yearOnlyDates on a real end date truncates it to a year, not blank it", () => {
+  const withRealEndDate = livingFixture();
+  withRealEndDate.relations[0] = ["R", "DEAD", 1, "1980-05-01", "Townsville", "1995-03-01", "Townsville", "married"];
+  const result = restrictPayloadToShare(
+    withRealEndDate,
+    { rootPersonId: "R", mode: "everyone", gensUp: 6, gensDown: 6, showPhotos: true, yearOnlyDates: true },
+    NOW
+  )!;
+  const rel = result.relations.find((r) => r[0] === "R" && r[1] === "DEAD")!;
+  expect(rel[5]).toBe("1995");
+});
+
+test("a relation's null endDate (never ended) stays null under yearOnlyDates", () => {
+  const neverEnded = livingFixture();
+  neverEnded.relations[0] = ["R", "DEAD", 1, "1980-05-01", "Townsville", null, null, "married"];
+  const result = restrictPayloadToShare(
+    neverEnded,
+    { rootPersonId: "R", mode: "everyone", gensUp: 6, gensDown: 6, showPhotos: true, yearOnlyDates: true },
+    NOW
+  )!;
+  const rel = result.relations.find((r) => r[0] === "R" && r[1] === "DEAD")!;
+  expect(rel[5]).toBeNull();
+  expect(rel[6]).toBeNull();
+});
+
+test("hideLiving and yearOnlyDates both off (or omitted) is byte-identical to today's output", () => {
+  const withFalseFlags = restrictPayloadToShare(
+    fixture(),
+    scope({ hideLiving: false, yearOnlyDates: false }),
+    NOW
+  );
+  const withOmittedFlags = restrictPayloadToShare(fixture(), scope(), NOW);
+  expect(withFalseFlags).toEqual(withOmittedFlags);
 });

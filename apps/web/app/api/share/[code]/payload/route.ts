@@ -3,6 +3,7 @@ import { serviceSupabase } from "@/lib/supabase/service";
 import { resolveBranchShare, type ShareReader } from "@/lib/tree/branch-share";
 import { fetchRawPayload } from "@/lib/tree/fetch";
 import { restrictPayloadToShare } from "@/lib/tree/share-payload";
+import { shareUnlockCookieName, sharePasswordOk } from "@/lib/tree/share-password";
 import { sharePayloadRateLimit, limitByIp } from "@/lib/ratelimit";
 import { getClientIp } from "@/lib/request-ip";
 import type { TreePerson } from "@/lib/tree/types";
@@ -27,6 +28,11 @@ const AVATAR_TTL_S = 3600;
 // call small and lets one bad chunk fail without taking every avatar
 // down with it.
 const AVATAR_CHUNK_SIZE = 100;
+// A large "everyone" share can need ~130 chunk calls; running them one
+// at a time made the share page's first load visibly slow. Storage
+// signing has no meaningful server-side cost per call, so a handful in
+// flight at once is safe.
+const AVATAR_CHUNK_CONCURRENCY = 6;
 
 export async function GET(
   req: NextRequest,
@@ -51,6 +57,13 @@ export async function GET(
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
+  // Same uniform-404 contract as an unknown/revoked code: a locked share
+  // with no unlock cookie has nothing to hand back.
+  const unlockCookie = req.cookies.get(shareUnlockCookieName(code))?.value;
+  if (!sharePasswordOk(share.passwordHash, code, unlockCookie)) {
+    return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
+
   const raw = await fetchRawPayload(sv, share.treeId, false);
   const restricted = restrictPayloadToShare(raw, {
     rootPersonId: share.rootPersonId,
@@ -58,6 +71,8 @@ export async function GET(
     gensUp: share.gensUp,
     gensDown: share.gensDown,
     showPhotos: share.showPhotos,
+    hideLiving: share.hideLiving,
+    yearOnlyDates: share.yearOnlyDates,
   });
   if (!restricted) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -80,21 +95,33 @@ async function signAvatars(
   const paths = [...new Set(persons.map((p) => p.avatarPath).filter((p): p is string => !!p))];
   if (paths.length === 0) return persons;
 
-  const urlByPath = new Map<string, string>();
+  const chunks: string[][] = [];
   for (let i = 0; i < paths.length; i += AVATAR_CHUNK_SIZE) {
-    const chunk = paths.slice(i, i + AVATAR_CHUNK_SIZE);
-    const { data, error } = await sv.storage
-      .from("person-avatars")
-      .createSignedUrls(chunk, AVATAR_TTL_S);
-    if (error || !data) {
-      // Signing failed for this chunk only — its avatars fall back to
-      // initials; the rest of the batch is unaffected.
-      continue;
-    }
-    for (const row of data) {
-      if (row.path && row.signedUrl) urlByPath.set(row.path, row.signedUrl);
+    chunks.push(paths.slice(i, i + AVATAR_CHUNK_SIZE));
+  }
+
+  const urlByPath = new Map<string, string>();
+  let nextChunk = 0;
+  async function worker() {
+    for (;;) {
+      const i = nextChunk++;
+      if (i >= chunks.length) return;
+      const { data, error } = await sv.storage
+        .from("person-avatars")
+        .createSignedUrls(chunks[i], AVATAR_TTL_S);
+      if (error || !data) {
+        // Signing failed for this chunk only — its avatars fall back to
+        // initials; the rest of the batch is unaffected.
+        continue;
+      }
+      for (const row of data) {
+        if (row.path && row.signedUrl) urlByPath.set(row.path, row.signedUrl);
+      }
     }
   }
+  await Promise.all(
+    Array.from({ length: Math.min(AVATAR_CHUNK_CONCURRENCY, chunks.length) }, worker)
+  );
 
   return persons.map((p) => ({
     ...p,

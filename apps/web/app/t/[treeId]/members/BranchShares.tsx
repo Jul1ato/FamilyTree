@@ -11,10 +11,16 @@ export interface BranchShareDisplay {
   url: string;
   rootName: string;
   mode: FilterMode;
+  gensUp: number;
   gensDown: number;
   showNotes: boolean;
   showPhotos: boolean;
+  hideLiving: boolean;
+  yearOnlyDates: boolean;
+  hasPassword: boolean;
   createdLabel: string;
+  expiresLabel: string | null;
+  expired: boolean;
 }
 
 const SCOPE_LABEL_KEYS: Record<FilterMode, TranslationKey> = {
@@ -84,6 +90,34 @@ export function BranchShares({
                         {t("shareRowPhotosOff")}
                       </span>
                     ) : null}
+                    {s.hideLiving ? (
+                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600">
+                        {t("shareRowHideLiving")}
+                      </span>
+                    ) : null}
+                    {s.yearOnlyDates ? (
+                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600">
+                        {t("shareRowYearOnly")}
+                      </span>
+                    ) : null}
+                    {s.hasPassword ? (
+                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600">
+                        {t("shareRowPassword")}
+                      </span>
+                    ) : null}
+                    {s.expiresLabel ? (
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          s.expired
+                            ? "bg-red-100 text-red-800"
+                            : "bg-amber-100 text-amber-950"
+                        }`}
+                      >
+                        {s.expired
+                          ? t("shareRowExpired")
+                          : t("shareRowExpires", { date: s.expiresLabel })}
+                      </span>
+                    ) : null}
                   </div>
                   <div className="mt-0.5 truncate font-mono text-[11px] text-neutral-500">
                     {s.url}
@@ -92,6 +126,9 @@ export function BranchShares({
                     {t("shareBranchCreatedColumn")}: {s.createdLabel}
                     {s.mode === "production" || s.mode === "branch" ? (
                       <> · {t("shareBranchRowDepth", { count: s.gensDown })}</>
+                    ) : null}
+                    {s.mode === "production" ? (
+                      <> · {t("shareBranchRowGensUp", { count: s.gensUp })}</>
                     ) : null}
                   </div>
                 </div>
