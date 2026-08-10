@@ -10,6 +10,7 @@ import {
 } from "@/lib/changes/field-labels";
 import { actorName, sentenceLabel, sentenceTemplate } from "@/lib/changes/sentence";
 import { revertibleKeys } from "@/lib/changes/revert";
+import { feedHref } from "@/lib/changes/href";
 import type { ChangeRow, DeletedPersonState } from "@/lib/changes/types";
 import { RevertButton } from "./RevertButton";
 
@@ -111,12 +112,6 @@ export function ChangesList({
       ))}
     </div>
   );
-}
-
-export function feedHref(treeId: string, personId: string | null): string {
-  return personId
-    ? `/t/${treeId}/changes?person=${personId}`
-    : `/t/${treeId}/changes`;
 }
 
 const neverChanges = () => () => {};

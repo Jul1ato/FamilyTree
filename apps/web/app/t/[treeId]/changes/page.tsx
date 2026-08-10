@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
-import { ChangesList, feedHref } from "./ChangesList";
+import { ChangesList } from "./ChangesList";
+import { feedHref } from "@/lib/changes/href";
 import type { ChangeRow, DeletedPersonState } from "@/lib/changes/types";
 
 const PAGE_SIZE = 50;
