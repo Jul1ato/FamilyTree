@@ -22,6 +22,7 @@ import { fixturePairsFor } from "./fixtures";
 const EDGE_KINDS: EdgeKind[] = [
   "bus",
   "trunk",
+  "trunk-riser",
   "drop",
   "drop-bend",
   "couple",

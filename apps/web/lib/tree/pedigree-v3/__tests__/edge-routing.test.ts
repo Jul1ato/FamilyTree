@@ -402,3 +402,166 @@ test("non-colliding drops stay straight (no L-bend)", () => {
     expect(drop.points[0]).toBe(drop.points[2]); // vertical, on-center
   }
 });
+
+// ── trunk-riser (Change A — Opa Tjeerd's email) ────────────────────
+// Closes the 34px gap between a couple's marriage line (card mid-
+// height) and their own trunk (card-bottom - STITCH), so each family's
+// children visibly hang off THEIR OWN parents' marriage line.
+
+function nuclearIndexes(): TreeIndexes {
+  return {
+    personById: new Map(),
+    parentsOf: new Map([["C", ["PA", "PB"]]]),
+    childrenOf: new Map([
+      ["PA", ["C"]],
+      ["PB", ["C"]],
+    ]),
+    partnersOf: new Map([
+      ["PA", ["PB"]],
+      ["PB", ["PA"]],
+    ]),
+    partnerMarriage: new Map(),
+  };
+}
+
+test("trunk-riser: adjacent same-row partnered couple sharing a child gets a riser", () => {
+  const indexes = nuclearIndexes();
+  const positions = new Map<string, { x: number; y: number }>([
+    ["PA", { x: 0, y: 0 }],
+    ["PB", { x: SLOT.SLOT_W, y: 0 }],
+    ["C", { x: 0, y: SLOT.ROW_H }],
+  ]);
+  const edges = routeEdges(indexes, positions);
+  const trunk = edges.find((e) => e.kind === "trunk")!;
+  const riser = edges.find((e) => e.kind === "trunk-riser");
+  expect(riser).toBeDefined();
+  expect(riser!.familyKey).toBe(trunk.familyKey);
+  // Continuity: riser's bottom endpoint IS the trunk's top endpoint.
+  expect(riser!.points[2]).toBe(trunk.points[0]);
+  expect(riser!.points[3]).toBe(trunk.points[1]);
+  // Vertical, and its top sits at card mid-height (couple line y).
+  expect(riser!.points[0]).toBe(riser!.points[2]);
+  expect(riser!.points[1]).toBe(0 + SLOT.CARD_H / 2);
+});
+
+test("trunk-riser: single-parent family never gets a riser", () => {
+  const indexes: TreeIndexes = {
+    personById: new Map(),
+    parentsOf: new Map([["C", ["PA"]]]),
+    childrenOf: new Map([["PA", ["C"]]]),
+    partnersOf: new Map(),
+    partnerMarriage: new Map(),
+  };
+  const positions = new Map<string, { x: number; y: number }>([
+    ["PA", { x: 0, y: 0 }],
+    ["C", { x: 0, y: SLOT.ROW_H }],
+  ]);
+  const edges = routeEdges(indexes, positions);
+  expect(edges.filter((e) => e.kind === "trunk-riser").length).toBe(0);
+});
+
+test("trunk-riser: non-adjacent couple (a card's-width gap between them) never gets a riser", () => {
+  const indexes = nuclearIndexes();
+  const positions = new Map<string, { x: number; y: number }>([
+    ["PA", { x: 0, y: 0 }],
+    ["PB", { x: 2 * SLOT.SLOT_W, y: 0 }], // one empty slot between them
+    ["C", { x: 0, y: SLOT.ROW_H }],
+  ]);
+  const edges = routeEdges(indexes, positions);
+  expect(edges.filter((e) => e.kind === "trunk-riser").length).toBe(0);
+  // Sanity: this IS a 2-parent family (not silently re-routed to 1) —
+  // otherwise the assertion above would be vacuous.
+  expect(edges.filter((e) => e.kind === "trunk").length).toBe(1);
+});
+
+test("trunk-riser: co-parents who share a child but have no recorded partner relation never get a riser", () => {
+  // The couple-edge loop only iterates indexes.partnersOf — two people
+  // can share a placed child (parentsOf) without being partnersOf each
+  // other (e.g. an affair, or simply unrecorded). No couple line means
+  // no riser: sprouting a vertical off a line that doesn't exist would
+  // be worse than the gap it's meant to fix.
+  const indexes: TreeIndexes = {
+    personById: new Map(),
+    parentsOf: new Map([["C", ["PA", "PB"]]]),
+    childrenOf: new Map([
+      ["PA", ["C"]],
+      ["PB", ["C"]],
+    ]),
+    partnersOf: new Map(), // deliberately empty
+    partnerMarriage: new Map(),
+  };
+  const positions = new Map<string, { x: number; y: number }>([
+    ["PA", { x: 0, y: 0 }],
+    ["PB", { x: SLOT.SLOT_W, y: 0 }],
+    ["C", { x: 0, y: SLOT.ROW_H }],
+  ]);
+  const edges = routeEdges(indexes, positions);
+  expect(edges.filter((e) => e.kind === "trunk-riser").length).toBe(0);
+  // Sanity: no couple line is drawn either (same root cause).
+  expect(edges.filter((e) => e.kind === "couple").length).toBe(0);
+});
+
+test("trunk-riser: cross-gen parents (different row) never get a riser", () => {
+  const indexes = nuclearIndexes();
+  const positions = new Map<string, { x: number; y: number }>([
+    ["PA", { x: 0, y: 0 }],
+    ["PB", { x: SLOT.SLOT_W, y: SLOT.ROW_H }], // one row lower
+    ["C", { x: 0, y: 2 * SLOT.ROW_H }],
+  ]);
+  const edges = routeEdges(indexes, positions);
+  expect(edges.filter((e) => e.kind === "trunk-riser").length).toBe(0);
+});
+
+test("trunk-riser: an ended (divorced) marriage still gets a riser — geometry is untouched by `ended`", () => {
+  const indexes = nuclearIndexes();
+  indexes.partnerMarriage.set("PA|PB", {
+    date: "1990-01-01",
+    place: null,
+    isEnded: true,
+    endDate: "2000-01-01",
+    endPlace: null,
+    relationshipType: "married",
+    isLivesWithKind: false,
+  });
+  const positions = new Map<string, { x: number; y: number }>([
+    ["PA", { x: 0, y: 0 }],
+    ["PB", { x: SLOT.SLOT_W, y: 0 }],
+    ["C", { x: 0, y: SLOT.ROW_H }],
+  ]);
+  const edges = routeEdges(indexes, positions);
+  expect(edges.filter((e) => e.kind === "trunk-riser").length).toBe(1);
+  const couple = edges.find((e) => e.kind === "couple");
+  expect(couple?.ended).toBe(true);
+});
+
+// ── claimLane parent-separation (Change B) ─────────────────────────
+test("claimLane: two families sharing a parent are pushed ≥2 lanes apart even without x-overlap", () => {
+  const occupied = new Map<number, Map<number, Array<[number, number]>>>();
+  const lanesByParent = new Map<string, number[]>();
+  const parentBottomY = 1000;
+  // Non-overlapping x ranges — the OLD x-overlap-only rule would let
+  // both land on laneRaw=5. Change B must still separate them because
+  // they share parent "Peter".
+  const a = claimLane(5, [0, 100], occupied, parentBottomY, ["Peter", "Meta"], lanesByParent);
+  const b = claimLane(5, [500, 600], occupied, parentBottomY, ["Peter", "Liesbet"], lanesByParent);
+  expect(a).toBe(5);
+  expect(Math.abs(b - a)).toBeGreaterThanOrEqual(2);
+});
+
+test("claimLane: families with no parents in common may still share a lane (constraint is per-shared-parent)", () => {
+  const occupied = new Map<number, Map<number, Array<[number, number]>>>();
+  const lanesByParent = new Map<string, number[]>();
+  const parentBottomY = 1000;
+  const a = claimLane(5, [0, 100], occupied, parentBottomY, ["Alice", "Bob"], lanesByParent);
+  const b = claimLane(5, [500, 600], occupied, parentBottomY, ["Carol", "Dave"], lanesByParent);
+  expect(a).toBe(5);
+  expect(b).toBe(5); // no shared parent, no x-overlap → unaffected
+});
+
+test("claimLane: parents/lanesByParent default to a vacuous constraint (back-compat)", () => {
+  const occupied = new Map<number, Map<number, Array<[number, number]>>>();
+  const a = claimLane(5, [0, 100], occupied, 1000);
+  const b = claimLane(5, [500, 600], occupied, 1000);
+  expect(a).toBe(5);
+  expect(b).toBe(5);
+});

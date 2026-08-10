@@ -39,11 +39,16 @@ export function lintLayout(
   const cardTopsStitched = new Set<number>();
   const cardBottomsStitched = new Set<number>();
   const cardCenters = new Set<number>();
+  // Card mid-height y — exactly where a `couple` edge is drawn (see
+  // `ay` in edge-routing.ts's partner-edges pass). A `trunk-riser`'s
+  // top endpoint must land here: INV-3b.
+  const cardMidYs = new Set<number>();
   const byY = new Map<number, Array<{ id: string; x: number }>>();
   for (const [id, pos] of positions) {
     cardTopsStitched.add(pos.y + STITCH);
     cardBottomsStitched.add(pos.y + SLOT.CARD_H - STITCH);
     cardCenters.add(pos.x + HALF_CARD);
+    cardMidYs.add(pos.y + SLOT.CARD_H / 2);
     const arr = byY.get(pos.y);
     if (arr) arr.push({ id, x: pos.x });
     else byY.set(pos.y, [{ id, x: pos.x }]);
@@ -79,6 +84,31 @@ export function lintLayout(
         brokenEdges.push({
           kind: edge.kind,
           reason: `trunk is not vertical (x1=${x1}, x2=${x2})`,
+          points: p,
+        });
+      }
+    } else if (edge.kind === "trunk-riser") {
+      // INV-3b: riser top = a couple line's y (card mid-height); riser
+      // bottom = exactly the trunk's own start y (card-bottom-stitched),
+      // so the two segments read as one continuous line.
+      if (!has(cardMidYs, y1)) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `trunk-riser start y=${y1} is not a card mid-y`,
+          points: p,
+        });
+      }
+      if (!has(cardBottomsStitched, y2)) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `trunk-riser end y=${y2} is not (card-bottom - ${STITCH})`,
+          points: p,
+        });
+      }
+      if (x1 !== x2) {
+        brokenEdges.push({
+          kind: edge.kind,
+          reason: `trunk-riser is not vertical (x1=${x1}, x2=${x2})`,
           points: p,
         });
       }
