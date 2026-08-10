@@ -254,9 +254,10 @@ export type TreeEmailSettingsInput = z.infer<typeof TreeEmailSettingsSchema>;
 
 // ─── Records: scans, citations, AI settings (migration 0059) ──────────
 
-// Per-tree AI settings — the form on /t/<id>/settings/ai. Mirrors the
-// check constraints in 0059; the database is the enforcement, this turns
-// a bad request into a sentence instead of a PostgREST error code.
+// Per-tree AI settings — the admin section of the chat composer's mode
+// popup. Mirrors the check constraints in 0059; the database is the
+// enforcement, this turns a bad request into a sentence instead of a
+// PostgREST error code.
 //
 // Unlike the email audiences, an EMPTY provider list is valid: "don't
 // search anything outside this tree" is a real answer, and the only way
