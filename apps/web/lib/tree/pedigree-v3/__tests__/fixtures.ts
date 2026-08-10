@@ -1027,6 +1027,39 @@ export function manyDisconnectedFamilies(): {
   };
 }
 
+// Scale-only, like `manyDisconnectedFamilies` above: a tiny main family
+// plus 1,010 disconnected couples (2,020 leftover people, 1,010
+// single-pass components) — comfortably past the old flat `MAX_PASSES =
+// 1000`. Exists to prove the pass cap is derived from `leftover.length`
+// rather than a constant: with a flat 1000, components are queued
+// largest-first, so by pass 1000 only couples remain and everything
+// still on the stack gets diverted to the "no relations" grid — people
+// with a real partner, rendered with no connecting line. Not enrolled
+// in `FIXTURE_REGISTRY`; imported directly by the test that needs it.
+export function manyDisconnectedCouplesPastPassCap(): {
+  indexes: TreeIndexes;
+  focal: string;
+  personCount: number;
+  coupleCount: number;
+} {
+  const b = builder()
+    .add("PA1").add("PA2").add("FA")
+    .partner("PA1", "PA2")
+    .parent("FA", "PA1").parent("FA", "PA2");
+  const coupleCount = 1010;
+  for (let i = 0; i < coupleCount; i++) {
+    const p1 = `Y${i}A`;
+    const p2 = `Y${i}B`;
+    b.add(p1).add(p2).partner(p1, p2);
+  }
+  return {
+    indexes: b.build(),
+    focal: "FA",
+    personCount: 3 + coupleCount * 2,
+    coupleCount,
+  };
+}
+
 // `inLawFamily`'s shape (an in-law block that attaches to the main cone,
 // extending two rows below SP's own row via Sib's child) PLUS enough
 // free-standing families to push the strip past the shelving trigger
