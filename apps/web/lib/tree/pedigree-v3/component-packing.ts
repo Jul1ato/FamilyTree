@@ -68,6 +68,98 @@ const MAX_PASSES = 1000;
 // span (min COMPONENT_GAP_X + a block = 4+ slots).
 export const FAR_COUPLE_SPAN_X = SLOT.SLOT_W * 6;
 
+// Half a slot — the grid quantum every placer snaps to (see HALF_CARD in
+// placement-shared.ts). The adjacency search below steps in these units
+// so a candidate slot is always one the placers themselves could have
+// produced.
+const HALF_SLOT = SLOT.SLOT_W / 2;
+
+// How far the adjacency search is willing to walk off the desired x
+// before giving up and falling back to the strip. 80 half-slots is 40
+// full slots either side — about 10,400 px, several families wide — so
+// giving up happens only in genuinely dense neighbourhoods, and even
+// then the block is no worse off than before this change (strip
+// placement, today's behaviour).
+export const MAX_PACK_SEARCH_STEPS = 80;
+
+// Per-row occupancy of already-committed card left edges (main layout +
+// every block committed so far this pass), used to find a slot next to
+// a block's attachment point that nothing else already occupies. Rows
+// are keyed by y, which is always an exact ROW_H multiple (see the
+// gen-rebase note on the commit step below) so plain `===` grouping is
+// exact — no float-bucketing needed. `isFree` mirrors the EXACT
+// non-overlap criterion `resolveCollisions` enforces (`collision-
+// resolution.ts`: minimum left-edge spacing = SLOT_W, GROUP_GAP = 0) so
+// a slot this reports free is one the global collision pass will not
+// need to touch, which is what keeps the "resolveCollisions is a no-op"
+// canary green.
+export class RowOccupancy {
+  private rows = new Map<number, number[]>();
+
+  isFree(x: number, y: number): boolean {
+    const xs = this.rows.get(y);
+    if (!xs || xs.length === 0) return true;
+    // Binary search for the first entry >= x; only the immediate
+    // neighbours on either side can be within SLOT_W.
+    let lo = 0;
+    let hi = xs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (xs[mid] < x) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo < xs.length && xs[lo] - x < SLOT.SLOT_W) return false;
+    if (lo > 0 && x - xs[lo - 1] < SLOT.SLOT_W) return false;
+    return true;
+  }
+
+  addCard(x: number, y: number): void {
+    let xs = this.rows.get(y);
+    if (!xs) {
+      xs = [];
+      this.rows.set(y, xs);
+    }
+    let lo = 0;
+    let hi = xs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (xs[mid] < x) lo = mid + 1;
+      else hi = mid;
+    }
+    xs.splice(lo, 0, x);
+  }
+}
+
+// Searches outward from `dx0` (the translation that would put the
+// winning attachment exactly at its target x) in half-slot steps for a
+// translation under which every member of `localPos` lands on a free
+// cell, right-first so the result is deterministic regardless of
+// insertion order. Returns `null` when nothing within
+// `MAX_PACK_SEARCH_STEPS` works, which the caller treats as "fall back
+// to the strip" — never as an error.
+export function findNearestFreeDx(
+  localPos: Map<string, { x: number; y: number }>,
+  dy: number,
+  dx0: number,
+  occupancy: RowOccupancy
+): number | null {
+  const members = Array.from(localPos.values());
+  const fits = (dx: number): boolean => {
+    for (const lp of members) {
+      if (!occupancy.isFree(lp.x + dx, lp.y + dy)) return false;
+    }
+    return true;
+  };
+  if (fits(dx0)) return dx0;
+  for (let step = 1; step <= MAX_PACK_SEARCH_STEPS; step++) {
+    const right = dx0 + step * HALF_SLOT;
+    if (fits(right)) return right;
+    const left = dx0 - step * HALF_SLOT;
+    if (fits(left)) return left;
+  }
+  return null;
+}
+
 // Structurally identical to index.ts's PlacementVersion. Declared here
 // rather than imported so this module never imports from its own
 // importer, not even a type.
@@ -100,16 +192,25 @@ interface Attachment {
   member: string;
   other: string;
   dy: number;
+  /** Desired x for `member` — same column as a parent/child, one slot
+   *  right of a partner. Feeds the adjacency search below. */
+  targetX: number;
 }
 
 const ATTACH_KINDS: Array<{
   rank: 0 | 1;
   rowDelta: number;
+  targetX: (otherX: number) => number;
   of: (ix: TreeIndexes) => Map<string, string[]>;
 }> = [
-  { rank: 0, rowDelta: SLOT.ROW_H, of: (ix) => ix.parentsOf },
-  { rank: 0, rowDelta: -SLOT.ROW_H, of: (ix) => ix.childrenOf },
-  { rank: 1, rowDelta: 0, of: (ix) => ix.partnersOf },
+  { rank: 0, rowDelta: SLOT.ROW_H, targetX: (x) => x, of: (ix) => ix.parentsOf },
+  { rank: 0, rowDelta: -SLOT.ROW_H, targetX: (x) => x, of: (ix) => ix.childrenOf },
+  {
+    rank: 1,
+    rowDelta: 0,
+    targetX: (x) => x + SLOT.SLOT_W,
+    of: (ix) => ix.partnersOf,
+  },
 ];
 
 // Parent/child attachments (rank 0) outrank partner attachments (rank
@@ -136,6 +237,12 @@ export interface PackingResult {
   shelvedClusters: number;
   /** Shelf rows used. 0 ⇒ everything stayed in the horizontal strip. */
   shelfRows: number;
+  /** Blocks placed adjacent to their attachment (the fix this counts). */
+  adjacentBlocks: number;
+  /** Blocks that had an attachment but the adjacency search failed, so
+   *  they fell back to the strip — today's pre-fix behaviour for that
+   *  block specifically. */
+  stripFallbacks: number;
 }
 
 const EMPTY_RESULT: PackingResult = {
@@ -145,6 +252,8 @@ const EMPTY_RESULT: PackingResult = {
   passes: 0,
   shelvedClusters: 0,
   shelfRows: 0,
+  adjacentBlocks: 0,
+  stripFallbacks: 0,
 };
 
 // Shelf packing target aspect. After the sequential pass, blocks that
@@ -381,6 +490,18 @@ export function placeLeftoverComponents(
   let placedCount = 0;
   let componentCount = 0;
   let passes = 0;
+  let adjacentBlocks = 0;
+  let stripFallbacks = 0;
+
+  // Occupancy seeded with the main layout, so the very first block's
+  // adjacency search already knows what it cannot land on. Every block
+  // committed below (adjacency or strip alike) adds its own cards before
+  // the next pass runs, so later components in the same marriage chain
+  // see everything placed so far.
+  const occupancy = new RowOccupancy();
+  for (const p of positions.values()) {
+    occupancy.addCard(p.x, p.y);
+  }
 
   // Relocation bookkeeping — see the comment on MAIN_CLUSTER.
   const blocks: PackedBlock[] = [];
@@ -510,6 +631,7 @@ export function placeLeftoverComponents(
             member: m,
             other,
             dy: pos.y + kind.rowDelta - lp.y,
+            targetX: kind.targetX(pos.x),
           };
           if (attachment === null || betterAttachment(cand, attachment)) {
             attachment = cand;
@@ -520,7 +642,32 @@ export function placeLeftoverComponents(
     // Nothing to align to (a genuinely disconnected branch) — top-align
     // with the main layout so the whole canvas reads as one band.
     const dy = attachment !== null ? attachment.dy : mainMinY - bMinY;
-    const dx = packCursor - bMinX;
+
+    // Horizontal placement. When there's an attachment, try to land the
+    // block right next to it — same column as a parent/child, one slot
+    // right of a partner — so the connector is short enough for
+    // edge-routing's distance guards (partner-thin/cross-gen suppress
+    // past 2 slots, couple past 6) to actually draw it. Only fall back
+    // to the far strip when every slot within the search radius is
+    // already taken.
+    let dx: number;
+    let placedInStrip: boolean;
+    if (attachment !== null) {
+      const desiredDx = attachment.targetX - localPos.get(attachment.member)!.x;
+      const found = findNearestFreeDx(localPos, dy, desiredDx, occupancy);
+      if (found !== null) {
+        dx = found;
+        placedInStrip = false;
+        adjacentBlocks++;
+      } else {
+        dx = packCursor - bMinX;
+        placedInStrip = true;
+        stripFallbacks++;
+      }
+    } else {
+      dx = packCursor - bMinX;
+      placedInStrip = true;
+    }
 
     const block: PackedBlock = {
       ids: [],
@@ -543,6 +690,7 @@ export function placeLeftoverComponents(
       gen.set(id, Math.round(y / SLOT.ROW_H));
       placedCount++;
       block.ids.push(id);
+      occupancy.addCard(x, y);
       if (x < block.minX) block.minX = x;
       if (x > block.maxX) block.maxX = x;
       if (y < block.minY) block.minY = y;
@@ -560,8 +708,15 @@ export function placeLeftoverComponents(
     }
     componentCount++;
 
-    const blockW = bMaxX - bMinX + SLOT.SLOT_W;
-    packCursor += blockW + block.gapAfter;
+    if (placedInStrip) {
+      const blockW = bMaxX - bMinX + SLOT.SLOT_W;
+      packCursor += blockW + block.gapAfter;
+    } else if (block.maxX + SLOT.SLOT_W > packCursor) {
+      // The adjacency slot landed at or past the strip cursor — bump it
+      // so a later strip commit (or this block's own residual) cannot
+      // land on top of what's now here.
+      packCursor = block.maxX + SLOT.SLOT_W + COMPONENT_GAP_X;
+    }
 
     // Residual. The classifier provably misses whole classes of people
     // each pass — a spouse's own blood relatives, and any spouse-of-a-
@@ -636,9 +791,11 @@ export function placeLeftoverComponents(
     // outside itself, per the union-find partition — moves as a single
     // rigid body: translating it cannot change what one connector means,
     // because it is the same family drawn somewhere else on the page.
-    // Main-tied blocks move as individual rigid bodies, in commit order,
-    // so they land nearest the main tree and a residual still sits
-    // beside the block it split off from.
+    // Main-tied blocks are NEVER shelved: the sequential loop above
+    // already placed each of them next to the specific card it attaches
+    // to (or, failing that search, in the strip), and relocating them
+    // here would destroy that adjacency for no reason — a main-tied
+    // block has nowhere else it could legitimately be.
     const mainRoot = find(MAIN_CLUSTER);
     interface ShelfItem {
       blockIdx: number[];
@@ -665,17 +822,21 @@ export function placeLeftoverComponents(
       return it;
     };
 
-    const mainTied: ShelfItem[] = [];
     const freeOf = new Map<number, number[]>();
     for (let i = 0; i < blocks.length; i++) {
       const root = find(i);
-      if (root === mainRoot) {
-        mainTied.push(bboxOf([i]));
-        continue;
-      }
+      if (root === mainRoot) continue;
       const list = freeOf.get(root);
       if (list) list.push(i);
       else freeOf.set(root, [i]);
+    }
+    // Everything about to move to a shelf, so the shelf base below can
+    // be computed from what's actually staying put.
+    const shelvedIds = new Set<string>();
+    for (const list of freeOf.values()) {
+      for (const i of list) {
+        for (const id of blocks[i].ids) shelvedIds.add(id);
+      }
     }
     const freeItems: ShelfItem[] = [];
     for (const list of freeOf.values()) {
@@ -692,7 +853,7 @@ export function placeLeftoverComponents(
       if (ha !== hb) return hb - ha;
       return a.blockIdx[0] - b.blockIdx[0];
     });
-    const items = [...mainTied, ...freeItems];
+    const items = freeItems;
 
     // The main layout keeps its place; everything packed goes below it.
     const mainW = mainMaxX === -Infinity ? 0 : mainMaxX - mainMinX + SLOT.SLOT_W;
@@ -720,7 +881,18 @@ export function placeLeftoverComponents(
     // is one (see the gen-rebase note above), so the `gen = y / ROW_H`
     // rebase after each translation stays exact.
     const left = mainMinX === Infinity ? 0 : mainMinX;
-    let shelfY = mainMaxY + SLOT.ROW_H * SHELF_GAP_ROWS;
+    // Base the shelf band on everything staying put, not just the
+    // original main layout: a main-tied block's adjacency search can
+    // legitimately land it below mainMaxY (e.g. an in-law's own
+    // descendants, several rows deep), and starting shelves at mainMaxY
+    // would overlap it.
+    let remainMaxY = -Infinity;
+    for (const [id, p] of positions) {
+      if (shelvedIds.has(id)) continue;
+      if (p.y > remainMaxY) remainMaxY = p.y;
+    }
+    if (remainMaxY === -Infinity) remainMaxY = mainMaxY;
+    let shelfY = remainMaxY + SLOT.ROW_H * SHELF_GAP_ROWS;
     let shelfH = 0;
     let x = left;
     shelfRows = items.length > 0 ? 1 : 0;
@@ -799,5 +971,7 @@ export function placeLeftoverComponents(
     passes,
     shelvedClusters,
     shelfRows: shelvedClusters > 0 ? shelfRows : 0,
+    adjacentBlocks,
+    stripFallbacks,
   };
 }

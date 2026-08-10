@@ -469,6 +469,11 @@ export const TreeCanvas = forwardRef<
   // from.
   const edgeCacheRef = useRef<EdgeSnapshotCache | null>(null);
   const edgeCanvasElRef = useRef<HTMLCanvasElement | null>(null);
+  // Identity of the `edges` prop last drawn, so the data effect below
+  // can tell "new layout" apart from "same layout, something else
+  // changed" — see the comment on that effect for why the distinction
+  // matters.
+  const prevEdgesRef = useRef<TreeCanvasEdges | null>(null);
 
   const draw = useCallback((opts?: { force?: boolean }) => {
     const d = dataRef.current;
@@ -686,9 +691,24 @@ export const TreeCanvas = forwardRef<
   // does NOT come through here — that path is the parent's imperative
   // draw() call, which reads the mirror below rather than a closure, so
   // it can never paint against props from a superseded render.
+  //
+  // A plain unforced `draw()` on every prop change used to blit the
+  // WRONG bitmap when `edges` itself changed (a focus/mode switch that
+  // produces a brand-new layout): the offscreen edge snapshot is
+  // rate-limited to one restroke per `EDGE_SNAPSHOT_MS` regardless of
+  // why it was requested, so a change landing inside that window just
+  // blitted the previous layout's stale connector bitmap over the new
+  // layout's freshly-drawn dots — lines pointing at cards that had
+  // since moved or vanished. Forcing a restroke specifically when the
+  // `edges` identity changes (not on every draw — that would reintroduce
+  // the per-frame stroke jank the cache exists to avoid) guarantees the
+  // very first frame of a new layout always shows that layout's own
+  // connectors.
   useLayoutEffect(() => {
     dataRef.current = { active, dots, edges, focus };
-    draw();
+    const edgesChanged = prevEdgesRef.current !== edges;
+    prevEdgesRef.current = edges;
+    draw(edgesChanged ? { force: true } : undefined);
   }, [draw, active, dots, edges, focus]);
 
   return (

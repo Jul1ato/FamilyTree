@@ -1,5 +1,6 @@
 import { test, expect } from "vitest";
 import { computePedigreeLayoutV3 } from "../index";
+import { SLOT } from "../types";
 import { largeMultiComponentTree, largeSyntheticTree } from "./fixtures";
 
 // M5 — performance guards at real-tree scale. The production HZB
@@ -149,5 +150,22 @@ test("13k-person multi-component tree is laid out completely, within budget", ()
   const packedAspect = layout.bbox.w / layout.bbox.h;
   const connectedAspect = withoutPacking.bbox.w / withoutPacking.bbox.h;
   expect(packedAspect).toBeLessThanOrEqual(connectedAspect);
-  expect(layout.bbox.w).toBeLessThanOrEqual(withoutPacking.bbox.w);
+
+  // Width, unlike aspect, is no longer a strict ceiling. Packing now
+  // tries to place each main-tied block ADJACENT to the specific card
+  // it attaches to (component-packing.ts's occupancy search) instead of
+  // always relocating it onto a shelf; a block only stays in the far
+  // strip when that search fails, and — deliberately — a strip block
+  // tied to the main tree is no longer shelved out from under its own
+  // connector (shelving is for free-standing clusters only). This
+  // fixture's main layout is an unrealistically dense full depth-10
+  // ahnentafel with almost no free slots, so a large fraction of its 444
+  // leftover people fail the search and stay in the strip, which the
+  // OLD shelve-everything behaviour would have hidden. Bound the growth
+  // by the true worst case instead: every leftover person becoming its
+  // own single-card strip block (one SLOT_W card + one SLOT_W gap).
+  const worstCaseStripSlack = fx.leftoverCount * SLOT.SLOT_W * 2;
+  expect(layout.bbox.w).toBeLessThanOrEqual(
+    withoutPacking.bbox.w + worstCaseStripSlack
+  );
 });

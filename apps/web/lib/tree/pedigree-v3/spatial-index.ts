@@ -32,8 +32,18 @@ const MAX_GRID_CELLS = 1 << 18;
 // viewport and the index stops earning its keep.
 const MAX_CELL_SIZE = 1 << 22;
 
-const gridCols = (bboxW: number, slotPad: number, cellSize: number) =>
-  Math.max(1, Math.ceil((bboxW + slotPad * 2) / cellSize));
+// Sized for the actual right edge a card can reach: `bboxW` is the
+// rightmost card's LEFT edge (see index.ts's bbox = maxX - minX, no
+// card-width term), and from there a card extends `slotPad + cardW` —
+// not `slotPad * 2`. Undersizing this left a sliver, up to `cardW -
+// slotPad` wide, where the rightmost card's cell index exceeds `cols -
+// 1`: `buildGridIndex` clamps the INSERT into the last real column, but
+// `queryGrid` clamps `c1` the same way while leaving `c0` unclamped, so
+// a viewport rect that starts past `cols * cellSize` gets `c0 > c1` and
+// bails out via the early return below — the card is on screen and in
+// the index, but no query can ever reach it.
+const gridCols = (bboxW: number, slotPad: number, cardW: number, cellSize: number) =>
+  Math.max(1, Math.ceil((bboxW + slotPad + cardW) / cellSize));
 const gridRows = (bboxH: number, cardH: number, cellSize: number) =>
   Math.max(1, Math.ceil((bboxH + cardH) / cellSize));
 
@@ -58,11 +68,11 @@ export function buildGridIndex(
   // bounded — coarser cells only mean the caller's precise rect test
   // rejects a few more candidates, which it does anyway.
   let size = cellSize;
-  let cols = gridCols(bboxW, slotPad, size);
+  let cols = gridCols(bboxW, slotPad, cardW, size);
   let rows = gridRows(bboxH, cardH, size);
   while (cols * rows > MAX_GRID_CELLS && size < MAX_CELL_SIZE) {
     size *= 2;
-    cols = gridCols(bboxW, slotPad, size);
+    cols = gridCols(bboxW, slotPad, cardW, size);
     rows = gridRows(bboxH, cardH, size);
   }
   cellSize = size;
