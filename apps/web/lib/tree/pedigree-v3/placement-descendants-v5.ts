@@ -3,6 +3,7 @@ import { SLOT, roundPx } from "./types";
 import type { LineageRole } from "./types";
 import { HALF_CARD } from "./placement-shared";
 import type { SubtreeRange } from "./placement-shared";
+import { compareSpousesChronological } from "./marriage-order";
 
 // ─────────────────────────────────────────────────────────────────────
 // V5.1 — spouse-aware descendant / cousin placement.
@@ -214,13 +215,16 @@ function snapDeltaToGrid(dx: number): number {
 }
 
 /**
- * Invert `spouse(of=X)` once for the whole run. Values sorted ascending
- * so unit member order is deterministic and matches what the legacy
- * `placeSpouses` alphabetical pass produced.
+ * Invert `spouse(of=X)` once for the whole run. Values sorted
+ * chronologically (see marriage-order.ts) so unit member order puts
+ * the earliest-married spouse leftmost; date-free entries degenerate
+ * to the same ascending-id order the legacy `placeSpouses` alphabetical
+ * pass produced.
  */
 export function buildSpousesByOf(
   roles: Map<string, LineageRole>,
-  allowed: Set<string>
+  allowed: Set<string>,
+  indexes: TreeIndexes
 ): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const [id, role] of roles) {
@@ -230,7 +234,9 @@ export function buildSpousesByOf(
     if (arr) arr.push(id);
     else out.set(role.of, [id]);
   }
-  for (const arr of out.values()) arr.sort();
+  for (const [bloodId, arr] of out) {
+    arr.sort((a, b) => compareSpousesChronological(bloodId, a, b, indexes));
+  }
   return out;
 }
 
@@ -241,12 +247,13 @@ export function buildSpousesByOf(
  * it must not pull nieces/nephews out of the Step-6 cousin pass, so
  * unit formation and child recursion have to be separable.
  *
- * MEMBER ORDER `[s2, s3, …, sk, blood, s1]` reproduces the geometry
- * legacy `placeSpouses` converged on: it sorts spouses alphabetically
- * (placement-shared.ts:445), puts the first one on the RIGHT, then
- * inserts each later one on the LEFT (:476-486), pushing the earlier
- * left spouses further out. Hand-traced through the shift+write loops
- * at :490-523.
+ * MEMBER ORDER `[s2, s3, …, sk, blood, s1]` with `spousesOf` sorted
+ * chronologically descending (marriage-order.ts) reproduces the shape
+ * legacy `placeSpouses` converged on for date-free data (it sorted
+ * spouses alphabetically, placement-shared.ts:445, first one on the
+ * RIGHT, each later one inserted LEFT, :476-486, pushing earlier left
+ * spouses further out) while additionally putting the earliest-married
+ * spouse leftmost when dates are known.
  *
  * Known deliberate divergence: legacy's side choice keys on
  * `partnersOf` filtered to placed partners at the same y at ANY

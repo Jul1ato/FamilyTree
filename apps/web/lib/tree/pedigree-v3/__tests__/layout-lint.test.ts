@@ -104,4 +104,49 @@ describe("Step 4: cross-family bus collision detection", () => {
   });
 });
 
+describe("INV-3b: trunk-riser", () => {
+  // One card at (0,0): card mid-y = CARD_H/2, card-bottom-stitched =
+  // CARD_H - 1.
+  const midY = SLOT.CARD_H / 2;
+  const bottomStitched = SLOT.CARD_H - 1;
+  const positions = new Map<string, { x: number; y: number }>([
+    ["A", { x: 0, y: 0 }],
+  ]);
+
+  test("valid riser (couple-line y → trunk-start y) passes clean", () => {
+    const edges: RoutedEdge[] = [
+      { kind: "trunk-riser", points: [65, midY, 65, bottomStitched] },
+    ];
+    const report = lintLayout(positions, edges);
+    expect(report.brokenEdges).toEqual([]);
+  });
+
+  test("riser whose top y is not a card mid-y is flagged", () => {
+    const edges: RoutedEdge[] = [
+      { kind: "trunk-riser", points: [65, midY + 5, 65, bottomStitched] },
+    ];
+    const report = lintLayout(positions, edges);
+    expect(report.brokenEdges.length).toBeGreaterThan(0);
+    expect(report.brokenEdges[0].reason).toMatch(/card mid-y/);
+  });
+
+  test("riser whose bottom y is not card-bottom-stitched is flagged", () => {
+    const edges: RoutedEdge[] = [
+      { kind: "trunk-riser", points: [65, midY, 65, bottomStitched - 1] },
+    ];
+    const report = lintLayout(positions, edges);
+    expect(report.brokenEdges.length).toBeGreaterThan(0);
+    expect(report.brokenEdges[0].reason).toMatch(/card-bottom/);
+  });
+
+  test("non-vertical riser is flagged", () => {
+    const edges: RoutedEdge[] = [
+      { kind: "trunk-riser", points: [65, midY, 70, bottomStitched] },
+    ];
+    const report = lintLayout(positions, edges);
+    expect(report.brokenEdges.length).toBeGreaterThan(0);
+    expect(report.brokenEdges[0].reason).toMatch(/not vertical/);
+  });
+});
+
 void SLOT;

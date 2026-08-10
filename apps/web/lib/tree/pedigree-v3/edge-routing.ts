@@ -58,6 +58,14 @@ export type EdgeKind =
   // Wide families (busLength > LONG_BUS_THRESHOLD): one asymmetric Bezier
   // per child instead of trunk-and-bus. Spec 1.4.
   | "long-bus-curve"
+  // Additive: connects a family's `trunk` up to its own parents' couple
+  // line, closing the 34px gap between the marriage line (drawn at card
+  // mid-height) and where the trunk used to start floating on its own.
+  // Only emitted for adjacent same-gen couples that actually get a
+  // `couple` edge — see eligibility check in routeEdgesCore. Same
+  // familyKey as the trunk it extends, so it folds into the same family
+  // path with no renderer changes.
+  | "trunk-riser"
   // Partner connectors.
   | "couple"
   | "partner-thin"
@@ -77,13 +85,17 @@ export interface RoutedEdge {
   //             cx, busY + STUB_LEN,
   //             cx, childTop + STITCH]
   //   (5 vertices, 4 segments — renderer draws as polyline).
+  // For trunk-riser:
+  //   points = [trunkX, coupleLineY, trunkX, parentBottomY-STITCH] —
+  //   the bottom endpoint is exactly the trunk's own start point, so
+  //   the two segments read as one continuous line.
   points: number[];
   // Family identity. Set on every edge that belongs to a parents-set
-  // family — trunk, bus, drop, drop-bend, long-bus-curve, and couple
-  // (couples with shared kids). Stable across renders so the renderer
-  // can group same-family edges into a single SVG path (one path per
-  // family) for hover highlighting. partner-thin and cross-gen are
-  // not tied to a parents-set, so they leave this undefined.
+  // family — trunk, bus, drop, drop-bend, long-bus-curve, trunk-riser,
+  // and couple (couples with shared kids). Stable across renders so the
+  // renderer can group same-family edges into a single SVG path (one
+  // path per family) for hover highlighting. partner-thin and cross-gen
+  // are not tied to a parents-set, so they leave this undefined.
   familyKey?: string;
   // V6 Step 3.5: debug overlay metadata. Populated on `bus` edges only;
   // consumed by debug-v2 page when `?debug=1` is set in the URL.
@@ -166,6 +178,15 @@ export function routeEdges(
     number,
     Map<number, Array<[number, number]>>
   >();
+  // Every lane a parent's OTHER families have already claimed, across
+  // the whole call (not scoped to one parentBottomY — two families of
+  // the same parent normally share it anyway, since the parent's card
+  // has one fixed y; when they don't, their buses are already far
+  // apart in Y and this constraint is harmlessly conservative). This is
+  // what actually separates Peter×Meta's bus from Peter×Liesbet's: the
+  // hash-derived lane alone can put them 0-8px apart even though they
+  // never x-overlap (single-parent-shared families often don't).
+  const lanesByParent = new Map<string, number[]>();
   const computeBusY: ComputeBusY = (
     parentBottom,
     _childTop,
@@ -179,7 +200,9 @@ export function routeEdges(
       laneRaw,
       [busLeft, busRight],
       occupiedByParentBottomY,
-      parentBottom
+      parentBottom,
+      parents,
+      lanesByParent
     );
     const busY = roundPx(parentBottom + LANE_BASE_OFFSET + lane * LANE_STEP);
     const meta: BusMeta = {
@@ -197,15 +220,33 @@ export function routeEdges(
   );
 }
 
-// Mutates `occupiedByParentBottomY` by claiming a lane for the given
-// bus. Starts at `laneRaw` and bumps (lane+1, modulo LANE_COUNT) until
-// it finds a lane whose existing buses (at the same parentBottomY) do
-// not overlap in x. Returns the claimed lane.
+// Minimum lane separation (in lane units, i.e. × LANE_STEP px) enforced
+// between any two families that share a parent — see `lanesByParent`
+// in `routeEdges`. 2 lanes = 16px: enough that two buses off the same
+// parent read as visibly distinct lines, not a single stripe.
+const MIN_SHARED_PARENT_LANE_GAP = 2;
+
+// Mutates `occupiedByParentBottomY` (and `lanesByParent`, if parents are
+// given) by claiming a lane for the given bus. Starts at `laneRaw` and
+// bumps (lane+1, modulo LANE_COUNT) until it finds a lane that is BOTH:
+//   (a) not x-overlapping any existing bus already at that lane for
+//       this parentBottomY, and
+//   (b) at least MIN_SHARED_PARENT_LANE_GAP lanes away from every lane
+//       already claimed by any of THIS family's parents (from any of
+//       their other families, at any parentBottomY) — so two marriages
+//       of the same parent never land on near-coincident buses even
+//       when they don't x-overlap.
+// Returns the claimed lane.
+//
+// `parents`/`lanesByParent` default to a vacuous constraint (no parents
+// tracked) so single-marriage families, and every existing direct
+// caller/test, see identical behavior to before Change B.
 //
 // After LANE_COUNT bumps every lane is full at this parentBottomY with
-// overlap (extreme density, ≥32 same-y x-overlapping families). Returns
-// laneRaw and accepts the visual collision; the cross-family-collision
-// lint added in Step 4 will surface it.
+// overlap (extreme density, ≥32 same-y x-overlapping families, or a
+// parent with many close-lane marriages). Returns laneRaw and accepts
+// the visual collision; the cross-family-collision lint added in
+// Step 4 will surface it.
 //
 // Exported for direct unit tests; production callers go through
 // `routeEdges`.
@@ -213,7 +254,9 @@ export function claimLane(
   laneRaw: number,
   newBusXRange: [number, number],
   occupiedByParentBottomY: Map<number, Map<number, Array<[number, number]>>>,
-  parentBottomY: number
+  parentBottomY: number,
+  parents: string[] = [],
+  lanesByParent: Map<string, number[]> = new Map()
 ): number {
   let occupiedAtLane = occupiedByParentBottomY.get(parentBottomY);
   if (!occupiedAtLane) {
@@ -221,21 +264,42 @@ export function claimLane(
     occupiedByParentBottomY.set(parentBottomY, occupiedAtLane);
   }
 
+  const recordForParents = (lane: number): void => {
+    for (const pid of parents) {
+      const arr = lanesByParent.get(pid);
+      if (arr) arr.push(lane);
+      else lanesByParent.set(pid, [lane]);
+    }
+  };
+
+  const tooCloseToSharedParent = (lane: number): boolean =>
+    parents.some((pid) =>
+      (lanesByParent.get(pid) ?? []).some(
+        (claimed) => Math.abs(claimed - lane) < MIN_SHARED_PARENT_LANE_GAP
+      )
+    );
+
   let lane = laneRaw;
   for (let attempt = 0; attempt < LANE_COUNT; attempt++) {
     const ranges = occupiedAtLane.get(lane) ?? [];
-    const overlaps = ranges.some(
+    const overlapsX = ranges.some(
       ([l, r]) => !(newBusXRange[1] < l || newBusXRange[0] > r)
     );
-    if (!overlaps) {
+    if (!overlapsX && !tooCloseToSharedParent(lane)) {
       const next = occupiedAtLane.get(lane) ?? [];
       next.push(newBusXRange);
       occupiedAtLane.set(lane, next);
+      recordForParents(lane);
       return lane;
     }
     lane = (lane + 1) % LANE_COUNT;
   }
-  // Fully saturated at this parentBottomY — accept collision.
+  // Fully saturated at this parentBottomY — accept collision. x-overlap
+  // bookkeeping is unchanged (the colliding bus is NOT recorded into
+  // `occupiedAtLane`, exactly as before Change B) but the shared-parent
+  // record still gets the lane, so a later family of the same parent
+  // doesn't silently collide with this one too.
+  recordForParents(laneRaw);
   return laneRaw;
 }
 
@@ -324,6 +388,21 @@ function routeEdgesCore(
     group.children.push(childId);
   }
 
+  // Which same-gen partner pairs actually share a placed child — i.e.
+  // will get a `couple` connector below. Built here (not just before
+  // the partner-edges loop, where it used to live) so pass 1 can also
+  // consult it: a trunk-riser only makes sense sprouting from a couple
+  // line that is actually drawn.
+  const sharedKidPair = new Set<string>();
+  for (const [childId] of positions) {
+    const ps = (indexes.parentsOf.get(childId) ?? []).filter((p) =>
+      positions.has(p)
+    );
+    if (ps.length !== 2) continue;
+    const [a, b] = ps.slice().sort();
+    sharedKidPair.add(`${a}|${b}`);
+  }
+
   // ── Pass 1 — compute family geometry with NO jitter; trunks at exact
   // couple-midpoint (or single parent center), drops at exact child
   // centers. Long-bus families short-circuit straight into edges; tight
@@ -340,6 +419,10 @@ function routeEdgesCore(
     childCenters: number[];
     meta?: BusMeta;
     familyKey: string;
+    // Set only when this family qualifies for a trunk-riser (see
+    // eligibility check below): the y of the couple line it should
+    // sprout from.
+    riserCoupleY?: number;
   }
   const families: FamilyRouting[] = [];
 
@@ -368,6 +451,7 @@ function routeEdgesCore(
 
     let trunkX: number;
     let parentBottomY: number;
+    let riserCoupleY: number | undefined;
     if (parents.length === 1) {
       const p = positions.get(parents[0])!;
       trunkX = roundPx(p.x + HALF_CARD);
@@ -386,6 +470,28 @@ function routeEdgesCore(
       const p2 = positions.get(parents[1])!;
       trunkX = roundPx((p1.x + HALF_CARD + p2.x + HALF_CARD) / 2);
       parentBottomY = roundPx(Math.max(p1.y + SLOT.CARD_H, p2.y + SLOT.CARD_H));
+
+      // trunk-riser eligibility: same row, strictly adjacent slots (so
+      // trunkX sits in the empty inter-card gap and the riser can't cut
+      // through a third card), and an actual couple line will be drawn
+      // for this exact pair. `parents` is already sorted here (from the
+      // byParents grouping), so this key matches sharedKidPair's.
+      //
+      // sharedKidPair alone is NOT sufficient: it only means these two
+      // people share a placed child, not that a `couple` edge exists —
+      // the couple-edge loop below also requires the pair to be
+      // recorded in `indexes.partnersOf` (co-parents with no partner
+      // relation on file share a child but draw no couple line, and a
+      // riser with nothing to sprout from would be worse than the gap
+      // it replaces).
+      const sameRow = p1.y === p2.y;
+      const adjacent = Math.abs(p1.x - p2.x) === SLOT.SLOT_W;
+      const hasCoupleLine =
+        sharedKidPair.has(`${parents[0]}|${parents[1]}`) &&
+        (indexes.partnersOf.get(parents[0]) ?? []).includes(parents[1]);
+      if (sameRow && adjacent && hasCoupleLine) {
+        riserCoupleY = roundPx(p1.y + SLOT.CARD_H / 2);
+      }
     }
 
     // Children at one gen → all share y; defensively use min for safety.
@@ -444,6 +550,7 @@ function routeEdgesCore(
       childCenters,
       meta,
       familyKey,
+      riserCoupleY,
     });
   }
 
@@ -481,6 +588,20 @@ function routeEdgesCore(
       familyIdx: i,
       kind: "trunk",
     });
+    if (f.riserCoupleY !== undefined) {
+      // Belt-and-suspenders: the riser is a genuine vertical too (same
+      // x as the trunk, contiguous y range just above it), so register
+      // it for pass-3 L-bend collision detection like any other trunk
+      // segment — never bent itself, but a drop that happens to share
+      // this x still gets flagged against it.
+      verticals.push({
+        x: f.trunkX,
+        yMin: f.riserCoupleY,
+        yMax: f.parentBottomY - STITCH,
+        familyIdx: i,
+        kind: "trunk",
+      });
+    }
     for (let j = 0; j < f.childCenters.length; j++) {
       verticals.push({
         x: f.childCenters[j],
@@ -532,6 +653,14 @@ function routeEdgesCore(
       familyKey: f.familyKey,
     });
 
+    if (f.riserCoupleY !== undefined) {
+      edges.push({
+        kind: "trunk-riser",
+        points: [f.trunkX, f.riserCoupleY, f.trunkX, f.parentBottomY - STITCH],
+        familyKey: f.familyKey,
+      });
+    }
+
     // Skip zero-length bus (single child centered under trunk).
     if (f.busRight > f.busLeft) {
       edges.push({
@@ -582,16 +711,7 @@ function routeEdgesCore(
   }
 
   // ── Partner edges (couple / partner-thin / cross-gen) ──────────
-  const sharedKidPair = new Set<string>();
-  for (const [childId] of positions) {
-    const ps = (indexes.parentsOf.get(childId) ?? []).filter((p) =>
-      positions.has(p)
-    );
-    if (ps.length !== 2) continue;
-    const [a, b] = ps.slice().sort();
-    sharedKidPair.add(`${a}|${b}`);
-  }
-
+  // sharedKidPair was built above, before pass 1.
   const seenPair = new Set<string>();
   for (const [a, partners] of indexes.partnersOf) {
     if (!positions.has(a)) continue;

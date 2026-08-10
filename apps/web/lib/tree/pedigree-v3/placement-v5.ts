@@ -21,6 +21,7 @@ import type {
   DescendantCtx,
   V5PlacementDiag,
 } from "./placement-descendants-v5";
+import { compareSpousesChronological } from "./marriage-order";
 
 export type { V5PlacementDiag } from "./placement-descendants-v5";
 export { makeV5PlacementDiag } from "./placement-descendants-v5";
@@ -133,7 +134,7 @@ export function placeV5(
   // spouse(of=X) inverted once for the whole run — every unit
   // formation below reads it, and re-scanning `roles` per node would
   // be the one genuinely quadratic thing in this pass.
-  const spousesOf = buildSpousesByOf(roles, allowed);
+  const spousesOf = buildSpousesByOf(roles, allowed, indexes);
   // Shared by Steps 1 and 2. Step 6 deliberately does NOT get it — it
   // gives each ancestor-sibling subtree a fresh set, because those
   // subtrees are laid out on independent x=0 scaffolds. Double
@@ -430,7 +431,9 @@ function buildRow(
     if (arr) arr.push(id);
     else spousesOf.set(role.of, [id]);
   }
-  for (const arr of spousesOf.values()) arr.sort();
+  for (const [bloodId, arr] of spousesOf) {
+    arr.sort((a, b) => compareSpousesChronological(bloodId, a, b, indexes));
+  }
 
   function takeSpouses(coreId: string): string[] {
     const arr = (spousesOf.get(coreId) ?? []).filter(
@@ -462,9 +465,9 @@ function buildRow(
   }
 
   function makeUnit(coreIds: string[]): V5Unit {
-    // Spouses of the left core member stack leftward (alphabetically-
-    // first furthest left), spouses of the right/single member stack
-    // rightward.
+    // Spouses of the left core member stack leftward (earliest-married
+    // furthest left, per marriage-order.ts; date-free ties fall back to
+    // ascending id), spouses of the right/single member stack rightward.
     let members: string[];
     let coreRefOffset: number;
     if (coreIds.length === 2) {

@@ -1,5 +1,6 @@
-import type { TreeIndexes } from "../../indexes";
-import type { TreePerson } from "../../types";
+import type { PartnerEdgeInfo, TreeIndexes } from "../../indexes";
+import { partnerEdgeKey } from "../../indexes";
+import type { PartnerRelationshipType, TreePerson } from "../../types";
 
 // Synthetic test graphs for pedigree-v3 algorithm phases. Each
 // fixture builds a TreeIndexes-shaped object with just the fields
@@ -33,6 +34,22 @@ interface Builder {
   add(id: string, name?: string): Builder;
   parent(child: string, parent: string): Builder;
   partner(a: string, b: string): Builder;
+  // Attaches marriage metadata to an already-`partner`'d pair — mirrors
+  // real `partnerMarriage` entries (indexes.ts). Does NOT call
+  // `partner()` itself; call both when a fixture needs a dated couple.
+  marriage(
+    a: string,
+    b: string,
+    opts?: {
+      date?: string;
+      endDate?: string;
+      relationshipType?: PartnerRelationshipType;
+    }
+  ): Builder;
+  // Sets birth/death on an already-`add`'d person. Format matches
+  // displayableDate output (fetch.ts): "YYYY", "YYYY-MM", "YYYY-MM-DD".
+  birth(id: string, date: string): Builder;
+  death(id: string, date: string): Builder;
   build(): TreeIndexes;
 }
 
@@ -47,7 +64,8 @@ function builder(): Builder {
   const parentsOf = new Map<string, string[]>();
   const childrenOf = new Map<string, string[]>();
   const partnersOf = new Map<string, string[]>();
-  return {
+  const partnerMarriage = new Map<string, PartnerEdgeInfo>();
+  const built: Builder = {
     add(id, name = id) {
       personById.set(id, person(id, name));
       return this;
@@ -62,16 +80,39 @@ function builder(): Builder {
       push(partnersOf, b, a);
       return this;
     },
+    marriage(a, b, opts = {}) {
+      partnerMarriage.set(partnerEdgeKey(a, b), {
+        date: opts.date ?? null,
+        place: null,
+        isEnded: opts.endDate != null,
+        endDate: opts.endDate ?? null,
+        endPlace: null,
+        relationshipType: opts.relationshipType ?? null,
+        isLivesWithKind: false,
+      });
+      return this;
+    },
+    birth(id, date) {
+      const p = personById.get(id);
+      if (p) p.birth = date;
+      return this;
+    },
+    death(id, date) {
+      const p = personById.get(id);
+      if (p) p.death = date;
+      return this;
+    },
     build() {
       return {
         personById,
         parentsOf,
         childrenOf,
         partnersOf,
-        partnerMarriage: new Map(),
+        partnerMarriage,
       };
     },
   };
+  return built;
 }
 
 // Fixture 1 — Nuclear family.
@@ -710,6 +751,62 @@ export function childrenByTwoMarriages(): {
   return { indexes: ix, focal: "F" };
 }
 
+// The Opa Tjeerd shape (see .claude/plans/this-email-my-grandpa-dapper-clarke.md):
+// D married SA first (1973), had K1+K2 with her; SA's marriage ended
+// only by not being recorded as ended (widowed, not divorced —
+// `endDate` stays unset, exactly like a real widowed grandparent). D
+// later married SB (2004) and had K3 with her.
+//
+// SA sorts AFTER SB alphabetically-by-id, so the pre-Change-C ascending
+// id sort would have put SB left / SA right — the OPPOSITE of what the
+// dates demand. If chronological ordering regresses to the id-based
+// fallback, this fixture is the one that catches it (childrenByTwoMarriages
+// only proves the sort RUNS, not that it reads dates).
+//
+// Both couples are adjacent + same row + share a placed child, so this
+// is also the canonical trunk-riser fixture: D-SA and D-SB should each
+// get their own riser off their own couple line.
+export function twoMarriagesWithDates(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("D").add("SA").add("SB")
+    .add("K1").add("K2").add("K3")
+    .partner("D", "SB")
+    .partner("D", "SA")
+    .marriage("D", "SA", { date: "1973-10-23" })
+    .marriage("D", "SB", { date: "2004-06-12" })
+    .parent("D", "F")
+    .parent("K1", "D").parent("K1", "SA")
+    .parent("K2", "D").parent("K2", "SA")
+    .parent("K3", "D").parent("K3", "SB")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
+// Same shape as `twoMarriagesWithDates`, but with the marriage dates
+// removed entirely — ordering can only come from the eldest-shared-
+// child-birth fallback in marriage-order.ts. K1 (SA's child) is born
+// well before K3 (SB's child), so SA must still land left of SB.
+export function twoMarriagesChildBirthFallback(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("F").add("D").add("SA").add("SB")
+    .add("K1").add("K2").add("K3")
+    .partner("D", "SB")
+    .partner("D", "SA")
+    .birth("K1", "1976").birth("K2", "1979").birth("K3", "2004")
+    .parent("D", "F")
+    .parent("K1", "D").parent("K1", "SA")
+    .parent("K2", "D").parent("K2", "SA")
+    .parent("K3", "D").parent("K3", "SB")
+    .build();
+  return { indexes: ix, focal: "F" };
+}
+
 // An ancestor with TWO spouses, one of them childless — an ordinary
 // second marriage, not adversarial data. M is focal's parent; Zco
 // co-parents focal's half-sibling; Aspouse is M's other, childless
@@ -1317,6 +1414,7 @@ export const FIXTURE_REGISTRY: FixtureEntry[] = [
   { name: "nestedOddParityStrip", make: nestedOddParityStrip },
   { name: "wideCoupleAfterLeafSibling", make: wideCoupleAfterLeafSibling },
   { name: "childrenByTwoMarriages", make: childrenByTwoMarriages },
+  { name: "twoMarriagesWithDates", make: twoMarriagesWithDates },
   { name: "ancestorSecondMarriage", make: ancestorSecondMarriage },
   { name: "cousinOddParityStrip", make: cousinOddParityStrip },
   {

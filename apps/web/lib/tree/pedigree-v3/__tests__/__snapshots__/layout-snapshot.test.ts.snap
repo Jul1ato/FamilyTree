@@ -6,7 +6,7 @@ F g=0 x=130 y=200
 Half g=0 x=390 y=200
 M g=-1 x=260 y=0
 Zco g=-1 x=0 y=0
-edges: bus=2 trunk=2 drop=1 drop-bend=1 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=2 trunk-riser=1 drop=1 drop-bend=1 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":780,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":1,"parentMisalignment":{"max":260,"mean":260,"offCenterCount":1,"unitCount":1},"totalBusLength":390}"
 `;
@@ -17,7 +17,7 @@ C g=-1 x=0 y=200
 F g=0 x=260 y=400
 P1 g=-2 x=0 y=0
 P2 g=-2 x=260 y=0
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":520,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":260}"
 `;
@@ -31,7 +31,7 @@ K3 g=2 x=520 y=400
 K4 g=2 x=780 y=400
 SA g=1 x=650 y=200
 SB g=1 x=130 y=200
-edges: bus=2 trunk=3 drop=4 drop-bend=1 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=3 trunk-riser=2 drop=4 drop-bend=1 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1040,"cardCount":8,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":1,"parentMisalignment":{"max":520,"mean":260,"offCenterCount":2,"unitCount":3},"totalBusLength":1040}"
 `;
@@ -42,7 +42,7 @@ D2 g=1 x=0 y=200
 D3 g=1 x=520 y=200
 E g=2 x=260 y=400
 F g=0 x=195 y=0
-edges: bus=2 trunk=3 drop=4 drop-bend=0 couple=0 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=3 trunk-riser=0 drop=4 drop-bend=0 couple=0 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":780,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":97.5,"offCenterCount":2,"unitCount":2},"totalBusLength":553}"
 `;
@@ -59,7 +59,7 @@ GP2 g=-2 x=260 y=0
 Mom g=-1 x=780 y=200
 U g=-1 x=0 y=200
 US g=-1 x=260 y=200
-edges: bus=4 trunk=4 drop=6 drop-bend=1 couple=2 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=4 trunk=4 trunk-riser=2 drop=6 drop-bend=1 couple=2 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":670,"bboxW":1430,"cardCount":11,"deadSpace":{"maxRow":130,"total":130},"dropBendCount":1,"parentMisalignment":{"max":845,"mean":308.75,"offCenterCount":3,"unitCount":4},"totalBusLength":2080}"
 `;
@@ -76,7 +76,7 @@ GP2 g=-2 x=780 y=200
 GUnc g=-2 x=0 y=200
 GUncS g=-2 x=260 y=200
 Mom g=-1 x=650 y=400
-edges: bus=3 trunk=4 drop=5 drop-bend=0 couple=4 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=3 trunk=4 trunk-riser=4 drop=5 drop-bend=0 couple=4 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":670,"bboxW":1430,"cardCount":11,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":780,"mean":292.5,"offCenterCount":3,"unitCount":4},"totalBusLength":1560}"
 `;
@@ -95,7 +95,7 @@ Mom g=-1 x=520 y=200
 PCousin1 g=0 x=650 y=400
 PCousin2 g=0 x=910 y=400
 PUncle g=-1 x=0 y=200
-edges: bus=4 trunk=5 drop=9 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=4 trunk=5 trunk-riser=3 drop=9 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1690,"cardCount":13,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":780,"mean":260,"offCenterCount":2,"unitCount":5},"totalBusLength":2080}"
 `;
@@ -108,7 +108,7 @@ GG g=-2 x=390 y=0
 Mo g=-1 x=780 y=200
 Sp g=0 x=260 y=200
 Unc g=-1 x=0 y=200
-edges: bus=2 trunk=2 drop=4 drop-bend=0 couple=1 partner-thin=1 cross-gen=1 long-bus-curve=0
+edges: bus=2 trunk=2 trunk-riser=1 drop=4 drop-bend=0 couple=1 partner-thin=1 cross-gen=1 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1040,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":65,"offCenterCount":1,"unitCount":2},"totalBusLength":780}"
 `;
@@ -116,7 +116,7 @@ metrics: {"bboxH":470,"bboxW":1040,"cardCount":7,"deadSpace":{"maxRow":0,"total"
 exports[`layout snapshots (v4) > cycle 1`] = `
 "A g=0 x=0 y=200
 B g=-1 x=0 y=0
-edges: bus=0 trunk=2 drop=2 drop-bend=0 couple=0 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=0 trunk=2 trunk-riser=0 drop=2 drop-bend=0 couple=0 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":260,"cardCount":2,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":0}"
 `;
@@ -153,7 +153,7 @@ RR5 g=-4 x=3120 y=0
 RR6 g=-4 x=3380 y=0
 RR7 g=-4 x=3640 y=0
 RR8 g=-4 x=3900 y=0
-edges: bus=11 trunk=15 drop=14 drop-bend=1 couple=15 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=11 trunk=15 trunk-riser=15 drop=14 drop-bend=1 couple=15 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":870,"bboxW":4160,"cardCount":31,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":1,"parentMisalignment":{"max":1820,"mean":606.67,"offCenterCount":11,"unitCount":15},"totalBusLength":9100}"
 `;
@@ -165,7 +165,7 @@ F g=0 x=130 y=0
 FS g=0 x=390 y=0
 K1 g=2 x=0 y=400
 K2 g=2 x=260 y=400
-edges: bus=2 trunk=2 drop=3 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=2 trunk-riser=2 drop=3 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":650,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":130,"offCenterCount":2,"unitCount":2},"totalBusLength":390}"
 `;
@@ -180,7 +180,7 @@ PA2 g=-1 x=260 y=0
 PB1 g=-1 x=1040 y=0
 PB2 g=-1 x=1300 y=0
 SibA g=0 x=260 y=200
-edges: bus=2 trunk=2 drop=4 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=2 trunk-riser=2 drop=4 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":2600,"cardCount":9,"deadSpace":{"maxRow":1300,"total":1820},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":520}"
 `;
@@ -234,7 +234,7 @@ P6A g=-1 x=10920 y=0
 P6B g=-1 x=11180 y=0
 P7A g=-1 x=12740 y=0
 P7B g=-1 x=13000 y=0
-edges: bus=8 trunk=8 drop=32 drop-bend=0 couple=8 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=8 trunk=8 trunk-riser=8 drop=32 drop-bend=0 couple=8 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":13520,"cardCount":48,"deadSpace":{"maxRow":8840,"total":14040},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":8},"totalBusLength":6240}"
 `;
@@ -247,7 +247,7 @@ S1 g=0 x=0 y=200
 S1sp g=0 x=260 y=200
 S2 g=0 x=780 y=200
 S3 g=0 x=1040 y=200
-edges: bus=1 trunk=1 drop=4 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=1 trunk-riser=1 drop=4 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":1300,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":130,"offCenterCount":1,"unitCount":1},"totalBusLength":1040}"
 `;
@@ -258,7 +258,7 @@ P1 g=-1 x=130 y=0
 P2 g=-1 x=390 y=0
 S1 g=0 x=0 y=200
 S2 g=0 x=520 y=200
-edges: bus=1 trunk=1 drop=3 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=1 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":780,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":1},"totalBusLength":520}"
 `;
@@ -270,7 +270,7 @@ SP g=0 x=260 y=200
 SPP1 g=-1 x=390 y=0
 SPP2 g=-1 x=650 y=0
 Sib g=0 x=520 y=200
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":910,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":65,"offCenterCount":1,"unitCount":2},"totalBusLength":260}"
 `;
@@ -280,7 +280,7 @@ exports[`layout snapshots (v4) > intermarriage 1`] = `
 D2 g=1 x=260 y=200
 F g=0 x=130 y=0
 K2 g=2 x=260 y=400
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=0 partner-thin=0 cross-gen=1 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=0 drop=3 drop-bend=0 couple=0 partner-thin=0 cross-gen=1 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":520,"cardCount":4,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":260}"
 `;
@@ -291,7 +291,7 @@ M2 g=0 x=260 y=0
 M3 g=0 x=520 y=0
 M4 g=0 x=780 y=0
 M5 g=0 x=1040 y=0
-edges: bus=0 trunk=0 drop=0 drop-bend=0 couple=0 partner-thin=4 cross-gen=0 long-bus-curve=0
+edges: bus=0 trunk=0 trunk-riser=0 drop=0 drop-bend=0 couple=0 partner-thin=4 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":70,"bboxW":1300,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":0},"totalBusLength":0}"
 `;
@@ -304,7 +304,7 @@ G1 g=3 x=260 y=600
 G2 g=3 x=520 y=600
 K1 g=2 x=0 y=400
 K2 g=2 x=390 y=400
-edges: bus=2 trunk=3 drop=5 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=3 trunk-riser=1 drop=5 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":670,"bboxW":780,"cardCount":7,"deadSpace":{"maxRow":130,"total":130},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":43.33,"offCenterCount":1,"unitCount":3},"totalBusLength":650}"
 `;
@@ -314,7 +314,7 @@ exports[`layout snapshots (v4) > nuclearFamily 1`] = `
 P1 g=-1 x=0 y=0
 P2 g=-1 x=260 y=0
 S g=0 x=260 y=200
-edges: bus=1 trunk=1 drop=2 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=1 trunk-riser=1 drop=2 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":520,"cardCount":4,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":1},"totalBusLength":260}"
 `;
@@ -345,7 +345,7 @@ S1 g=-3 x=260 y=200
 S2 g=-3 x=520 y=200
 S3 g=-3 x=780 y=200
 S4 g=-3 x=1040 y=200
-edges: bus=3 trunk=5 drop=20 drop-bend=0 couple=4 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=3 trunk=5 trunk-riser=4 drop=20 drop-bend=0 couple=4 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":870,"bboxW":3510,"cardCount":25,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":1170,"mean":234,"offCenterCount":1,"unitCount":5},"totalBusLength":5590}"
 `;
@@ -357,7 +357,7 @@ K1 g=2 x=130 y=400
 K2 g=2 x=390 y=400
 SA g=1 x=520 y=200
 SB g=1 x=0 y=200
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":780,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":65,"offCenterCount":1,"unitCount":2},"totalBusLength":260}"
 `;
@@ -367,7 +367,7 @@ exports[`layout snapshots (v4) > splitParentsAcrossBlocks 1`] = `
 F g=0 x=0 y=0
 S g=0 x=260 y=0
 T g=0 x=520 y=0
-edges: bus=1 trunk=1 drop=1 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=1 trunk-riser=1 drop=1 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":780,"cardCount":4,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":130,"offCenterCount":1,"unitCount":1},"totalBusLength":130}"
 `;
@@ -380,7 +380,7 @@ K2 g=2 x=650 y=400
 SA g=1 x=780 y=200
 SB g=1 x=0 y=200
 SC g=1 x=260 y=200
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=2 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=2 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1040,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":65,"offCenterCount":1,"unitCount":2},"totalBusLength":260}"
 `;
@@ -393,7 +393,7 @@ GM2 g=-2 x=780 y=0
 GP1 g=-2 x=0 y=0
 GP2 g=-2 x=260 y=0
 Mom g=-1 x=390 y=200
-edges: bus=1 trunk=3 drop=3 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=3 trunk-riser=3 drop=3 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1040,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":260,"mean":86.67,"offCenterCount":1,"unitCount":3},"totalBusLength":260}"
 `;
@@ -409,9 +409,22 @@ K2a g=2 x=520 y=400
 K2b g=2 x=780 y=400
 S1 g=1 x=390 y=200
 S2 g=1 x=1170 y=200
-edges: bus=3 trunk=3 drop=6 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=3 trunk=3 trunk-riser=3 drop=6 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1430,"cardCount":10,"deadSpace":{"maxRow":260,"total":260},"dropBendCount":0,"parentMisalignment":{"max":390,"mean":173.33,"offCenterCount":2,"unitCount":3},"totalBusLength":1560}"
+`;
+
+exports[`layout snapshots (v4) > twoMarriagesWithDates 1`] = `
+"D g=1 x=260 y=200
+F g=0 x=260 y=0
+K1 g=2 x=0 y=400
+K2 g=2 x=260 y=400
+K3 g=2 x=520 y=400
+SA g=1 x=520 y=200
+SB g=1 x=0 y=200
+edges: bus=2 trunk=3 trunk-riser=2 drop=4 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+lint: broken=0 overlaps=0 busCollisions=0
+metrics: {"bboxH":470,"bboxW":780,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":390,"mean":216.67,"offCenterCount":2,"unitCount":3},"totalBusLength":780}"
 `;
 
 exports[`layout snapshots (v4) > wideCoupleAfterLeafSibling 1`] = `
@@ -421,7 +434,7 @@ BS g=1 x=520 y=200
 C g=2 x=260 y=400
 F g=0 x=130 y=0
 FS g=0 x=390 y=0
-edges: bus=2 trunk=2 drop=3 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=2 trunk-riser=2 drop=3 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":780,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":130,"offCenterCount":2,"unitCount":2},"totalBusLength":390}"
 `;
@@ -437,7 +450,7 @@ P1 g=-2 x=130 y=0
 P2 g=-2 x=390 y=0
 P3 g=-2 x=650 y=0
 P4 g=-2 x=910 y=0
-edges: bus=2 trunk=3 drop=5 drop-bend=1 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=3 trunk-riser=3 drop=5 drop-bend=1 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1300,"cardCount":10,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":1,"parentMisalignment":{"max":130,"mean":43.33,"offCenterCount":1,"unitCount":3},"totalBusLength":1300}"
 `;
@@ -448,7 +461,7 @@ F g=0 x=130 y=200
 Half g=0 x=390 y=200
 M g=-1 x=260 y=0
 Zco g=-1 x=0 y=0
-edges: bus=2 trunk=2 drop=1 drop-bend=1 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=2 trunk-riser=1 drop=1 drop-bend=1 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":780,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":1,"parentMisalignment":{"max":260,"mean":260,"offCenterCount":1,"unitCount":1},"totalBusLength":390}"
 `;
@@ -459,7 +472,7 @@ C g=-1 x=0 y=200
 F g=0 x=260 y=400
 P1 g=-2 x=0 y=0
 P2 g=-2 x=260 y=0
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":520,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":260}"
 `;
@@ -473,7 +486,7 @@ K3 g=2 x=780 y=400
 K4 g=2 x=0 y=400
 SA g=1 x=650 y=200
 SB g=1 x=130 y=200
-edges: bus=2 trunk=3 drop=4 drop-bend=1 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=3 trunk-riser=2 drop=4 drop-bend=1 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1040,"cardCount":8,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":1,"parentMisalignment":{"max":260,"mean":86.67,"offCenterCount":1,"unitCount":3},"totalBusLength":780}"
 `;
@@ -484,7 +497,7 @@ D2 g=1 x=0 y=200
 D3 g=1 x=650 y=200
 E g=2 x=260 y=400
 F g=0 x=390 y=0
-edges: bus=2 trunk=3 drop=4 drop-bend=0 couple=0 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=3 trunk-riser=0 drop=4 drop-bend=0 couple=0 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":910,"cardCount":5,"deadSpace":{"maxRow":130,"total":130},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":97.5,"offCenterCount":2,"unitCount":2},"totalBusLength":715}"
 `;
@@ -501,7 +514,7 @@ GP2 g=-2 x=650 y=0
 Mom g=-1 x=1040 y=200
 U g=-1 x=260 y=200
 US g=-1 x=520 y=200
-edges: bus=3 trunk=4 drop=7 drop-bend=0 couple=2 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=3 trunk=4 trunk-riser=2 drop=7 drop-bend=0 couple=2 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":670,"bboxW":1300,"cardCount":11,"deadSpace":{"maxRow":390,"total":390},"dropBendCount":0,"parentMisalignment":{"max":65,"mean":16.25,"offCenterCount":1,"unitCount":4},"totalBusLength":1170}"
 `;
@@ -518,7 +531,7 @@ GP2 g=-2 x=780 y=200
 GUnc g=-2 x=0 y=200
 GUncS g=-2 x=260 y=200
 Mom g=-1 x=910 y=400
-edges: bus=1 trunk=4 drop=5 drop-bend=0 couple=4 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=4 trunk-riser=4 drop=5 drop-bend=0 couple=4 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":670,"bboxW":1170,"cardCount":11,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":4},"totalBusLength":520}"
 `;
@@ -537,7 +550,7 @@ Mom g=-1 x=650 y=200
 PCousin1 g=0 x=0 y=400
 PCousin2 g=0 x=260 y=400
 PUncle g=-1 x=130 y=200
-edges: bus=4 trunk=5 drop=9 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=4 trunk=5 trunk-riser=3 drop=9 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1300,"cardCount":13,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":5},"totalBusLength":1040}"
 `;
@@ -550,7 +563,7 @@ GG g=-2 x=390 y=0
 Mo g=-1 x=780 y=200
 Sp g=0 x=260 y=200
 Unc g=-1 x=0 y=200
-edges: bus=2 trunk=2 drop=4 drop-bend=0 couple=1 partner-thin=1 cross-gen=1 long-bus-curve=0
+edges: bus=2 trunk=2 trunk-riser=1 drop=4 drop-bend=0 couple=1 partner-thin=1 cross-gen=1 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1040,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":65,"offCenterCount":1,"unitCount":2},"totalBusLength":780}"
 `;
@@ -558,7 +571,7 @@ metrics: {"bboxH":470,"bboxW":1040,"cardCount":7,"deadSpace":{"maxRow":0,"total"
 exports[`layout snapshots (v5) > cycle 1`] = `
 "A g=0 x=0 y=200
 B g=-1 x=0 y=0
-edges: bus=0 trunk=2 drop=2 drop-bend=0 couple=0 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=0 trunk=2 trunk-riser=0 drop=2 drop-bend=0 couple=0 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":260,"cardCount":2,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":0}"
 `;
@@ -595,7 +608,7 @@ RR5 g=-4 x=3120 y=0
 RR6 g=-4 x=3380 y=0
 RR7 g=-4 x=3640 y=0
 RR8 g=-4 x=3900 y=0
-edges: bus=14 trunk=15 drop=15 drop-bend=0 couple=15 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=14 trunk=15 trunk-riser=15 drop=15 drop-bend=0 couple=15 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":870,"bboxW":4160,"cardCount":31,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":910,"mean":364,"offCenterCount":14,"unitCount":15},"totalBusLength":5460}"
 `;
@@ -607,7 +620,7 @@ F g=0 x=0 y=0
 FS g=0 x=260 y=0
 K1 g=2 x=130 y=400
 K2 g=2 x=390 y=400
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=2 drop=3 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":650,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":260}"
 `;
@@ -622,7 +635,7 @@ PA2 g=-1 x=260 y=0
 PB1 g=-1 x=1040 y=0
 PB2 g=-1 x=1300 y=0
 SibA g=0 x=260 y=200
-edges: bus=2 trunk=2 drop=4 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=2 trunk-riser=2 drop=4 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":2600,"cardCount":9,"deadSpace":{"maxRow":1300,"total":1820},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":520}"
 `;
@@ -676,7 +689,7 @@ P6A g=-1 x=10920 y=0
 P6B g=-1 x=11180 y=0
 P7A g=-1 x=12740 y=0
 P7B g=-1 x=13000 y=0
-edges: bus=8 trunk=8 drop=32 drop-bend=0 couple=8 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=8 trunk=8 trunk-riser=8 drop=32 drop-bend=0 couple=8 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":13520,"cardCount":48,"deadSpace":{"maxRow":8840,"total":14040},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":8},"totalBusLength":6240}"
 `;
@@ -689,7 +702,7 @@ S1 g=0 x=0 y=200
 S1sp g=0 x=260 y=200
 S2 g=0 x=780 y=200
 S3 g=0 x=1040 y=200
-edges: bus=1 trunk=1 drop=4 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=1 trunk-riser=1 drop=4 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":1300,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":1},"totalBusLength":1040}"
 `;
@@ -700,7 +713,7 @@ P1 g=-1 x=130 y=0
 P2 g=-1 x=390 y=0
 S1 g=0 x=0 y=200
 S2 g=0 x=520 y=200
-edges: bus=1 trunk=1 drop=3 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=1 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":780,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":1},"totalBusLength":520}"
 `;
@@ -712,7 +725,7 @@ SP g=0 x=260 y=200
 SPP1 g=-1 x=390 y=0
 SPP2 g=-1 x=650 y=0
 Sib g=0 x=520 y=200
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":910,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":65,"offCenterCount":1,"unitCount":2},"totalBusLength":260}"
 `;
@@ -722,7 +735,7 @@ exports[`layout snapshots (v5) > intermarriage 1`] = `
 D2 g=1 x=260 y=200
 F g=0 x=130 y=0
 K2 g=2 x=260 y=400
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=0 partner-thin=0 cross-gen=1 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=0 drop=3 drop-bend=0 couple=0 partner-thin=0 cross-gen=1 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":520,"cardCount":4,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":260}"
 `;
@@ -733,7 +746,7 @@ M2 g=0 x=260 y=0
 M3 g=0 x=520 y=0
 M4 g=0 x=780 y=0
 M5 g=0 x=1040 y=0
-edges: bus=0 trunk=0 drop=0 drop-bend=0 couple=0 partner-thin=4 cross-gen=0 long-bus-curve=0
+edges: bus=0 trunk=0 trunk-riser=0 drop=0 drop-bend=0 couple=0 partner-thin=4 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":70,"bboxW":1300,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":0},"totalBusLength":0}"
 `;
@@ -746,7 +759,7 @@ G1 g=3 x=260 y=600
 G2 g=3 x=520 y=600
 K1 g=2 x=0 y=400
 K2 g=2 x=390 y=400
-edges: bus=2 trunk=3 drop=5 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=3 trunk-riser=1 drop=5 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":670,"bboxW":780,"cardCount":7,"deadSpace":{"maxRow":130,"total":130},"dropBendCount":0,"parentMisalignment":{"max":65,"mean":21.67,"offCenterCount":1,"unitCount":3},"totalBusLength":650}"
 `;
@@ -756,7 +769,7 @@ exports[`layout snapshots (v5) > nuclearFamily 1`] = `
 P1 g=-1 x=0 y=0
 P2 g=-1 x=260 y=0
 S g=0 x=260 y=200
-edges: bus=1 trunk=1 drop=2 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=1 trunk-riser=1 drop=2 drop-bend=0 couple=1 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":520,"cardCount":4,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":1},"totalBusLength":260}"
 `;
@@ -787,7 +800,7 @@ S1 g=-3 x=1950 y=200
 S2 g=-3 x=2210 y=200
 S3 g=-3 x=2470 y=200
 S4 g=-3 x=2730 y=200
-edges: bus=2 trunk=5 drop=20 drop-bend=0 couple=4 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=5 trunk-riser=4 drop=20 drop-bend=0 couple=4 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":870,"bboxW":3510,"cardCount":25,"deadSpace":{"maxRow":130,"total":130},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":5},"totalBusLength":3900}"
 `;
@@ -799,7 +812,7 @@ K1 g=2 x=260 y=400
 K2 g=2 x=520 y=400
 SA g=1 x=520 y=200
 SB g=1 x=0 y=200
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":780,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":260}"
 `;
@@ -809,7 +822,7 @@ exports[`layout snapshots (v5) > splitParentsAcrossBlocks 1`] = `
 F g=0 x=0 y=0
 S g=0 x=260 y=0
 T g=0 x=520 y=0
-edges: bus=1 trunk=1 drop=1 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=1 trunk-riser=1 drop=1 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":270,"bboxW":780,"cardCount":4,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":130,"offCenterCount":1,"unitCount":1},"totalBusLength":130}"
 `;
@@ -822,7 +835,7 @@ K2 g=2 x=780 y=400
 SA g=1 x=780 y=200
 SB g=1 x=0 y=200
 SC g=1 x=260 y=200
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=2 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=1 drop=3 drop-bend=0 couple=1 partner-thin=2 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1040,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":260}"
 `;
@@ -835,7 +848,7 @@ GM2 g=-2 x=780 y=0
 GP1 g=-2 x=0 y=0
 GP2 g=-2 x=260 y=0
 Mom g=-1 x=520 y=200
-edges: bus=2 trunk=3 drop=3 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=3 trunk-riser=3 drop=3 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1040,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":86.67,"offCenterCount":2,"unitCount":3},"totalBusLength":260}"
 `;
@@ -851,9 +864,22 @@ K2a g=2 x=520 y=400
 K2b g=2 x=780 y=400
 S1 g=1 x=260 y=200
 S2 g=1 x=780 y=200
-edges: bus=3 trunk=3 drop=6 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=3 trunk=3 trunk-riser=3 drop=6 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1040,"cardCount":10,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":3},"totalBusLength":1040}"
+`;
+
+exports[`layout snapshots (v5) > twoMarriagesWithDates 1`] = `
+"D g=1 x=260 y=200
+F g=0 x=260 y=0
+K1 g=2 x=0 y=400
+K2 g=2 x=260 y=400
+K3 g=2 x=520 y=400
+SA g=1 x=0 y=200
+SB g=1 x=520 y=200
+edges: bus=2 trunk=3 trunk-riser=2 drop=4 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+lint: broken=0 overlaps=0 busCollisions=0
+metrics: {"bboxH":470,"bboxW":780,"cardCount":7,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":43.33,"offCenterCount":1,"unitCount":3},"totalBusLength":390}"
 `;
 
 exports[`layout snapshots (v5) > wideCoupleAfterLeafSibling 1`] = `
@@ -863,7 +889,7 @@ BS g=1 x=520 y=200
 C g=2 x=390 y=400
 F g=0 x=0 y=0
 FS g=0 x=260 y=0
-edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=1 trunk=2 trunk-riser=2 drop=3 drop-bend=0 couple=2 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":780,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":2},"totalBusLength":260}"
 `;
@@ -879,7 +905,7 @@ P1 g=-2 x=0 y=0
 P2 g=-2 x=260 y=0
 P3 g=-2 x=650 y=0
 P4 g=-2 x=910 y=0
-edges: bus=2 trunk=3 drop=6 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
+edges: bus=2 trunk=3 trunk-riser=3 drop=6 drop-bend=0 couple=3 partner-thin=0 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
 metrics: {"bboxH":470,"bboxW":1300,"cardCount":10,"deadSpace":{"maxRow":130,"total":130},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":3},"totalBusLength":780}"
 `;

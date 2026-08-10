@@ -23,6 +23,8 @@ import {
   crossGenSpouseFallback,
   wideCoupleAfterLeafSibling,
   childrenByTwoMarriages,
+  twoMarriagesWithDates,
+  twoMarriagesChildBirthFallback,
   ancestorSecondMarriage,
   cousinOddParityStrip,
   collapsedSiblingBranch,
@@ -764,6 +766,31 @@ test("V5.1: spouses join their partner's unit as [s2…sk, blood, s1]", () => {
   for (const id of ["SA", "SB", "SC"]) {
     expect(third.get(id)!.y, `${id} on the blood card's row`).toBe(y);
   }
+});
+
+test("V5.1: dated spouses sort chronologically — earliest marriage LEFT, latest RIGHT", () => {
+  // Companion to the [s2…sk, blood, s1] test above: that one proves the
+  // sort RUNS (undated arrays land in ascending-id order); this one
+  // proves it actually reads marriage-order.ts's dates. `SA` sorts
+  // AFTER `SB` by id, so an id-based fallback would put SB left / SA
+  // right — the opposite of what the dates (SA married 1973, SB
+  // married 2004) demand. See marriage-order.ts and the Opa Tjeerd plan.
+  const { positions } = placementProd(twoMarriagesWithDates());
+  const row = ["SA", "D", "SB"].map((id) => positions.get(id)!.x);
+  expect(row, "[SA (1973), D, SB (2004)] left-to-right, one slot apart").toEqual([
+    row[0],
+    row[0] + SLOT.SLOT_W,
+    row[0] + 2 * SLOT.SLOT_W,
+  ]);
+});
+
+test("V5.1: undated spouses fall back to the eldest shared child's birth", () => {
+  const { positions } = placementProd(twoMarriagesChildBirthFallback());
+  const row = ["SA", "D", "SB"].map((id) => positions.get(id)!.x);
+  expect(
+    row,
+    "[SA (K1 b.1976), D, SB (K3 b.2004)] left-to-right, one slot apart"
+  ).toEqual([row[0], row[0] + SLOT.SLOT_W, row[0] + 2 * SLOT.SLOT_W]);
 });
 
 test("V5.1: a wider-than-its-children couple never overhangs its left sibling", () => {

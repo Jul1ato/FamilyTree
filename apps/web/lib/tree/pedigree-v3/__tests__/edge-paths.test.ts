@@ -116,6 +116,32 @@ test("the joined strings still contain exactly their segments", () => {
   );
 });
 
+test("trunk-riser renders as a straight M..L segment and folds into its family's path", () => {
+  // trunk-riser is unknown to edgeToPath's special-cased kinds
+  // (long-bus-curve, drop-bend) and to buildEdgePaths' three
+  // partner-connector buckets, so it must fall through both defaults
+  // with zero renderer-specific code — that's the whole point of the
+  // additive design (see edge-routing.ts's EdgeKind doc comment).
+  const riser: RoutedEdge = {
+    kind: "trunk-riser",
+    points: [65, 35, 65, 69],
+    familyKey: "PA|PB",
+  };
+  expect(edgeToPath(riser)).toBe("M65 35 L65 69");
+
+  const trunk: RoutedEdge = {
+    kind: "trunk",
+    points: [65, 69, 65, 120],
+    familyKey: "PA|PB",
+  };
+  const built = buildEdgePaths([trunk, riser]);
+  expect(built.familyPaths.length).toBe(1);
+  expect(built.familyPaths[0].familyKey).toBe("PA|PB");
+  expect(built.familyPaths[0].d).toBe(
+    `${edgeToPath(trunk)} ${edgeToPath(riser)}`
+  );
+});
+
 test("a bbox is padded, never tight", () => {
   // A stroke has width and joins overhang their vertices, so a bbox that
   // exactly hugs the geometry would cull a path whose visible ink still
