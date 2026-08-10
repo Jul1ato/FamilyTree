@@ -83,6 +83,13 @@ import { withCreatedPerson } from "@/lib/tree/created-person";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
 import { useT } from "@/lib/i18n/context";
 import type { TranslationKey } from "@/lib/i18n/translations";
+import {
+  clampMode,
+  TREE_AI_DEFAULTS,
+  type ApplyMode,
+  type ProviderId,
+  type TreeAiSettings,
+} from "@/lib/records/ai-settings";
 
 // Drawer is dynamically imported so its ~70KB chunk doesn't block the
 // initial canvas paint. The side-effected import below kicks the chunk
@@ -114,6 +121,16 @@ const AiChatPanel = dynamic(
       <aside className="flex h-full w-[360px] shrink-0 border-l border-neutral-200 bg-white" />
     ),
   }
+);
+
+// The records workspace as a dialog, not a route — same lazy treatment,
+// same reasoning: most sessions never open it.
+const RecordsOverlay = dynamic(
+  () =>
+    import("@/components/records/RecordsOverlay").then((m) => ({
+      default: m.RecordsOverlay,
+    })),
+  { ssr: false }
 );
 
 interface BaseState {
@@ -454,6 +471,13 @@ interface FamilyTreeViewerV6Props {
     gensDown: number;
     showNotes: boolean;
   };
+  // The tree's AI ceiling + enabled providers (tree_ai_settings), and
+  // whether the assistant is configured on this deployment at all.
+  // Optional so the /share/{code} shell — which never renders the AI
+  // panel or the records overlay — keeps compiling without fetching them.
+  aiSettings?: TreeAiSettings;
+  aiConfigured?: boolean;
+  aiConfiguredProviders?: ProviderId[];
 }
 
 // Hoisted so React doesn't see a fresh object reference per render
@@ -585,6 +609,9 @@ export function FamilyTreeViewerV6({
   canEdit = false,
   memberRole = "viewer",
   share,
+  aiSettings = TREE_AI_DEFAULTS,
+  aiConfigured = false,
+  aiConfiguredProviders = [],
 }: FamilyTreeViewerV6Props) {
   // Focus is URL-driven: clicking a card mutates the URL via
   // `history.pushState` (cheap — no Next.js re-route, no RSC fetch) and
@@ -728,6 +755,42 @@ export function FamilyTreeViewerV6({
   // viewport bump.
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const closeAi = useCallback(() => setAiOpen(false), []);
+  // The tree's AI ceiling + providers, seeded from the server prop and
+  // updated in place when the mode popup's admin section saves a change
+  // — so every reader of it (this component, the chat panel, the records
+  // overlay) sees the new ceiling without a page reload.
+  const [treeAi, setTreeAi] = useState<TreeAiSettings>(aiSettings);
+  // Everyone's own working mode for record-plan review, clamped by the
+  // ceiling above. Starts at the ceiling, same as RecordReviewPanel's
+  // standalone switcher does today.
+  const [aiSessionMode, setAiSessionMode] = useState<ApplyMode>(aiSettings.applyMode);
+  const handleSessionModeChange = useCallback(
+    (mode: ApplyMode) => setAiSessionMode(clampMode(mode, treeAi.applyMode)),
+    [treeAi.applyMode]
+  );
+  const handleTreeAiSaved = useCallback((next: TreeAiSettings) => {
+    setTreeAi(next);
+    // A ceiling lowered mid-session re-clamps silently; an already-open
+    // review panel keeps whatever mode it started with, same as the
+    // standalone page always behaved.
+    setAiSessionMode((prev) => clampMode(prev, next.applyMode));
+  }, []);
+  // Records overlay. Shares no slot with the drawer/chat panel — it's a
+  // full dialog over the canvas, not a right-hand pane.
+  const [recordsOpen, setRecordsOpen] = useState(false);
+  const [recordsFocusId, setRecordsFocusId] = useState<string | null>(null);
+  const closeRecords = useCallback(() => setRecordsOpen(false), []);
+  const openRecordsForPerson = useCallback((personId: string) => {
+    setRecordsFocusId(personId);
+    setRecordsOpen(true);
+  }, []);
+  // The chat panel's "Records" button has no specific person in mind —
+  // it means "the one I'm looking at right now". Reads the ref rather
+  // than closing over currentFocusId so the callback stays stable.
+  const openRecordsForFocus = useCallback(() => {
+    setRecordsFocusId(currentFocusIdRef.current);
+    setRecordsOpen(true);
+  }, []);
   // Same hoisting rule as above: an inline object literal at the drawer's
   // shareContext prop would be a fresh identity every render, defeating
   // memo() and restarting the notes-fetch effect on every viewport bump.
@@ -2957,6 +3020,22 @@ export function FamilyTreeViewerV6({
   }
 
   const focusedPerson = base.indexes.personById.get(currentFocusId);
+  // The records overlay's focus, in the same shape records/page.tsx
+  // already builds server-side. `!hidden` is an explicit check, not just
+  // reliance on RLS — an owner CAN read a hidden person, and this is the
+  // one surface that would otherwise offer to send their name to an
+  // external index.
+  const recordsFocusPerson = recordsFocusId
+    ? base.indexes.personById.get(recordsFocusId)
+    : undefined;
+  const recordsFocus =
+    recordsFocusPerson && !recordsFocusPerson.hidden
+      ? {
+          id: recordsFocusPerson.id,
+          name: recordsFocusPerson.name || "N.N.",
+          deceased: recordsFocusPerson.alive === false,
+        }
+      : null;
   const activeFilter =
     FILTER_OPTIONS.find((o) => o.value === mode) ?? FILTER_OPTIONS[0];
   // Which sliders the current view actually reads. "Close family" bounds
@@ -3688,6 +3767,7 @@ export function FamilyTreeViewerV6({
           onPatchRelations={patchRelations}
           onPersonCreated={addCreatedPerson}
           onBulkHide={onBulkHide}
+          onOpenRecords={canEdit && !share ? openRecordsForPerson : undefined}
         />
       ) : null}
 
@@ -3699,6 +3779,26 @@ export function FamilyTreeViewerV6({
           canEdit={canEdit}
           onClose={closeAi}
           onPatchPerson={patchPerson}
+          onTreeChanged={reloadTree}
+          sessionMode={aiSessionMode}
+          onSessionModeChange={handleSessionModeChange}
+          treeAi={treeAi}
+          onTreeAiSaved={handleTreeAiSaved}
+          isAdmin={canManagePrivacy}
+          configuredProviders={aiConfiguredProviders}
+          onOpenRecords={openRecordsForFocus}
+        />
+      ) : null}
+
+      {!share && recordsOpen ? (
+        <RecordsOverlay
+          treeId={treeId}
+          modeCeiling={treeAi.applyMode}
+          availableProviders={treeAi.enabledProviders}
+          aiConfigured={aiConfigured}
+          focus={recordsFocus ?? null}
+          initialMode={clampMode(aiSessionMode, treeAi.applyMode)}
+          onClose={closeRecords}
           onTreeChanged={reloadTree}
         />
       ) : null}

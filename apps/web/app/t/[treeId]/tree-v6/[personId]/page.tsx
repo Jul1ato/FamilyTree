@@ -1,5 +1,9 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { FamilyTreeViewerV6 } from "@/components/tree/FamilyTreeViewerV6";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { aiConfigured } from "@/lib/ai/client";
+import { fetchTreeAiSettings } from "@/lib/records/ai-settings";
+import { configuredProviderIds } from "@/lib/records/providers";
 
 // Parallel V6 tree page. Mirrors /t/[treeId]/tree/[personId] in shell
 // shape (auth, payload preload, fixed-height container) but renders the
@@ -40,6 +44,16 @@ export default async function TreeCanvasV6({
   // this prop.
   const canEdit = canManagePrivacy || memberRole === "editor";
 
+  // Feeds the chat composer's mode popup — the tree's AI ceiling and
+  // enabled providers, plus whether the assistant is configured on this
+  // deployment at all. Read with the caller's own client; the table's
+  // select policy is is_tree_member, and a query error already falls
+  // back to the cautious defaults inside fetchTreeAiSettings.
+  const aiSettings = await fetchTreeAiSettings(
+    db as unknown as SupabaseClient,
+    treeId
+  );
+
   // Match the framework tree's preload URL so a warm IDB miss doesn't
   // re-fetch — the V6 viewer reads the same /api/trees/[treeId]/payload
   // endpoint.
@@ -56,6 +70,9 @@ export default async function TreeCanvasV6({
         canManagePrivacy={canManagePrivacy}
         canEdit={canEdit}
         memberRole={memberRole}
+        aiSettings={aiSettings}
+        aiConfigured={aiConfigured()}
+        aiConfiguredProviders={configuredProviderIds()}
       />
     </div>
   );

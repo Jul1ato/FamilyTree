@@ -219,15 +219,6 @@ export default async function TreeLayout({
               {t("navEmails")}
             </Link>
           ) : null}
-          {membership.role === "owner" || membership.role === "admin" || isTreeOwner ? (
-            <Link
-              href={`/t/${treeId}/settings/ai`}
-              className="hover:text-neutral-900"
-              prefetch={true}
-            >
-              {t("navAi")}
-            </Link>
-          ) : null}
           {/* Editors and up only — the page 404s for a viewer, and a link
               that leads to a 404 is a worse answer than no link. */}
           {membership.role !== "viewer" ? (

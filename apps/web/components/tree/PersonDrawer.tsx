@@ -246,6 +246,11 @@ interface Props {
   // chooses between "filter out" (when showHidden is off) and "mark hidden"
   // (when the admin has it on) based on current state.
   onBulkHide: (personIds: string[]) => void;
+  // Opens the records overlay on this person instead of navigating to the
+  // standalone /records page. Only the V6 viewer wires this up (owner/
+  // admin/editor, not share mode); the legacy viewer and share mode fall
+  // back to the plain link.
+  onOpenRecords?: (personId: string) => void;
 }
 
 function PersonDrawerImpl({
@@ -263,6 +268,7 @@ function PersonDrawerImpl({
   onPatchRelations,
   onPersonCreated,
   onBulkHide,
+  onOpenRecords,
 }: Props) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -563,18 +569,34 @@ function PersonDrawerImpl({
           <div className="border-t border-neutral-100 px-4 py-2">
             {/* block + py-1.5 rather than inline-block: at 11px an inline
                 link is a ~15px-tall tap target on a phone. */}
-            {/* Records. One link, not two: the page decides which of its two
-                doors to open from `?personId=`, and offers the external
-                search only for somebody recorded as deceased. Putting that
-                rule in one place is what keeps a living relative's name out
-                of a third-party index. */}
-            <Link
-              href={`/t/${treeId}/records?personId=${person.id}`}
-              className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
-            >
-              {person.alive === false ? t("drawerFindRecords") : t("drawerScanRecord")}{" "}
-              <span aria-hidden>→</span>
-            </Link>
+            {/* Records. One door, not two: the workspace decides which of
+                its two panels to open based on who's focused, and offers
+                the external search only for somebody recorded as
+                deceased. Putting that rule in one place is what keeps a
+                living relative's name out of a third-party index.
+
+                onOpenRecords opens the overlay in place (V6 viewer);
+                without it — the legacy viewer, or share mode, where the
+                prop is never passed — this falls back to the standalone
+                page it always was. */}
+            {onOpenRecords ? (
+              <button
+                type="button"
+                onClick={() => onOpenRecords(person.id)}
+                className="block w-full py-1.5 text-left text-[11px] text-neutral-500 hover:text-neutral-800"
+              >
+                {person.alive === false ? t("drawerFindRecords") : t("drawerScanRecord")}{" "}
+                <span aria-hidden>→</span>
+              </button>
+            ) : (
+              <Link
+                href={`/t/${treeId}/records?personId=${person.id}`}
+                className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
+              >
+                {person.alive === false ? t("drawerFindRecords") : t("drawerScanRecord")}{" "}
+                <span aria-hidden>→</span>
+              </Link>
+            )}
             <Link
               href={`/t/${treeId}/health/${person.id}`}
               className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
