@@ -4,6 +4,9 @@ import { routeEdges } from "../edge-routing";
 import {
   FAR_COUPLE_SPAN_X,
   COMPONENT_GAP_X,
+  MAX_PACK_SEARCH_STEPS,
+  RowOccupancy,
+  findNearestFreeDx,
   placeLeftoverComponents,
 } from "../component-packing";
 import { assignGenerations } from "../layering";
@@ -18,8 +21,10 @@ import {
   disconnectedBranches,
   eightFamiliesOneGen,
   inLawFamily,
+  inLawBesideManyFreeFamilies,
   marriageChain,
   splitParentsAcrossBlocks,
+  twoInLawBlocksAdjacentSpouses,
 } from "./fixtures";
 
 // Leftover-component packing — the "Everyone in the tree" completeness
@@ -435,5 +440,216 @@ describe("routeEdges maxCoupleSpanX", () => {
     // pairs separated by nothing but empty canvas, where the connector
     // crosses no cards and is the only thing showing the marriage.
     expect(FAR_COUPLE_SPAN_X).toBeGreaterThanOrEqual(COMPONENT_GAP_X);
+  });
+});
+
+// ── Attachment-adjacent packing ─────────────────────────────────────
+// The fix this whole pass exists for: a packed block that has somewhere
+// to attach lands NEXT TO that attachment (occupancy search in
+// component-packing.ts) instead of always three slots past the entire
+// main layout. That is what keeps the connector under edge-routing's
+// distance guards (partner-thin/cross-gen suppress past 2 slots) and
+// what keeps parent-child buses short instead of running into the void.
+describe("attachment-adjacent packing", () => {
+  test("a marriage chain lands column-adjacent, and every link is drawn", () => {
+    const fx = marriageChain();
+    const layout = computePedigreeLayoutV3(fx.indexes, {
+      focusedId: fx.focal,
+      mode: "everyone",
+      placement: "v5",
+    });
+    const xs = ["M1", "M2", "M3", "M4", "M5"].map(
+      (id) => layout.nodes.get(id)!.x
+    );
+    for (let i = 1; i < xs.length; i++) {
+      expect(xs[i] - xs[i - 1], `M${i}-M${i + 1} gap`).toBe(SLOT.SLOT_W);
+    }
+    // Regression for the reported bug: before adjacency packing, M3-M4
+    // and M4-M5 landed a full strip apart and their marriage lines were
+    // silently suppressed by edge-routing's distance guard.
+    const partnerThin = layout.edges.filter((e) => e.kind === "partner-thin");
+    expect(partnerThin.length).toBe(4);
+  });
+
+  test("an in-law block sits beside the spouse it married into, not a strip away", () => {
+    const fx = inLawFamily();
+    const layout = computePedigreeLayoutV3(fx.indexes, {
+      focusedId: fx.focal,
+      mode: "everyone",
+      placement: "v5",
+    });
+    const sp = layout.nodes.get("SP")!;
+    for (const id of ["SPP1", "SPP2", "Sib", "Nep"]) {
+      const n = layout.nodes.get(id)!;
+      expect(
+        Math.abs(n.x - sp.x),
+        `${id}.x=${n.x} within adjacency range of SP.x=${sp.x}`
+      ).toBeLessThanOrEqual(SLOT.SLOT_W * 2);
+    }
+  });
+
+  test("a family split across blocks stays close enough for the couple connector to draw", () => {
+    const fx = splitParentsAcrossBlocks();
+    const layout = computePedigreeLayoutV3(fx.indexes, {
+      focusedId: fx.focal,
+      mode: "everyone",
+      placement: "v5",
+    });
+    const s = layout.nodes.get("S")!;
+    const t = layout.nodes.get("T")!;
+    expect(Math.abs(t.x - s.x)).toBeLessThanOrEqual(SLOT.SLOT_W * 2);
+    expect(layout.edges.filter((e) => e.kind === "couple").length).toBe(1);
+  });
+
+  test("two blocks contending for the same neighbourhood both land beside their spouse, not overlapping", () => {
+    const fx = twoInLawBlocksAdjacentSpouses();
+    const layout = computePedigreeLayoutV3(fx.indexes, {
+      focusedId: fx.focal,
+      mode: "everyone",
+      placement: "v5",
+    });
+    expect(layout.lint.overlappingCards).toEqual([]);
+
+    const sp1 = layout.nodes.get("SP1")!;
+    const sp2 = layout.nodes.get("SP2")!;
+    const searchRangePx = MAX_PACK_SEARCH_STEPS * (SLOT.SLOT_W / 2);
+    for (const [id, spouse] of [
+      ["SPP1A", sp1],
+      ["SPP1B", sp1],
+      ["SPP2A", sp2],
+      ["SPP2B", sp2],
+    ] as const) {
+      const n = layout.nodes.get(id)!;
+      // Neither block gave up and jumped to the far strip: both stayed
+      // within the search radius of the spouse they attach to.
+      expect(
+        Math.abs(n.x - spouse.x),
+        `${id}.x=${n.x} near ${spouse === sp1 ? "SP1" : "SP2"}.x=${spouse.x}`
+      ).toBeLessThanOrEqual(searchRangePx);
+    }
+    // Both marriages are still one row above their respective spouse —
+    // the search only ever moves a block horizontally.
+    expect(layout.nodes.get("SPP1A")!.y).toBe(sp1.y - SLOT.ROW_H);
+    expect(layout.nodes.get("SPP2A")!.y).toBe(sp2.y - SLOT.ROW_H);
+  });
+});
+
+// ── Shelving is exempt for main-tied blocks ─────────────────────────
+describe("shelving never moves a main-tied block", () => {
+  test("an in-law block stays put even when unrelated free families trigger shelving", () => {
+    const fx = inLawBesideManyFreeFamilies();
+    const layout = computePedigreeLayoutV3(fx.indexes, {
+      focusedId: fx.focal,
+      mode: "everyone",
+      placement: "v5",
+    });
+    expect(layout.nodes.size).toBe(
+      5 /* F, SP, SPP1, SPP2, Sib */ + 2 /* Nep, GNep */ +
+        fx.familyCount * 4
+    );
+    expect(layout.lint.overlappingCards).toEqual([]);
+    expect(layout.lint.brokenEdges).toEqual([]);
+
+    const sp = layout.nodes.get("SP")!;
+    for (const id of fx.inLawIds) {
+      const n = layout.nodes.get(id)!;
+      expect(
+        Math.abs(n.x - sp.x),
+        `${id} stayed adjacent to SP instead of moving to a shelf`
+      ).toBeLessThanOrEqual(SLOT.SLOT_W * 2);
+    }
+    // The main-tied chain still descends row by row: Sib level with SP,
+    // Nep one row below, GNep one row below that — exactly what a
+    // shelf relocation (which moves blocks as rigid bodies onto a
+    // shared shelf row) would have destroyed.
+    expect(layout.nodes.get("Sib")!.y).toBe(sp.y);
+    expect(layout.nodes.get("Nep")!.y).toBe(sp.y + SLOT.ROW_H);
+    expect(layout.nodes.get("GNep")!.y).toBe(sp.y + SLOT.ROW_H * 2);
+
+    // The free families DID trigger shelving (this fixture exists to
+    // force that) — otherwise the assertions above would be vacuous,
+    // true only because shelving never fired at all.
+    const freeY = layout.nodes.get("Y0P1")!.y;
+    const aspectWithoutShelfCheck = layout.bbox.w / layout.bbox.h;
+    expect(
+      aspectWithoutShelfCheck,
+      "free families were wrapped into shelves, not one wide strip"
+    ).toBeLessThan(20);
+
+    // The shelf's own starting row clears the main-tied block's true
+    // bottom (GNep, two rows below SP) rather than the pre-fix formula
+    // (mainMaxY from the ORIGINAL main layout only, i.e. SP's row),
+    // which would have put the first shelf row on top of GNep.
+    const gNepY = layout.nodes.get("GNep")!.y;
+    expect(freeY).toBeGreaterThan(gNepY);
+  });
+});
+
+// ── Pure search-helper units ─────────────────────────────────────────
+describe("findNearestFreeDx / RowOccupancy", () => {
+  test("returns the desired dx untouched when nothing is in the way", () => {
+    const occ = new RowOccupancy();
+    const localPos = new Map([["a", { x: 0, y: 0 }]]);
+    expect(findNearestFreeDx(localPos, 0, 500, occ)).toBe(500);
+  });
+
+  test("steps away in half-slot increments when the desired slot is occupied", () => {
+    const occ = new RowOccupancy();
+    occ.addCard(500, 0);
+    const localPos = new Map([["a", { x: 0, y: 0 }]]);
+    const found = findNearestFreeDx(localPos, 0, 500, occ)!;
+    expect(found).not.toBeNull();
+    // Whatever it found is a free slot at least SLOT_W from the
+    // occupied card, and a whole number of half-slot steps from dx0.
+    expect(Math.abs(found - 500)).toBeGreaterThanOrEqual(SLOT.SLOT_W);
+    expect((found - 500) % (SLOT.SLOT_W / 2)).toBe(0);
+    expect(occ.isFree(found, 0)).toBe(true);
+  });
+
+  test("right-first: a card centered on dx0 leaves +SLOT_W and -SLOT_W equally free, and +SLOT_W wins", () => {
+    const occ = new RowOccupancy();
+    occ.addCard(0, 0); // sits exactly at dx0, blocking every step closer than a full slot on both sides
+    const localPos = new Map([["a", { x: 0, y: 0 }]]);
+    const found = findNearestFreeDx(localPos, 0, 0, occ);
+    expect(found).toBe(SLOT.SLOT_W);
+  });
+
+  test("checks every member of the block, not just the one that requested the slot", () => {
+    const occ = new RowOccupancy();
+    // Occupies exactly where the SECOND member would land at dx0, even
+    // though the first member's own target row is entirely clear.
+    occ.addCard(0, SLOT.ROW_H);
+    const localPos = new Map([
+      ["a", { x: 0, y: 0 }],
+      ["b", { x: 0, y: SLOT.ROW_H }],
+    ]);
+    const found = findNearestFreeDx(localPos, 0, 0, occ)!;
+    expect(found).not.toBe(0);
+    expect(occ.isFree(found, 0)).toBe(true);
+    expect(occ.isFree(found, SLOT.ROW_H)).toBe(true);
+  });
+
+  test("gives up and returns null once the search radius is exhausted", () => {
+    const occ = new RowOccupancy();
+    // Pack the entire row solid across the whole search radius (and a
+    // margin beyond it) so every candidate dx collides.
+    const span = MAX_PACK_SEARCH_STEPS * (SLOT.SLOT_W / 2) + SLOT.SLOT_W * 4;
+    for (let x = -span; x <= span; x += SLOT.SLOT_W) occ.addCard(x, 0);
+    const localPos = new Map([["a", { x: 0, y: 0 }]]);
+    expect(findNearestFreeDx(localPos, 0, 0, occ)).toBeNull();
+  });
+
+  test("RowOccupancy.isFree mirrors resolveCollisions' exact non-overlap criterion", () => {
+    const occ = new RowOccupancy();
+    occ.addCard(0, 0);
+    // Exactly SLOT_W away is free (matches resolveCollisions' `cur.x <
+    // prev.x + SLOT_W` — equal is not a violation); anything closer is
+    // not.
+    expect(occ.isFree(SLOT.SLOT_W, 0)).toBe(true);
+    expect(occ.isFree(SLOT.SLOT_W - 1, 0)).toBe(false);
+    expect(occ.isFree(-SLOT.SLOT_W, 0)).toBe(true);
+    expect(occ.isFree(-SLOT.SLOT_W + 1, 0)).toBe(false);
+    // A different row is never blocked by this row's cards.
+    expect(occ.isFree(0, SLOT.ROW_H)).toBe(true);
   });
 });

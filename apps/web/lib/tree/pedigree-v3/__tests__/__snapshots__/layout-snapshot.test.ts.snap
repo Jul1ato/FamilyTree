@@ -265,14 +265,14 @@ metrics: {"bboxH":270,"bboxW":780,"cardCount":5,"deadSpace":{"maxRow":0,"total":
 
 exports[`layout snapshots (v4) > inLawFamily 1`] = `
 "F g=0 x=0 y=200
-Nep g=1 x=1170 y=400
+Nep g=1 x=520 y=400
 SP g=0 x=260 y=200
-SPP1 g=-1 x=1040 y=0
-SPP2 g=-1 x=1300 y=0
-Sib g=0 x=1170 y=200
+SPP1 g=-1 x=390 y=0
+SPP2 g=-1 x=650 y=0
+Sib g=0 x=520 y=200
 edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
-metrics: {"bboxH":470,"bboxW":1560,"cardCount":6,"deadSpace":{"maxRow":650,"total":650},"dropBendCount":0,"parentMisalignment":{"max":455,"mean":227.5,"offCenterCount":1,"unitCount":2},"totalBusLength":910}"
+metrics: {"bboxH":470,"bboxW":910,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":65,"offCenterCount":1,"unitCount":2},"totalBusLength":260}"
 `;
 
 exports[`layout snapshots (v4) > intermarriage 1`] = `
@@ -288,12 +288,12 @@ metrics: {"bboxH":470,"bboxW":520,"cardCount":4,"deadSpace":{"maxRow":0,"total":
 exports[`layout snapshots (v4) > marriageChain 1`] = `
 "M1 g=0 x=0 y=0
 M2 g=0 x=260 y=0
-M3 g=0 x=1040 y=0
-M4 g=0 x=1300 y=0
-M5 g=0 x=2340 y=0
-edges: bus=0 trunk=0 drop=0 drop-bend=0 couple=0 partner-thin=2 cross-gen=0 long-bus-curve=0
+M3 g=0 x=520 y=0
+M4 g=0 x=780 y=0
+M5 g=0 x=1040 y=0
+edges: bus=0 trunk=0 drop=0 drop-bend=0 couple=0 partner-thin=4 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
-metrics: {"bboxH":70,"bboxW":2600,"cardCount":5,"deadSpace":{"maxRow":1300,"total":1300},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":0},"totalBusLength":0}"
+metrics: {"bboxH":70,"bboxW":1300,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":0},"totalBusLength":0}"
 `;
 
 exports[`layout snapshots (v4) > nestedOddParityStrip 1`] = `
@@ -363,13 +363,13 @@ metrics: {"bboxH":470,"bboxW":780,"cardCount":6,"deadSpace":{"maxRow":0,"total":
 `;
 
 exports[`layout snapshots (v4) > splitParentsAcrossBlocks 1`] = `
-"C g=1 x=1040 y=200
+"C g=1 x=520 y=200
 F g=0 x=0 y=0
 S g=0 x=260 y=0
-T g=0 x=1040 y=0
+T g=0 x=520 y=0
 edges: bus=1 trunk=1 drop=1 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
-metrics: {"bboxH":270,"bboxW":1300,"cardCount":4,"deadSpace":{"maxRow":520,"total":520},"dropBendCount":0,"parentMisalignment":{"max":390,"mean":390,"offCenterCount":1,"unitCount":1},"totalBusLength":390}"
+metrics: {"bboxH":270,"bboxW":780,"cardCount":4,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":130,"offCenterCount":1,"unitCount":1},"totalBusLength":130}"
 `;
 
 exports[`layout snapshots (v4) > thirdMarriage 1`] = `
@@ -707,14 +707,14 @@ metrics: {"bboxH":270,"bboxW":780,"cardCount":5,"deadSpace":{"maxRow":0,"total":
 
 exports[`layout snapshots (v5) > inLawFamily 1`] = `
 "F g=0 x=0 y=200
-Nep g=1 x=1170 y=400
+Nep g=1 x=520 y=400
 SP g=0 x=260 y=200
-SPP1 g=-1 x=1040 y=0
-SPP2 g=-1 x=1300 y=0
-Sib g=0 x=1170 y=200
+SPP1 g=-1 x=390 y=0
+SPP2 g=-1 x=650 y=0
+Sib g=0 x=520 y=200
 edges: bus=1 trunk=2 drop=3 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
-metrics: {"bboxH":470,"bboxW":1560,"cardCount":6,"deadSpace":{"maxRow":650,"total":650},"dropBendCount":0,"parentMisalignment":{"max":455,"mean":227.5,"offCenterCount":1,"unitCount":2},"totalBusLength":910}"
+metrics: {"bboxH":470,"bboxW":910,"cardCount":6,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":65,"offCenterCount":1,"unitCount":2},"totalBusLength":260}"
 `;
 
 exports[`layout snapshots (v5) > intermarriage 1`] = `
@@ -730,12 +730,12 @@ metrics: {"bboxH":470,"bboxW":520,"cardCount":4,"deadSpace":{"maxRow":0,"total":
 exports[`layout snapshots (v5) > marriageChain 1`] = `
 "M1 g=0 x=0 y=0
 M2 g=0 x=260 y=0
-M3 g=0 x=1040 y=0
-M4 g=0 x=1300 y=0
-M5 g=0 x=2340 y=0
-edges: bus=0 trunk=0 drop=0 drop-bend=0 couple=0 partner-thin=2 cross-gen=0 long-bus-curve=0
+M3 g=0 x=520 y=0
+M4 g=0 x=780 y=0
+M5 g=0 x=1040 y=0
+edges: bus=0 trunk=0 drop=0 drop-bend=0 couple=0 partner-thin=4 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
-metrics: {"bboxH":70,"bboxW":2600,"cardCount":5,"deadSpace":{"maxRow":1300,"total":1300},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":0},"totalBusLength":0}"
+metrics: {"bboxH":70,"bboxW":1300,"cardCount":5,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":0,"mean":0,"offCenterCount":0,"unitCount":0},"totalBusLength":0}"
 `;
 
 exports[`layout snapshots (v5) > nestedOddParityStrip 1`] = `
@@ -805,13 +805,13 @@ metrics: {"bboxH":470,"bboxW":780,"cardCount":6,"deadSpace":{"maxRow":0,"total":
 `;
 
 exports[`layout snapshots (v5) > splitParentsAcrossBlocks 1`] = `
-"C g=1 x=1040 y=200
+"C g=1 x=520 y=200
 F g=0 x=0 y=0
 S g=0 x=260 y=0
-T g=0 x=1040 y=0
+T g=0 x=520 y=0
 edges: bus=1 trunk=1 drop=1 drop-bend=0 couple=1 partner-thin=1 cross-gen=0 long-bus-curve=0
 lint: broken=0 overlaps=0 busCollisions=0
-metrics: {"bboxH":270,"bboxW":1300,"cardCount":4,"deadSpace":{"maxRow":520,"total":520},"dropBendCount":0,"parentMisalignment":{"max":390,"mean":390,"offCenterCount":1,"unitCount":1},"totalBusLength":390}"
+metrics: {"bboxH":270,"bboxW":780,"cardCount":4,"deadSpace":{"maxRow":0,"total":0},"dropBendCount":0,"parentMisalignment":{"max":130,"mean":130,"offCenterCount":1,"unitCount":1},"totalBusLength":130}"
 `;
 
 exports[`layout snapshots (v5) > thirdMarriage 1`] = `

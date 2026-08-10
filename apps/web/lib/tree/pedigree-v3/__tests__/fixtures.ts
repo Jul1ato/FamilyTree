@@ -1027,6 +1027,80 @@ export function manyDisconnectedFamilies(): {
   };
 }
 
+// `inLawFamily`'s shape (an in-law block that attaches to the main cone,
+// extending two rows below SP's own row via Sib's child) PLUS enough
+// free-standing families to push the strip past the shelving trigger
+// (`SHELF_MIN_W`/`SHELF_TRIGGER_ASPECT` in component-packing.ts). Exists
+// to prove two things at once: that a main-tied block is never swept
+// onto a shelf just because OTHER, unrelated blocks needed one, and that
+// the shelf's own vertical starting point clears a main-tied block that
+// legitimately extends below the main layout's original bottom row.
+export function inLawBesideManyFreeFamilies(): {
+  indexes: TreeIndexes;
+  focal: string;
+  inLawIds: string[];
+  familyCount: number;
+} {
+  const b = builder()
+    .add("F").add("SP")
+    .partner("F", "SP")
+    .add("SPP1").add("SPP2")
+    .partner("SPP1", "SPP2")
+    .parent("SP", "SPP1").parent("SP", "SPP2")
+    .add("Sib")
+    .parent("Sib", "SPP1").parent("Sib", "SPP2")
+    .add("Nep")
+    .parent("Nep", "Sib")
+    .add("GNep")
+    .parent("GNep", "Nep");
+  const familyCount = 24;
+  for (let i = 0; i < familyCount; i++) {
+    const p1 = `Y${i}P1`;
+    const p2 = `Y${i}P2`;
+    const c1 = `Y${i}C1`;
+    const c2 = `Y${i}C2`;
+    b.add(p1).add(p2).add(c1).add(c2)
+      .partner(p1, p2)
+      .parent(c1, p1).parent(c1, p2)
+      .parent(c2, p1).parent(c2, p2);
+  }
+  return {
+    indexes: b.build(),
+    focal: "F",
+    inLawIds: ["SPP1", "SPP2", "Sib", "Nep", "GNep"],
+    familyCount,
+  };
+}
+
+// Two siblings, each married to a spouse whose OWN parents are leftover.
+// The focal's two children sit adjacent in the main layout, so their
+// spouses do too — which means the two in-law-parent blocks both want
+// the same neighbourhood on the row above (one block's desired slot,
+// computed from its spouse's x, lands inside or next to the other
+// block's cards). Exists to exercise the occupied-desired-slot path in
+// `findNearestFreeDx`: the second block committed must search off its
+// naive target rather than either overlapping the first or giving up
+// and jumping to the far strip.
+export function twoInLawBlocksAdjacentSpouses(): {
+  indexes: TreeIndexes;
+  focal: string;
+} {
+  const ix = builder()
+    .add("Foc").add("C1").add("C2")
+    .parent("C1", "Foc").parent("C2", "Foc")
+    .add("SP1").add("SP2")
+    .partner("C1", "SP1")
+    .partner("C2", "SP2")
+    .add("SPP1A").add("SPP1B")
+    .partner("SPP1A", "SPP1B")
+    .parent("SP1", "SPP1A").parent("SP1", "SPP1B")
+    .add("SPP2A").add("SPP2B")
+    .partner("SPP2A", "SPP2B")
+    .parent("SP2", "SPP2A").parent("SP2", "SPP2B")
+    .build();
+  return { indexes: ix, focal: "Foc" };
+}
+
 // ── Scale fixture with leftover ──────────────────────────────────────
 // `largeSyntheticTree` plus everything the classifier cannot reach, in
 // the proportions a real import produces: one unrelated clan, in-law
