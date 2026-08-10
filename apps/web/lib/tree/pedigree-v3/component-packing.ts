@@ -51,13 +51,6 @@ export const COMPONENT_GAP_X = SLOT.SLOT_W * 3;
 // followed by 780 px of nothing looks like a rendering failure.
 const SINGLE_CARD_GAP_X = SLOT.SLOT_W;
 
-// Defensive only. Termination is proven below (each pass places at
-// least the component's anchor, so the remainder strictly shrinks), but
-// an unbounded `while` over graph data we do not control is not
-// something to ship on faith. Anything still queued at the cap is
-// diverted to the singleton grid, so nobody is dropped either way.
-const MAX_PASSES = 1000;
-
 // Fed to `routeEdges` as `maxCoupleSpanX` when this pass placed
 // anything. See the header comment in edge-routing.ts: a couple whose
 // two halves land in different blocks would otherwise draw a horizontal
@@ -342,6 +335,22 @@ export function placeLeftoverComponents(
   if (leftover.length === 0) return EMPTY_RESULT;
   leftover.sort();
 
+  // Defensive only. Termination is proven below (each pass places at
+  // least the component's anchor, so the remainder strictly shrinks) —
+  // `leftover.length` passes is therefore the exact worst case, one
+  // component per pass. This used to be a flat 1000, which reads as
+  // generous until you measure a real tree: the production graph (13k
+  // people, everyone-mode) needs 1,167 passes, and since components are
+  // processed largest-first, the ~294 people still queued at pass 1000
+  // are exactly the small couples and singletons that were silently
+  // diverted to the "no relations" grid, unconnected, despite having
+  // real partners/parents elsewhere in the layout. Deriving the cap from
+  // the input makes it a true never-fires backstop against a future
+  // placer regression, which is what it always claimed to be. Anything
+  // still queued when it does fire is diverted to the singleton grid, so
+  // nobody is dropped either way.
+  const maxPasses = leftover.length;
+
   // The main layout's occupied band. Captured ONCE, before anything is
   // packed, so it stays a stable reference: blocks that attach to the
   // main cone may legitimately extend above mainMinY, and the trailing
@@ -540,8 +549,8 @@ export function placeLeftoverComponents(
   };
 
   while (stack.length > 0) {
-    if (passes >= MAX_PASSES) {
-      // Cannot happen with the termination argument below, but if it
+    if (passes >= maxPasses) {
+      // Cannot happen with the termination argument above, but if it
       // ever did, divert rather than drop: every person still queued
       // gets a card in the grid.
       for (const comp of stack) {

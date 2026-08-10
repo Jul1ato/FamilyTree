@@ -22,6 +22,7 @@ import {
   eightFamiliesOneGen,
   inLawFamily,
   inLawBesideManyFreeFamilies,
+  manyDisconnectedCouplesPastPassCap,
   marriageChain,
   splitParentsAcrossBlocks,
   twoInLawBlocksAdjacentSpouses,
@@ -326,6 +327,62 @@ test("blocks are separated by at least one slot", () => {
         ).toBeGreaterThanOrEqual(SLOT.SLOT_W);
       }
     }
+  }
+});
+
+// ── Pass cap ─────────────────────────────────────────────────────────
+// Regression for the bug in the "everyone" screenshot: a flat
+// `MAX_PASSES = 1000` diverted every component still queued past pass
+// 1000 into the "no relations" grid, unconnected — and since components
+// are processed largest-first, that was always the small couples at the
+// end of the queue, not people who actually had no relations. The cap
+// must scale with the input (see the comment above `maxPasses` in
+// component-packing.ts) so a tree this size — real trees are bigger —
+// still resolves every component through the normal adjacency/strip
+// path.
+test("a leftover queue past the old flat pass cap still connects everyone", () => {
+  const fx = manyDisconnectedCouplesPastPassCap();
+  const allowed = new Set(fx.indexes.personById.keys());
+  const gen = assignGenerations(fx.indexes, allowed, fx.focal);
+  const { roles } = classifyLineage(fx.indexes, fx.focal, allowed);
+  const positions = placeV5(fx.indexes, allowed, gen, roles, fx.focal);
+  const result = placeLeftoverComponents(fx.indexes, allowed, gen, positions, "v5");
+
+  // Proves the fixture actually crosses the old cap — guards against the
+  // fixture silently shrinking below the regression threshold.
+  expect(result.passes).toBeGreaterThan(1000);
+
+  // The regression assertion: nobody with a real partner ends up in the
+  // relation-less grid just because the queue was long.
+  expect(result.gridCount).toBe(0);
+  expect(result.componentCount).toBe(fx.coupleCount);
+
+  // Completeness: every person placed, with no overlaps.
+  expect(positions.size).toBe(fx.personCount);
+  const byRow = new Map<number, number[]>();
+  for (const p of positions.values()) {
+    const arr = byRow.get(p.y);
+    if (arr) arr.push(p.x);
+    else byRow.set(p.y, [p.x]);
+  }
+  for (const [y, xs] of byRow) {
+    xs.sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i++) {
+      expect(
+        xs[i] - xs[i - 1],
+        `row ${y} has cards ${xs[i - 1]} and ${xs[i]} closer than a slot`
+      ).toBeGreaterThanOrEqual(SLOT.SLOT_W);
+    }
+  }
+
+  // Every couple stayed adjacent — same row, one slot apart.
+  for (let i = 0; i < fx.coupleCount; i++) {
+    const a = positions.get(`Y${i}A`)!;
+    const b = positions.get(`Y${i}B`)!;
+    expect(a.y, `Y${i}: partners on different rows`).toBe(b.y);
+    expect(Math.abs(a.x - b.x), `Y${i}: partners not adjacent`).toBe(
+      SLOT.SLOT_W
+    );
   }
 });
 
