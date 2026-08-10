@@ -68,10 +68,10 @@ export function ShareDialog({
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className="w-full max-w-lg rounded bg-white p-4 text-sm shadow-xl"
+            className="flex max-h-[90vh] w-full max-w-lg flex-col rounded bg-white text-sm shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between">
+            <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-4 py-3">
               <div id={titleId} className="text-base font-semibold">
                 {t("shareDialogTitle")}
               </div>
@@ -84,25 +84,27 @@ export function ShareDialog({
               </button>
             </div>
 
-            <ShareAccessCard
-              treeId={treeId}
-              actorRole={memberRole}
-              linkPane={
-                <BranchShareForm
-                  treeId={treeId}
-                  persons={persons}
-                  indexes={indexes}
-                  initialRootId={currentFocusId}
-                  initialMode={currentMode}
-                  initialGensUp={currentGensUp}
-                  initialGensDown={currentGensDown}
-                  onPreviewBranch={(rootId, depth, mode) => {
-                    setOpen(false);
-                    onPreviewBranch(rootId, depth, mode);
-                  }}
-                />
-              }
-            />
+            <div className="overflow-y-auto p-4">
+              <ShareAccessCard
+                treeId={treeId}
+                actorRole={memberRole}
+                linkPane={
+                  <BranchShareForm
+                    treeId={treeId}
+                    persons={persons}
+                    indexes={indexes}
+                    initialRootId={currentFocusId}
+                    initialMode={currentMode}
+                    initialGensUp={currentGensUp}
+                    initialGensDown={currentGensDown}
+                    onPreviewBranch={(rootId, depth, mode) => {
+                      setOpen(false);
+                      onPreviewBranch(rootId, depth, mode);
+                    }}
+                  />
+                }
+              />
+            </div>
           </div>
         </div>
       ) : null}
