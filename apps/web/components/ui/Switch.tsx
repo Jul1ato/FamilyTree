@@ -24,12 +24,14 @@ export function Switch({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-        checked ? "bg-blue-600" : "bg-neutral-300"
+      className={`relative h-5 w-9 shrink-0 rounded-full shadow-inner ring-1 ring-inset transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2 ${
+        checked
+          ? "bg-neutral-900 ring-neutral-900"
+          : "bg-neutral-200 ring-neutral-200 hover:bg-neutral-300 hover:ring-neutral-300"
       } ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
     >
       <span
-        className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+        className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow ring-1 ring-black/5 transition-transform ${
           checked ? "translate-x-[18px]" : "translate-x-0.5"
         }`}
       />
