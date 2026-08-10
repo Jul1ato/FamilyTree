@@ -1,5 +1,6 @@
 import type { TreeIndexes } from "../indexes";
 import { assignGenerations } from "./layering";
+export { assignGenerations };
 import { classifyLineage } from "./lineage-roles";
 import { placeV4 } from "./placement-v4";
 import { placeV5 } from "./placement-v5";

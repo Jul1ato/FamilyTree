@@ -226,6 +226,11 @@ interface Props {
   // server side to talk to. ReadView and RelationsSection work from the
   // payload alone and stay.
   restricted?: boolean;
+  // Set alongside `restricted` when the drawer is open on a share link
+  // whose creator turned notes on. Redirects the lazy details fetch to
+  // the session-less share route instead of the member one, scoped to
+  // that one share's code.
+  shareContext?: { code: string; showNotes: boolean };
   onFocus: (id: string) => void;
   onClose: () => void;
   onPatchPerson: (updated: TreePerson) => void;
@@ -251,6 +256,7 @@ function PersonDrawerImpl({
   indexes,
   canManagePrivacy,
   restricted = false,
+  shareContext,
   onFocus,
   onClose,
   onPatchPerson,
@@ -325,13 +331,17 @@ function PersonDrawerImpl({
   // Patches the result into the parent's payload so later drawer opens
   // on the same person hit the cache.
   const personId = person?.id;
-  const needsDetails = person !== null && person.notes === null && !restricted;
+  const needsDetails =
+    person !== null && person.notes === null && (!restricted || !!shareContext?.showNotes);
   useEffect(() => {
     if (!personId || !needsDetails) return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/persons/${personId}`, { cache: "no-store" });
+        const url = shareContext
+          ? `/api/share/${shareContext.code}/person/${personId}`
+          : `/api/persons/${personId}`;
+        const res = await fetch(url, { cache: "no-store" });
         if (cancelled || !res.ok) return;
         const body = (await res.json()) as {
           notes: string | null;
@@ -353,7 +363,7 @@ function PersonDrawerImpl({
     return () => {
       cancelled = true;
     };
-  }, [personId, needsDetails, person, onPatchPerson]);
+  }, [personId, needsDetails, person, onPatchPerson, shareContext]);
 
   if (!person) return null;
 

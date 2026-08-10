@@ -175,6 +175,52 @@ describe("BranchShareForm print-limit note", () => {
   });
 });
 
+describe("BranchShareForm scope switch", () => {
+  // parent -> root -> child1, child2 ; child1 -> grandchild1. "branch"
+  // (root's descendants) and "extended" (root's whole blood component)
+  // disagree about whether "parent" belongs, which is exactly the case
+  // the scope picker exists to let someone choose.
+  function familyWithAncestor() {
+    const persons = [
+      person("parent", "Parent Person"),
+      person("root", "Root Person"),
+      person("child1", "Child One"),
+      person("child2", "Child Two"),
+      person("grandchild1", "Grandchild One"),
+    ];
+    const indexes = indexesFrom(persons, [
+      ["parent", "root"],
+      ["root", "child1"],
+      ["root", "child2"],
+      ["child1", "grandchild1"],
+    ]);
+    return { persons, indexes };
+  }
+
+  it("recomputes the preview when the scope changes from branch to extended", async () => {
+    const { BranchShareForm } = await import("@/components/share/BranchShareForm");
+    const { persons, indexes } = familyWithAncestor();
+    render(
+      <BranchShareForm treeId="t1" persons={persons} indexes={indexes} initialRootId="root" />
+    );
+
+    // branch (default): root's descendants only — parent excluded.
+    expect(document.body.textContent).toContain(
+      'printSummary:{"persons":4,"generations":3}'
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "toolbarViewLabel" }));
+    fireEvent.mouseDown(screen.getByText("toolbarViewExtended"));
+
+    // extended: the whole blood component — parent now included.
+    await waitFor(() =>
+      expect(document.body.textContent).toContain(
+        'printSummary:{"persons":5,"generations":4}'
+      )
+    );
+  });
+});
+
 describe("BranchShareForm create flow", () => {
   it("shows the URL on success", async () => {
     createBranchShare.mockResolvedValue({
@@ -185,7 +231,11 @@ describe("BranchShareForm create flow", () => {
         url: "https://example.com/share/abc",
         rootPersonId: "root",
         rootName: "Root Person",
+        mode: "branch",
+        gensUp: 6,
         gensDown: 1,
+        showNotes: false,
+        showPhotos: true,
         createdAt: "2026-01-01T00:00:00Z",
       },
     });
@@ -205,7 +255,14 @@ describe("BranchShareForm create flow", () => {
     await waitFor(() =>
       expect(screen.getByDisplayValue("https://example.com/share/abc")).toBeTruthy()
     );
-    expect(createBranchShare).toHaveBeenCalledWith("t1", "root", 1);
+    expect(createBranchShare).toHaveBeenCalledWith("t1", {
+      rootPersonId: "root",
+      mode: "branch",
+      gensUp: 6,
+      gensDown: 1,
+      showNotes: false,
+      showPhotos: true,
+    });
   });
 
   it("renders a re-verify link when the server demands a 2FA step-up", async () => {

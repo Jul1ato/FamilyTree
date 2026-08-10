@@ -1,16 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/lib/i18n/context";
 import { buildIndexes } from "@/lib/tree/indexes";
 import type { TreePayload } from "@/lib/tree/types";
 import { BranchShareForm } from "@/components/share/BranchShareForm";
 
-// Collapsed by default: expanding is what pays for the payload fetch, so
-// a visit to this page that never touches branch links stays cheap. Once
-// expanded it's full parity with the in-viewer form — root picker, depth,
-// live preview, too-large guard — because minting a link should not
-// require going back into the tree first.
+// The members page's view-link pane: unlike the tree viewer, this page
+// has no payload in memory, so mounting the form means fetching one
+// first. Loads on mount rather than behind its own button — it only
+// mounts at all once ShareAccessCard's "Link (no account)" tab is
+// selected, which is already the user's one click of intent.
 export function BranchShareCreate({
   treeId,
   showManageLink = true,
@@ -19,12 +19,13 @@ export function BranchShareCreate({
   showManageLink?: boolean;
 }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
   const [payload, setPayload] = useState<TreePayload | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const indexes = useMemo(() => (payload ? buildIndexes(payload) : null), [payload]);
 
+  // The retry button's own handler — an event handler, not an effect, so
+  // resetting loading/failed synchronously here is unremarkable.
   async function load() {
     setLoading(true);
     setFailed(false);
@@ -45,42 +46,58 @@ export function BranchShareCreate({
     }
   }
 
-  if (!open) {
+  // The mount fetch is its own copy rather than a call to load(): state
+  // already starts as {loading:true, failed:false}, so nothing needs
+  // resetting before the first await — which keeps every setState call
+  // here downstream of the fetch, not synchronous within the effect.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/trees/${treeId}/payload?since=`, {
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          setFailed(true);
+          return;
+        }
+        const body = (await res.json()) as { payload: TreePayload };
+        if (cancelled) return;
+        setPayload(body.payload);
+      } catch {
+        if (!cancelled) setFailed(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [treeId]);
+
+  if (loading) {
+    return <p className="text-[13px] text-neutral-500">{t("shareBranchPersonsLoading")}</p>;
+  }
+  if (failed) {
     return (
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(true);
-          void load();
-        }}
-        className="mt-3 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-[13px] text-neutral-700 transition-colors hover:border-neutral-400 hover:bg-neutral-50"
-      >
-        {t("shareBranchButton")}
-      </button>
+      <div className="text-[13px] text-red-700">
+        {t("shareBranchPersonsLoadFailed")}{" "}
+        <button type="button" onClick={() => void load()} className="underline">
+          {t("shareBranchButton")}
+        </button>
+      </div>
     );
   }
+  if (!payload || !indexes) return null;
 
   return (
-    <div className="mt-3 rounded border border-neutral-200 bg-white p-3">
-      {loading ? (
-        <p className="text-[13px] text-neutral-500">{t("shareBranchPersonsLoading")}</p>
-      ) : failed ? (
-        <div className="text-[13px] text-red-700">
-          {t("shareBranchPersonsLoadFailed")}{" "}
-          <button type="button" onClick={() => void load()} className="underline">
-            {t("shareBranchButton")}
-          </button>
-        </div>
-      ) : payload && indexes ? (
-        <BranchShareForm
-          treeId={treeId}
-          persons={payload.persons}
-          indexes={indexes}
-          initialRootId={null}
-          initialGensDown={6}
-          showManageLink={showManageLink}
-        />
-      ) : null}
-    </div>
+    <BranchShareForm
+      treeId={treeId}
+      persons={payload.persons}
+      indexes={indexes}
+      initialRootId={null}
+      showManageLink={showManageLink}
+    />
   );
 }

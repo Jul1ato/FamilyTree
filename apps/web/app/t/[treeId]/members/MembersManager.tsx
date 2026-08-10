@@ -14,7 +14,9 @@ import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { PremiumSelect } from "@/components/ui/PremiumSelect";
 import { Toast } from "@/components/ui/Toast";
 import { LeaveTreeButton } from "../LeaveTreeButton";
-import { InviteCreateCard, roleOptions } from "@/components/members/InviteCreateCard";
+import { roleOptions } from "@/components/members/InviteCreateCard";
+import { ShareAccessCard } from "@/components/share/ShareAccessCard";
+import { BranchShareCreate } from "./BranchShareCreate";
 import { MfaReverifyLink } from "@/components/MfaReverifyLink";
 import { BranchShares, type BranchShareDisplay } from "./BranchShares";
 
@@ -308,7 +310,12 @@ export function MembersManager({
           order someone would reach for them. */}
       <h2 className="text-lg font-semibold text-neutral-900">{t("sharingGroupTitle")}</h2>
 
-      <InviteCreateCard treeId={treeId} actorRole={currentUserRole} onCreated={onInviteCreated} />
+      <ShareAccessCard
+        treeId={treeId}
+        actorRole={currentUserRole}
+        onInviteCreated={onInviteCreated}
+        linkPane={<BranchShareCreate treeId={treeId} showManageLink={false} />}
+      />
 
       {/* All invites with status */}
       <section className="rounded border border-neutral-200 bg-white">

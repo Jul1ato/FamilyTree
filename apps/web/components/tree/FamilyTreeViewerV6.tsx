@@ -434,11 +434,19 @@ interface FamilyTreeViewerV6Props {
   // IndexedDB cache, whose key would otherwise collide with a member's
   // own cached copy of the same tree), focus URLs are rooted at
   // /share/{code} instead of /t/{treeId}/tree-v6, and the view opens on
-  // the shared branch at the depth the link was minted with. Nothing
+  // the scope the link was minted with — whichever of the five filter
+  // modes the creator chose, not always "branch" anymore. Nothing
   // downstream needs to know share mode exists beyond reading this prop
   // — canManagePrivacy/canEdit are already false for an anonymous
   // visitor, so every write path and privacy control is already off.
-  share?: { code: string; rootPersonId: string; gensDown: number };
+  share?: {
+    code: string;
+    rootPersonId: string;
+    mode: FilterMode;
+    gensUp: number;
+    gensDown: number;
+    showNotes: boolean;
+  };
 }
 
 // Hoisted so React doesn't see a fresh object reference per render
@@ -620,11 +628,15 @@ export function FamilyTreeViewerV6({
   const [mode, setMode] = useState<FilterMode>(() => {
     const v = searchParams?.get("view");
     if (isFilterMode(v)) return v;
-    return share ? "branch" : "production";
+    return share ? share.mode : "production";
   });
-  const [gensUp, setGensUp] = useState<number>(() =>
-    clampGens(searchParams?.get("gensUp"), GENS_UP_MIN, GENS_UP_MAX, DEFAULT_GENS_UP)
-  );
+  const [gensUp, setGensUp] = useState<number>(() => {
+    const v = searchParams?.get("gensUp");
+    if (v != null) return clampGens(v, GENS_UP_MIN, GENS_UP_MAX, DEFAULT_GENS_UP);
+    return share
+      ? clampGens(String(share.gensUp), GENS_UP_MIN, GENS_UP_MAX, DEFAULT_GENS_UP)
+      : DEFAULT_GENS_UP;
+  });
   const [gensDown, setGensDown] = useState<number>(() => {
     const v = searchParams?.get("gensDown");
     if (v != null) return clampGens(v, GENS_DOWN_MIN, GENS_DOWN_MAX, DEFAULT_GENS_DOWN);
@@ -644,13 +656,13 @@ export function FamilyTreeViewerV6({
       if (isDefault) url.searchParams.delete(k);
       else url.searchParams.set(k, v);
     };
-    set("view", mode, mode === "production");
+    set("view", mode, mode === (share?.mode ?? "production"));
     set("gensUp", String(gensUp), gensUp === DEFAULT_GENS_UP);
     set("gensDown", String(gensDown), gensDown === DEFAULT_GENS_DOWN);
     if (url.href !== window.location.href) {
       window.history.replaceState(null, "", url);
     }
-  }, [mode, gensUp, gensDown]);
+  }, [mode, gensUp, gensDown, share?.mode]);
   // Owner/admin-only "show hidden" toggle — mirrors the framework
   // viewer. When on, the loader re-fetches with includeHidden=1 so
   // hidden persons reappear (rendered at 0.45 opacity by the card).
@@ -2814,6 +2826,22 @@ export function FamilyTreeViewerV6({
   }, [diag, layoutState, viewVer, visibleRect, canvasMode, base]);
 
   if (error) {
+    if (share) {
+      // A session-less visitor has no "last save" to reassure them
+      // about — treeErrorBody's wording is meaningless here. The 404
+      // case (root gone, link revoked mid-session) gets the same
+      // friendly copy the share pages themselves show; anything else
+      // (a network hiccup, a rate limit) gets a generic apology with no
+      // technical message, since there is no support relationship on
+      // the other end of an anonymous link to hand a stack trace to.
+      const isGone = error === "payload fetch 404";
+      return (
+        <div className="p-4 text-sm text-neutral-600">
+          <p className="font-medium text-neutral-900">{t("shareGoneTitle")}</p>
+          <p className="mt-1">{isGone ? t("shareGoneBody") : t("shareErrorBody")}</p>
+        </div>
+      );
+    }
     return (
       <div className="p-4 text-sm text-red-600">
         <p className="font-medium">{t("treeErrorTitle")}</p>
@@ -3089,10 +3117,11 @@ export function FamilyTreeViewerV6({
                 indexes={base.indexes}
                 currentFocusId={currentFocusId}
                 currentMode={mode}
+                currentGensUp={gensUp}
                 currentGensDown={gensDown}
                 memberRole={memberRole}
-                onPreviewBranch={(rootId, depth) => {
-                  setMode("branch");
+                onPreviewBranch={(rootId, depth, previewMode) => {
+                  setMode(previewMode ?? "branch");
                   setGensDown(depth);
                   if (rootId !== currentFocusId) navigateToFocus(rootId);
                 }}
@@ -3557,6 +3586,7 @@ export function FamilyTreeViewerV6({
           indexes={base.indexes}
           canManagePrivacy={canManagePrivacy}
           restricted={!!share}
+          shareContext={share ? { code: share.code, showNotes: share.showNotes } : undefined}
           onFocus={navigateToFocus}
           onClose={closeDrawer}
           onPatchPerson={patchPerson}

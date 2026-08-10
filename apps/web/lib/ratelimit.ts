@@ -203,6 +203,18 @@ export const medicalDocOpenRateLimit = makeLimiter("meddoc-open", 30, 60);
 // sweep of share codes rather than to police a normal visit.
 export const sharePayloadRateLimit = makeLimiter("share-payload", 30, 60);
 
+// Session-less branch-share person details (notes). Same per-IP shape as
+// the payload limiter and roughly the same cost class — one request is
+// one RPC-free select — so it gets the same order-of-magnitude bucket.
+export const sharePersonRateLimit = makeLimiter("share-person", 60, 60);
+
+// Emailing a minted share/invite link. Separate from inviteRateLimit
+// (which guards minting): a manager can mint several links in a sitting
+// without wanting to email all of them, and an outbound send is a
+// distinct cost (a Resend call, a recipient's inbox) from a database
+// insert. Keyed by userId — only signed-in managers reach this path.
+export const shareEmailRateLimit = makeLimiter("share-email", 10, 60 * 60);
+
 // Two-factor. Verification is the brute-forceable one — a 6-digit TOTP
 // code is a million guesses — so it gets a tight per-minute bucket.
 //

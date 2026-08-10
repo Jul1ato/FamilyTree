@@ -58,7 +58,9 @@ describe("InviteCreateCard create flow", () => {
     fireEvent.click(screen.getByText("createLink"));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
-    expect(createInvite).toHaveBeenCalledWith("t1", "viewer", undefined);
+    // No email typed — sendByEmail is forced off regardless of the
+    // (disabled) checkbox's own checked state.
+    expect(createInvite).toHaveBeenCalledWith("t1", "viewer", undefined, false);
     expect(onCreated).toHaveBeenCalledWith({
       id: "i1",
       code: "abc123",
@@ -66,6 +68,52 @@ describe("InviteCreateCard create flow", () => {
       role: "viewer",
       expiresAt: "2026-08-12T00:00:00Z",
     });
+    expect(document.body.textContent).toContain("https://example.com/invite/abc123");
+  });
+
+  it("passes sendByEmail once an address is typed, and reports a successful send", async () => {
+    createInvite.mockResolvedValue({
+      ok: true,
+      id: "i1",
+      code: "abc123",
+      url: "https://example.com/invite/abc123",
+      role: "viewer",
+      expiresAt: "2026-08-12T00:00:00Z",
+      emailSent: true,
+    });
+    const { InviteCreateCard } = await import("@/components/members/InviteCreateCard");
+    render(<InviteCreateCard treeId="t1" actorRole="owner" />);
+
+    fireEvent.change(screen.getByPlaceholderText("inviteEmailPlaceholder"), {
+      target: { value: "cousin@example.test" },
+    });
+    fireEvent.click(screen.getByText("createLink"));
+
+    await waitFor(() =>
+      expect(createInvite).toHaveBeenCalledWith("t1", "viewer", "cousin@example.test", true)
+    );
+    await waitFor(() => expect(document.body.textContent).toContain("shareEmailSentOk"));
+  });
+
+  it("surfaces a failed send without hiding the copyable link", async () => {
+    createInvite.mockResolvedValue({
+      ok: true,
+      id: "i1",
+      code: "abc123",
+      url: "https://example.com/invite/abc123",
+      role: "viewer",
+      expiresAt: "2026-08-12T00:00:00Z",
+      emailSent: false,
+    });
+    const { InviteCreateCard } = await import("@/components/members/InviteCreateCard");
+    render(<InviteCreateCard treeId="t1" actorRole="owner" />);
+
+    fireEvent.change(screen.getByPlaceholderText("inviteEmailPlaceholder"), {
+      target: { value: "cousin@example.test" },
+    });
+    fireEvent.click(screen.getByText("createLink"));
+
+    await waitFor(() => expect(document.body.textContent).toContain("shareEmailFailed"));
     expect(document.body.textContent).toContain("https://example.com/invite/abc123");
   });
 

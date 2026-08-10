@@ -43,7 +43,9 @@ export function InviteCreateCard({
   const [pending, startTransition] = useTransition();
   const [role, setRole] = useState<InviteRole>("viewer");
   const [inviteEmail, setInviteEmail] = useState("");
+  const [sendByEmail, setSendByEmail] = useState(true);
   const [justCreated, setJustCreated] = useState<{ code: string; url: string } | null>(null);
+  const [emailResult, setEmailResult] = useState<"ok" | "failed" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reverifyTo, setReverifyTo] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -52,12 +54,20 @@ export function InviteCreateCard({
   const inviteRoleOptions =
     actorRole === "owner" ? options : options.filter((o) => o.value !== "admin");
   const inviteRole = inviteRoleOptions.some((o) => o.value === role) ? role : "viewer";
+  const emailFilled = inviteEmail.trim().length > 0;
 
   function makeInvite() {
     setError(null);
     setReverifyTo(null);
+    setEmailResult(null);
     startTransition(async () => {
-      const result = await createInvite(treeId, inviteRole, inviteEmail.trim() || undefined);
+      const trimmedEmail = inviteEmail.trim() || undefined;
+      const result = await createInvite(
+        treeId,
+        inviteRole,
+        trimmedEmail,
+        emailFilled && sendByEmail
+      );
       if (!result.ok) {
         setError(result.message);
         setReverifyTo(result.redirectTo ?? null);
@@ -65,6 +75,9 @@ export function InviteCreateCard({
       }
       setInviteEmail("");
       setJustCreated({ code: result.code, url: result.url });
+      if (emailFilled && sendByEmail) {
+        setEmailResult(result.emailSent ? "ok" : "failed");
+      }
       onCreated?.({
         id: result.id,
         code: result.code,
@@ -76,7 +89,7 @@ export function InviteCreateCard({
   }
 
   return (
-    <section className="rounded border border-neutral-200 bg-white p-4">
+    <div>
       <h3 className="mb-3 text-sm font-semibold">{t("createInviteLink")}</h3>
       <div className="flex items-end gap-2">
         <div className="flex-1">
@@ -108,6 +121,16 @@ export function InviteCreateCard({
           className="w-full rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-neutral-600"
         />
         <p className="mt-1 text-xs text-neutral-500">{t("inviteEmailHint")}</p>
+        <label className="mt-1.5 flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={sendByEmail}
+            disabled={!emailFilled}
+            onChange={(e) => setSendByEmail(e.target.checked)}
+            className="h-3.5 w-3.5 accent-blue-600 disabled:opacity-50"
+          />
+          <span className="text-xs text-neutral-600">{t("inviteSendByEmailLabel")}</span>
+        </label>
       </div>
 
       {justCreated ? (
@@ -129,6 +152,11 @@ export function InviteCreateCard({
               {copied ? t("copied") : t("copy")}
             </button>
           </div>
+          {emailResult === "ok" ? (
+            <p className="mt-1.5 text-[11px] text-green-800">{t("shareEmailSentOk")}</p>
+          ) : emailResult === "failed" ? (
+            <p className="mt-1.5 text-[11px] text-amber-800">{t("shareEmailFailed")}</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -143,6 +171,6 @@ export function InviteCreateCard({
           ) : null}
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }

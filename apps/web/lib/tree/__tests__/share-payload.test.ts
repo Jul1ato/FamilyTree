@@ -1,12 +1,13 @@
 import { test, expect } from "vitest";
-import { restrictPayloadToBranch } from "../share-payload";
+import { restrictPayloadToShare } from "../share-payload";
 import type { TreePayload, TreePerson, TreeRelation } from "../types";
 
-// Same shape as pedigree-v3's branch-filter fixture: R is the branch
-// root, married to P1. GP1/GP2 are R's parents (up — must not leak),
-// SIB is R's sibling (sideways), C1/C2 are R's children, G1 is C1's
-// child, S1 is C1's spouse (married in), SP is S1's parent (up through
-// a married-in spouse — must not leak either).
+// Same shape as pedigree-v3's branch-filter fixture: R is the focal
+// person, married to P1. GP1/GP2 are R's parents (up), SIB is R's
+// sibling (sideways), C1/C2 are R's children, G1 is C1's child, S1 is
+// C1's spouse (married in), SP is S1's parent (up through a married-in
+// spouse). Which of these a scope leaks or excludes is exactly what
+// makes one FilterMode different from another.
 function person(id: string, extra: Partial<TreePerson> = {}): TreePerson {
   return {
     id,
@@ -73,49 +74,89 @@ function fixture(): TreePayload {
   return { persons, relations };
 }
 
-test("keeps only the branch: root, spouse, descendants, married-in spouses", () => {
-  const result = restrictPayloadToBranch(fixture(), "R", 6);
+function scope(overrides: Partial<Parameters<typeof restrictPayloadToShare>[1]> = {}) {
+  return {
+    rootPersonId: "R",
+    mode: "branch" as const,
+    gensUp: 6,
+    gensDown: 6,
+    showPhotos: true,
+    ...overrides,
+  };
+}
+
+test("branch: root, spouse, descendants, married-in spouses — nothing above or sideways", () => {
+  const result = restrictPayloadToShare(fixture(), scope({ mode: "branch", gensDown: 6 }));
   expect(result).not.toBeNull();
   const ids = result!.persons.map((p) => p.id).sort();
   expect(ids).toEqual(["C1", "C2", "G1", "P1", "R", "S1"]);
-});
-
-test("excludes people above or sideways of the root", () => {
-  const result = restrictPayloadToBranch(fixture(), "R", 6)!;
-  const ids = new Set(result.persons.map((p) => p.id));
   for (const outside of ["GP1", "GP2", "SIB", "SP"]) {
-    expect(ids.has(outside), `${outside} leaked into the branch`).toBe(false);
+    expect(ids.includes(outside), `${outside} leaked into a branch share`).toBe(false);
   }
 });
 
-test("relations are kept only when both endpoints are in the branch", () => {
-  const result = restrictPayloadToBranch(fixture(), "R", 6)!;
-  // R-GP1 (kind 3, parent) and SIB-GP2 must be gone; R-P1, C1-S1, C1-R
-  // etc. must remain.
-  for (const rel of result.relations) {
-    const ids = new Set(result.persons.map((p) => p.id));
-    expect(ids.has(rel[0]), `${rel[0]} in a relation but not in persons`).toBe(true);
-    expect(ids.has(rel[1]), `${rel[1]} in a relation but not in persons`).toBe(true);
-  }
-  expect(
-    result.relations.some((r) => r[0] === "R" && r[1] === "GP1")
-  ).toBe(false);
-});
-
-test("gensDown bounds the descent", () => {
-  const result = restrictPayloadToBranch(fixture(), "R", 1)!;
+test("branch: gensDown bounds the descent", () => {
+  const result = restrictPayloadToShare(fixture(), scope({ mode: "branch", gensDown: 1 }))!;
   const ids = result.persons.map((p) => p.id).sort();
-  // One generation down: C1, C2 and P1 (root's spouse) and S1 (C1's
-  // spouse) are in, but G1 (a grandchild) is past the bound.
   expect(ids).toEqual(["C1", "C2", "P1", "R", "S1"]);
 });
 
-test("a root that no longer exists in the payload resolves to null", () => {
-  expect(restrictPayloadToBranch(fixture(), "nobody", 6)).toBeNull();
+test("strict-lineage: ancestors and descendants only — excludes siblings and every spouse", () => {
+  const result = restrictPayloadToShare(fixture(), scope({ mode: "strict-lineage" }))!;
+  const ids = result.persons.map((p) => p.id).sort();
+  expect(ids).toEqual(["C1", "C2", "G1", "GP1", "GP2", "R"]);
+  for (const outside of ["SIB", "P1", "S1", "SP"]) {
+    expect(ids.includes(outside), `${outside} leaked into a strict-lineage share`).toBe(false);
+  }
 });
 
-test("sanitizes each person: notes, raw dates and hidden are stripped", () => {
-  const result = restrictPayloadToBranch(fixture(), "R", 6)!;
+test("extended: reaches ancestors, not just descendants", () => {
+  const result = restrictPayloadToShare(fixture(), scope({ mode: "extended" }))!;
+  const ids = new Set(result.persons.map((p) => p.id));
+  expect(ids.has("GP1")).toBe(true);
+  expect(ids.has("GP2")).toBe(true);
+  expect(ids.has("SIB")).toBe(true);
+});
+
+test("production: honors both the ancestor and descendant bound", () => {
+  const result = restrictPayloadToShare(
+    fixture(),
+    scope({ mode: "production", gensUp: 1, gensDown: 1 })
+  )!;
+  const ids = result.persons.map((p) => p.id).sort();
+  // One generation up (GP1/GP2), one down (C1/C2) plus spouses, plus
+  // R's sibling (production always includes siblings, unbounded by
+  // either slider) — but not the grandchild, which is two generations
+  // down.
+  expect(ids).toEqual(["C1", "C2", "GP1", "GP2", "P1", "R", "S1", "SIB"]);
+  expect(ids.includes("G1")).toBe(false);
+});
+
+test("everyone: every person in the payload, root included", () => {
+  const result = restrictPayloadToShare(fixture(), scope({ mode: "everyone" }))!;
+  const ids = result.persons.map((p) => p.id).sort();
+  expect(ids).toEqual(["C1", "C2", "G1", "GP1", "GP2", "P1", "R", "S1", "SIB", "SP"]);
+});
+
+test("a root missing from the payload resolves to null in every mode, including everyone", () => {
+  for (const mode of ["branch", "production", "extended", "strict-lineage", "everyone"] as const) {
+    const result = restrictPayloadToShare(fixture(), scope({ mode, rootPersonId: "nobody" }));
+    expect(result, `${mode} did not null out on a missing root`).toBeNull();
+  }
+});
+
+test("relations are kept only when both endpoints are in scope", () => {
+  const result = restrictPayloadToShare(fixture(), scope({ mode: "branch" }))!;
+  const ids = new Set(result.persons.map((p) => p.id));
+  for (const rel of result.relations) {
+    expect(ids.has(rel[0]), `${rel[0]} in a relation but not in persons`).toBe(true);
+    expect(ids.has(rel[1]), `${rel[1]} in a relation but not in persons`).toBe(true);
+  }
+  expect(result.relations.some((r) => r[0] === "R" && r[1] === "GP1")).toBe(false);
+});
+
+test("sanitizes each person: notes, raw dates and hidden are stripped regardless of mode", () => {
+  const result = restrictPayloadToShare(fixture(), scope({ mode: "everyone" }))!;
   for (const p of result.persons) {
     expect(p.notes, `${p.id}.notes`).toBeNull();
     expect(p.birthRaw, `${p.id}.birthRaw`).toBeNull();
@@ -124,9 +165,17 @@ test("sanitizes each person: notes, raw dates and hidden are stripped", () => {
   }
 });
 
-test("keeps avatarPath for the route to sign, but strips the stale avatarUrl", () => {
-  const result = restrictPayloadToBranch(fixture(), "R", 6)!;
+test("showPhotos:true keeps avatarPath for the route to sign, but strips the stale avatarUrl", () => {
+  const result = restrictPayloadToShare(fixture(), scope({ showPhotos: true }))!;
   const r = result.persons.find((p) => p.id === "R")!;
   expect(r.avatarPath).toBe("R.jpg");
   expect(r.avatarUrl).toBeUndefined();
+});
+
+test("showPhotos:false strips avatarPath too — nothing left to sign", () => {
+  const result = restrictPayloadToShare(fixture(), scope({ showPhotos: false }))!;
+  for (const p of result.persons) {
+    expect(p.avatarPath, `${p.id}.avatarPath`).toBeNull();
+    expect(p.avatarUrl, `${p.id}.avatarUrl`).toBeUndefined();
+  }
 });
