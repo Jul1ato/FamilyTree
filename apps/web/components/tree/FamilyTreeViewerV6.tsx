@@ -68,13 +68,15 @@ import {
 import { PersonCard } from "@/components/tree/PersonCard";
 import { ShareDialog } from "@/components/tree/ShareDialog";
 import {
-  FarZoomCanvas,
+  TreeCanvas,
   FAR_EDGE_POINT_BUDGET,
-  DOT_FILL,
-  type FarZoomCanvasHandle,
-  type FarZoomDots,
-  type FarZoomEdges,
-} from "@/components/tree/FarZoomCanvas";
+  FAR_SCALE,
+  LOW_DETAIL_SCALE,
+  LOW_DETAIL_EXIT_SCALE,
+  type TreeCanvasHandle,
+  type TreeCanvasDots,
+  type TreeCanvasEdges,
+} from "@/components/tree/TreeCanvas";
 import { searchPersons } from "@/lib/search";
 import { withCreatedPerson } from "@/lib/tree/created-person";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
@@ -243,77 +245,33 @@ const FILTER_MODES: ReadonlySet<string> = new Set(
 const isFilterMode = (v: string | null | undefined): v is FilterMode =>
   typeof v === "string" && FILTER_MODES.has(v);
 
-// Card mount caps. Full PersonCard is heavier (avatar img, font work,
-// gradient backgrounds) so we cap mounted full cards at 1200; below
-// `LOW_DETAIL_SCALE` we switch to a stripped colored rect and the cap
-// goes far higher.
+// Card mount cap. Full PersonCard is heavier (avatar img, font work,
+// gradient backgrounds) than a canvas-drawn minicard, but only the DOM
+// band (LOW_DETAIL_EXIT_SCALE and up) ever mounts one, and at that zoom
+// a 1600 px viewport holds a few hundred cards at most.
 //
 // The cap is NOT a bound on tree size — the grid spatial index and the
-// viewport margin already bound the candidate set to what is on screen,
-// which at MIN_SCALE with a 1600 px viewport is roughly 3.3–3.9k cards
-// however many people the tree holds. The cap only decides what happens
-// in the worst case, and since leftover-component packing landed, the
-// worst case got wider: "everyone" now really means everyone. 8000 keeps
-// a full-screen low-detail view under the cap outright, so the
-// centre-priority sort in cardsView stays a periphery-only concern.
+// viewport margin already bound the candidate set to what is on screen.
+// It only decides what happens in the worst case (a window resized huge
+// at exactly the handover scale), so the centre-priority sort in
+// cardsView stays a periphery-only concern.
 //
 // Historical note: this used to be 20000, chosen so the whole 13k tree
 // could stay mounted and mask a cull-cutoff-shifts-on-pan flicker. That
-// flicker is now fixed at the source (centre-priority mounting), so the
-// cap does not have to hide it.
-const LOW_DETAIL_SCALE = 0.35;
-// Hysteresis band for the LOD swap. Without it, a pinch or fling that
-// leaves the scale hovering near LOW_DETAIL_SCALE flips the entire
-// mounted card set between <LowDetailCard> and <FullDetailCardWrapper>
-// on alternate cull ticks — every card unmounts and remounts, which is
-// the worst of the flicker modes. Once we're in low detail we stay there
-// until the scale climbs past the exit threshold; 0.35/0.40 is a ~14%
-// band, wide enough that no realistic zoom velocity lands inside it
-// twice in a row.
-const LOW_DETAIL_EXIT_SCALE = 0.4;
+// flicker is fixed at the source (centre-priority mounting) — and the
+// DOM band no longer HAS a 13k-tree worst case, since TreeCanvas now
+// owns every scale below LOW_DETAIL_EXIT_SCALE.
 const HARD_MOUNT_CAP = 1200;
-// 3000, not the 8000 this used to be. 8000 was sized so that a whole
-// screen of low-detail cards at MIN_SCALE stayed under the cap — but
-// that regime now belongs to the far-zoom canvas (below), which draws
-// the tree without mounting anything at all. What is left for the DOM
-// is the 0.15–0.40 band, where a 1600 px viewport holds roughly 1.5–2k
-// cards, so 3000 still clears the honest worst case with room to spare
-// while capping the reconciliation storm that made zooming out judder.
-const LOW_DETAIL_MOUNT_CAP = 3000;
 
-// Far-zoom threshold, with the same hysteresis idea as the LOD band
-// above: enter canvas rendering below FAR_SCALE, return to DOM cards
-// only above FAR_EXIT_SCALE. Set below LOW_DETAIL_SCALE so the handover
-// is canvas → low-detail rects → full cards, never canvas → full cards.
-const FAR_SCALE = 0.15;
-const FAR_EXIT_SCALE = 0.18;
 // Below this, a card paints under ~17 px wide and clicking one is a
 // coin flip, so a click means "take me closer" instead of "select".
+// FAR_SCALE (imported from TreeCanvas — the same value decides where
+// its own dots-vs-minicard draw ramp switches) is the second knob on
+// that same click handler: at and above it, cards are legible enough
+// that a generous hit-test slack would feel like clicking through to
+// the wrong person instead of a helpful near-miss margin.
 const FAR_CLICK_ZOOM_SCALE = 0.08;
 const FAR_CLICK_ZOOM_FACTOR = 3;
-
-// Low-detail rendering for the LOD swap below LOW_DETAIL_SCALE. A
-// saturated solid fill made the zoom-out view look like a wallpaper of
-// pink/blue tiles — the same "cheap" feel the premium PersonCard was
-// meant to escape. Instead, render each card as a pale gender-tinted
-// body with a 3px saturated stripe at the leading edge (encoded as a
-// single linear-gradient so we add zero DOM nodes per card). Stripe
-// hues match PersonCard's accent bar so the card identity is
-// continuous across the zoom transition.
-const SIMPLE_CARD: Record<"M" | "V" | "X", { bg: string; border: string }> = {
-  M: {
-    bg: "linear-gradient(to right, #3a5474 0, #3a5474 3px, #e6edf6 3px, #e6edf6 100%)",
-    border: "#cdd9e8",
-  },
-  V: {
-    bg: "linear-gradient(to right, #8e3a52 0, #8e3a52 3px, #f5e3e9 3px, #f5e3e9 100%)",
-    border: "#e8c8d2",
-  },
-  X: {
-    bg: "linear-gradient(to right, #78716c 0, #78716c 3px, #ece9e5 3px, #ece9e5 100%)",
-    border: "#d8d3cd",
-  },
-};
 
 // Slider bounds. gensUp goes deep because Julian's tree has 19 known
 // generations; gensDown is shallower since user-trees rarely have more
@@ -352,6 +310,106 @@ function cullKeyOf(tx: number, ty: number, scale: number, width: number): string
   return `${Math.round(tx / 100)}:${Math.round(ty / 100)}:${Math.round(
     scale * 100
   )}:${width}`;
+}
+
+// Pure hysteresis step for the canvas↔DOM band boundary, extracted so
+// the hysteresis itself (not just its current inputs) is unit-testable
+// without mounting the whole component. Once in the canvas band, stay
+// there until scale climbs past the exit threshold; once in the DOM
+// band, stay there until scale drops back below the enter threshold.
+// Without this, a pinch or fling that leaves the scale hovering near
+// the boundary would flip the entire render strategy — and therefore
+// every mounted card — on alternate cull ticks.
+export function nextBand(prevCanvas: boolean, s: number): boolean {
+  return prevCanvas ? s < LOW_DETAIL_EXIT_SCALE : s < LOW_DETAIL_SCALE;
+}
+
+// Nearest-card hit test shared by canvas-band clicks and hover-cursor
+// feedback. `slackX`/`slackY` extend the search past each card's own
+// rect — generous (a full card) at true far zoom where precision
+// clicking is unrealistic, tight (a quarter card) once cards are
+// legible minicards, so a click/hover on genuinely empty canvas stays a
+// miss instead of magnetizing to a card a card-width away. Plain
+// function (not a hook) so it can be called equally from a React event
+// handler closing over `layoutState` state and from the imperative
+// hover-rAF loop reading `layoutStateRef.current`.
+function findNearestCard(
+  layoutState: LayoutState,
+  cx: number,
+  cy: number,
+  slackX: number,
+  slackY: number
+): string | null {
+  const grid = layoutState.grid;
+  const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+  const ids: Iterable<string> = grid
+    ? queryGrid(grid, cx - slackX, cy - slackY, cx + slackX, cy + slackY)
+    : layoutState.layout.nodes.keys();
+  let bestId: string | null = null;
+  // Squared cutoff at the slack radius, so a click/hover on genuinely
+  // empty canvas stays empty. Without it the grid-less fallback path
+  // would scan the whole layout and always find *something* nearest.
+  let bestDist = Math.max(slackX, slackY) * Math.max(slackX, slackY);
+  for (const id of ids) {
+    const n = layoutState.layout.nodes.get(id);
+    if (!n) continue;
+    const ccx = n.x + slotPad + SLOT.CARD_W / 2;
+    const ccy = n.y + SLOT.CARD_H / 2;
+    const dx = ccx - cx;
+    const dy = ccy - cy;
+    const d = dx * dx + dy * dy;
+    if (d < bestDist) {
+      bestDist = d;
+      bestId = id;
+    }
+  }
+  return bestId;
+}
+
+// Pure — is this viewport genuinely empty of people (the "lines but no
+// cards" experience, confirmed by the investigation to be a real void
+// in the layout, not a cull bug — see the audit script)? Drives the
+// settle-time void-rescue chip, "any band": canvas mode and DOM mode
+// share one grid, so this needs no branch for which layer currently
+// owns the frame. Grid-query based (fast — same idiom as
+// cardsView/findNearestCard), not diagVoidTruth's full scan: this runs
+// at every gesture settle for every user, not just under `?diag=1`.
+// `layoutState.layout.nodes.size === 0` (a genuinely empty tree, not a
+// void within a populated one) deliberately returns false — there is no
+// "nearest family" to rescue to.
+function viewportIsEmpty(
+  layoutState: LayoutState,
+  rect: { width: number; height: number },
+  s: number,
+  tx: number,
+  ty: number
+): boolean {
+  if (layoutState.layout.nodes.size === 0 || !(s > 0)) return false;
+  const margin = 200 / s;
+  const minX = -tx / s - margin;
+  const maxX = (rect.width - tx) / s + margin;
+  const minY = -ty / s - margin;
+  const maxY = (rect.height - ty) / s + margin;
+  const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+  const grid = layoutState.grid;
+  const idIter: Iterable<string> = grid
+    ? queryGrid(grid, minX, minY, maxX, maxY)
+    : layoutState.layout.nodes.keys();
+  for (const id of idIter) {
+    const n = layoutState.layout.nodes.get(id);
+    if (!n) continue;
+    const cardLeft = n.x + slotPad;
+    if (
+      cardLeft + SLOT.CARD_W < minX ||
+      cardLeft > maxX ||
+      n.y + SLOT.CARD_H < minY ||
+      n.y > maxY
+    ) {
+      continue;
+    }
+    return false;
+  }
+  return true;
 }
 
 interface FamilyTreeViewerV6Props {
@@ -396,17 +454,17 @@ const FAMILY_PATH_STYLE: React.CSSProperties = {
   transition: "stroke 80ms linear, stroke-opacity 80ms linear",
 };
 
-// ── Card-component constants (used by <LowDetailCard> and
-// <FullDetailCardWrapper>). Hoisted so we don't allocate per render.
-// width/height/cursor/etc. are constant across every card; only the
-// transform (position) and a couple of focus/hidden modifiers vary.
+// ── Card-component constants (used by <FullDetailCardWrapper>).
+// Hoisted so we don't allocate per render. width/height/etc. are
+// constant across every card; only the transform (position) and the
+// focused modifier vary.
 // NOTE: deliberately no `content-visibility: auto` here. It used to be
 // set as a "skip painting off-screen cards" optimization, but the
 // browser's relevancy check runs against the *composited* result of the
 // canvas transform and lands a frame behind it — so during a pan, cards
 // entering the viewport render blank for one frame and then pop in.
 // That is the card-blanking flicker. JS culling (the grid index + the
-// 200 px viewport margin + the mount caps) already bounds how many cards
+// 200 px viewport margin + the mount cap) already bounds how many cards
 // are mounted, which is the win c-v was there for.
 const FULL_CARD_BASE_STYLE: React.CSSProperties = {
   position: "absolute",
@@ -415,38 +473,8 @@ const FULL_CARD_BASE_STYLE: React.CSSProperties = {
   width: SLOT.CARD_W,
   height: SLOT.CARD_H,
 };
-const LOW_CARD_BASE_STYLE: React.CSSProperties = {
-  position: "absolute",
-  left: 0,
-  top: 0,
-  width: SLOT.CARD_W,
-  height: SLOT.CARD_H,
-  borderRadius: 4,
-  cursor: "pointer",
-};
-// The body colour blends from the far-canvas dot hue (at the
-// canvas↔DOM handover, where a pale fill would be invisible — see the
-// contrast note in FarZoomCanvas.tsx) toward this pale value (once
-// cards are big enough to read on their own) via a CSS custom property
-// written imperatively by the palette-handover effect below. The var
-// fallback is the pre-handover pale colour so SSR/first-paint (which
-// never lands inside the low-detail band) still looks right.
-const LOW_CARD_BG: Record<"M" | "V" | "X", string> = {
-  M: `linear-gradient(to right, #3a5474 0, #3a5474 3px, var(--ld-body-m, #e6edf6) 3px, var(--ld-body-m, #e6edf6) 100%)`,
-  V: `linear-gradient(to right, #8e3a52 0, #8e3a52 3px, var(--ld-body-v, #f5e3e9) 3px, var(--ld-body-v, #f5e3e9) 100%)`,
-  X: `linear-gradient(to right, #78716c 0, #78716c 3px, var(--ld-body-x, #ece9e5) 3px, var(--ld-body-x, #ece9e5) 100%)`,
-};
-const LOW_CARD_BORDER: Record<"M" | "V" | "X", string> = {
-  M: `1px solid ${SIMPLE_CARD.M.border}`,
-  V: `1px solid ${SIMPLE_CARD.V.border}`,
-  X: `1px solid ${SIMPLE_CARD.X.border}`,
-};
-// Ring width grows as the card shrinks (see the palette-handover effect)
-// so a focused person stays findable even when their card is a few
-// screen pixels wide.
-const FOCUSED_BOX_SHADOW = "0 0 0 var(--ld-ring, 3px) #0f172a";
 
-// Frozen empties for the far-zoom branch of the edge memo. Hoisted so
+// Frozen empties for the canvas-mode branch of the edge memo. Hoisted so
 // the returned object keeps stable identities and the downstream memos
 // (effectiveHoveredFamily, the stale-hover effect) bail out instead of
 // re-running once per cull tick for a layer that isn't rendered.
@@ -500,53 +528,9 @@ const FamilyPath = memo(function FamilyPath({
   );
 });
 
-// Low-detail card (used at zoom < LOW_DETAIL_SCALE). Memoized so a card
-// whose position/focus/hidden hasn't changed doesn't re-render when the
-// parent's `cardsView` memo re-runs after a pan. The only per-card
-// allocation is the small style object below — and that allocation is
-// gated by React.memo: it runs only when the inputs actually change.
-interface LowDetailCardProps {
-  id: string;
-  left: number;
-  top: number;
-  gender: "M" | "V" | "X";
-  hidden: boolean;
-  focused: boolean;
-  onClick: (id: string) => void;
-}
-const LowDetailCard = memo(function LowDetailCard({
-  id,
-  left,
-  top,
-  gender,
-  hidden,
-  focused,
-  onClick,
-}: LowDetailCardProps) {
-  // Position via transform (compositor-only) instead of left/top
-  // (layout-affecting). `translate3d` keeps the element on a GPU layer.
-  const style: React.CSSProperties = {
-    ...LOW_CARD_BASE_STYLE,
-    background: LOW_CARD_BG[gender],
-    border: LOW_CARD_BORDER[gender],
-    transform: `translate3d(${left}px, ${top}px, 0)`,
-    boxShadow: focused ? FOCUSED_BOX_SHADOW : undefined,
-    opacity: hidden ? 0.45 : 1,
-  };
-  return (
-    <div
-      data-node="true"
-      role="button"
-      tabIndex={-1}
-      onClick={() => onClick(id)}
-      style={style}
-    />
-  );
-});
-
-// Full-detail card wrapper. Same memoization story as LowDetailCard:
-// during pan, the per-card render is skipped because position +
-// focused don't change. Inside, the existing PersonCard remains
+// Full-detail card wrapper. Memoized so a card whose position/focus
+// hasn't changed doesn't re-render when the parent's `cardsView` memo
+// re-runs after a pan. Inside, the existing PersonCard remains
 // React.memo'd (see components/tree/PersonCard.tsx).
 interface FullDetailCardWrapperProps {
   left: number;
@@ -759,6 +743,17 @@ export function FamilyTreeViewerV6({
     []
   );
 
+  // Frame-time meter — gated by `?perf=1`, deliberately separate from
+  // `?diag=1` (diag unwindows the whole SVG edge layer onto an
+  // unrelated code path, so measuring under it would profile the wrong
+  // renderer). Pure no-op for normal users.
+  const perf = useMemo(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).has("perf"),
+    []
+  );
+
   // Sync `currentFocusId` to the `focusedId` prop whenever the prop
   // changes externally — Next.js re-routing on initial load, deep-link
   // refresh, etc. Uses the React docs' "track previous prop in state,
@@ -863,11 +858,11 @@ export function FamilyTreeViewerV6({
   const txRef = useRef(0);
   const tyRef = useRef(0);
   const [scaleDisplay, setScaleDisplay] = useState(100);
-  // Far-zoom canvas. Held imperatively so the per-frame transform path
-  // can repaint it without a React render — see applyTransform below.
-  const farCanvasRef = useRef<FarZoomCanvasHandle | null>(null);
+  // Tree canvas. Held imperatively so the per-frame transform path can
+  // repaint it without a React render — see applyTransform below.
+  const treeCanvasRef = useRef<TreeCanvasHandle | null>(null);
   // Stable reader for the canvas's draw loop. Must not be recreated per
-  // render: FarZoomCanvas keys its imperative handle off it.
+  // render: TreeCanvas keys its imperative handle off it.
   const readView = useCallback(
     () => ({ s: scaleRef.current, tx: txRef.current, ty: tyRef.current }),
     []
@@ -909,24 +904,30 @@ export function FamilyTreeViewerV6({
   const [viewVer, setViewVer] = useState(0);
   const viewVerRafRef = useRef<number | null>(null);
   const gestureActiveRef = useRef(false);
-  // Current level-of-detail state, for the hysteresis band in cardsView.
-  // false = full PersonCards, true = LowDetailCard rects.
-  const lodLowRef = useRef(false);
-  // Same, one band further out: true once the far-zoom canvas has taken
-  // over from the DOM card layer. Mirrored out of the `farMode` memo so
-  // the pointer handlers (which run between renders) can branch on it.
-  const farModeRef = useRef(false);
+  // True once a settled view holds zero people while the layout itself
+  // is non-empty — drives the void-rescue chip. Computed at settle
+  // (inside `endGestureCull`, so every pan/zoom/tween/fling ending gets
+  // one check) rather than every frame: the settled viewport is the
+  // only one the user actually sees for more than an instant, and nodes
+  // don't move mid-gesture, so re-checking every frame would just
+  // re-derive the same answer at 60 Hz for free.
+  const [isVoid, setIsVoid] = useState(false);
+  // True while TreeCanvas owns the frame (below LOW_DETAIL_EXIT_SCALE,
+  // with hysteresis — see `nextBand`) and the DOM card layer mounts
+  // nobody. Mirrored out of the `canvasMode` memo so the pointer
+  // handlers (which run between renders) can branch on it.
+  const canvasModeRef = useRef(false);
   // Derived from `scaleDisplay` rather than from a ref read inside the
   // card memo, so the DOM card layer, the SVG edge layer and the canvas
-  // can never disagree about which of them owns the frame.
-  // `scaleDisplay` updates exactly at cull rate (see syncScaleDisplay
-  // below), which is also when the card layer re-derives — the swap
-  // therefore lands in a single render, like the low-detail swap.
-  const farMode = useMemo(() => {
+  // can never disagree about which of them owns the frame. `scaleDisplay`
+  // updates exactly at cull rate (see syncScaleDisplay below), which is
+  // also when the card layer re-derives — the swap therefore lands in a
+  // single render.
+  const canvasMode = useMemo(() => {
     const s = scaleDisplay / 100;
-    const far = farModeRef.current ? s < FAR_EXIT_SCALE : s < FAR_SCALE;
-    farModeRef.current = far;
-    return far;
+    const inCanvas = nextBand(canvasModeRef.current, s);
+    canvasModeRef.current = inCanvas;
+    return inCanvas;
   }, [scaleDisplay]);
   // Diagnostics for the ?diag=1 strip. Refs, not state: writing state
   // from the cull would re-trigger the cull.
@@ -1002,14 +1003,15 @@ export function FamilyTreeViewerV6({
       clearTimeout(cullTimerRef.current);
       cullTimerRef.current = null;
     }
-    // The gesture's last applyTransform() frame may have blitted a
-    // scaled (stale) edge snapshot rather than paying for a fresh stroke
-    // every frame — see FarZoomCanvas's edge-snapshot cache. Nothing
-    // else calls draw() once the gesture stops, so without this the
-    // snapshot could stay stale-and-scaled on screen until the next
-    // interaction; this draw() re-checks staleness and, if the cache is
-    // out of date, refreshes it for one final crisp frame.
-    farCanvasRef.current?.draw();
+    // The gesture's last applyTransform() frame likely blitted a
+    // headroom-scaled (deliberately not pixel-exact) edge snapshot
+    // rather than paying for a fresh stroke every frame — see
+    // TreeCanvas's edge-snapshot cache. Nothing else calls draw() once
+    // the gesture stops, so without this the snapshot could stay scaled
+    // on screen until the next interaction; `force: true` bypasses the
+    // restroke rate limit so settle always gets one final crisp,
+    // tightly-centred capture.
+    treeCanvasRef.current?.draw({ force: true });
     syncScaleDisplay();
     // Unconditional, unlike scheduleViewBump's ticks: a gesture end must
     // always snap the cull to the exact final viewport, even if it's a
@@ -1021,6 +1023,18 @@ export function FamilyTreeViewerV6({
       tyRef.current,
       scaleRef.current,
       rectRef.current?.width ?? 0
+    );
+    // Void-rescue check. `layoutStateRef`/`rectRef` rather than the
+    // `layoutState`/`visibleRect` this callback could otherwise close
+    // over — both are declared below this one, and refs need no
+    // dependency-array entry (the file already opts out of
+    // react-hooks/refs) where a function identity would.
+    const ls = layoutStateRef.current;
+    const vpRect = rectRef.current;
+    setIsVoid(
+      ls && vpRect
+        ? viewportIsEmpty(ls, vpRect, scaleRef.current, txRef.current, tyRef.current)
+        : false
     );
     setViewVer((v) => v + 1);
   }, [syncScaleDisplay]);
@@ -1040,8 +1054,14 @@ export function FamilyTreeViewerV6({
   // an unconditional 60 Hz idle loop. See plan doc for the full trace.
   const applyTransform = useCallback(() => {
     writeTransform();
-    farCanvasRef.current?.draw();
+    treeCanvasRef.current?.draw();
     scheduleViewBump();
+    // The void-rescue chip hides the instant anything moves — riding
+    // along on the same setState-bails-out-if-unchanged contract as
+    // `syncScaleDisplay` above, so this is a no-op write on every frame
+    // of a gesture except its first. The settle check inside
+    // `endGestureCull` is what decides whether it comes back.
+    setIsVoid(false);
   }, [writeTransform, scheduleViewBump]);
 
   // Re-apply transform after every render (React resets inline style).
@@ -1050,6 +1070,49 @@ export function FamilyTreeViewerV6({
   useLayoutEffect(() => {
     writeTransform();
   });
+
+  // `?perf=1` frame-time meter. A dedicated rAF loop rather than a hook
+  // into applyTransform: applyTransform fires once per interaction
+  // event (wheel/pointermove), not once per display frame, and the two
+  // diverge under high-frequency trackpad input — this measures what
+  // the compositor actually delivers. Same no-React-state contract as
+  // writeTransform: an imperative DOM write on a throttled cadence, so
+  // sampling every frame never triggers a re-render.
+  const perfOverlayRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!perf) return;
+    const samples: Array<{ t: number; dt: number }> = [];
+    let last = performance.now();
+    let lastPaint = 0;
+    let raf = requestAnimationFrame(function tick(now) {
+      samples.push({ t: now, dt: now - last });
+      last = now;
+      if (samples.length > 300) samples.shift();
+      if (now - lastPaint >= 250) {
+        lastPaint = now;
+        const cutoff = now - 5000;
+        let recent = 0;
+        let misses = 0;
+        const deltas: number[] = [];
+        for (const s of samples) {
+          deltas.push(s.dt);
+          if (s.t >= cutoff) {
+            recent++;
+            if (s.dt > 17) misses++;
+          }
+        }
+        deltas.sort((a, b) => a - b);
+        const p95 =
+          deltas[Math.min(deltas.length - 1, Math.floor(deltas.length * 0.95))] ?? 0;
+        const el = perfOverlayRef.current;
+        if (el) {
+          el.textContent = `p95 ${p95.toFixed(1)}ms · >17ms: ${misses}/${recent} (5s)`;
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [perf]);
 
   // Cached viewport rect — wheel and pointer-move handlers fire dozens
   // of times per gesture and `getBoundingClientRect()` forces a layout
@@ -1083,19 +1146,10 @@ export function FamilyTreeViewerV6({
       Math.max(ABS_MIN_SCALE, ideal * 0.9)
     );
   }, []);
-  useLayoutEffect(() => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    rectRef.current = vp.getBoundingClientRect();
-    recomputeMinScale();
-    const ro = new ResizeObserver(() => {
-      rectRef.current = vp.getBoundingClientRect();
-      recomputeMinScale();
-      scheduleViewBump();
-    });
-    ro.observe(vp);
-    return () => ro.disconnect();
-  }, [scheduleViewBump, recomputeMinScale]);
+  // The ResizeObserver setup effect that used to live here needs
+  // `layoutState` (declared further down) in its dependency array — see
+  // the comment where it now sits, right before the wheel-listener
+  // effect it shares its fix pattern with.
 
   // The visible region of the CANVAS coordinate space, plus its centre.
   // Shared by the card cull and the edge cull so the two can never
@@ -1692,6 +1746,54 @@ export function FamilyTreeViewerV6({
     [cancelAnimations, applyTransform, endGestureCull]
   );
 
+  // Void-rescue chip's action. Linear scan of every node for the one
+  // nearest the viewport centre — 13k nodes is close to 1 ms, and this
+  // only runs on a click, never on a frame path. Scale is clamped up to
+  // at least FAR_SCALE so the rescue can't land the user in dot-speck
+  // territory (indistinguishable from the void they just left) when the
+  // void was encountered deep in canvas mode; a scale already above
+  // that is left untouched, so the rescue pans without an unasked-for
+  // zoom change whenever the void was just an empty patch at a normal
+  // reading zoom.
+  const rescueToNearestPerson = useCallback(() => {
+    const vp = viewportRef.current;
+    const ls = layoutStateRef.current;
+    if (!vp || !ls) return;
+    const rect = vp.getBoundingClientRect();
+    const s = scaleRef.current;
+    if (!(s > 0)) return;
+    const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+    const centerCanvasX = (rect.width / 2 - txRef.current) / s;
+    const centerCanvasY = (rect.height / 2 - tyRef.current) / s;
+    let bestId: string | null = null;
+    let bestDist = Infinity;
+    for (const [id, n] of ls.layout.nodes) {
+      const ccx = n.x + slotPad + SLOT.CARD_W / 2;
+      const ccy = n.y + SLOT.CARD_H / 2;
+      const dx = ccx - centerCanvasX;
+      const dy = ccy - centerCanvasY;
+      const d = dx * dx + dy * dy;
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = id;
+      }
+    }
+    if (!bestId) return;
+    const node = ls.layout.nodes.get(bestId)!;
+    const targetScale = Math.max(s, FAR_SCALE);
+    const cx = node.x + slotPad + SLOT.CARD_W / 2;
+    const cy = node.y + SLOT.CARD_H / 2;
+    // Dismiss immediately rather than waiting for the tween to settle —
+    // a click is a deliberate dismissal, and `endGestureCull` re-checks
+    // at settle regardless (belt and suspenders, not load-bearing here).
+    setIsVoid(false);
+    animateTo(
+      targetScale,
+      rect.width / 2 - cx * targetScale,
+      rect.height / 2 - cy * targetScale
+    );
+  }, [animateTo]);
+
   // If the rubber-band pushed scale outside [MIN, MAX], spring back to
   // the nearest limit while preserving the cursor anchor. Returns
   // whether we sprang (so the wheel-idle handler doesn't double-up
@@ -1825,51 +1927,6 @@ export function FamilyTreeViewerV6({
     recomputeMinScale();
   }, [layoutState, recomputeMinScale]);
 
-  // Palette handover for the low-detail band (0.15–0.40 zoom): blend the
-  // card body from the far-canvas dot hue toward the pale full-detail
-  // colour as scale climbs, so a card is never a near-white body on a
-  // near-white page (contrast ~1.15:1 — effectively invisible; measured
-  // against #fafafa). Written imperatively as CSS custom properties on
-  // the canvas div, not through per-card props: `scaleDisplay` already
-  // updates at cull rate, and a var write here costs one DOM call per
-  // tick instead of re-rendering every mounted LowDetailCard. React's
-  // style-prop diffing only touches keys present in the JSX style object
-  // (position/transformOrigin/willChange — see the canvasRef div below),
-  // so these custom properties survive every subsequent render, the same
-  // contract writeTransform already relies on for `transform`.
-  useLayoutEffect(() => {
-    const el = canvasRef.current;
-    if (!el) return;
-    const s = scaleDisplay / 100;
-    // 1 at the far-canvas handover (FAR_SCALE) — matches the dot colour
-    // exactly, so crossing into the DOM band is seamless — fading to 0
-    // by the full-card handover (LOW_DETAIL_EXIT_SCALE).
-    const t = Math.min(
-      1,
-      Math.max(0, (LOW_DETAIL_EXIT_SCALE - s) / (LOW_DETAIL_EXIT_SCALE - FAR_SCALE))
-    );
-    const pct = Math.round(t * 100);
-    el.style.setProperty(
-      "--ld-body-m",
-      `color-mix(in oklab, ${DOT_FILL[0]} ${pct}%, #e6edf6)`
-    );
-    el.style.setProperty(
-      "--ld-body-v",
-      `color-mix(in oklab, ${DOT_FILL[1]} ${pct}%, #f5e3e9)`
-    );
-    el.style.setProperty(
-      "--ld-body-x",
-      `color-mix(in oklab, ${DOT_FILL[2]} ${pct}%, #ece9e5)`
-    );
-    // Focus ring: fixed 3 canvas px, but never thinner than ~2 screen
-    // px — otherwise the ring anti-aliases away at the same scales that
-    // make the body colour matter most.
-    el.style.setProperty(
-      "--ld-ring",
-      `${Math.max(3, 2 / Math.max(s, 0.01)).toFixed(1)}px`
-    );
-  }, [scaleDisplay, layoutState]);
-
   useEffect(() => {
     if (!layoutState) return;
     const last = lastFittedDimsRef.current;
@@ -1888,6 +1945,41 @@ export function FamilyTreeViewerV6({
     if (isFirst) fitToScreen();
     else centerOnFocus();
   }, [layoutState, fitToScreen, centerOnFocus]);
+
+  // Sizes `rectRef`/`minScaleRef` from the real viewport element and
+  // keeps them in sync via ResizeObserver.
+  //
+  // CRITICAL: depend on `layoutState` (and not just the stable
+  // callbacks) so this effect re-runs after the viewport finally mounts
+  // — the same fix, for the same reason, as the wheel-listener effect
+  // right below. On first render the component early-returns "Loading…"
+  // because base + layoutState aren't ready yet — `viewportRef.current`
+  // is `null`, the effect's `if (!vp) return` short-circuits, and with
+  // only-stable deps the effect never re-fires. `rectRef` would then
+  // stay `null` forever: `visibleRect()` falls back to ±Infinity
+  // bounds, `cardsView`'s cull stops filtering by viewport at all, and
+  // once candidates exceed HARD_MOUNT_CAP the centre-priority sort
+  // races distance-from-canvas-ORIGIN instead of
+  // distance-from-wherever-the-user-actually-panned — mounting up to
+  // 1200 cards nearest (0,0) regardless of the live view. On a tree
+  // small enough to stay under the cap this is silently wasteful (every
+  // card mounts, CSS still clips the ones actually off-screen) and easy
+  // to miss; past the cap — exactly Julian's 13k "everyone" tree — it
+  // mounts the wrong 1200 people outright, which reads precisely like
+  // "cards gone" the moment the pan/zoom target isn't near origin.
+  useLayoutEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    rectRef.current = vp.getBoundingClientRect();
+    recomputeMinScale();
+    const ro = new ResizeObserver(() => {
+      rectRef.current = vp.getBoundingClientRect();
+      recomputeMinScale();
+      scheduleViewBump();
+    });
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, [scheduleViewBump, recomputeMinScale, layoutState]);
 
   // Wheel handler: classify input, pinch/zoom or trackpad-pan, track
   // pan velocity, fire spring-back + pan-inertia after WHEEL_IDLE_MS
@@ -2020,10 +2112,32 @@ export function FamilyTreeViewerV6({
     t: number;
   } | null>(null);
   // True once the pointer has travelled far enough for the gesture to be
-  // a drag rather than a click. Only the far-zoom click branch consults
+  // a drag rather than a click. Only the canvas click branch consults
   // it — a drag that ends over the canvas must not be read as "zoom in
   // here", and at 3% zoom a 6 px wobble covers 200 canvas px.
   const panMovedRef = useRef(false);
+  // True while the pointer hovers a card in canvas mode. Drives the
+  // cursor (see `writeCursor` below) the same way a DOM card's native
+  // `cursor: pointer` did before this band was canvas-only — otherwise
+  // the whole 0.15–0.40 range would look permanently un-clickable.
+  const canvasHoverRef = useRef(false);
+  const hoverRafRef = useRef<number | null>(null);
+  // Cursor is 100% imperative (no `cursor` in the viewport's JSX style —
+  // see the note by that div) so a hover-driven change never waits on a
+  // React render that might not be coming (a raw pointermove commits no
+  // state). `writeCursor` is both the immediate writer (called directly
+  // wherever panning/hovering state changes) and, via the reassert
+  // effect after `onPointerUp` below, the "survive React's own render"
+  // backstop `writeTransform` already relies on for the same reason.
+  const writeCursor = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    vp.style.cursor = panRef.current
+      ? "grabbing"
+      : canvasHoverRef.current
+        ? "pointer"
+        : "grab";
+  }, []);
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       const target = e.target as HTMLElement | null;
@@ -2044,8 +2158,13 @@ export function FamilyTreeViewerV6({
       };
       panMovedRef.current = false;
       velSamplesRef.current.length = 0;
+      // Neither this ref write nor setPointerCapture commits React
+      // state, so nothing will re-run the reassert effect on its own —
+      // without this call the cursor would only flip to "grabbing" once
+      // something ELSE happened to trigger a render.
+      writeCursor();
     },
-    [cancelAnimations]
+    [cancelAnimations, writeCursor]
   );
   const onPointerMove = useCallback(
     (e: React.PointerEvent) => {
@@ -2055,6 +2174,39 @@ export function FamilyTreeViewerV6({
           x: e.clientX - rect.left,
           y: e.clientY - rect.top,
         };
+      }
+      // Hover-cursor feedback in canvas mode, throttled to one grid
+      // hit-test per animation frame — trackpads and high-poll-rate mice
+      // fire pointermove far faster than that query needs to run.
+      // Skipped while panning: `writeCursor` already prioritises
+      // "grabbing" over hover, so a hit-test mid-drag would only waste
+      // work, and skipping it also means the hover state a drag started
+      // with is what re-applies the instant it ends.
+      if (
+        canvasModeRef.current &&
+        !panRef.current &&
+        hoverRafRef.current === null
+      ) {
+        hoverRafRef.current = requestAnimationFrame(() => {
+          hoverRafRef.current = null;
+          const cur = cursorRef.current;
+          const ls = layoutStateRef.current;
+          const s = scaleRef.current;
+          const hovering =
+            canvasModeRef.current && cur && ls && s > 0
+              ? findNearestCard(
+                  ls,
+                  (cur.x - txRef.current) / s,
+                  (cur.y - tyRef.current) / s,
+                  SLOT.CARD_W * (s < FAR_SCALE ? 1 : 0.25),
+                  SLOT.CARD_H * (s < FAR_SCALE ? 1 : 0.25)
+                ) !== null
+              : false;
+          if (hovering !== canvasHoverRef.current) {
+            canvasHoverRef.current = hovering;
+            writeCursor();
+          }
+        });
       }
       const p = panRef.current;
       if (!p) return;
@@ -2076,7 +2228,7 @@ export function FamilyTreeViewerV6({
       tyRef.current = ny;
       applyTransform();
     },
-    [applyTransform]
+    [applyTransform, writeCursor]
   );
   const onPointerUp = useCallback(
     (e: React.PointerEvent) => {
@@ -2114,6 +2266,15 @@ export function FamilyTreeViewerV6({
     [startInertia, endGestureCull]
   );
 
+  // Re-apply the cursor after every render — React resets inline style,
+  // same reason `writeTransform` has its own unconditional reassert
+  // effect above. A separate effect (rather than folding this into that
+  // one) only because `panRef`/`canvasHoverRef` aren't declared until
+  // here.
+  useLayoutEffect(() => {
+    writeCursor();
+  });
+
   // Tweened button zoom — anchors at viewport center so buttons feel
   // calm and predictable.
   const zoomBy = useCallback(
@@ -2139,16 +2300,21 @@ export function FamilyTreeViewerV6({
     [animateTo]
   );
 
-  // Click handling while the far-zoom canvas owns the view. The canvas
-  // is `pointer-events: none`, so the click lands on the viewport and we
+  // Click handling while the canvas owns the view. It is
+  // `pointer-events: none`, so the click lands on the viewport and we
   // resolve it ourselves against the same grid index the card cull uses.
   //
   // Two behaviours, split at FAR_CLICK_ZOOM_SCALE: further out than that
   // a card paints under ~17 px wide and there is no honest way to say
   // which of three overlapping specks the user meant, so a click means
   // "take me closer here" and zooms toward the point. Closer in, it
-  // means what it always means — select that person.
-  const handleFarClick = useCallback(
+  // means what it always means — select that person, with hit-test
+  // slack that shrinks at FAR_SCALE: a full card's worth below it, where
+  // precision clicking on a speck is unrealistic, down to a quarter
+  // card at and above it, where cards are legible minicards and a
+  // generous slack would feel like clicking through to the wrong
+  // person instead of a helpful near-miss margin.
+  const handleCanvasClick = useCallback(
     (clientX: number, clientY: number) => {
       const vp = viewportRef.current;
       if (!vp || !layoutState) return;
@@ -2169,39 +2335,14 @@ export function FamilyTreeViewerV6({
       }
       const cx = (px - txRef.current) / s;
       const cy = (py - tyRef.current) / s;
-      const grid = layoutState.grid;
-      const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
-      // One card's slack around the point: the grid query is cheap and a
-      // near-miss on a 6 px target should still select the person the
-      // user was aiming at.
-      const ids: Iterable<string> = grid
-        ? queryGrid(
-            grid,
-            cx - SLOT.CARD_W,
-            cy - SLOT.CARD_H,
-            cx + SLOT.CARD_W,
-            cy + SLOT.CARD_H
-          )
-        : layoutState.layout.nodes.keys();
-      let bestId: string | null = null;
-      // Squared cutoff at one card's reach, so a click on genuinely
-      // empty canvas stays a click on empty canvas. Without it the
-      // grid-less fallback path below would scan the whole layout and
-      // always find *something* to navigate to.
-      let bestDist = SLOT.CARD_W * SLOT.CARD_W;
-      for (const id of ids) {
-        const n = layoutState.layout.nodes.get(id);
-        if (!n) continue;
-        const ccx = n.x + slotPad + SLOT.CARD_W / 2;
-        const ccy = n.y + SLOT.CARD_H / 2;
-        const dx = ccx - cx;
-        const dy = ccy - cy;
-        const d = dx * dx + dy * dy;
-        if (d < bestDist) {
-          bestDist = d;
-          bestId = id;
-        }
-      }
+      const slackFactor = s < FAR_SCALE ? 1 : 0.25;
+      const bestId = findNearestCard(
+        layoutState,
+        cx,
+        cy,
+        SLOT.CARD_W * slackFactor,
+        SLOT.CARD_H * slackFactor
+      );
       if (bestId) navigateToFocus(bestId);
     },
     [layoutState, animateTo, navigateToFocus]
@@ -2262,10 +2403,10 @@ export function FamilyTreeViewerV6({
         strokeScale,
       };
     }
-    // Far zoom hands the whole edge layer to the canvas — mounting even
-    // the windowed subset would put thousands of <path> elements back on
-    // screen, which is the cost we just removed.
-    if (farMode) {
+    // Canvas mode hands the whole edge layer to TreeCanvas — mounting
+    // even the windowed subset would put thousands of <path> elements
+    // back on screen, which is the cost we just removed.
+    if (canvasMode) {
       return {
         familyPaths: EMPTY_FAMILY_PATHS,
         longBusCurves: "",
@@ -2306,7 +2447,7 @@ export function FamilyTreeViewerV6({
       familyKeys,
       strokeScale,
     };
-  }, [edgePaths, diag, viewVer, visibleRect, farMode]);
+  }, [edgePaths, diag, viewVer, visibleRect, canvasMode]);
 
   // Stable handler refs for <FamilyPath>. Recreating these inline per
   // render would defeat the memo bailout below.
@@ -2436,11 +2577,11 @@ export function FamilyTreeViewerV6({
     console.groupEnd();
   }, [diag, layoutState, diagStats, currentFocusId, mode, gensUp, gensDown]);
 
-  // Packed dot geometry for the far-zoom canvas: one pass over the
+  // Packed dot/minicard geometry for TreeCanvas: one pass over the
   // layout, reused for every frame until the layout itself changes.
   // Deliberately independent of focus and viewport — 13k people is ~1 ms
   // to build but we still don't want to pay it on every pan.
-  const farDots = useMemo<FarZoomDots | null>(() => {
+  const canvasDots = useMemo<TreeCanvasDots | null>(() => {
     if (!layoutState || !base) return null;
     const nodes = layoutState.layout.nodes;
     const xy = new Float32Array(nodes.size * 2);
@@ -2462,9 +2603,10 @@ export function FamilyTreeViewerV6({
   }, [layoutState, base]);
 
   // Flattened connector polylines. Built once per layout for the same
-  // reason. No viewport windowing: at far zoom essentially everything is
-  // on screen, so a per-frame filter would cost more than it saves.
-  const farEdges = useMemo<FarZoomEdges | null>(() => {
+  // reason. No viewport windowing: TreeCanvas draws the whole tree
+  // regardless of scale, so a per-frame filter would cost more than it
+  // saves.
+  const canvasEdges = useMemo<TreeCanvasEdges | null>(() => {
     if (!layoutState) return null;
     const edges = layoutState.layout.edges;
     let total = 0;
@@ -2500,7 +2642,7 @@ export function FamilyTreeViewerV6({
     });
   }, [trail, base, unnamedLabel]);
 
-  const farFocus = useMemo(() => {
+  const canvasFocus = useMemo(() => {
     if (!layoutState) return null;
     const n = layoutState.layout.nodes.get(currentFocusId);
     if (!n) return null;
@@ -2517,42 +2659,27 @@ export function FamilyTreeViewerV6({
   // on the ResizeObserver firing). Refs are read inside the memo body —
   // permitted because the file already opts out of `react-hooks/refs`.
   //
-  // Two render modes:
-  //  - full PersonCard (default)
-  //  - low-detail rect below LOW_DETAIL_SCALE (with hysteresis)
-  // Why: at low zoom + "everyone" mode the tree has 5–13k visible cards.
-  // At those scales a 210×70 card paints at under 85 px wide and the
-  // text and avatar are unreadable anyway, so a gender-tinted rectangle
-  // reads identically to the user and costs ~10× less to mount — which
-  // is what lets the low-detail cap sit far above the full-card one.
+  // Below LOW_DETAIL_EXIT_SCALE, TreeCanvas draws every person — full
+  // PersonCards are the DOM layer's only render mode now, mounted only
+  // above that threshold, where a card already paints at a legible
+  // width. See `canvasMode` for the handover.
   //
   // Overflow is handled by the centre-priority sort further down, not by
   // stopping the scan: see the comment there.
   const cardsView = useMemo(() => {
     if (!layoutState || !base) return null;
     void viewVer;
-    // Far zoom: the canvas draws every person, so the DOM layer mounts
-    // nobody. This is the fix for the zoom-out meltdown — not a smaller
-    // cap, but zero elements.
-    if (farMode) {
+    // Canvas mode: TreeCanvas draws every person, so the DOM layer
+    // mounts nobody. This is the fix for the zoom-out meltdown — not a
+    // smaller cap, but zero elements.
+    if (canvasMode) {
       cardCandidatesRef.current = 0;
       mountedCardsRef.current = 0;
       return null;
     }
     const { minX: visMinX, maxX: visMaxX, minY: visMinY, maxY: visMaxY, centerX, centerY } =
       visibleRect();
-    const s = scaleRef.current;
-    // Single LOD decision point for the whole card layer, with
-    // hysteresis: enter low detail below LOW_DETAIL_SCALE, leave it only
-    // above LOW_DETAIL_EXIT_SCALE. Reading and writing a ref inside the
-    // memo body follows the file's established pattern (see the note on
-    // the memo above) — the value is derived from refs that live outside
-    // React's render cycle anyway.
-    const lowDetail = lodLowRef.current
-      ? s < LOW_DETAIL_EXIT_SCALE
-      : s < LOW_DETAIL_SCALE;
-    lodLowRef.current = lowDetail;
-    const cap = lowDetail ? LOW_DETAIL_MOUNT_CAP : HARD_MOUNT_CAP;
+    const cap = HARD_MOUNT_CAP;
     const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
     // Collect ALL visible candidates first, then decide which survive
     // the cap — see the sort below for why stopping at the cap mid-scan
@@ -2626,31 +2753,16 @@ export function FamilyTreeViewerV6({
 
     const out: React.ReactNode[] = [];
     for (const c of candidates) {
-      if (lowDetail) {
-        out.push(
-          <LowDetailCard
-            key={c.id}
-            id={c.id}
-            left={c.left}
-            top={c.top}
-            gender={c.person.gender}
-            hidden={Boolean(c.person.hidden)}
-            focused={c.id === currentFocusId}
-            onClick={navigateToFocus}
-          />
-        );
-      } else {
-        out.push(
-          <FullDetailCardWrapper
-            key={c.id}
-            left={c.left}
-            top={c.top}
-            person={c.person}
-            focused={c.id === currentFocusId}
-            onFocus={navigateToFocus}
-          />
-        );
-      }
+      out.push(
+        <FullDetailCardWrapper
+          key={c.id}
+          left={c.left}
+          top={c.top}
+          person={c.person}
+          focused={c.id === currentFocusId}
+          onFocus={navigateToFocus}
+        />
+      );
     }
     mountedCardsRef.current = out.length;
     return out;
@@ -2661,8 +2773,45 @@ export function FamilyTreeViewerV6({
     navigateToFocus,
     viewVer,
     visibleRect,
-    farMode,
+    canvasMode,
   ]);
+
+  // ?diag=1 only: when the settled view shows zero DOM card candidates,
+  // tell a real void apart from a real cull bug by re-deriving the same
+  // visible-rect test as cardsView above, but scanning every node
+  // directly instead of going through the grid. truth=0 confirms the
+  // viewport is genuinely empty; truth>0 would mean the grid disagrees
+  // with the layout it was built from — a regression this field
+  // instrument exists to catch. Declared after cardsView so
+  // cardCandidatesRef reflects this same render pass (same ordering
+  // contract the JSX diag strip below already relies on). O(nodes) is
+  // fine here — diag mode already unwindows the whole edge layer for
+  // the same "not optimized, just honest" reason.
+  const diagVoidTruth = useMemo(() => {
+    if (!diag || !layoutState || canvasMode) return null;
+    if (cardCandidatesRef.current > 0) return null;
+    void viewVer;
+    const { minX: visMinX, maxX: visMaxX, minY: visMinY, maxY: visMaxY } =
+      visibleRect();
+    const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
+    let truth = 0;
+    for (const [id, n] of layoutState.layout.nodes) {
+      const cardLeft = n.x + slotPad;
+      const cardRight = cardLeft + SLOT.CARD_W;
+      const cardBottom = n.y + SLOT.CARD_H;
+      if (
+        cardRight < visMinX ||
+        cardLeft > visMaxX ||
+        cardBottom < visMinY ||
+        n.y > visMaxY
+      ) {
+        continue;
+      }
+      if (!base?.indexes.personById.get(id)) continue;
+      truth++;
+    }
+    return truth;
+  }, [diag, layoutState, viewVer, visibleRect, canvasMode, base]);
 
   if (error) {
     return (
@@ -3077,14 +3226,21 @@ export function FamilyTreeViewerV6({
               cards: {mountedCardsRef.current.toLocaleString()} mounted /{" "}
               {cardCandidatesRef.current.toLocaleString()} visible · families=
               {(visibleEdges?.familyPaths.length ?? 0).toLocaleString()}
+              {diagVoidTruth !== null ? (
+                <span className={diagVoidTruth > 0 ? "text-red-400" : "text-neutral-500"}>
+                  {" "}
+                  · truth={diagVoidTruth} (
+                  {diagVoidTruth > 0 ? "CULL BUG" : "void"})
+                </span>
+              ) : null}
             </span>
             {/* Which renderer owns the frame, and what the canvas has to
                 chew through when it does. `edges=off` means the polyline
                 budget was blown and the far view is dots-only. */}
-            <span className={farMode ? "text-sky-400" : undefined}>
-              render: {farMode ? "canvas" : "dom"} · dots=
-              {(farDots?.count ?? 0).toLocaleString()} · canvas-edges=
-              {farEdges ? farEdges.count.toLocaleString() : "off"}
+            <span className={canvasMode ? "text-sky-400" : undefined}>
+              render: {canvasMode ? "canvas" : "dom"} · dots=
+              {(canvasDots?.count ?? 0).toLocaleString()} · canvas-edges=
+              {canvasEdges ? canvasEdges.count.toLocaleString() : "off"}
             </span>
           </div>
         ) : null}
@@ -3105,25 +3261,31 @@ export function FamilyTreeViewerV6({
           if (target?.closest('[data-line="true"]')) return;
           if (target?.closest('[data-node="true"]')) return;
           setPinnedFamily(null);
-          // In far mode there are no cards or lines to hit, so every
+          // In canvas mode there are no cards or lines to hit, so every
           // click reaches here; hand it to the canvas hit-tester unless
           // the pointer was dragging.
-          if (farModeRef.current && !panMovedRef.current) {
-            handleFarClick(e.clientX, e.clientY);
+          if (canvasModeRef.current && !panMovedRef.current) {
+            handleCanvasClick(e.clientX, e.clientY);
           }
         }}
         className="relative flex-1 touch-none select-none overflow-hidden bg-neutral-50"
-        style={{ cursor: panRef.current ? "grabbing" : "grab" }}
+        // No `cursor` here — it's 100% imperative (see `writeCursor`),
+        // because a hover-driven change has to take effect immediately,
+        // not wait for whatever render happens to come next. A value in
+        // this style object would fight that: React would reset it to
+        // whatever this expression says on every render, exactly the
+        // "React resets inline style" problem `writeTransform` already
+        // works around for `transform`.
       >
-        {/* Far-zoom renderer. Sits behind the transformed layer so that
-            during the one cull tick where both could be live, real cards
-            win. Draws itself imperatively — see applyTransform. */}
-        <FarZoomCanvas
-          ref={farCanvasRef}
-          active={farMode}
-          dots={farDots}
-          edges={farEdges}
-          focus={farFocus}
+        {/* Tree canvas. Sits behind the transformed layer so that during
+            the one cull tick where both could be live, real cards win.
+            Draws itself imperatively — see applyTransform. */}
+        <TreeCanvas
+          ref={treeCanvasRef}
+          active={canvasMode}
+          dots={canvasDots}
+          edges={canvasEdges}
+          focus={canvasFocus}
           readView={readView}
         />
         {/* No explicit width/height on the canvas div. It has no
@@ -3318,6 +3480,35 @@ export function FamilyTreeViewerV6({
 
         <BackTrail trail={trailPeople} onJump={navigateToFocus} />
 
+        {/* Void rescue: the layout can be a genuinely empty patch —
+            see the audit in the plan doc — which otherwise looks
+            indistinguishable from a render failure (edge lines still
+            cross it; no cards do). Always mounted (not conditionally
+            rendered) so `transition-opacity` actually animates the
+            150ms fade instead of popping in/out with the DOM node. */}
+        <div
+          role="status"
+          aria-hidden={!isVoid}
+          className={[
+            "absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-2 rounded-full border border-neutral-200 bg-white/95 px-3 py-1.5 text-[13px] text-neutral-700 shadow-sm backdrop-blur-sm transition-opacity duration-150",
+            isVoid ? "opacity-100" : "pointer-events-none opacity-0",
+          ].join(" ")}
+        >
+          <span>{t("treeEmptyView")}</span>
+          <button
+            type="button"
+            tabIndex={isVoid ? 0 : -1}
+            onClick={rescueToNearestPerson}
+            // Same stopPropagation reasoning as showDetails/ViewportControls
+            // below: without it the press starts a pan (setPointerCapture)
+            // and the click never reaches this button.
+            onPointerDown={(e) => e.stopPropagation()}
+            className="rounded-full bg-neutral-900 px-2.5 py-1 text-white transition-colors hover:bg-neutral-700"
+          >
+            {t("treeEmptyViewAction")}
+          </button>
+        </div>
+
         {!drawerOpen && focusedPerson ? (
           <button
             type="button"
@@ -3345,6 +3536,15 @@ export function FamilyTreeViewerV6({
           onZoomIn={() => zoomBy(1.25)}
           onResetZoom={() => zoomBy(1 / scaleRef.current)}
         />
+
+        {perf ? (
+          <div
+            ref={perfOverlayRef}
+            className="pointer-events-none absolute left-3 top-3 rounded-md border border-neutral-700 bg-neutral-900/90 px-2 py-1 font-mono text-[11px] text-lime-300 shadow-sm"
+          >
+            p95 …ms
+          </div>
+        ) : null}
       </div>
       </div>
 

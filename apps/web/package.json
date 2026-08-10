@@ -8,7 +8,8 @@
     "start": "next start -p 3000",
     "lint": "eslint .",
     "spike": "tsx lib/tree/pedigree-v3/scripts/render-spike.ts",
-    "framework-spike": "tsx lib/tree/scripts/framework-spike.ts"
+    "framework-spike": "tsx lib/tree/scripts/framework-spike.ts",
+    "audit-cull": "tsx lib/tree/pedigree-v3/scripts/audit-viewer-cull.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
