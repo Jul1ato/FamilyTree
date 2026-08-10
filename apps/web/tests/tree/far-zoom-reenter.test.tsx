@@ -1,27 +1,31 @@
 // @vitest-environment jsdom
 //
-// Regression coverage for: "everyone mode → zoom out (far canvas) → pan
-// somewhere else → zoom back in → all cards gone, only lines visible."
+// Regression coverage for the V6 tree viewer's render-band handover.
 //
-// Root cause: the DOM low-detail band (zoom 0.15–0.40, between the far
-// canvas and full PersonCards) painted a pale gender-tinted body
-// (#e6edf6/#f5e3e9/#ece9e5) on the #fafafa page background — a WCAG
-// contrast of ~1.15:1, i.e. invisible — while the zoom-compensated SVG
-// connector lines and, below the canvas handover, the far canvas's
-// saturated dots both remained clearly visible. Crossing back up over
-// the handover therefore looked exactly like the report: cards vanish,
-// only lines are left.
+// History: originally written for "everyone mode → zoom out (far
+// canvas) → pan somewhere else → zoom back in → all cards gone, only
+// lines visible" — a DOM low-detail band (zoom 0.15–0.40) that painted
+// an invisible ~1.15:1-contrast body. That band no longer exists: below
+// LOW_DETAIL_EXIT_SCALE (0.40) TreeCanvas now owns every zoom level,
+// drawing dots below FAR_SCALE (0.15) and "minicards" — a body blended
+// toward the full-detail colour via `mixOklab`, a leading stripe, a
+// border — from there up. The DOM layer's only render mode is the full
+// PersonCard, mounted only above LOW_DETAIL_EXIT_SCALE. One handover
+// instead of two, so there is only one boundary left to regress on.
 //
 // These tests mount the REAL FamilyTreeViewerV6 in jsdom (worker
 // disabled, so layout runs on the main-thread fallback) and replay two
-// gesture shapes that were used during the investigation to rule out a
-// state-machine bug (cards were always mounted — the defect was paint
-// contrast, not state), plus a direct assertion on the palette-handover
-// CSS variables the fix introduces.
+// gesture shapes from the original investigation to guard against a
+// state-machine bug at that boundary (a stale `canvasModeRef` after a
+// far-pan-then-zoom-in leaving the DOM layer never remounting), plus
+// direct assertions on which layer owns the frame at each side of the
+// boundary, plus unit coverage for the pure hysteresis step itself.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, act, fireEvent, cleanup } from "@testing-library/react";
+import { render, act, fireEvent, cleanup, screen } from "@testing-library/react";
 import type { TreePayload, TreePerson } from "@/lib/tree/types";
+import { nextBand } from "@/components/tree/FamilyTreeViewerV6";
+import { LOW_DETAIL_SCALE, LOW_DETAIL_EXIT_SCALE } from "@/components/tree/TreeCanvas";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("view=everyone"),
@@ -118,10 +122,23 @@ const RECT = {
 } as DOMRect;
 
 const cardCount = () => document.querySelectorAll('[data-node="true"]').length;
-const lowDetailCount = () =>
-  document.querySelectorAll('[data-node="true"][role="button"]').length;
-const fullDetailCount = () =>
-  document.querySelectorAll('[data-node="true"]:not([role="button"])').length;
+// TreeCanvas's own <canvas> — `aria-hidden="true"` and `visibility:
+// active ? "visible" : "hidden"` are set directly from its `active`
+// prop (see components/tree/TreeCanvas.tsx), so this is a direct read
+// of which renderer currently owns the frame.
+const canvasVisible = (): boolean => {
+  const el = vp.querySelector("canvas") as HTMLCanvasElement | null;
+  return el?.style.visibility === "visible";
+};
+// The void-rescue chip (see tests/tree/void-rescue.test.tsx for
+// dedicated coverage). Relevant here too: a real "everyone"-mode pack
+// of 800+ people has genuine gaps between packed families — the whole
+// finding this session's investigation started from — so a pan+zoom
+// gesture landing in one is an expected, non-buggy outcome, not a
+// failure of the re-entry mechanism these tests actually target.
+const voidChipShowing = (): boolean =>
+  screen.getByRole("status", { hidden: true }).getAttribute("aria-hidden") ===
+  "false";
 const zoomPct = (): number => {
   const m = document.body.textContent?.match(/(\d+)%/);
   return m ? Number(m[1]) : NaN;
@@ -233,13 +250,23 @@ describe("far-zoom re-entry", () => {
     await dragPan([800, 450], [400, 210], 40);
     await tick(400);
 
-    for (let i = 0; i < 6; i++) {
-      wheelIn(-120);
-      await tick(180);
-    }
+    // zoomTo (not a fixed wheel-notch count) so this keeps guaranteeing
+    // a crossing of the DOM handover regardless of the exact per-notch
+    // scale factor — the boundary moved from 18% to 40% in this rewrite,
+    // and a fixed count tuned to the old boundary would silently stop
+    // proving anything once it landed short of the new one.
+    await zoomTo(45, -120, 180);
     await tick(600);
 
-    expect(cardCount()).toBeGreaterThan(0);
+    expect(zoomPct()).toBeGreaterThanOrEqual(40);
+    // canvasVisible()===false is what actually proves the band-transition
+    // state machine isn't stuck (the bug this test guards against): a
+    // stale canvasModeRef would leave the canvas active and cardsView
+    // returning null regardless of scale. Real content OR the void
+    // chip are the two legitimate outcomes of landing at an arbitrary
+    // point in an "everyone"-mode pack — see `voidChipShowing`.
+    expect(cardCount() > 0 || voidChipShowing()).toBe(true);
+    expect(canvasVisible()).toBe(false);
   }, 30000);
 
   it("re-mounts cards when a zoom-in happens mid pan-inertia fling", async () => {
@@ -248,42 +275,63 @@ describe("far-zoom re-entry", () => {
     await dragPan([1300, 700], [200, 150], 16); // fast drag → fling on release
     await tick(48); // inertia running
 
-    for (let i = 0; i < 20; i++) {
-      wheelIn(-120);
-      await tick(16);
-    }
+    await zoomTo(45, -120, 16); // same tight cadence as the original manual loop
     await tick(800);
 
-    expect(cardCount()).toBeGreaterThan(0);
+    expect(zoomPct()).toBeGreaterThanOrEqual(40);
+    expect(cardCount() > 0 || voidChipShowing()).toBe(true);
+    expect(canvasVisible()).toBe(false);
   }, 30000);
 
-  it("blends the low-detail card body toward the far-canvas dot hue, then fades it out by the full-card threshold", async () => {
-    const container = await mount();
-    const canvasDiv = vp.querySelector("svg")!.parentElement as HTMLElement;
+  it("TreeCanvas owns the frame below the DOM handover, PersonCards own it above", async () => {
+    await mount();
 
-    // Deep in the low-detail band (15–40%): body should read mostly as
-    // the far-canvas dot colour, not the old pale ghost.
-    await zoomTo(22, -10);
+    // Comfortably inside the canvas band (0–40%, minicards from 15% up)
+    // — the DOM layer must mount nothing at all, not a thinned-out set.
+    await zoomTo(25, -10);
     expect(zoomPct()).toBeGreaterThanOrEqual(15);
     expect(zoomPct()).toBeLessThan(40);
-    const midBand = canvasDiv.style.getPropertyValue("--ld-body-m");
-    expect(midBand).toContain("color-mix(in oklab, #6b87a8");
-    const midPct = Number(midBand.match(/(\d+)%/)?.[1] ?? NaN);
-    expect(midPct).toBeGreaterThanOrEqual(50);
-    const midRing = parseFloat(canvasDiv.style.getPropertyValue("--ld-ring"));
-    expect(midRing).toBeGreaterThanOrEqual(3);
+    expect(canvasVisible()).toBe(true);
+    expect(cardCount()).toBe(0);
 
-    // Past the full-card handover: the blend should have faded back
-    // toward the pale body, and real PersonCards should now be mounted
-    // instead of LowDetailCard rects.
+    // Past LOW_DETAIL_EXIT_SCALE: real PersonCards, canvas hidden.
     await zoomTo(45, -10);
     expect(zoomPct()).toBeGreaterThanOrEqual(40);
-    const highBand = canvasDiv.style.getPropertyValue("--ld-body-m");
-    const highPct = Number(highBand.match(/(\d+)%/)?.[1] ?? NaN);
-    expect(highPct).toBeLessThanOrEqual(15);
-    expect(fullDetailCount()).toBeGreaterThan(0);
-    expect(lowDetailCount()).toBe(0);
-
-    expect(container).toBeTruthy();
+    expect(canvasVisible()).toBe(false);
+    expect(cardCount()).toBeGreaterThan(0);
   }, 30000);
+});
+
+describe("nextBand", () => {
+  // Pure hysteresis step — see the extended rationale on the export
+  // itself. Exercised directly rather than only through the mounted
+  // component above so the boundary behavior is provable without a
+  // full jsdom render cycle.
+  it("enters the canvas band once scale drops below LOW_DETAIL_SCALE", () => {
+    expect(nextBand(false, LOW_DETAIL_SCALE - 0.001)).toBe(true);
+    expect(nextBand(false, LOW_DETAIL_SCALE)).toBe(false);
+    expect(nextBand(false, LOW_DETAIL_SCALE + 0.001)).toBe(false);
+  });
+
+  it("does not exit the canvas band just past LOW_DETAIL_SCALE — only past LOW_DETAIL_EXIT_SCALE", () => {
+    expect(nextBand(true, LOW_DETAIL_SCALE + 0.001)).toBe(true);
+    expect(nextBand(true, LOW_DETAIL_EXIT_SCALE - 0.001)).toBe(true);
+    expect(nextBand(true, LOW_DETAIL_EXIT_SCALE)).toBe(false);
+  });
+
+  it("does not re-enter the DOM band just below LOW_DETAIL_EXIT_SCALE — only below LOW_DETAIL_SCALE", () => {
+    expect(nextBand(false, LOW_DETAIL_EXIT_SCALE - 0.001)).toBe(false);
+    expect(nextBand(false, LOW_DETAIL_SCALE + 0.001)).toBe(false);
+    expect(nextBand(false, LOW_DETAIL_SCALE - 0.001)).toBe(true);
+  });
+
+  it("a scale hovering inside the band never flips on repeated calls (the flicker this hysteresis prevents)", () => {
+    const midBand = (LOW_DETAIL_SCALE + LOW_DETAIL_EXIT_SCALE) / 2;
+    let inCanvas = true;
+    for (let i = 0; i < 20; i++) inCanvas = nextBand(inCanvas, midBand);
+    expect(inCanvas).toBe(true);
+    let inDom = false;
+    for (let i = 0; i < 20; i++) inDom = nextBand(inDom, midBand);
+    expect(inDom).toBe(false);
+  });
 });

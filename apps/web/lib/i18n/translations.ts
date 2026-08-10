@@ -865,6 +865,8 @@ const en = {
   zoomResetTitle: "Back to actual size (100%)",
   toolbarHint:
     "Drag to move · scroll or pinch to zoom · click a line to highlight that family",
+  treeEmptyView: "No persons in view here",
+  treeEmptyViewAction: "Go to nearest family",
 
   // Print / PDF. This is the one page in the app that leaves it: a sheet
   // of paper or a PDF attached to an email. The wording assumes the
@@ -2213,6 +2215,8 @@ const nl: TranslationDict = {
   zoomResetTitle: "Terug naar werkelijke grootte (100%)",
   toolbarHint:
     "Sleep om te verplaatsen · scroll of knijp om te zoomen · klik op een lijn om die familie te markeren",
+  treeEmptyView: "Geen personen in beeld",
+  treeEmptyViewAction: "Naar dichtstbijzijnde familie",
 
   // Afdrukken / PDF
   toolbarPrint: "Afdrukken / PDF",
