@@ -54,6 +54,7 @@ import { computePedigreeLayoutV3, type PedigreeV3Layout } from "../index";
 import { SLOT } from "../types";
 import { buildGridIndex, queryGrid } from "../spatial-index";
 import { buildEdgePaths } from "../edge-paths";
+import { cullRect } from "../../viewport-cull";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PAYLOAD_PATH =
@@ -202,7 +203,6 @@ function main(): void {
   const cullBugSamples: string[] = [];
   console.log(`\naudit C (viewport sweep, scales=${SCALES.join(",")}):`);
   for (const s of SCALES) {
-    const margin = 200 / s;
     const stepX = Math.max(1, Math.floor(layout.bbox.w / 80));
     const stepY = Math.max(1, Math.floor(layout.bbox.h / 48));
     let cells = 0;
@@ -216,10 +216,19 @@ function main(): void {
     inkByScale.set(s, iMap);
     for (let cy = 0; cy <= layout.bbox.h; cy += stepY) {
       for (let cx = 0; cx <= layout.bbox.w; cx += stepX) {
-        const minX = cx - VP_W / 2 / s - margin;
-        const maxX = cx + VP_W / 2 / s + margin;
-        const minY = cy - VP_H / 2 / s - margin;
-        const maxY = cy + VP_H / 2 / s + margin;
+        // Same rect the live viewer culls against (see viewport-cull.ts):
+        // tx/ty are back-solved so canvas point (cx, cy) sits at viewport
+        // centre, mirroring writeTransform's translate3d(tx, ty, 0)
+        // scale(s). Velocity omitted — this sweep probes the settled
+        // rect at every grid point, algebraically identical to the old
+        // inline margin math at v=0.
+        const { minX, maxX, minY, maxY } = cullRect(
+          VP_W,
+          VP_H,
+          s,
+          VP_W / 2 - cx * s,
+          VP_H / 2 - cy * s
+        );
         cells++;
 
         const seen = new Set<string>();

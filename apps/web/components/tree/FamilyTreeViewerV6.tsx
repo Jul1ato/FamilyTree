@@ -39,6 +39,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import { appendToTrail, trailFromHistoryState } from "@/lib/tree/visit-trail";
+import { cullRect, GESTURE_CULL_MS } from "@/lib/tree/viewport-cull";
 import {
   computePedigreeLayoutV3 as computePedigreeLayout,
   computeRelatedSet,
@@ -253,8 +254,13 @@ const isFilterMode = (v: string | null | undefined): v is FilterMode =>
 // The cap is NOT a bound on tree size — the grid spatial index and the
 // viewport margin already bound the candidate set to what is on screen.
 // It only decides what happens in the worst case (a window resized huge
-// at exactly the handover scale), so the centre-priority sort in
-// cardsView stays a periphery-only concern.
+// at exactly the handover scale, now also widened by the velocity
+// lookahead — see viewport-cull.ts — during a fast pan: ~1674 candidates
+// at 4K/s=0.4 with the lookahead maxed out, vs ~1306 at rest), so the
+// centre-priority sort in cardsView stays a periphery-only concern. That
+// sort's centre is itself biased toward the pan direction while the cap
+// is biting, so overflow sheds the TRAILING band rather than the
+// pre-mounted leading strip the lookahead exists to protect.
 //
 // Historical note: this used to be 20000, chosen so the whole 13k tree
 // could stay mounted and mask a cull-cutoff-shifts-on-pan flicker. That
@@ -301,11 +307,13 @@ function clampGens(
 // Quantized view identity for scheduleViewBump's cull-tick skip. A drag
 // slower than one 100-screen-px cell per tick (or a zoom that doesn't
 // move the rounded percentage) produces an identical cull key, so the
-// tick can skip the render + card-set re-derivation entirely — cell
-// size is in screen px and comfortably inside the 200 px viewport
-// margin every cull uses, so a skipped tick can never expose an
-// unculled strip. tx/ty are screen-space (see writeTransform), so no
-// scale division is needed here.
+// tick can skip the render + card-set re-derivation entirely — cell size
+// is in screen px and comfortably inside the 200 px BASE viewport margin
+// (see viewport-cull.ts) every cull uses, so a skipped tick can never
+// expose an unculled strip. The velocity lookahead only ever ADDS to that
+// base margin (rect(v) is a strict superset of rect(0)), so this
+// invariant holds regardless of pan speed. tx/ty are screen-space (see
+// writeTransform), so no scale division is needed here.
 function cullKeyOf(tx: number, ty: number, scale: number, width: number): string {
   return `${Math.round(tx / 100)}:${Math.round(ty / 100)}:${Math.round(
     scale * 100
@@ -385,11 +393,10 @@ function viewportIsEmpty(
   ty: number
 ): boolean {
   if (layoutState.layout.nodes.size === 0 || !(s > 0)) return false;
-  const margin = 200 / s;
-  const minX = -tx / s - margin;
-  const maxX = (rect.width - tx) / s + margin;
-  const minY = -ty / s - margin;
-  const maxY = (rect.height - ty) / s + margin;
+  // Velocity omitted: void detection runs at settle (inside
+  // endGestureCull, after resetCullVelocity), describing the settled
+  // view — never a mid-gesture one.
+  const { minX, maxX, minY, maxY } = cullRect(rect.width, rect.height, s, tx, ty);
   const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
   const grid = layoutState.grid;
   const idIter: Iterable<string> = grid
@@ -965,7 +972,68 @@ export function FamilyTreeViewerV6({
   const cardCandidatesRef = useRef(0);
   const mountedCardsRef = useRef(0);
   const cullTimerRef = useRef<number | null>(null);
-  const GESTURE_CULL_MS = 160;
+  // Pan velocity feeding the leading-edge cull lookahead (see
+  // viewport-cull.ts) — screen px/ms of d(tx)/dt, d(ty)/dt, sampled once
+  // per cull tick from the transform's own delta since the last sample.
+  // `lastCullViewRef` is that last sample's stamp; null means "no stamp
+  // yet" (mount, or just reset), which `sampleCullVelocity` treats as a
+  // zero-velocity baseline rather than a huge bogus delta.
+  const lastCullViewRef = useRef<{ tx: number; ty: number; s: number; t: number } | null>(
+    null
+  );
+  const cullVelRef = useRef<{ vx: number; vy: number }>({ vx: 0, vy: 0 });
+  // Zero the velocity and re-stamp from the current transform. Called at
+  // gesture start (so the first tick doesn't measure a multi-minute-old
+  // stamp as "velocity") and at settle (so the snap-to-final-viewport cull
+  // never carries a stale lookahead into the idle rect).
+  const resetCullVelocity = useCallback(() => {
+    cullVelRef.current.vx = 0;
+    cullVelRef.current.vy = 0;
+    lastCullViewRef.current = {
+      tx: txRef.current,
+      ty: tyRef.current,
+      s: scaleRef.current,
+      t: performance.now(),
+    };
+  }, []);
+  // Sample velocity from the delta since the last stamp, then advance the
+  // stamp. Zeroed if scale moved more than 2% between stamps: a pinch or
+  // wheel-zoom changes tx/ty via anchor arithmetic, not panning, and that
+  // motion is not something the leading edge should extend toward.
+  const sampleCullVelocity = useCallback(() => {
+    const now = performance.now();
+    const prev = lastCullViewRef.current;
+    const tx = txRef.current;
+    const ty = tyRef.current;
+    const s = scaleRef.current;
+    if (!prev) {
+      lastCullViewRef.current = { tx, ty, s, t: now };
+      return;
+    }
+    const dt = now - prev.t;
+    const scaleDelta = prev.s > 0 ? Math.abs(s - prev.s) / prev.s : 0;
+    if (dt > 0 && scaleDelta <= 0.02) {
+      cullVelRef.current.vx = (tx - prev.tx) / dt;
+      cullVelRef.current.vy = (ty - prev.ty) / dt;
+    } else {
+      cullVelRef.current.vx = 0;
+      cullVelRef.current.vy = 0;
+    }
+    lastCullViewRef.current = { tx, ty, s, t: now };
+  }, []);
+  // Idempotent gesture-start marker: on the false→true transition, sets
+  // the active flag AND resets the velocity baseline, so every gesture
+  // entry point (tween, inertia, wheel, pointerdown) measures velocity
+  // from its own start instead of whatever the last gesture left behind.
+  // Genuinely idempotent while already active — onWheel calls this on
+  // EVERY tick of a continuous trackpad pan, and re-stamping the baseline
+  // on each of those would shrink the sample window to one wheel event
+  // instead of the full ~160 ms between cull ticks.
+  const beginGestureCull = useCallback(() => {
+    if (gestureActiveRef.current) return;
+    gestureActiveRef.current = true;
+    resetCullVelocity();
+  }, [resetCullVelocity]);
   // Last view key a cull tick actually bumped viewVer for — see
   // cullKeyOf. Lets scheduleViewBump skip a tick whose view is
   // indistinguishable from the one already rendered (a slow drag inside
@@ -996,6 +1064,11 @@ export function FamilyTreeViewerV6({
         );
         if (key === lastCullKeyRef.current) return;
         lastCullKeyRef.current = key;
+        // Sample AFTER the skip check: a skipped tick (sub-100px drag)
+        // deliberately doesn't advance the velocity stamp either — the
+        // lookahead extension for that little motion is ~0 anyway, and
+        // skipping keeps the stamp's dt honest for the next real tick.
+        sampleCullVelocity();
         setViewVer((v) => v + 1);
       }, GESTURE_CULL_MS);
       return;
@@ -1004,6 +1077,9 @@ export function FamilyTreeViewerV6({
     viewVerRafRef.current = requestAnimationFrame(() => {
       viewVerRafRef.current = null;
       syncScaleDisplay();
+      // Not a gesture tick (e.g. a resize-driven bump) — no directional
+      // lookahead applies, so keep the velocity baseline at zero.
+      resetCullVelocity();
       const key = cullKeyOf(
         txRef.current,
         tyRef.current,
@@ -1014,7 +1090,7 @@ export function FamilyTreeViewerV6({
       lastCullKeyRef.current = key;
       setViewVer((v) => v + 1);
     });
-  }, [syncScaleDisplay]);
+  }, [syncScaleDisplay, sampleCullVelocity, resetCullVelocity]);
   // Called when a gesture ends — clears the throttle and snaps the
   // cull to the final viewport in one render. No-op if no gesture
   // was active (e.g. a plain card/line click) so click-storms don't
@@ -1059,8 +1135,12 @@ export function FamilyTreeViewerV6({
         ? viewportIsEmpty(ls, vpRect, scaleRef.current, txRef.current, tyRef.current)
         : false
     );
+    // Settle: the cull snaps back to the base rect. The unmounting
+    // lookahead strip sits >= the base margin off-screen, so the churn
+    // is invisible.
+    resetCullVelocity();
     setViewVer((v) => v + 1);
-  }, [syncScaleDisplay]);
+  }, [syncScaleDisplay, resetCullVelocity]);
 
   // Pure DOM write — no React work, no scheduling. Safe to call from
   // a post-commit layout effect because it cannot cause another render.
@@ -1174,17 +1254,16 @@ export function FamilyTreeViewerV6({
   // the comment where it now sits, right before the wheel-listener
   // effect it shares its fix pattern with.
 
-  // The visible region of the CANVAS coordinate space, plus its centre.
-  // Shared by the card cull and the edge cull so the two can never
-  // disagree about what is on screen. Reads refs rather than state
-  // because the transform lives outside React's render cycle; callers
-  // re-invoke it whenever `viewVer` bumps.
+  // The visible region of the CANVAS coordinate space, plus its (possibly
+  // motion-biased) centre. Shared by the card cull and the edge cull so
+  // the two can never disagree about what is on screen. Reads refs rather
+  // than state because the transform lives outside React's render cycle;
+  // callers re-invoke it whenever `viewVer` bumps. `cullVelRef` extends
+  // the leading edge during a gesture (see viewport-cull.ts) — zero at
+  // rest, so the idle rect is unchanged.
   const visibleRect = useCallback(() => {
     const vpRect = rectRef.current;
-    const s = scaleRef.current;
-    const tx = txRef.current;
-    const ty = tyRef.current;
-    if (!vpRect || s <= 0) {
+    if (!vpRect) {
       // Before the first measurement everything is a candidate, and the
       // "centre" is meaningless — return the origin so the cap's sort is
       // at least deterministic.
@@ -1197,18 +1276,15 @@ export function FamilyTreeViewerV6({
         centerY: 0,
       };
     }
-    // Margin in *screen px* so it doesn't collapse to nothing at low
-    // zoom (200 / 0.1 = 2000 canvas px keeps the overscan generous
-    // enough to hide cull pops during fast pans).
-    const margin = 200 / s;
-    return {
-      minX: -tx / s - margin,
-      maxX: (vpRect.width - tx) / s + margin,
-      minY: -ty / s - margin,
-      maxY: (vpRect.height - ty) / s + margin,
-      centerX: (vpRect.width / 2 - tx) / s,
-      centerY: (vpRect.height / 2 - ty) / s,
-    };
+    return cullRect(
+      vpRect.width,
+      vpRect.height,
+      scaleRef.current,
+      txRef.current,
+      tyRef.current,
+      cullVelRef.current.vx,
+      cullVelRef.current.vy
+    );
   }, []);
 
   // IDB-first data load: read the cached payload immediately so the
@@ -1750,7 +1826,10 @@ export function FamilyTreeViewerV6({
       // cancelAnimations() above, which clears the flag. Without this a
       // 220 ms tween forces ~13 full React re-renders (every mounted
       // card, every edge path) on top of the composited transform.
-      gestureActiveRef.current = true;
+      // beginGestureCull() also resets the velocity baseline, so the
+      // leading-edge lookahead measures the tween's own motion instead of
+      // whatever the previous gesture left behind.
+      beginGestureCull();
       const step = () => {
         const t = Math.min(1, (performance.now() - t0) / duration);
         const e = easeOutCubic(t);
@@ -1766,7 +1845,7 @@ export function FamilyTreeViewerV6({
       };
       rafRef.current = requestAnimationFrame(step);
     },
-    [cancelAnimations, applyTransform, endGestureCull]
+    [cancelAnimations, applyTransform, endGestureCull, beginGestureCull]
   );
 
   // Void-rescue chip's action. Linear scan of every node for the one
@@ -1849,13 +1928,14 @@ export function FamilyTreeViewerV6({
   // when slower than INERTIA_STOP, cancels on any user input.
   const startInertia = useCallback((vx: number, vy: number) => {
     if (Math.hypot(vx, vy) < INERTIA_STOP) return;
-    // Set the flag AFTER the guard above, never before. Callers run
-    // endGestureCull() first (onPointerUp:~1479, the wheel-idle timer)
-    // and then call us; on the early return there is no animation and
-    // nothing left to clear the flag, so setting it above would latch
-    // culling at the 160 ms gesture throttle for the rest of the
-    // session.
-    gestureActiveRef.current = true;
+    // Call beginGestureCull() AFTER the guard above, never before.
+    // Callers run endGestureCull() first (onPointerUp:~1479, the
+    // wheel-idle timer) and then call us; on the early return there is no
+    // animation and nothing left to clear the flag, so setting it above
+    // would latch culling at the 160 ms gesture throttle for the rest of
+    // the session. It also resets the velocity baseline to the release
+    // velocity's own start, not a stamp from whatever preceded the fling.
+    beginGestureCull();
     const step = () => {
       vx *= INERTIA_DECAY;
       vy *= INERTIA_DECAY;
@@ -1870,7 +1950,7 @@ export function FamilyTreeViewerV6({
       rafRef.current = requestAnimationFrame(step);
     };
     rafRef.current = requestAnimationFrame(step);
-  }, [applyTransform, endGestureCull]);
+  }, [applyTransform, endGestureCull, beginGestureCull]);
 
   // Tweened fit — first call after mount is instant (skip-tween) so the
   // user doesn't see the canvas zoom in from origin on page load.
@@ -2039,7 +2119,7 @@ export function FamilyTreeViewerV6({
       e.preventDefault();
       // Each wheel tick keeps the gesture active; the idle timer above
       // is what eventually clears it.
-      gestureActiveRef.current = true;
+      beginGestureCull();
       // Any wheel kills in-flight tween/inertia so the user never
       // fights the animation.
       if (rafRef.current != null) {
@@ -2094,7 +2174,7 @@ export function FamilyTreeViewerV6({
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
     return () => vp.removeEventListener("wheel", onWheel);
-  }, [zoomAt, applyTransform, springScaleIntoBounds, startInertia, endGestureCull, layoutState]);
+  }, [zoomAt, applyTransform, springScaleIntoBounds, startInertia, endGestureCull, beginGestureCull, layoutState]);
 
   // Stop trackpad pinch from zooming the BROWSER while the tree page is
   // open. The viewport's own wheel handler already prevents it over the
@@ -2171,7 +2251,7 @@ export function FamilyTreeViewerV6({
       if (target?.closest('[data-line="true"]')) return;
       cancelAnimations();
       e.currentTarget.setPointerCapture(e.pointerId);
-      gestureActiveRef.current = true;
+      beginGestureCull();
       panRef.current = {
         x: e.clientX,
         y: e.clientY,
@@ -2187,7 +2267,7 @@ export function FamilyTreeViewerV6({
       // something ELSE happened to trigger a render.
       writeCursor();
     },
-    [cancelAnimations, writeCursor]
+    [cancelAnimations, writeCursor, beginGestureCull]
   );
   const onPointerMove = useCallback(
     (e: React.PointerEvent) => {
@@ -2758,7 +2838,11 @@ export function FamilyTreeViewerV6({
     // edge stayed. Distance-from-centre is stable under panning: a card
     // only drops out once it is genuinely further from the centre than
     // `cap` others, and it drops out at the periphery where it belongs.
-    // Sorted only on overflow — the common case pays nothing.
+    // `centerX`/`centerY` are motion-biased during a fast pan (see
+    // viewport-cull.ts), so when the cap bites it's the TRAILING band
+    // that gets shed, not the pre-mounted leading strip the velocity
+    // lookahead exists to protect. Sorted only on overflow — the common
+    // case pays nothing.
     cardCandidatesRef.current = candidates.length;
     if (candidates.length > cap) {
       candidates.sort((a, b) => {
