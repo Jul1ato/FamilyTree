@@ -17,6 +17,8 @@ import {
   type PersonEdits,
   type UpdatePersonResult,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
+import { AiModeMenu } from "./AiModeMenu";
+import type { ApplyMode, ProviderId, TreeAiSettings } from "@/lib/records/ai-settings";
 
 // The "Ask AI" side panel.
 //
@@ -49,6 +51,16 @@ interface Props {
   onPatchPerson: (updated: TreePerson) => void;
   /** Structural change (new person / new relation) — re-read the payload. */
   onTreeChanged: () => void;
+  /** This session's working mode for record-plan review (clamped by treeAi.applyMode). */
+  sessionMode: ApplyMode;
+  onSessionModeChange: (mode: ApplyMode) => void;
+  /** The tree's AI ceiling + enabled providers, from tree_ai_settings. */
+  treeAi: TreeAiSettings;
+  onTreeAiSaved: (next: TreeAiSettings) => void;
+  isAdmin: boolean;
+  configuredProviders: ProviderId[];
+  /** Opens the records overlay on the currently focused person. */
+  onOpenRecords: () => void;
 }
 
 type Entry =
@@ -77,6 +89,13 @@ function AiChatPanelImpl({
   onClose,
   onPatchPerson,
   onTreeChanged,
+  sessionMode,
+  onSessionModeChange,
+  treeAi,
+  onTreeAiSaved,
+  isAdmin,
+  configuredProviders,
+  onOpenRecords,
 }: Props) {
   const t = useT();
   const { locale } = useLocale();
@@ -226,9 +245,16 @@ function AiChatPanelImpl({
         </h2>
         <button
           type="button"
+          onClick={onOpenRecords}
+          className="ml-auto rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-700 transition-colors hover:border-neutral-400 hover:bg-neutral-50"
+        >
+          {t("aiOpenRecords")}
+        </button>
+        <button
+          type="button"
           onClick={onClose}
           aria-label={t("aiClose")}
-          className="ml-auto rounded-md px-2 py-1 text-sm text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+          className="rounded-md px-2 py-1 text-sm text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
         >
           ✕
         </button>
@@ -334,6 +360,15 @@ function AiChatPanelImpl({
           className="w-full resize-none rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-[13px] outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200"
         />
         <div className="mt-1.5 flex items-center gap-2">
+          <AiModeMenu
+            treeId={treeId}
+            sessionMode={sessionMode}
+            onSessionModeChange={onSessionModeChange}
+            treeAi={treeAi}
+            onTreeAiSaved={onTreeAiSaved}
+            isAdmin={isAdmin}
+            configuredProviders={configuredProviders}
+          />
           <p className="min-w-0 flex-1 text-[11px] leading-snug text-neutral-400">
             {t("aiDisclaimer")}
           </p>

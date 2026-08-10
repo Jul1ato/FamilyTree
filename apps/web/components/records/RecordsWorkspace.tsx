@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useT } from "@/lib/i18n/context";
 import type { ApplyMode, ProviderId } from "@/lib/records/ai-settings";
 import type { ReviewPlan } from "@/lib/records/plan";
+import type { ApplySummary } from "@/lib/records/apply";
 import { RecordScanUploader } from "./RecordScanUploader";
 import { RecordReviewPanel } from "./RecordReviewPanel";
 import { EnrichPanel } from "./EnrichPanel";
@@ -28,6 +29,15 @@ interface Props {
   aiConfigured: boolean;
   /** Present when the reviewer arrived from somebody's drawer. */
   focus: { id: string; name: string; deceased: boolean } | null;
+  /** Seeds the review panel's own mode switcher — the chat popup's session mode. */
+  initialMode?: ApplyMode;
+  /** Set when hosted inside RecordsOverlay: hides the standalone page's
+   *  back-to-person link, which would otherwise navigate away from a
+   *  dialog that is already sitting on top of the tree. */
+  embedded?: boolean;
+  /** Fires with every apply summary, so the overlay knows whether to
+   *  refresh the canvas underneath it when it closes. */
+  onApplied?: (summary: ApplySummary) => void;
 }
 
 interface QueuedPlan {
@@ -44,6 +54,9 @@ export function RecordsWorkspace({
   availableProviders,
   aiConfigured,
   focus,
+  initialMode,
+  embedded = false,
+  onApplied,
 }: Props) {
   const t = useT();
   const [queue, setQueue] = useState<QueuedPlan[]>([]);
@@ -131,10 +144,12 @@ export function RecordsWorkspace({
           treeId={treeId}
           plan={current.plan}
           modeCeiling={modeCeiling}
+          initialMode={initialMode}
           scanUrl={current.scanUrl}
-          onDone={() => {
+          onDone={(summary) => {
             /* The panel stays on its summary; the queue entry goes when
                the reviewer moves on. */
+            onApplied?.(summary);
           }}
         />
       ) : null}
@@ -149,9 +164,9 @@ export function RecordsWorkspace({
         </button>
       ) : null}
 
-      {focus ? (
+      {focus && !embedded ? (
         <Link
-          href={`/t/${treeId}/tree/${focus.id}`}
+          href={`/t/${treeId}/tree-v6/${focus.id}`}
           className="block text-xs text-neutral-500 underline"
         >
           {t("recBackToPerson", { name: focus.name })} <span aria-hidden>→</span>

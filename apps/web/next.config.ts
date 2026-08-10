@@ -29,6 +29,18 @@ const config: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      // The AI settings page is gone — its one job (the apply-mode
+      // ceiling and provider checkboxes) moved into the mode popup on
+      // the chat composer, opened from the tree itself.
+      {
+        source: "/t/:treeId/settings/ai",
+        destination: "/t/:treeId/tree-v6",
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default config;

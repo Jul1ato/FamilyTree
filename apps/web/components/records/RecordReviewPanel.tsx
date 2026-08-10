@@ -58,6 +58,10 @@ interface Props {
   plan: ReviewPlan;
   /** From tree_ai_settings — the default AND the ceiling. */
   modeCeiling: ApplyMode;
+  /** Seeds the switcher above the tree's own default — the mode picker's
+   *  session mode, when this panel is opened from the chat popup instead
+   *  of the standalone page. Still clamped to modeCeiling. */
+  initialMode?: ApplyMode;
   /** Set for a scan: the proxied image URL to show beside the review. */
   scanUrl?: string | null;
   onDone?: (summary: ApplySummary) => void;
@@ -69,13 +73,16 @@ export function RecordReviewPanel({
   treeId,
   plan,
   modeCeiling,
+  initialMode,
   scanUrl,
   onDone,
 }: Props) {
   const t = useT();
-  const [mode, setMode] = useState<ApplyMode>(() => clampMode(modeCeiling, modeCeiling));
+  const [mode, setMode] = useState<ApplyMode>(() =>
+    clampMode(initialMode ?? modeCeiling, modeCeiling)
+  );
   const [selections, setSelections] = useState<ApplySelections>(() =>
-    defaultSelections(plan, clampMode(modeCeiling, modeCeiling))
+    defaultSelections(plan, clampMode(initialMode ?? modeCeiling, modeCeiling))
   );
   const [source, setSource] = useState<ReviewSource>(plan.source);
   const [phase, setPhase] = useState<Phase>("review");

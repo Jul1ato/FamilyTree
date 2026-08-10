@@ -1227,6 +1227,10 @@ const en = {
   aiThinking: "Reading the tree…",
   aiThinkingShort: "…",
   aiDisclaimer: "AI can be wrong. Check anything that matters.",
+  aiOpenRecords: "Records",
+  aiModeMenuLabel: "Working mode",
+  aiModeSessionNote:
+    "Your working mode for record review — chat suggestions always ask first.",
   aiProposalTitle: "Proposed change",
   aiConfirm: "Confirm",
   aiDismiss: "Not this one",
@@ -1263,10 +1267,10 @@ const en = {
 
   // ── Records: scans, external searches, AI settings ──
   navRecords: "Records",
-  navAi: "AI",
   drawerScanRecord: "Scan a record for this person",
   drawerFindRecords: "Find records for this person",
 
+  recOverlayTitle: "Records",
   recPageTitle: "Records",
   recPageIntro:
     "Photograph a certificate and let the assistant read it, or ask it to look through the Dutch archives for someone who has died. Whatever it finds is a proposal: you decide what goes into the tree, and everything it writes can be undone from the history.",
@@ -1420,10 +1424,7 @@ const en = {
     "A search of genealogy websites. Off by default: it sends a name to a general search engine rather than to an archive index.",
   recProviderNoKey: "no key set on this installation",
 
-  // AI settings page
-  recSettingsTitle: "AI settings",
-  recSettingsIntro:
-    "How much the assistant may do on its own when it reads a record, and which outside services it may search.",
+  // AI settings — now the mode popup on the chat composer, not a page
   recSettingsModeTitle: "Applying changes",
   recSettingsModeDesc:
     "Where each review starts. It works like the permission modes in Claude Code.",
@@ -2635,6 +2636,10 @@ const nl: TranslationDict = {
   aiThinking: "Bezig met lezen in de stamboom…",
   aiThinkingShort: "…",
   aiDisclaimer: "AI kan het mis hebben. Controleer wat belangrijk is.",
+  aiOpenRecords: "Akten",
+  aiModeMenuLabel: "Werkwijze",
+  aiModeSessionNote:
+    "Je werkwijze voor het beoordelen van akten — suggesties in de chat vragen altijd eerst om bevestiging.",
   aiProposalTitle: "Voorgestelde wijziging",
   aiConfirm: "Doorvoeren",
   aiDismiss: "Deze niet",
@@ -2668,10 +2673,10 @@ const nl: TranslationDict = {
 
   // ── Akten: scans, externe zoekopdrachten, AI-instellingen ──
   navRecords: "Akten",
-  navAi: "AI",
   drawerScanRecord: "Scan een akte voor deze persoon",
   drawerFindRecords: "Zoek akten voor deze persoon",
 
+  recOverlayTitle: "Akten",
   recPageTitle: "Akten",
   recPageIntro:
     "Fotografeer een akte en laat de assistent hem lezen, of laat hem in de Nederlandse archieven zoeken naar iemand die is overleden. Wat hij vindt is een voorstel: jij bepaalt wat er in de stamboom komt, en alles wat wordt weggeschreven kun je terugdraaien via de geschiedenis.",
@@ -2828,10 +2833,7 @@ const nl: TranslationDict = {
     "Een zoekopdracht op genealogiesites. Staat standaard uit: hij stuurt een naam naar een gewone zoekmachine in plaats van naar een archiefindex.",
   recProviderNoKey: "geen sleutel ingesteld op deze installatie",
 
-  // AI-instellingenpagina
-  recSettingsTitle: "AI-instellingen",
-  recSettingsIntro:
-    "Hoeveel de assistent zelf mag doen als hij een akte leest, en welke diensten buiten de app hij mag doorzoeken.",
+  // AI-instellingen — nu het menu bij de chat, geen aparte pagina
   recSettingsModeTitle: "Wijzigingen toepassen",
   recSettingsModeDesc:
     "Waar elke beoordeling begint. Het werkt zoals de toestemmingsmodi in Claude Code.",
