@@ -961,6 +961,37 @@ const en = {
   shareRowNotesOn: "Notes on",
   shareRowPhotosOff: "Photos off",
 
+  // Per-link controls: password, expiry, hide-living-details, year-only
+  // dates. Read by the manager creating the link (group labels, toggle
+  // hints) and by the anonymous visitor locked out of it (unlock copy).
+  shareGroupWho: "Who can see it",
+  shareGroupWhat: "What they see",
+  shareGroupProtection: "Protection",
+  shareHideLivingLabel: "Hide details of living people",
+  shareHideLivingHint:
+    "Living people still appear by name, but their birth date, place, and photo are hidden.",
+  shareYearOnlyLabel: "Show years only",
+  shareYearOnlyHint: "Dates are shown as a bare year, never the full day and month.",
+  sharePasswordLabel: "Password (optional)",
+  sharePasswordHint: "Anyone with the link also needs this password to open it.",
+  sharePasswordTooShort: "Use at least 4 characters.",
+  sharePasswordNotEmailed:
+    "The password is not included in the email — share it separately.",
+  shareExpiryLabel: "Link expires",
+  shareExpiryNever: "Never",
+  shareExpiry1w: "In 1 week",
+  shareExpiry1m: "In 1 month",
+  shareExpiry1y: "In 1 year",
+  shareCreatedTitle: "Link created",
+  shareCreateAnother: "Create another link",
+  shareQrLabel: "Scan to open on a phone",
+  shareRowPassword: "Password",
+  shareRowExpires: "Expires {date}",
+  shareRowExpired: "Expired",
+  shareRowHideLiving: "Living hidden",
+  shareRowYearOnly: "Years only",
+  shareBranchRowGensUp: "{count} generations up",
+
   // Dead / withdrawn share links. Read by an anonymous visitor with no
   // account and no support relationship with this app — no jargon, no
   // technical detail, just what happened and what to do next.
@@ -968,9 +999,20 @@ const en = {
   shareGoneBody:
     "This link no longer shows anything — the family member it was about may have been removed.",
   shareGoneRevokedBody: "This link has been withdrawn by the family.",
+  shareGoneExpiredBody: "This link has expired.",
   shareGoneInvalidBody: "This link doesn't exist.",
   shareGoneAskFamily: "Ask your family for a new link.",
   shareErrorBody: "Something went wrong loading this page. Try again in a moment.",
+
+  // A locked (password-protected) share link.
+  shareUnlockTitle: "This link is password-protected",
+  shareUnlockBody: "Enter the password you were given to view this page.",
+  shareUnlockPasswordLabel: "Password",
+  shareUnlockSubmit: "Unlock",
+  shareUnlockBusy: "Checking…",
+  shareUnlockWrong: "That password isn't right. Try again.",
+  shareUnlockRateLimited: "Too many attempts. Wait a minute and try again.",
+  shareUnlockFailed: "Something went wrong. Try again in a moment.",
 
   // Share / invite emails. Sent from a server action, not the Supabase
   // auth webhook, so the copy lives here rather than in emails/copy.ts.
@@ -2349,14 +2391,57 @@ const nl: TranslationDict = {
   shareRowNotesOn: "Notities aan",
   shareRowPhotosOff: "Foto's uit",
 
+  // Instellingen per link: wachtwoord, vervaldatum, details van levende
+  // personen verbergen, alleen jaartallen. Gelezen door de beheerder die
+  // de link aanmaakt (groepslabels, uitleg bij schakelaars) en door de
+  // anonieme bezoeker die de link (nog) niet kan openen (ontgrendel-tekst).
+  shareGroupWho: "Wie het kan zien",
+  shareGroupWhat: "Wat zij zien",
+  shareGroupProtection: "Beveiliging",
+  shareHideLivingLabel: "Details van levende personen verbergen",
+  shareHideLivingHint:
+    "Levende personen blijven met naam zichtbaar, maar hun geboortedatum, -plaats en foto worden verborgen.",
+  shareYearOnlyLabel: "Alleen jaartallen tonen",
+  shareYearOnlyHint: "Datums worden getoond als kaal jaartal, nooit de volledige dag en maand.",
+  sharePasswordLabel: "Wachtwoord (optioneel)",
+  sharePasswordHint: "Wie de link heeft, heeft ook dit wachtwoord nodig om hem te openen.",
+  sharePasswordTooShort: "Gebruik minstens 4 tekens.",
+  sharePasswordNotEmailed:
+    "Het wachtwoord staat niet in de e-mail — deel dit apart.",
+  shareExpiryLabel: "Link verloopt",
+  shareExpiryNever: "Nooit",
+  shareExpiry1w: "Over 1 week",
+  shareExpiry1m: "Over 1 maand",
+  shareExpiry1y: "Over 1 jaar",
+  shareCreatedTitle: "Link aangemaakt",
+  shareCreateAnother: "Nog een link aanmaken",
+  shareQrLabel: "Scan om te openen op een telefoon",
+  shareRowPassword: "Wachtwoord",
+  shareRowExpires: "Verloopt {date}",
+  shareRowExpired: "Verlopen",
+  shareRowHideLiving: "Levenden verborgen",
+  shareRowYearOnly: "Alleen jaartallen",
+  shareBranchRowGensUp: "{count} generaties omhoog",
+
   // Dode / ingetrokken deel-links.
   shareGoneTitle: "Deze link werkt niet",
   shareGoneBody:
     "Deze link toont niets meer — het familielid waar hij over ging is mogelijk verwijderd.",
   shareGoneRevokedBody: "Deze link is door de familie ingetrokken.",
+  shareGoneExpiredBody: "Deze link is verlopen.",
   shareGoneInvalidBody: "Deze link bestaat niet.",
   shareGoneAskFamily: "Vraag uw familie om een nieuwe link.",
   shareErrorBody: "Er ging iets mis bij het laden van deze pagina. Probeer het straks nog eens.",
+
+  // Een vergrendelde (met wachtwoord beveiligde) deel-link.
+  shareUnlockTitle: "Deze link is met een wachtwoord beveiligd",
+  shareUnlockBody: "Voer het wachtwoord in dat u heeft gekregen om deze pagina te bekijken.",
+  shareUnlockPasswordLabel: "Wachtwoord",
+  shareUnlockSubmit: "Ontgrendelen",
+  shareUnlockBusy: "Controleren…",
+  shareUnlockWrong: "Dat wachtwoord klopt niet. Probeer het opnieuw.",
+  shareUnlockRateLimited: "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
+  shareUnlockFailed: "Er ging iets mis. Probeer het straks nog eens.",
 
   // Deel- / uitnodigingsmails.
   shareEmailSubject: "Een link naar de stamboom voor u — {treeName}",

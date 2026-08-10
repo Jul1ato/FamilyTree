@@ -336,12 +336,13 @@ function PersonDrawerImpl({
   useEffect(() => {
     if (!personId || !needsDetails) return;
     let cancelled = false;
+    const controller = new AbortController();
     (async () => {
       try {
         const url = shareContext
           ? `/api/share/${shareContext.code}/person/${personId}`
           : `/api/persons/${personId}`;
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await fetch(url, { cache: "no-store", signal: controller.signal });
         if (cancelled || !res.ok) return;
         const body = (await res.json()) as {
           notes: string | null;
@@ -356,12 +357,13 @@ function PersonDrawerImpl({
           deathRaw: body.deathDateRaw ?? null,
         });
       } catch {
-        // Network error — the Edit button stays disabled, avoiding the
-        // risk of overwriting real notes with an empty string.
+        // Network error (or abort) — the Edit button stays disabled,
+        // avoiding the risk of overwriting real notes with an empty string.
       }
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [personId, needsDetails, person, onPatchPerson, shareContext]);
 

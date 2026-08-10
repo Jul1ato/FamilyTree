@@ -15,6 +15,10 @@ const ROW = {
   gens_up: 8,
   show_notes: true,
   show_photos: false,
+  hide_living: true,
+  year_only_dates: true,
+  expires_at: null as string | null,
+  password_hash: "saltHex:hashHex" as string | null,
   created_at: "2026-08-08T10:00:00Z",
   revoked_at: null as string | null,
 };
@@ -50,11 +54,15 @@ test("a live code resolves to its share, with the scope it was minted at", async
     gensUp: 8,
     showNotes: true,
     showPhotos: false,
+    hideLiving: true,
+    yearOnlyDates: true,
+    expiresAt: null,
+    passwordHash: "saltHex:hashHex",
     createdAt: "2026-08-08T10:00:00Z",
   });
 });
 
-test("old rows default to branch/6/off/on — today's behavior, unchanged", async () => {
+test("old rows default to branch/6/off/on/off/off/never/no-password — today's behavior, unchanged", async () => {
   const oldRow = {
     id: "share-1",
     tree_id: "tree-1",
@@ -64,6 +72,10 @@ test("old rows default to branch/6/off/on — today's behavior, unchanged", asyn
     gens_up: null as number | null,
     show_notes: null as boolean | null,
     show_photos: null as boolean | null,
+    hide_living: null as boolean | null,
+    year_only_dates: null as boolean | null,
+    expires_at: null as string | null,
+    password_hash: null as string | null,
     created_at: "2026-08-08T10:00:00Z",
     revoked_at: null as string | null,
   };
@@ -73,6 +85,10 @@ test("old rows default to branch/6/off/on — today's behavior, unchanged", asyn
     gensUp: 6,
     showNotes: false,
     showPhotos: true,
+    hideLiving: false,
+    yearOnlyDates: false,
+    expiresAt: null,
+    passwordHash: null,
   });
 });
 
@@ -150,4 +166,40 @@ test("resolveShareForPage returns the same share resolveBranchShare would", asyn
   if (resolution.state === "ok") {
     expect(resolution.share.mode).toBe("extended");
   }
+});
+
+test("an expired link is indistinguishable from one that never existed", async () => {
+  const share = await resolveBranchShare(
+    reader({ ...ROW, expires_at: "2020-01-01T00:00:00Z" }),
+    VALID
+  );
+  expect(share).toBeNull();
+});
+
+test("a not-yet-expired link keeps working", async () => {
+  const farFuture = "2999-01-01T00:00:00Z";
+  const share = await resolveBranchShare(reader({ ...ROW, expires_at: farFuture }), VALID);
+  expect(share?.expiresAt).toBe(farFuture);
+});
+
+test("resolveShareForPage tells an expired link apart from revoked and unknown", async () => {
+  const expired = await resolveShareForPage(
+    reader({ ...ROW, expires_at: "2020-01-01T00:00:00Z" }),
+    VALID
+  );
+  expect(expired).toEqual({ state: "expired" });
+});
+
+test("resolveShareForPage: a link that is both withdrawn and expired reads as revoked", async () => {
+  // The owner's deliberate action (withdrawing) is the one that explains
+  // the dead link, even though it also happens to have expired.
+  const both = await resolveShareForPage(
+    reader({
+      ...ROW,
+      expires_at: "2020-01-01T00:00:00Z",
+      revoked_at: "2020-06-01T00:00:00Z",
+    }),
+    VALID
+  );
+  expect(both).toEqual({ state: "revoked" });
 });

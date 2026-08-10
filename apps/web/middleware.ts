@@ -134,6 +134,15 @@ export async function middleware(request: NextRequest) {
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  // Share pages already carry a noindex meta tag, but that only covers
+  // HTML — the JSON payload route and the print page have no <meta> to
+  // put it in. A header-level directive covers all of /share/* and
+  // /api/share/* uniformly. Deliberately no robots.txt entry alongside
+  // this: a Disallow would stop crawlers from ever fetching the page and
+  // seeing this header, which actually hides the noindex from them.
+  if (/^\/(?:api\/)?share\//.test(request.nextUrl.pathname)) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   if (request.nextUrl.protocol === "https:") {
     response.headers.set(
       "Strict-Transport-Security",

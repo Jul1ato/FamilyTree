@@ -12,9 +12,21 @@ import {
 } from "@/lib/validation/schemas";
 import { inviteRateLimit, shareEmailRateLimit } from "@/lib/ratelimit";
 import { canManageMembers } from "@/lib/auth/member-perms";
+import { hashSharePassword } from "@/lib/tree/share-password";
 import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import type { Locale } from "@/lib/i18n/translations";
 import logger from "@/lib/logger";
+
+type ShareExpiryOption = "1w" | "1m" | "1y";
+
+function computeExpiresAt(expiresIn: ShareExpiryOption | null | undefined): string | null {
+  if (!expiresIn) return null;
+  const d = new Date();
+  if (expiresIn === "1w") d.setDate(d.getDate() + 7);
+  else if (expiresIn === "1m") d.setMonth(d.getMonth() + 1);
+  else d.setFullYear(d.getFullYear() + 1);
+  return d.toISOString();
+}
 
 export type InviteRole = "viewer" | "editor" | "admin";
 
@@ -963,6 +975,11 @@ export interface BranchShareRow {
   gensDown: number;
   showNotes: boolean;
   showPhotos: boolean;
+  hideLiving: boolean;
+  yearOnlyDates: boolean;
+  // Never the hash itself, and never the plaintext — just whether one is set.
+  hasPassword: boolean;
+  expiresAt: string | null;
   createdAt: string;
 }
 
@@ -973,6 +990,10 @@ export interface CreateBranchShareOptions {
   gensDown: number;
   showNotes: boolean;
   showPhotos: boolean;
+  hideLiving: boolean;
+  yearOnlyDates: boolean;
+  password?: string;
+  expiresIn?: ShareExpiryOption | null;
 }
 
 export type CreateBranchShareResult =
@@ -992,7 +1013,18 @@ export async function createBranchShare(
   if (!validated.success) {
     return { ok: false, error: "forbidden", message: validated.error.issues[0].message };
   }
-  const { rootPersonId, mode, gensUp, gensDown, showNotes, showPhotos } = validated.data;
+  const {
+    rootPersonId,
+    mode,
+    gensUp,
+    gensDown,
+    showNotes,
+    showPhotos,
+    hideLiving,
+    yearOnlyDates,
+    password,
+    expiresIn,
+  } = validated.data;
 
   const gate = await requireMemberManager(treeId);
   if (!gate.ok) {
@@ -1039,6 +1071,8 @@ export async function createBranchShare(
   }
 
   const code = randomBytes(32).toString("hex");
+  const passwordHash = password ? hashSharePassword(password) : null;
+  const expiresAt = computeExpiresAt(expiresIn);
   const { data: inserted, error } = await sv
     .from("branch_shares")
     .insert({
@@ -1050,6 +1084,10 @@ export async function createBranchShare(
       gens_down: gensDown,
       show_notes: showNotes,
       show_photos: showPhotos,
+      hide_living: hideLiving,
+      year_only_dates: yearOnlyDates,
+      password_hash: passwordHash,
+      expires_at: expiresAt,
       created_by: gate.userId,
     })
     .select("id, created_at")
@@ -1090,6 +1128,10 @@ export async function createBranchShare(
       gensDown,
       showNotes,
       showPhotos,
+      hideLiving,
+      yearOnlyDates,
+      hasPassword: !!password,
+      expiresAt,
       createdAt: inserted.created_at as string,
     },
   };
@@ -1262,7 +1304,7 @@ export async function listBranchShares(
   const { data, error } = await sv
     .from("branch_shares")
     .select(
-      "id, code, root_person_id, mode, gens_up, gens_down, show_notes, show_photos, created_at, persons(name)"
+      "id, code, root_person_id, mode, gens_up, gens_down, show_notes, show_photos, hide_living, year_only_dates, expires_at, password_hash, created_at, persons(name)"
     )
     .eq("tree_id", treeId)
     .is("revoked_at", null)
@@ -1285,6 +1327,10 @@ export async function listBranchShares(
       gens_down: number | null;
       show_notes: boolean | null;
       show_photos: boolean | null;
+      hide_living: boolean | null;
+      year_only_dates: boolean | null;
+      expires_at: string | null;
+      password_hash: string | null;
       created_at: string;
       persons: { name: string | null } | { name: string | null }[] | null;
     };
@@ -1300,6 +1346,10 @@ export async function listBranchShares(
       gensDown: row.gens_down ?? 6,
       showNotes: row.show_notes ?? false,
       showPhotos: row.show_photos ?? true,
+      hideLiving: row.hide_living ?? false,
+      yearOnlyDates: row.year_only_dates ?? false,
+      hasPassword: !!row.password_hash,
+      expiresAt: row.expires_at,
       createdAt: row.created_at,
     };
   });

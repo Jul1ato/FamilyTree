@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { resolveShareForPage, type ShareReader } from "@/lib/tree/branch-share";
 import { fetchRawPayload } from "@/lib/tree/fetch";
 import { restrictPayloadToShare } from "@/lib/tree/share-payload";
+import { shareUnlockCookieName, sharePasswordOk } from "@/lib/tree/share-password";
+import { PasswordGate } from "@/components/share/PasswordGate";
 import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import { FamilyTreeViewerV6 } from "@/components/tree/FamilyTreeViewerV6";
 import { getT } from "@/lib/i18n/server";
@@ -44,14 +47,18 @@ function GonePanel({
   reason,
 }: {
   t: TranslationFn;
-  reason: "revoked" | "unknown";
+  reason: "revoked" | "unknown" | "expired";
 }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
       <div className="rounded border border-neutral-200 bg-white p-4">
         <h1 className="text-lg font-semibold text-neutral-900">{t("shareGoneTitle")}</h1>
         <p className="mt-2 text-sm text-neutral-600">
-          {reason === "revoked" ? t("shareGoneRevokedBody") : t("shareGoneInvalidBody")}
+          {reason === "revoked"
+            ? t("shareGoneRevokedBody")
+            : reason === "expired"
+            ? t("shareGoneExpiredBody")
+            : t("shareGoneInvalidBody")}
         </p>
         <p className="mt-3 text-sm text-neutral-500">{t("shareGoneAskFamily")}</p>
       </div>
@@ -77,6 +84,12 @@ export default async function SharedBranchViewerPage({
   }
   const share = resolution.share;
 
+  const cookieStore = await cookies();
+  const unlockCookie = cookieStore.get(shareUnlockCookieName(code))?.value;
+  if (!sharePasswordOk(share.passwordHash, code, unlockCookie)) {
+    return <PasswordGate code={code} />;
+  }
+
   const raw = await fetchRawPayload(sv, share.treeId, false);
   const restricted = restrictPayloadToShare(raw, {
     rootPersonId: share.rootPersonId,
@@ -84,6 +97,8 @@ export default async function SharedBranchViewerPage({
     gensUp: share.gensUp,
     gensDown: share.gensDown,
     showPhotos: share.showPhotos,
+    hideLiving: share.hideLiving,
+    yearOnlyDates: share.yearOnlyDates,
   });
   // The root vanished after the link was minted (person deleted). Same
   // friendly explanation as a revoked link — a visitor cannot tell the

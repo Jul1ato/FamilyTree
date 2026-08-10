@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n/context";
 import { buildIndexes } from "@/lib/tree/indexes";
 import type { TreePayload } from "@/lib/tree/types";
 import { BranchShareForm } from "@/components/share/BranchShareForm";
+import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
 
 // The members page's view-link pane: unlike the tree viewer, this page
 // has no payload in memory, so mounting the form means fetching one
@@ -50,9 +51,38 @@ export function BranchShareCreate({
   // already starts as {loading:true, failed:false}, so nothing needs
   // resetting before the first await — which keeps every setState call
   // here downstream of the fetch, not synchronous within the effect.
+  //
+  // Unlike the plain retry path, this checks the same IndexedDB cache
+  // the viewer keeps (lib/tree/cache.ts) first — this pane was refetching
+  // the full ~13k-person payload uncached on every mount, which is what
+  // made it slow to open. A cache hit paints immediately and revalidates
+  // with ?since={version} in the background (204 = unchanged, no re-fetch
+  // needed); a cache miss falls back to the full fetch and seeds the
+  // cache for next time.
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const cached = await loadTreePayload(treeId);
+      if (cancelled) return;
+      if (cached) {
+        setPayload(cached.payload);
+        setLoading(false);
+        try {
+          const res = await fetch(
+            `/api/trees/${treeId}/payload?since=${encodeURIComponent(cached.version)}`,
+            { cache: "no-store" }
+          );
+          if (cancelled || res.status === 204) return;
+          if (!res.ok) return;
+          const body = (await res.json()) as { payload: TreePayload; version: string };
+          if (cancelled) return;
+          setPayload(body.payload);
+          void saveTreePayload(treeId, body.payload, body.version);
+        } catch {
+          // Stale cache is still usable — the pane already painted.
+        }
+        return;
+      }
       try {
         const res = await fetch(`/api/trees/${treeId}/payload?since=`, {
           cache: "no-store",
@@ -62,9 +92,10 @@ export function BranchShareCreate({
           setFailed(true);
           return;
         }
-        const body = (await res.json()) as { payload: TreePayload };
+        const body = (await res.json()) as { payload: TreePayload; version: string };
         if (cancelled) return;
         setPayload(body.payload);
+        void saveTreePayload(treeId, body.payload, body.version);
       } catch {
         if (!cancelled) setFailed(true);
       } finally {

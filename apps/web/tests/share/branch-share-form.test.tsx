@@ -236,6 +236,10 @@ describe("BranchShareForm create flow", () => {
         gensDown: 1,
         showNotes: false,
         showPhotos: true,
+        hideLiving: true,
+        yearOnlyDates: false,
+        hasPassword: false,
+        expiresAt: null,
         createdAt: "2026-01-01T00:00:00Z",
       },
     });
@@ -262,6 +266,10 @@ describe("BranchShareForm create flow", () => {
       gensDown: 1,
       showNotes: false,
       showPhotos: true,
+      hideLiving: true,
+      yearOnlyDates: false,
+      password: undefined,
+      expiresIn: null,
     });
   });
 
@@ -290,5 +298,171 @@ describe("BranchShareForm create flow", () => {
     expect(link.closest("a")?.getAttribute("href")).toBe(
       "/login/mfa?force=1&next=%2Ft%2Ft1%2Fmembers"
     );
+  });
+});
+
+describe("BranchShareForm privacy/protection defaults", () => {
+  it("defaults hideLiving on and yearOnlyDates off, with expiry set to Never", async () => {
+    const { BranchShareForm } = await import("@/components/share/BranchShareForm");
+    const { persons, indexes } = smallFamily();
+    render(
+      <BranchShareForm
+        treeId="t1"
+        persons={persons}
+        indexes={indexes}
+        initialRootId="root"
+        initialGensDown={1}
+      />
+    );
+
+    expect(
+      screen.getByRole("switch", { name: "shareHideLivingLabel" }).getAttribute("aria-checked")
+    ).toBe("true");
+    expect(
+      screen.getByRole("switch", { name: "shareYearOnlyLabel" }).getAttribute("aria-checked")
+    ).toBe("false");
+    expect(screen.getByRole("button", { name: "shareExpiryLabel" }).textContent).toContain(
+      "shareExpiryNever"
+    );
+  });
+
+  it("blocks Create and shows a hint for a password shorter than 4 characters", async () => {
+    const { BranchShareForm } = await import("@/components/share/BranchShareForm");
+    const { persons, indexes } = smallFamily();
+    render(
+      <BranchShareForm
+        treeId="t1"
+        persons={persons}
+        indexes={indexes}
+        initialRootId="root"
+        initialGensDown={1}
+      />
+    );
+
+    const passwordInput = document.querySelector('input[type="password"]') as HTMLInputElement;
+    fireEvent.change(passwordInput, { target: { value: "abc" } });
+
+    expect(document.body.textContent).toContain("sharePasswordTooShort");
+    const button = screen.getByText("shareBranchCreate").closest("button");
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("BranchShareForm success card", () => {
+  function mintedShare(overrides: Record<string, unknown> = {}) {
+    return {
+      id: "s1",
+      code: "abc",
+      url: "https://example.com/share/abc",
+      rootPersonId: "root",
+      rootName: "Root Person",
+      mode: "branch",
+      gensUp: 6,
+      gensDown: 1,
+      showNotes: false,
+      showPhotos: true,
+      hideLiving: true,
+      yearOnlyDates: false,
+      hasPassword: false,
+      expiresAt: null,
+      createdAt: "2026-01-01T00:00:00Z",
+      ...overrides,
+    };
+  }
+
+  it("replaces the form with a success card, not a mixed view", async () => {
+    createBranchShare.mockResolvedValue({ ok: true, share: mintedShare() });
+    const { BranchShareForm } = await import("@/components/share/BranchShareForm");
+    const { persons, indexes } = smallFamily();
+    render(
+      <BranchShareForm
+        treeId="t1"
+        persons={persons}
+        indexes={indexes}
+        initialRootId="root"
+        initialGensDown={1}
+      />
+    );
+
+    fireEvent.click(screen.getByText("shareBranchCreate"));
+    await waitFor(() => expect(screen.getByText("shareCreatedTitle")).toBeTruthy());
+
+    // The scope picker and its "Create" button are gone — only the
+    // success card and its own controls remain.
+    expect(screen.queryByRole("button", { name: "toolbarViewLabel" })).toBeNull();
+    expect(screen.queryByText("shareBranchCreate")).toBeNull();
+  });
+
+  it("shows the not-emailed password note only when a password was set", async () => {
+    createBranchShare.mockResolvedValue({ ok: true, share: mintedShare({ hasPassword: true }) });
+    const { BranchShareForm } = await import("@/components/share/BranchShareForm");
+    const { persons, indexes } = smallFamily();
+    render(
+      <BranchShareForm
+        treeId="t1"
+        persons={persons}
+        indexes={indexes}
+        initialRootId="root"
+        initialGensDown={1}
+      />
+    );
+
+    const passwordInput = document.querySelector('input[type="password"]') as HTMLInputElement;
+    fireEvent.change(passwordInput, { target: { value: "hunter2" } });
+    fireEvent.click(screen.getByText("shareBranchCreate"));
+
+    await waitFor(() => expect(screen.getByText("shareCreatedTitle")).toBeTruthy());
+    expect(document.body.textContent).toContain("sharePasswordNotEmailed");
+  });
+
+  it("omits the not-emailed note when no password was set", async () => {
+    createBranchShare.mockResolvedValue({ ok: true, share: mintedShare({ hasPassword: false }) });
+    const { BranchShareForm } = await import("@/components/share/BranchShareForm");
+    const { persons, indexes } = smallFamily();
+    render(
+      <BranchShareForm
+        treeId="t1"
+        persons={persons}
+        indexes={indexes}
+        initialRootId="root"
+        initialGensDown={1}
+      />
+    );
+
+    fireEvent.click(screen.getByText("shareBranchCreate"));
+    await waitFor(() => expect(screen.getByText("shareCreatedTitle")).toBeTruthy());
+    expect(document.body.textContent).not.toContain("sharePasswordNotEmailed");
+  });
+
+  it("'Create another link' returns to the form, keeping scope but clearing url/password", async () => {
+    createBranchShare.mockResolvedValue({ ok: true, share: mintedShare({ hasPassword: true }) });
+    const { BranchShareForm } = await import("@/components/share/BranchShareForm");
+    const { persons, indexes } = smallFamily();
+    render(
+      <BranchShareForm
+        treeId="t1"
+        persons={persons}
+        indexes={indexes}
+        initialRootId="root"
+        initialGensDown={1}
+      />
+    );
+
+    const passwordInput = document.querySelector('input[type="password"]') as HTMLInputElement;
+    fireEvent.change(passwordInput, { target: { value: "hunter2" } });
+    fireEvent.click(screen.getByText("shareBranchCreate"));
+    await waitFor(() => expect(screen.getByText("shareCreatedTitle")).toBeTruthy());
+
+    fireEvent.click(screen.getByText("shareCreateAnother"));
+
+    // Back to the form: the scope picker is visible again, and the root
+    // person (a scope selection) is still pre-filled.
+    expect(screen.getByRole("button", { name: "toolbarViewLabel" })).toBeTruthy();
+    expect(screen.getByText("Root Person")).toBeTruthy();
+    // The password field is cleared, not carried over into the next link.
+    const clearedPasswordInput = document.querySelector(
+      'input[type="password"]'
+    ) as HTMLInputElement;
+    expect(clearedPasswordInput.value).toBe("");
   });
 });

@@ -4,6 +4,8 @@ import { resolveBranchShare, type ShareReader } from "@/lib/tree/branch-share";
 import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { computeRelatedSet } from "@/lib/tree/pedigree-v3";
+import { isConsideredLiving } from "@/lib/tree/share-payload";
+import { shareUnlockCookieName, sharePasswordOk } from "@/lib/tree/share-password";
 import { sharePersonRateLimit, limitByIp } from "@/lib/ratelimit";
 import { getClientIp } from "@/lib/request-ip";
 
@@ -14,9 +16,12 @@ import { getClientIp } from "@/lib/request-ip";
 // the notes toggle exposes notes, not the birth/death strings hidden
 // from every other share view.
 //
-// Every failure mode answers 404, deliberately uniform: a revoked link,
-// a share with notes off, and a person outside the shared scope must be
-// indistinguishable to a visitor guessing at UUIDs.
+// Every failure mode answers 404, deliberately uniform: a revoked or
+// password-locked link, a share with notes off, a person outside the
+// shared scope, and (when hideLiving is on) a living person, must all be
+// indistinguishable to a visitor guessing at UUIDs. The last one is
+// deliberately non-orthogonal to showNotes: hideLiving means "no details
+// about this living person", and notes are details.
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,6 +55,11 @@ export async function GET(
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
+  const unlockCookie = req.cookies.get(shareUnlockCookieName(code))?.value;
+  if (!sharePasswordOk(share.passwordHash, code, unlockCookie)) {
+    return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
+
   const payload = await fetchRawPayload(sv, share.treeId, false);
   const indexes = buildIndexes(payload);
   if (!indexes.personById.has(share.rootPersonId)) {
@@ -61,6 +71,12 @@ export async function GET(
   });
   if (!allowed.has(personId)) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
+  if (share.hideLiving) {
+    const target = indexes.personById.get(personId);
+    if (target && isConsideredLiving(target, new Date().getFullYear())) {
+      return NextResponse.json({ error: "not found" }, { status: 404 });
+    }
   }
 
   const { data, error } = await sv
