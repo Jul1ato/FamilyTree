@@ -1,7 +1,6 @@
-import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { serviceSupabase } from "@/lib/supabase/service";
-import { resolveBranchShare, type ShareReader } from "@/lib/tree/branch-share";
+import { resolveShareForPage, type ShareReader } from "@/lib/tree/branch-share";
 import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { buildPrintModel } from "@/lib/tree/print-model";
@@ -10,9 +9,10 @@ import { printPageWidthPx, type PrintPaper } from "@/lib/tree/print-page";
 import { BranchChartDocument } from "@/components/tree/BranchChartStatic";
 import { PrintToolbar } from "@/components/tree/PrintToolbar";
 import { getLocale, getT } from "@/lib/i18n/server";
+import type { TranslationFn } from "@/lib/i18n/translations";
 import "@/components/tree/branch-chart.css";
 
-// /share/[code]/print — the same branch as /share/[code], reduced to a
+// /share/[code]/print — the same scope as /share/[code], reduced to a
 // document. Split out from the interactive viewer rather than folded
 // into it: this route stays a plain server component with no client
 // bundle, which is what lets it produce finished HTML for the print
@@ -25,9 +25,10 @@ import "@/components/tree/branch-chart.css";
 //     `p_include_hidden AND can_manage_privacy()`, so under the service
 //     role hidden people are stripped unconditionally — passing `true`
 //     here would change nothing. We pass `false` regardless.
-//   * The visitor is then narrowed again, to the branch: buildPrintModel
-//     runs `computeRelatedSet(..., "branch")` and only those people are
-//     rendered. Nobody outside that set exists on this page.
+//   * The visitor is then narrowed again, to the share's scope:
+//     buildPrintModel runs `computeRelatedSet(..., share.mode)` and
+//     only those people are rendered. Nobody outside that set exists on
+//     this page.
 //
 // force-dynamic is the feature, not an optimisation: the reason to send
 // a link rather than a PDF is that the link keeps up with the tree.
@@ -38,6 +39,26 @@ export const metadata: Metadata = {
   // A capability URL in a search index is a capability URL given away.
   robots: { index: false, follow: false },
 };
+
+function GonePanel({
+  t,
+  reason,
+}: {
+  t: TranslationFn;
+  reason: "revoked" | "unknown";
+}) {
+  return (
+    <main className="print-doc">
+      <div className="print-aside">
+        <h1 className="text-lg font-semibold text-neutral-900">{t("shareGoneTitle")}</h1>
+        <p className="mt-2 max-w-prose text-sm text-neutral-600">
+          {reason === "revoked" ? t("shareGoneRevokedBody") : t("shareGoneInvalidBody")}
+        </p>
+        <p className="mt-2 max-w-prose text-sm text-neutral-500">{t("shareGoneAskFamily")}</p>
+      </div>
+    </main>
+  );
+}
 
 export default async function SharedBranchPrintPage({
   params,
@@ -52,17 +73,21 @@ export default async function SharedBranchPrintPage({
   const paper: PrintPaper = isPrintPaper(rawPaper) ? rawPaper : "a4";
   const sv = serviceSupabase();
 
-  const share = await resolveBranchShare(sv as unknown as ShareReader, code);
-  if (!share) notFound();
-
   const t = await getT();
   const locale = await getLocale();
+
+  const resolution = await resolveShareForPage(sv as unknown as ShareReader, code);
+  if (resolution.state !== "ok") {
+    return <GonePanel t={t} reason={resolution.state} />;
+  }
+  const share = resolution.share;
 
   const payload = await fetchRawPayload(sv, share.treeId, false);
   const indexes = buildIndexes(payload);
   const model = buildPrintModel(indexes, {
     focusedId: share.rootPersonId,
-    mode: "branch",
+    mode: share.mode,
+    gensUp: share.gensUp,
     gensDown: share.gensDown,
   });
 
@@ -76,10 +101,13 @@ export default async function SharedBranchPrintPage({
 
   const backHref = `/share/${code}`;
 
-  // A branch whose root has since been hidden, or emptied, resolves to
-  // nothing to draw. 404 rather than an empty chart: the honest reading
-  // is that this link no longer names anything.
-  if (model.kind === "empty") notFound();
+  // A share whose root has since been deleted (or, on a large "everyone"
+  // scope, emptied by a hidden-persons edge case) resolves to nothing to
+  // draw. This is a dead-link case, not a 404 case — the same friendly
+  // panel as a revoked link, not notFound().
+  if (model.kind === "empty") {
+    return <GonePanel t={t} reason="revoked" />;
+  }
 
   if (model.kind === "too-large") {
     return (
@@ -108,7 +136,7 @@ export default async function SharedBranchPrintPage({
     t,
     locale,
     model,
-    mode: "branch",
+    mode: share.mode,
     paper,
     treeName,
   });

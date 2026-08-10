@@ -931,8 +931,9 @@ const en = {
   shareBranchCreatedColumn: "Created",
   toolbarShare: "Share",
   shareDialogTitle: "Share this family tree",
-  shareTabBranch: "Link to one branch (no account needed)",
-  shareTabInvite: "Invite a member (with account)",
+  shareAccessTypeLink: "Link (no account needed)",
+  shareAccessTypeMember: "Member (with account)",
+  shareStartPersonLabel: "Where the link opens",
   shareBranchRootLabel: "Whose branch",
   shareBranchChangeRoot: "Choose someone else",
   shareBranchDepthLabel: "Generations of descendants",
@@ -945,6 +946,46 @@ const en = {
   sharePageLiveNote:
     "This page always shows the most recent version of this family tree. You do not need an account; you are not able to make changes.",
   sharingGroupTitle: "Sharing",
+  shareShowNotesLabel: "Show notes",
+  shareShowNotesHint:
+    "Notes may contain private remarks about living people. Off by default.",
+  shareShowPhotosLabel: "Show photos",
+  shareEmailLabel: "Email address",
+  shareEmailPlaceholder: "name@example.com",
+  shareEmailSend: "Send by email",
+  shareEmailSending: "Sending…",
+  shareEmailSentOk: "Emailed.",
+  shareEmailFailed: "Could not send the email. The link above is still copyable.",
+  inviteSendByEmailLabel: "Also send this link by email",
+  shareRowScope: "Scope: {scope}",
+  shareRowNotesOn: "Notes on",
+  shareRowPhotosOff: "Photos off",
+
+  // Dead / withdrawn share links. Read by an anonymous visitor with no
+  // account and no support relationship with this app — no jargon, no
+  // technical detail, just what happened and what to do next.
+  shareGoneTitle: "This link isn't working",
+  shareGoneBody:
+    "This link no longer shows anything — the family member it was about may have been removed.",
+  shareGoneRevokedBody: "This link has been withdrawn by the family.",
+  shareGoneInvalidBody: "This link doesn't exist.",
+  shareGoneAskFamily: "Ask your family for a new link.",
+  shareErrorBody: "Something went wrong loading this page. Try again in a moment.",
+
+  // Share / invite emails. Sent from a server action, not the Supabase
+  // auth webhook, so the copy lives here rather than in emails/copy.ts.
+  shareEmailSubject: "A family tree link for you — {treeName}",
+  shareEmailIntro:
+    "Someone in your family has shared part of the “{treeName}” family tree with you. Open the link below — you don't need an account, and you can't make changes.",
+  shareEmailCta: "View the family tree",
+  inviteEmailSubject: "You've been invited to “{treeName}”",
+  inviteEmailIntro:
+    "You've been invited to join the “{treeName}” family tree as {role}. Open the link below to accept.",
+  inviteEmailExpiryNote: "This invite link expires in {hours} hours.",
+  inviteEmailPinnedNote: "It only works when you sign in with {email}.",
+  inviteEmailCta: "Accept the invite",
+  emailFooterAutomated:
+    "This is an automated message from {appName}. If you weren't expecting it, you can ignore it.",
 
   // Ancestor health report
   healthReportTitle: "Ancestor health report",
@@ -2278,8 +2319,9 @@ const nl: TranslationDict = {
   shareBranchCreatedColumn: "Aangemaakt",
   toolbarShare: "Delen",
   shareDialogTitle: "Deze stamboom delen",
-  shareTabBranch: "Link naar één tak (zonder account)",
-  shareTabInvite: "Lid uitnodigen (met account)",
+  shareAccessTypeLink: "Link (geen account nodig)",
+  shareAccessTypeMember: "Lid (met account)",
+  shareStartPersonLabel: "Waar de link opent",
   shareBranchRootLabel: "Wiens tak",
   shareBranchChangeRoot: "Kies iemand anders",
   shareBranchDepthLabel: "Generaties nakomelingen",
@@ -2292,6 +2334,43 @@ const nl: TranslationDict = {
   sharePageLiveNote:
     "Deze pagina toont altijd de nieuwste versie van deze stamboom. U hebt geen account nodig; wijzigen kunt u hier niets.",
   sharingGroupTitle: "Delen",
+  shareShowNotesLabel: "Notities tonen",
+  shareShowNotesHint:
+    "Notities kunnen privé-opmerkingen over levende personen bevatten. Standaard uit.",
+  shareShowPhotosLabel: "Foto's tonen",
+  shareEmailLabel: "E-mailadres",
+  shareEmailPlaceholder: "naam@voorbeeld.nl",
+  shareEmailSend: "Per e-mail versturen",
+  shareEmailSending: "Versturen…",
+  shareEmailSentOk: "Verstuurd.",
+  shareEmailFailed: "De e-mail kon niet worden verstuurd. De link hierboven is nog wel te kopiëren.",
+  inviteSendByEmailLabel: "Deze link ook per e-mail versturen",
+  shareRowScope: "Bereik: {scope}",
+  shareRowNotesOn: "Notities aan",
+  shareRowPhotosOff: "Foto's uit",
+
+  // Dode / ingetrokken deel-links.
+  shareGoneTitle: "Deze link werkt niet",
+  shareGoneBody:
+    "Deze link toont niets meer — het familielid waar hij over ging is mogelijk verwijderd.",
+  shareGoneRevokedBody: "Deze link is door de familie ingetrokken.",
+  shareGoneInvalidBody: "Deze link bestaat niet.",
+  shareGoneAskFamily: "Vraag uw familie om een nieuwe link.",
+  shareErrorBody: "Er ging iets mis bij het laden van deze pagina. Probeer het straks nog eens.",
+
+  // Deel- / uitnodigingsmails.
+  shareEmailSubject: "Een link naar de stamboom voor u — {treeName}",
+  shareEmailIntro:
+    "Iemand in uw familie heeft een deel van de stamboom “{treeName}” met u gedeeld. Open de link hieronder — u hebt geen account nodig en kunt niets wijzigen.",
+  shareEmailCta: "Bekijk de stamboom",
+  inviteEmailSubject: "U bent uitgenodigd voor “{treeName}”",
+  inviteEmailIntro:
+    "U bent uitgenodigd om lid te worden van de stamboom “{treeName}” als {role}. Open de link hieronder om de uitnodiging te accepteren.",
+  inviteEmailExpiryNote: "Deze uitnodigingslink verloopt over {hours} uur.",
+  inviteEmailPinnedNote: "Deze werkt alleen als u inlogt met {email}.",
+  inviteEmailCta: "Uitnodiging accepteren",
+  emailFooterAutomated:
+    "Dit is een automatisch bericht van {appName}. Hebt u dit niet verwacht, dan kunt u het negeren.",
 
   // Gezondheidsrapport voorouders
   healthReportTitle: "Gezondheidsrapport voorouders",

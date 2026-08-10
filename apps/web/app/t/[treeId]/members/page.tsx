@@ -180,7 +180,10 @@ export default async function MembersPage({
     id: s.id,
     url: s.url,
     rootName: s.rootName,
+    mode: s.mode,
     gensDown: s.gensDown,
+    showNotes: s.showNotes,
+    showPhotos: s.showPhotos,
     // Formatted here so the server and the browser cannot disagree about
     // what "8 August 2026" looks like.
     createdLabel: dateFmt.format(new Date(s.createdAt)),

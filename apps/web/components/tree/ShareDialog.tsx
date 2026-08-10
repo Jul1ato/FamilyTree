@@ -1,27 +1,26 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import Link from "next/link";
 import { useT } from "@/lib/i18n/context";
 import type { TreePerson } from "@/lib/tree/types";
 import type { TreeIndexes } from "@/lib/tree/indexes";
 import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import type { Member } from "@/app/t/[treeId]/members/actions";
 import { BranchShareForm } from "@/components/share/BranchShareForm";
-import { InviteCreateCard } from "@/components/members/InviteCreateCard";
+import { ShareAccessCard } from "@/components/share/ShareAccessCard";
 
-type ShareTab = "branch" | "invite";
-
-// The single "Share" entry point: a branch link (no account needed) and
-// a member invite (with account), side by side instead of scattered —
-// the branch link used to live only behind "This branch (descendants)"
-// in the filter dropdown, which is why nobody could find it.
+// The single "Share" entry point: a view link (no account needed) and a
+// member invite (with account), one decision instead of two unrelated
+// features — the view link used to live only behind "This branch
+// (descendants)" in the filter dropdown, which is why nobody could find
+// it.
 export function ShareDialog({
   treeId,
   persons,
   indexes,
   currentFocusId,
   currentMode,
+  currentGensUp,
   currentGensDown,
   memberRole,
   onPreviewBranch,
@@ -31,14 +30,14 @@ export function ShareDialog({
   indexes: TreeIndexes;
   currentFocusId: string;
   currentMode: FilterMode;
+  currentGensUp: number;
   currentGensDown: number;
   memberRole: Member["role"];
-  onPreviewBranch: (rootId: string, depth: number) => void;
+  onPreviewBranch: (rootId: string, depth: number, mode?: FilterMode) => void;
 }) {
   const t = useT();
   const titleId = useId();
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<ShareTab>("branch");
 
   useEffect(() => {
     if (!open) return;
@@ -53,10 +52,7 @@ export function ShareDialog({
     <>
       <button
         type="button"
-        onClick={() => {
-          setTab("branch");
-          setOpen(true);
-        }}
+        onClick={() => setOpen(true)}
         className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-[13px] text-neutral-700 transition-colors hover:border-neutral-400 hover:bg-neutral-50"
       >
         {t("toolbarShare")}
@@ -88,58 +84,25 @@ export function ShareDialog({
               </button>
             </div>
 
-            <div className="mb-3 flex gap-1 rounded-md border border-neutral-200 bg-neutral-50 p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setTab("branch")}
-                aria-pressed={tab === "branch"}
-                className={[
-                  "flex-1 rounded px-2 py-1.5 text-left transition-colors",
-                  tab === "branch"
-                    ? "bg-white font-medium text-neutral-900 shadow-sm"
-                    : "text-neutral-600 hover:bg-white/60",
-                ].join(" ")}
-              >
-                {t("shareTabBranch")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab("invite")}
-                aria-pressed={tab === "invite"}
-                className={[
-                  "flex-1 rounded px-2 py-1.5 text-left transition-colors",
-                  tab === "invite"
-                    ? "bg-white font-medium text-neutral-900 shadow-sm"
-                    : "text-neutral-600 hover:bg-white/60",
-                ].join(" ")}
-              >
-                {t("shareTabInvite")}
-              </button>
-            </div>
-
-            {tab === "branch" ? (
-              <BranchShareForm
-                treeId={treeId}
-                persons={persons}
-                indexes={indexes}
-                initialRootId={currentFocusId}
-                initialGensDown={currentMode === "branch" ? currentGensDown : 6}
-                onPreviewBranch={(rootId, depth) => {
-                  setOpen(false);
-                  onPreviewBranch(rootId, depth);
-                }}
-              />
-            ) : (
-              <div className="space-y-3">
-                <InviteCreateCard treeId={treeId} actorRole={memberRole} />
-                <Link
-                  href={`/t/${treeId}/members`}
-                  className="block text-xs text-neutral-500 underline hover:text-neutral-900"
-                >
-                  {t("navMembersInvite")}
-                </Link>
-              </div>
-            )}
+            <ShareAccessCard
+              treeId={treeId}
+              actorRole={memberRole}
+              linkPane={
+                <BranchShareForm
+                  treeId={treeId}
+                  persons={persons}
+                  indexes={indexes}
+                  initialRootId={currentFocusId}
+                  initialMode={currentMode}
+                  initialGensUp={currentGensUp}
+                  initialGensDown={currentGensDown}
+                  onPreviewBranch={(rootId, depth, mode) => {
+                    setOpen(false);
+                    onPreviewBranch(rootId, depth, mode);
+                  }}
+                />
+              }
+            />
           </div>
         </div>
       ) : null}

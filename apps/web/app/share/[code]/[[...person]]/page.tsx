@@ -1,21 +1,22 @@
-import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { serviceSupabase } from "@/lib/supabase/service";
-import { resolveBranchShare, type ShareReader } from "@/lib/tree/branch-share";
+import { resolveShareForPage, type ShareReader } from "@/lib/tree/branch-share";
 import { fetchRawPayload } from "@/lib/tree/fetch";
-import { restrictPayloadToBranch } from "@/lib/tree/share-payload";
+import { restrictPayloadToShare } from "@/lib/tree/share-payload";
+import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import { FamilyTreeViewerV6 } from "@/components/tree/FamilyTreeViewerV6";
 import { getT } from "@/lib/i18n/server";
+import type { TranslationFn } from "@/lib/i18n/translations";
 
-// /share/[code] — one branch of one tree, to anyone holding the link.
+// /share/[code] — one scope of one tree, to anyone holding the link.
 // Unlike the print route next door, this is the actual interactive
 // viewer: pan, zoom, search, click through relatives. What keeps it safe
 // is not this page — it's that the viewer is handed a `share` prop
 // instead of a treeId session, so its ONE data source is
-// /api/share/{code}/payload, which is already narrowed to the branch and
-// sanitized before it ever reaches the browser. This page's own job is
-// small: resolve the code, 404 if it's dead, and pick what the URL
-// focuses on.
+// /api/share/{code}/payload, which is already narrowed to the share's
+// scope and sanitized before it ever reaches the browser. This page's
+// own job is small: resolve the code, explain a dead link plainly
+// instead of a bare 404, and pick what the URL focuses on.
 //
 // force-dynamic is the feature, not an optimisation: the reason to send
 // a link rather than a PDF is that the link keeps up with the tree.
@@ -29,6 +30,35 @@ export const metadata: Metadata = {
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+// The heading a reader who has never seen this app can act on, reusing
+// the same phrases the print title and the toolbar's own scope picker
+// already carry — no new copy to translate or keep in sync.
+function shareScopeHeading(t: TranslationFn, mode: FilterMode, rootName: string): string {
+  if (mode === "everyone") return t("toolbarViewEveryone");
+  if (mode === "branch") return t("printTitleBranch", { name: rootName });
+  return t("printTitleFamily", { name: rootName });
+}
+
+function GonePanel({
+  t,
+  reason,
+}: {
+  t: TranslationFn;
+  reason: "revoked" | "unknown";
+}) {
+  return (
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
+      <div className="rounded border border-neutral-200 bg-white p-4">
+        <h1 className="text-lg font-semibold text-neutral-900">{t("shareGoneTitle")}</h1>
+        <p className="mt-2 text-sm text-neutral-600">
+          {reason === "revoked" ? t("shareGoneRevokedBody") : t("shareGoneInvalidBody")}
+        </p>
+        <p className="mt-3 text-sm text-neutral-500">{t("shareGoneAskFamily")}</p>
+      </div>
+    </main>
+  );
+}
+
 export default async function SharedBranchViewerPage({
   params,
 }: {
@@ -36,25 +66,36 @@ export default async function SharedBranchViewerPage({
 }) {
   const { code, person } = await params;
   const sv = serviceSupabase();
+  const t = await getT();
 
   // Cast for the same reason the payload route does: structurally
   // checking the real client against ShareReader sends the compiler
   // into PostgREST's generic depth limit.
-  const share = await resolveBranchShare(sv as unknown as ShareReader, code);
-  if (!share) notFound();
+  const resolution = await resolveShareForPage(sv as unknown as ShareReader, code);
+  if (resolution.state !== "ok") {
+    return <GonePanel t={t} reason={resolution.state} />;
+  }
+  const share = resolution.share;
 
   const raw = await fetchRawPayload(sv, share.treeId, false);
-  const restricted = restrictPayloadToBranch(
-    raw,
-    share.rootPersonId,
-    share.gensDown
-  );
-  if (!restricted) notFound();
+  const restricted = restrictPayloadToShare(raw, {
+    rootPersonId: share.rootPersonId,
+    mode: share.mode,
+    gensUp: share.gensUp,
+    gensDown: share.gensDown,
+    showPhotos: share.showPhotos,
+  });
+  // The root vanished after the link was minted (person deleted). Same
+  // friendly explanation as a revoked link — a visitor cannot tell the
+  // two apart, and shouldn't have to.
+  if (!restricted) {
+    return <GonePanel t={t} reason="revoked" />;
+  }
 
   const rootName =
     restricted.persons.find((p) => p.id === share.rootPersonId)?.name ?? "";
 
-  // A deep-linked person must actually be in the shared branch — a stale
+  // A deep-linked person must actually be in the shared scope — a stale
   // or tampered URL falls back to the root rather than leaking whether
   // the id exists anywhere else in the tree.
   const deepId = person?.[0];
@@ -62,8 +103,6 @@ export default async function SharedBranchViewerPage({
     deepId && UUID.test(deepId) && restricted.persons.some((p) => p.id === deepId)
       ? deepId
       : share.rootPersonId;
-
-  const t = await getT();
 
   const { data: tree } = await sv
     .from("trees")
@@ -80,7 +119,7 @@ export default async function SharedBranchViewerPage({
             {treeName}
           </h1>
           <p className="truncate text-xs text-neutral-500">
-            {t("printTitleBranch", { name: rootName })}
+            {shareScopeHeading(t, share.mode, rootName)}
           </p>
         </div>
         <p className="max-w-sm text-right text-[11px] text-neutral-400">
@@ -94,7 +133,10 @@ export default async function SharedBranchViewerPage({
           share={{
             code,
             rootPersonId: share.rootPersonId,
+            mode: share.mode,
+            gensUp: share.gensUp,
             gensDown: share.gensDown,
+            showNotes: share.showNotes,
           }}
         />
       </div>

@@ -127,6 +127,33 @@ export const ChangeMemberRoleSchema = z.object({
   newRole: ROLE_ENUM,
 });
 
+// Mirrors the viewer's five FilterModes verbatim (pedigree-v3's own
+// type is the source of truth for the values; duplicated here because
+// zod enums can't be built from a TS type at runtime).
+export const SHARE_MODE_ENUM = z.enum([
+  "everyone",
+  "extended",
+  "strict-lineage",
+  "production",
+  "branch",
+]);
+
+export const CreateBranchShareSchema = z.object({
+  treeId:       z.string().uuid(),
+  rootPersonId: z.string().uuid(),
+  mode:         SHARE_MODE_ENUM,
+  gensUp:       z.number().int().min(1).max(19),
+  gensDown:     z.number().int().min(1).max(6),
+  showNotes:    z.boolean(),
+  showPhotos:   z.boolean(),
+});
+
+export const ShareEmailSchema = z.object({
+  treeId:  z.string().uuid(),
+  shareId: z.string().uuid(),
+  email:   z.email().max(320),
+});
+
 export const TreeImportSchema = z.object({
   name: z.string().min(1).max(200),
 });

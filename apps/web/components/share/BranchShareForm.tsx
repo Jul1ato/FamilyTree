@@ -5,17 +5,35 @@ import { useT } from "@/lib/i18n/context";
 import { yearOf } from "@/lib/date";
 import type { TreePerson } from "@/lib/tree/types";
 import type { TreeIndexes } from "@/lib/tree/indexes";
-import { computeRelatedSet } from "@/lib/tree/pedigree-v3";
+import { assignGenerations, computeRelatedSet, type FilterMode } from "@/lib/tree/pedigree-v3";
 import { PRINT_MAX_CARDS } from "@/lib/tree/print-model";
 import { PersonPicker } from "@/components/tree/PersonPicker";
 import { PremiumSelect } from "@/components/ui/PremiumSelect";
 import { MfaReverifyLink } from "@/components/MfaReverifyLink";
-import { createBranchShare } from "@/app/t/[treeId]/members/actions";
+import { createBranchShare, sendShareEmail } from "@/app/t/[treeId]/members/actions";
+import type { TranslationKey } from "@/lib/i18n/translations";
 
 const DEPTH_OPTIONS = ["1", "2", "3", "4", "5", "6"];
+const UP_OPTIONS = Array.from({ length: 19 }, (_, i) => String(i + 1));
 
-// "Share this branch" — mints a read-only link to a chosen branch and
-// shows it, ready to be pasted into an email. Used both inline in the
+// The five scope options, in the same order and with the same labels the
+// toolbar's own view picker uses — a share link's scope is not a new
+// concept to invent copy for, it's a choice among filters the person
+// minting the link already knows from the tree itself.
+const SCOPE_OPTIONS: ReadonlyArray<{
+  value: FilterMode;
+  labelKey: TranslationKey;
+  descriptionKey: TranslationKey;
+}> = [
+  { value: "production", labelKey: "toolbarViewClose", descriptionKey: "toolbarViewCloseDesc" },
+  { value: "extended", labelKey: "toolbarViewExtended", descriptionKey: "toolbarViewExtendedDesc" },
+  { value: "strict-lineage", labelKey: "toolbarViewDirect", descriptionKey: "toolbarViewDirectDesc" },
+  { value: "branch", labelKey: "toolbarViewBranch", descriptionKey: "toolbarViewBranchDesc" },
+  { value: "everyone", labelKey: "toolbarViewEveryone", descriptionKey: "toolbarViewEveryoneDesc" },
+];
+
+// "Share this branch" — mints a read-only link scoped to a chosen filter
+// and shows it, ready to be copied or emailed. Used both inline in the
 // tree viewer (root pre-filled with whoever is on screen) and on the
 // members page (root chosen from scratch), which is why the root is a
 // prop rather than always "the person the viewer is looking at".
@@ -24,6 +42,8 @@ export function BranchShareForm({
   persons,
   indexes,
   initialRootId = null,
+  initialMode = "branch",
+  initialGensUp = 6,
   initialGensDown = 6,
   onPreviewBranch,
   showManageLink = true,
@@ -32,8 +52,10 @@ export function BranchShareForm({
   persons: TreePerson[];
   indexes: TreeIndexes;
   initialRootId?: string | null;
+  initialMode?: FilterMode;
+  initialGensUp?: number;
   initialGensDown?: number;
-  onPreviewBranch?: (rootId: string, depth: number) => void;
+  onPreviewBranch?: (rootId: string, depth: number, mode?: FilterMode) => void;
   // False when the form already lives on the page it would otherwise
   // link to (the members page's own "shared branches" card) — a link
   // to the page you're standing on is not a link.
@@ -41,12 +63,23 @@ export function BranchShareForm({
 }) {
   const t = useT();
   const [rootId, setRootId] = useState<string | null>(initialRootId);
+  const [mode, setMode] = useState<FilterMode>(initialMode);
+  const [gensUp, setGensUp] = useState(initialGensUp);
   const [depth, setDepth] = useState(initialGensDown);
+  const [showNotes, setShowNotes] = useState(false);
+  const [showPhotos, setShowPhotos] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [shareId, setShareId] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reverifyTo, setReverifyTo] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [email, setEmail] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailResult, setEmailResult] = useState<"ok" | "failed" | null>(null);
+
+  const gensUpApplies = mode === "production";
+  const gensDownApplies = mode === "production" || mode === "branch";
 
   const hiddenIds = useMemo(
     () => new Set(persons.filter((p) => p.hidden).map((p) => p.id)),
@@ -57,39 +90,36 @@ export function BranchShareForm({
 
   const preview = useMemo(() => {
     if (!rootId || !indexes.personById.has(rootId)) return null;
-    const set = computeRelatedSet(indexes, rootId, "branch", { gensDown: depth });
+    const allowed = computeRelatedSet(indexes, rootId, mode, {
+      gensUp: gensUpApplies ? gensUp : undefined,
+      gensDown: gensDownApplies ? depth : undefined,
+    });
     let personCount = 0;
-    for (const id of set) {
+    for (const id of allowed) {
       if (!indexes.personById.get(id)?.hidden) personCount++;
     }
-    // Bounded BFS over children only — the same descendants-only shape
-    // the link itself will contain — to report how many generations
-    // that depth actually reaches. A childless root reads "1
-    // generation", which is honest: the root is on the page.
-    let maxLevel = 0;
-    let frontier = [rootId];
-    const seen = new Set([rootId]);
-    for (let level = 1; level <= depth && frontier.length > 0; level++) {
-      const next: string[] = [];
-      for (const id of frontier) {
-        for (const childId of indexes.childrenOf.get(id) ?? []) {
-          if (!seen.has(childId)) {
-            seen.add(childId);
-            next.push(childId);
-          }
-        }
-      }
-      if (next.length > 0) maxLevel = level;
-      frontier = next;
+    const gens = assignGenerations(indexes, allowed, rootId);
+    let minG = 0;
+    let maxG = 0;
+    for (const g of gens.values()) {
+      if (g < minG) minG = g;
+      if (g > maxG) maxG = g;
     }
-    return { personCount, generations: maxLevel + 1 };
-  }, [indexes, rootId, depth]);
+    return { personCount, generations: maxG - minG + 1 };
+  }, [indexes, rootId, mode, gensUp, depth, gensUpApplies, gensDownApplies]);
 
-  // Over the print cap: the shared page itself works at any size (the
-  // far-zoom canvas handles thousands of cards) — only its print
+  // Every scope works on the shared page itself at any size (the
+  // far-zoom canvas handles thousands of cards) — only the print
   // sub-route can't produce a readable document past this many people.
   // Create stays enabled; the note below just sets that expectation.
   const overPrintLimit = !!preview && preview.personCount > PRINT_MAX_CARDS;
+
+  function resetResult() {
+    setShareId(null);
+    setUrl(null);
+    setEmail("");
+    setEmailResult(null);
+  }
 
   async function create() {
     if (!rootId) return;
@@ -97,8 +127,16 @@ export function BranchShareForm({
     setError(null);
     setReverifyTo(null);
     try {
-      const res = await createBranchShare(treeId, rootId, depth);
+      const res = await createBranchShare(treeId, {
+        rootPersonId: rootId,
+        mode,
+        gensUp,
+        gensDown: depth,
+        showNotes,
+        showPhotos,
+      });
       if (res.ok) {
+        setShareId(res.share.id);
         setUrl(res.share.url);
       } else {
         setError(res.message);
@@ -111,12 +149,50 @@ export function BranchShareForm({
     }
   }
 
+  async function sendEmail() {
+    if (!shareId || !email.trim()) return;
+    setEmailBusy(true);
+    setEmailResult(null);
+    try {
+      const res = await sendShareEmail(treeId, shareId, email.trim());
+      setEmailResult(res.ok && res.emailSent ? "ok" : "failed");
+      if (!res.ok) {
+        setError(res.message);
+        setReverifyTo(res.error === "mfa_verify" ? (res.redirectTo ?? null) : null);
+      }
+    } catch {
+      setEmailResult("failed");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
   return (
     <div className="text-[13px]">
       <p className="text-neutral-600">{t("shareBranchIntro")}</p>
 
       <div className="mt-3">
-        <div className="mb-1 text-xs text-neutral-600">{t("shareBranchRootLabel")}</div>
+        <div className="mb-1 text-xs text-neutral-600">{t("toolbarViewLabel")}</div>
+        <PremiumSelect<FilterMode>
+          value={mode}
+          onChange={(next) => {
+            setMode(next);
+            resetResult();
+          }}
+          ariaLabel={t("toolbarViewLabel")}
+          className="w-full px-3 py-1.5 text-sm"
+          options={SCOPE_OPTIONS.map((o) => ({
+            value: o.value,
+            label: t(o.labelKey),
+            description: t(o.descriptionKey),
+          }))}
+        />
+      </div>
+
+      <div className="mt-3">
+        <div className="mb-1 text-xs text-neutral-600">
+          {mode === "everyone" ? t("shareStartPersonLabel") : t("shareBranchRootLabel")}
+        </div>
         {root ? (
           <div className="flex items-center justify-between gap-2 rounded border border-neutral-200 bg-neutral-50 px-2 py-1.5">
             <span className="truncate text-sm text-neutral-900">
@@ -129,7 +205,7 @@ export function BranchShareForm({
               type="button"
               onClick={() => {
                 setRootId(null);
-                setUrl(null);
+                resetResult();
               }}
               className="shrink-0 text-xs text-neutral-500 underline hover:text-neutral-900"
             >
@@ -142,27 +218,79 @@ export function BranchShareForm({
             excludeIds={hiddenIds}
             onPick={(id) => {
               setRootId(id);
-              setUrl(null);
+              resetResult();
             }}
           />
         )}
       </div>
 
-      <div className="mt-3">
-        <div className="mb-1 text-xs text-neutral-600">{t("shareBranchDepthLabel")}</div>
-        <PremiumSelect<string>
-          value={String(depth)}
-          onChange={(next) => {
-            setDepth(Number(next));
-            setUrl(null);
-          }}
-          ariaLabel={t("shareBranchDepthLabel")}
-          className="w-full px-3 py-1.5 text-sm"
-          options={DEPTH_OPTIONS.map((n) => ({
-            value: n,
-            label: t("shareBranchRowDepth", { count: n }),
-          }))}
-        />
+      {gensUpApplies || gensDownApplies ? (
+        <div className="mt-3 flex gap-3">
+          {gensUpApplies ? (
+            <div className="flex-1">
+              <div className="mb-1 text-xs text-neutral-600">{t("toolbarAncestors")}</div>
+              <PremiumSelect<string>
+                value={String(gensUp)}
+                onChange={(next) => {
+                  setGensUp(Number(next));
+                  resetResult();
+                }}
+                ariaLabel={t("toolbarAncestors")}
+                className="w-full px-3 py-1.5 text-sm"
+                options={UP_OPTIONS.map((n) => ({
+                  value: n,
+                  label: t("shareBranchRowDepth", { count: n }),
+                }))}
+              />
+            </div>
+          ) : null}
+          {gensDownApplies ? (
+            <div className="flex-1">
+              <div className="mb-1 text-xs text-neutral-600">{t("shareBranchDepthLabel")}</div>
+              <PremiumSelect<string>
+                value={String(depth)}
+                onChange={(next) => {
+                  setDepth(Number(next));
+                  resetResult();
+                }}
+                ariaLabel={t("shareBranchDepthLabel")}
+                className="w-full px-3 py-1.5 text-sm"
+                options={DEPTH_OPTIONS.map((n) => ({
+                  value: n,
+                  label: t("shareBranchRowDepth", { count: n }),
+                }))}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-3 space-y-1.5">
+        <label className="flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={showNotes}
+            onChange={(e) => {
+              setShowNotes(e.target.checked);
+              resetResult();
+            }}
+            className="h-3.5 w-3.5 accent-blue-600"
+          />
+          <span className="text-neutral-700">{t("shareShowNotesLabel")}</span>
+        </label>
+        <p className="pl-5 text-[11px] text-neutral-500">{t("shareShowNotesHint")}</p>
+        <label className="flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={showPhotos}
+            onChange={(e) => {
+              setShowPhotos(e.target.checked);
+              resetResult();
+            }}
+            className="h-3.5 w-3.5 accent-blue-600"
+          />
+          <span className="text-neutral-700">{t("shareShowPhotosLabel")}</span>
+        </label>
       </div>
 
       {preview ? (
@@ -180,7 +308,7 @@ export function BranchShareForm({
       {onPreviewBranch && rootId ? (
         <button
           type="button"
-          onClick={() => onPreviewBranch(rootId, depth)}
+          onClick={() => onPreviewBranch(rootId, depth, mode)}
           className="mt-2 text-xs text-neutral-500 underline hover:text-neutral-900"
         >
           {t("shareBranchPreviewInTree")}
@@ -221,6 +349,33 @@ export function BranchShareForm({
           >
             {t("shareBranchOpen")}
           </a>
+
+          <div className="mt-2 flex items-center gap-1.5">
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setEmailResult(null);
+              }}
+              placeholder={t("shareEmailPlaceholder")}
+              aria-label={t("shareEmailLabel")}
+              className="min-w-0 flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-[12px] outline-none focus:border-neutral-600"
+            />
+            <button
+              type="button"
+              onClick={sendEmail}
+              disabled={emailBusy || !email.trim()}
+              className="shrink-0 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-[12px] text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+            >
+              {emailBusy ? t("shareEmailSending") : t("shareEmailSend")}
+            </button>
+          </div>
+          {emailResult === "ok" ? (
+            <p className="mt-1 text-[11px] text-green-700">{t("shareEmailSentOk")}</p>
+          ) : emailResult === "failed" ? (
+            <p className="mt-1 text-[11px] text-red-700">{t("shareEmailFailed")}</p>
+          ) : null}
         </>
       ) : (
         <button

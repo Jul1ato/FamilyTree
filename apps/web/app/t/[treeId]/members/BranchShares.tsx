@@ -2,16 +2,28 @@
 
 import { useState, useTransition } from "react";
 import { useT } from "@/lib/i18n/context";
+import type { TranslationKey } from "@/lib/i18n/translations";
+import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import { revokeBranchShare } from "./actions";
-import { BranchShareCreate } from "./BranchShareCreate";
 
 export interface BranchShareDisplay {
   id: string;
   url: string;
   rootName: string;
+  mode: FilterMode;
   gensDown: number;
+  showNotes: boolean;
+  showPhotos: boolean;
   createdLabel: string;
 }
+
+const SCOPE_LABEL_KEYS: Record<FilterMode, TranslationKey> = {
+  production: "toolbarViewClose",
+  extended: "toolbarViewExtended",
+  "strict-lineage": "toolbarViewDirect",
+  branch: "toolbarViewBranch",
+  everyone: "toolbarViewEveryone",
+};
 
 // The other half of "Share this branch": the place where a link can be
 // taken back. Minting one happens either here or in the tree viewer, in
@@ -45,27 +57,42 @@ export function BranchShares({
       </div>
 
       <div className="px-4 py-3">
-        <BranchShareCreate treeId={treeId} showManageLink={false} />
-
         {visible.length === 0 ? (
-          <p className="mt-3 text-sm text-neutral-500">{t("shareBranchListEmpty")}</p>
+          <p className="text-sm text-neutral-500">{t("shareBranchListEmpty")}</p>
         ) : (
-          <ul className="mt-3 divide-y divide-neutral-100">
+          <ul className="divide-y divide-neutral-100">
             {visible.map((s) => (
               <li
                 key={s.id}
                 className="flex flex-wrap items-center gap-2 py-3 first:pt-0 last:pb-0"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium text-neutral-900">
-                    {s.rootName}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="truncate text-sm font-medium text-neutral-900">
+                      {s.rootName}
+                    </span>
+                    <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600">
+                      {t("shareRowScope", { scope: t(SCOPE_LABEL_KEYS[s.mode]) })}
+                    </span>
+                    {s.showNotes ? (
+                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-800">
+                        {t("shareRowNotesOn")}
+                      </span>
+                    ) : null}
+                    {!s.showPhotos ? (
+                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600">
+                        {t("shareRowPhotosOff")}
+                      </span>
+                    ) : null}
                   </div>
                   <div className="mt-0.5 truncate font-mono text-[11px] text-neutral-500">
                     {s.url}
                   </div>
                   <div className="mt-0.5 text-[11px] text-neutral-400">
-                    {t("shareBranchCreatedColumn")}: {s.createdLabel} ·{" "}
-                    {t("shareBranchRowDepth", { count: s.gensDown })}
+                    {t("shareBranchCreatedColumn")}: {s.createdLabel}
+                    {s.mode === "production" || s.mode === "branch" ? (
+                      <> · {t("shareBranchRowDepth", { count: s.gensDown })}</>
+                    ) : null}
                   </div>
                 </div>
                 <button

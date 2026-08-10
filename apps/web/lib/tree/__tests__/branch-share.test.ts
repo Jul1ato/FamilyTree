@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { resolveBranchShare, type ShareReader } from "../branch-share";
+import { resolveBranchShare, resolveShareForPage, type ShareReader } from "../branch-share";
 
 // The code is the only credential a share-link visitor presents, so the
 // interesting cases are all the ways it can fail to be one.
@@ -11,6 +11,10 @@ const ROW = {
   tree_id: "tree-1",
   root_person_id: "person-1",
   gens_down: 4,
+  mode: "extended",
+  gens_up: 8,
+  show_notes: true,
+  show_photos: false,
   created_at: "2026-08-08T10:00:00Z",
   revoked_at: null as string | null,
 };
@@ -35,15 +39,46 @@ function reader(
   };
 }
 
-test("a live code resolves to its branch", async () => {
+test("a live code resolves to its share, with the scope it was minted at", async () => {
   const share = await resolveBranchShare(reader(ROW), VALID);
   expect(share).toEqual({
     id: "share-1",
     treeId: "tree-1",
     rootPersonId: "person-1",
     gensDown: 4,
+    mode: "extended",
+    gensUp: 8,
+    showNotes: true,
+    showPhotos: false,
     createdAt: "2026-08-08T10:00:00Z",
   });
+});
+
+test("old rows default to branch/6/off/on — today's behavior, unchanged", async () => {
+  const oldRow = {
+    id: "share-1",
+    tree_id: "tree-1",
+    root_person_id: "person-1",
+    gens_down: 6,
+    mode: null as string | null,
+    gens_up: null as number | null,
+    show_notes: null as boolean | null,
+    show_photos: null as boolean | null,
+    created_at: "2026-08-08T10:00:00Z",
+    revoked_at: null as string | null,
+  };
+  const share = await resolveBranchShare(reader(oldRow), VALID);
+  expect(share).toMatchObject({
+    mode: "branch",
+    gensUp: 6,
+    showNotes: false,
+    showPhotos: true,
+  });
+});
+
+test("a bogus stored mode falls back to branch, the narrowest reading", async () => {
+  const share = await resolveBranchShare(reader({ ...ROW, mode: "not-a-real-mode" }), VALID);
+  expect(share?.mode).toBe("branch");
 });
 
 test("a revoked link is indistinguishable from one that never existed", async () => {
@@ -93,4 +128,26 @@ test("a missing depth falls back to the default rather than to zero", async () =
     VALID
   );
   expect(share?.gensDown).toBe(6);
+});
+
+test("resolveShareForPage tells a revoked link apart from an unknown one", async () => {
+  const revoked = await resolveShareForPage(
+    reader({ ...ROW, revoked_at: "2026-08-09T10:00:00Z" }),
+    VALID
+  );
+  expect(revoked).toEqual({ state: "revoked" });
+
+  const unknown = await resolveShareForPage(reader(null), VALID);
+  expect(unknown).toEqual({ state: "unknown" });
+
+  const malformed = await resolveShareForPage(reader(ROW), "not-a-code");
+  expect(malformed).toEqual({ state: "unknown" });
+});
+
+test("resolveShareForPage returns the same share resolveBranchShare would", async () => {
+  const resolution = await resolveShareForPage(reader(ROW), VALID);
+  expect(resolution.state).toBe("ok");
+  if (resolution.state === "ok") {
+    expect(resolution.share.mode).toBe("extended");
+  }
 });

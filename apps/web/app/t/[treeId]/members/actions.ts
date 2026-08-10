@@ -1,14 +1,85 @@
 "use server";
 
+import { createElement } from "react";
 import { randomBytes } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { CreateInviteSchema, ChangeMemberRoleSchema } from "@/lib/validation/schemas";
-import { inviteRateLimit } from "@/lib/ratelimit";
+import {
+  CreateInviteSchema,
+  ChangeMemberRoleSchema,
+  CreateBranchShareSchema,
+  ShareEmailSchema,
+} from "@/lib/validation/schemas";
+import { inviteRateLimit, shareEmailRateLimit } from "@/lib/ratelimit";
 import { canManageMembers } from "@/lib/auth/member-perms";
+import type { FilterMode } from "@/lib/tree/pedigree-v3";
+import type { Locale } from "@/lib/i18n/translations";
 import logger from "@/lib/logger";
 
 export type InviteRole = "viewer" | "editor" | "admin";
+
+// Duplicated locally rather than imported: this is the one other place
+// in the app (besides the weekly digest and the Supabase auth copy) that
+// needs the product's display name outside a component tree, and three
+// short literals aren't worth a shared module.
+const APP_NAME: Record<Locale, string> = { nl: "Stamboom", en: "Family Tree" };
+
+/**
+ * Renders and sends one of the two email flavors this file mints links
+ * for. Never throws — sendEmail() itself is best-effort, and a failed
+ * send must never fail the mint that triggered it.
+ */
+async function dispatchShareEmail(opts: {
+  to: string;
+  treeName: string;
+  url: string;
+  kind: "view-link" | "invite";
+  role?: InviteRole;
+  pinnedEmail?: string;
+}): Promise<boolean> {
+  const { getLocale, getTSafe } = await import("@/lib/i18n/server");
+  const { treeRoleLabel } = await import("@/lib/i18n/role-label");
+  const [locale, t] = await Promise.all([getLocale(), getTSafe()]);
+  const appName = APP_NAME[locale];
+
+  const headline =
+    opts.kind === "invite"
+      ? t("inviteEmailSubject", { treeName: opts.treeName })
+      : t("shareEmailSubject", { treeName: opts.treeName });
+  const body =
+    opts.kind === "invite"
+      ? t("inviteEmailIntro", { treeName: opts.treeName, role: treeRoleLabel(t, opts.role) })
+      : t("shareEmailIntro", { treeName: opts.treeName });
+  const note =
+    opts.kind === "invite"
+      ? [
+          t("inviteEmailExpiryNote", { hours: 72 }),
+          opts.pinnedEmail ? t("inviteEmailPinnedNote", { email: opts.pinnedEmail }) : null,
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : undefined;
+
+  const { default: ShareLinkEmail } = await import("@/emails/ShareLinkEmail");
+  const element = createElement(ShareLinkEmail, {
+    appName,
+    preheader: body,
+    headline,
+    body,
+    note,
+    cta: opts.kind === "invite" ? t("inviteEmailCta") : t("shareEmailCta"),
+    ctaUrl: opts.url,
+    footer: t("emailFooterAutomated", { appName }),
+  });
+
+  const { render } = await import("@react-email/render");
+  const html = await render(element);
+  const text = await render(element, { plainText: true });
+
+  const { sendEmail } = await import("@/lib/email");
+  const result = await sendEmail({ to: opts.to, subject: headline, html, text });
+  return result.sent;
+}
 
 const MANAGE_FORBIDDEN =
   "Only an admin (beheerder) or the tree owner can manage members and invites.";
@@ -121,7 +192,16 @@ function isProtectedTreeOwner(
 }
 
 export type CreateInviteResult =
-  | { ok: true; code: string; url: string; id: string; expiresAt: string; role: InviteRole }
+  | {
+      ok: true;
+      code: string;
+      url: string;
+      id: string;
+      expiresAt: string;
+      role: InviteRole;
+      /** Set only when sendByEmail was requested and honored. */
+      emailSent?: boolean;
+    }
   | {
       ok: false;
       error: "forbidden" | "mfa_verify" | "unknown";
@@ -133,7 +213,8 @@ export type CreateInviteResult =
 export async function createInvite(
   treeId: string,
   role: InviteRole,
-  invitedEmail?: string
+  invitedEmail?: string,
+  sendByEmail?: boolean
 ): Promise<CreateInviteResult> {
   const emailInput = invitedEmail?.trim() || undefined;
   const validated = CreateInviteSchema.safeParse({
@@ -213,6 +294,27 @@ export async function createInvite(
   const base = await appOrigin();
   const url = `${base}/invite/${code}`;
 
+  // Email dispatch is decoupled from the invite rate limit above: minting
+  // a link and mailing it are different costs (a DB insert vs. a Resend
+  // call to a stranger's inbox), so sending gets its own, tighter bucket.
+  let emailSent: boolean | undefined;
+  if (sendByEmail && validated.data.invitedEmail) {
+    const { success: emailRlOk } = await shareEmailRateLimit.limit(gate.userId);
+    if (emailRlOk) {
+      const { data: tree } = await sv.from("trees").select("name").eq("id", treeId).maybeSingle();
+      emailSent = await dispatchShareEmail({
+        to: validated.data.invitedEmail,
+        treeName: (tree?.name as string | undefined) ?? "",
+        url,
+        kind: "invite",
+        role,
+        pinnedEmail: validated.data.invitedEmail,
+      });
+    } else {
+      emailSent = false;
+    }
+  }
+
   revalidateTag(`members:${treeId}`);
   return {
     ok: true,
@@ -220,6 +322,7 @@ export async function createInvite(
     url,
     id: insertedInvite.id as string,
     expiresAt: insertedInvite.expires_at as string,
+    emailSent,
     role,
   };
 }
@@ -855,8 +958,21 @@ export interface BranchShareRow {
   url: string;
   rootPersonId: string;
   rootName: string;
+  mode: FilterMode;
+  gensUp: number;
   gensDown: number;
+  showNotes: boolean;
+  showPhotos: boolean;
   createdAt: string;
+}
+
+export interface CreateBranchShareOptions {
+  rootPersonId: string;
+  mode: FilterMode;
+  gensUp: number;
+  gensDown: number;
+  showNotes: boolean;
+  showPhotos: boolean;
 }
 
 export type CreateBranchShareResult =
@@ -870,9 +986,14 @@ export type CreateBranchShareResult =
 
 export async function createBranchShare(
   treeId: string,
-  rootPersonId: string,
-  gensDown: number
+  opts: CreateBranchShareOptions
 ): Promise<CreateBranchShareResult> {
+  const validated = CreateBranchShareSchema.safeParse({ treeId, ...opts });
+  if (!validated.success) {
+    return { ok: false, error: "forbidden", message: validated.error.issues[0].message };
+  }
+  const { rootPersonId, mode, gensUp, gensDown, showNotes, showPhotos } = validated.data;
+
   const gate = await requireMemberManager(treeId);
   if (!gate.ok) {
     return { ok: false, error: "forbidden", message: gate.message };
@@ -896,8 +1017,6 @@ export async function createBranchShare(
       message: "Share link rate limit reached. Try again later.",
     };
   }
-
-  const depth = Number.isInteger(gensDown) ? Math.min(6, Math.max(1, gensDown)) : 6;
 
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();
@@ -926,7 +1045,11 @@ export async function createBranchShare(
       tree_id: treeId,
       root_person_id: rootPersonId,
       code,
-      gens_down: depth,
+      mode,
+      gens_up: gensUp,
+      gens_down: gensDown,
+      show_notes: showNotes,
+      show_photos: showPhotos,
       created_by: gate.userId,
     })
     .select("id, created_at")
@@ -943,7 +1066,7 @@ export async function createBranchShare(
       tree_id: treeId,
       actor_id: gate.userId,
       event: "branch_share_created",
-      metadata: { share_id: inserted.id, root_person_id: rootPersonId },
+      metadata: { share_id: inserted.id, root_person_id: rootPersonId, mode },
     })
     .then(({ error: auditErr }) => {
       if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
@@ -962,10 +1085,96 @@ export async function createBranchShare(
       url: `${base}/share/${code}`,
       rootPersonId,
       rootName: (person.name as string | null) ?? "",
-      gensDown: depth,
+      mode,
+      gensUp,
+      gensDown,
+      showNotes,
+      showPhotos,
       createdAt: inserted.created_at as string,
     },
   };
+}
+
+export type SendShareEmailResult =
+  | { ok: true; emailSent: boolean; message?: string }
+  | {
+      ok: false;
+      error: "forbidden" | "mfa_verify" | "rate_limited" | "unknown";
+      message: string;
+      redirectTo?: string;
+    };
+
+/**
+ * Emails an already-minted view-link. Decoupled from createBranchShare on
+ * purpose: a link is often copy-pasted into WhatsApp or texted rather
+ * than emailed, so the email step is an optional extra someone reaches
+ * for after seeing the link, not a required part of minting it — and
+ * that means it needs its own rate limit rather than borrowing the
+ * mint's.
+ */
+export async function sendShareEmail(
+  treeId: string,
+  shareId: string,
+  email: string
+): Promise<SendShareEmailResult> {
+  const validated = ShareEmailSchema.safeParse({ treeId, shareId, email });
+  if (!validated.success) {
+    return { ok: false, error: "unknown", message: validated.error.issues[0].message };
+  }
+
+  const gate = await requireMemberManager(treeId);
+  if (!gate.ok) {
+    return { ok: false, error: "forbidden", message: gate.message };
+  }
+
+  const mfa = await requireMfa(treeId);
+  if (!mfa.ok) {
+    return {
+      ok: false,
+      error: "mfa_verify",
+      message: mfa.message,
+      redirectTo: mfa.redirectTo,
+    };
+  }
+
+  const { success: rlOk } = await shareEmailRateLimit.limit(gate.userId);
+  if (!rlOk) {
+    return {
+      ok: false,
+      error: "rate_limited",
+      message: "Email rate limit reached. Try again later.",
+    };
+  }
+
+  const { serviceSupabase } = await import("@/lib/supabase/service");
+  const sv = serviceSupabase();
+  const { data: row } = await sv
+    .from("branch_shares")
+    .select("id, code")
+    .eq("id", validated.data.shareId)
+    .eq("tree_id", treeId)
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (!row) {
+    return {
+      ok: false,
+      error: "unknown",
+      message: "Share link not found — it may already have been withdrawn.",
+    };
+  }
+
+  const { data: tree } = await sv.from("trees").select("name").eq("id", treeId).maybeSingle();
+  const { appOrigin } = await import("@/lib/app-origin");
+  const base = await appOrigin();
+
+  const emailSent = await dispatchShareEmail({
+    to: validated.data.email,
+    treeName: (tree?.name as string | undefined) ?? "",
+    url: `${base}/share/${row.code}`,
+    kind: "view-link",
+  });
+
+  return { ok: true, emailSent };
 }
 
 export type RevokeBranchShareResult =
@@ -1052,7 +1261,9 @@ export async function listBranchShares(
   const sv = serviceSupabase();
   const { data, error } = await sv
     .from("branch_shares")
-    .select("id, code, root_person_id, gens_down, created_at, persons(name)")
+    .select(
+      "id, code, root_person_id, mode, gens_up, gens_down, show_notes, show_photos, created_at, persons(name)"
+    )
     .eq("tree_id", treeId)
     .is("revoked_at", null)
     .order("created_at", { ascending: false });
@@ -1061,6 +1272,7 @@ export async function listBranchShares(
     return [];
   }
 
+  const { isFilterMode } = await import("@/lib/tree/branch-share");
   const { appOrigin } = await import("@/lib/app-origin");
   const base = await appOrigin();
   return (data ?? []).map((r) => {
@@ -1068,7 +1280,11 @@ export async function listBranchShares(
       id: string;
       code: string;
       root_person_id: string;
+      mode: string | null;
+      gens_up: number | null;
       gens_down: number | null;
+      show_notes: boolean | null;
+      show_photos: boolean | null;
       created_at: string;
       persons: { name: string | null } | { name: string | null }[] | null;
     };
@@ -1079,7 +1295,11 @@ export async function listBranchShares(
       url: `${base}/share/${row.code}`,
       rootPersonId: row.root_person_id,
       rootName: person?.name ?? "",
+      mode: isFilterMode(row.mode) ? row.mode : "branch",
+      gensUp: row.gens_up ?? 6,
       gensDown: row.gens_down ?? 6,
+      showNotes: row.show_notes ?? false,
+      showPhotos: row.show_photos ?? true,
       createdAt: row.created_at,
     };
   });
