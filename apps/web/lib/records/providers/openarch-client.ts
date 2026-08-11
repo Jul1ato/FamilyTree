@@ -178,17 +178,23 @@ export function parseMatchDocs(body: unknown): OpenarchMatchDoc[] {
   return out;
 }
 
+/**
+ * @returns null when the call itself failed (network, timeout, non-2xx)
+ *   — distinct from an empty array, which means the call succeeded and
+ *   nobody matched. The nightly scan's circuit breaker (api/cron/
+ *   record-hints) counts the former and must never count the latter.
+ */
 export async function matchRecords(params: {
   name: string;
   birthyear: number;
-}): Promise<OpenarchMatchDoc[]> {
+}): Promise<OpenarchMatchDoc[] | null> {
   const qs = new URLSearchParams({
     name: params.name,
     birthyear: String(params.birthyear),
     lang: "nl",
   });
   const body = await fetchJson(`${MATCH_URL}?${qs.toString()}`, ua());
-  return body ? parseMatchDocs(body) : [];
+  return body ? parseMatchDocs(body) : null;
 }
 
 // ── show.json — the full A2A document for one record ───────────────────

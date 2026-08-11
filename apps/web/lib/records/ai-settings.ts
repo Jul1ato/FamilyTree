@@ -83,17 +83,24 @@ export function normalizeProviders(v: unknown): ProviderId[] {
 export interface TreeAiSettings {
   applyMode: ApplyMode;
   enabledProviders: ProviderId[];
+  /** The nightly background scan (Vondsten) — separate from on-demand
+   *  search, which enabledProviders alone already gates. Defaults on:
+   *  the same name+birthyear-only, deceased-only privacy story the
+   *  on-demand search already has, just running in the background. */
+  hintsEnabled: boolean;
 }
 
 export const TREE_AI_DEFAULTS: TreeAiSettings = {
   applyMode: "review",
   enabledProviders: [...DEFAULT_PROVIDERS],
+  hintsEnabled: true,
 };
 
 export interface TreeAiSettingsRow {
   tree_id?: string;
   apply_mode?: unknown;
   enabled_providers?: unknown;
+  hints_enabled?: unknown;
 }
 
 /**
@@ -116,6 +123,9 @@ export function aiSettingsFromRow(
     enabledProviders: Array.isArray(row.enabled_providers)
       ? normalizeProviders(row.enabled_providers)
       : [...DEFAULT_PROVIDERS],
+    hintsEnabled: typeof row.hints_enabled === "boolean"
+      ? row.hints_enabled
+      : TREE_AI_DEFAULTS.hintsEnabled,
   };
 }
 
@@ -135,7 +145,7 @@ export async function fetchTreeAiSettings(
 ): Promise<TreeAiSettings> {
   const { data, error } = await db
     .from("tree_ai_settings")
-    .select("apply_mode, enabled_providers")
+    .select("apply_mode, enabled_providers, hints_enabled")
     .eq("tree_id", treeId)
     .maybeSingle();
   if (error) return aiSettingsFromRow(null);
