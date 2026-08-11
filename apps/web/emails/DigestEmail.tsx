@@ -54,6 +54,9 @@ type Props = {
   moreLine: string | null;
   cta: string;
   ctaUrl: string;
+  hintsLine?: string | null;
+  hintsCta?: string | null;
+  hintsUrl?: string;
   unsubscribeLabel: string;
   unsubscribeUrl: string;
   footer: string;
@@ -72,6 +75,9 @@ export default function DigestEmail({
   moreLine,
   cta,
   ctaUrl,
+  hintsLine,
+  hintsCta,
+  hintsUrl,
   unsubscribeLabel,
   unsubscribeUrl,
   footer,
@@ -156,6 +162,22 @@ export default function DigestEmail({
                 <Text className="m-0 mb-5 mt-4 text-xs text-[#64748B]">
                   {moreLine}
                 </Text>
+              ) : null}
+
+              {/* Vondsten's nightly scan — one line, amber like the AI
+                  notice but never confused for it: this is a fact about
+                  the archives, not a disclosure about who wrote the mail. */}
+              {hintsLine && hintsUrl ? (
+                <Section className="mb-5 mt-2 rounded-md border border-solid border-[#FDE68A] bg-[#FFFBEB] px-5 py-3">
+                  <Text className="m-0 text-sm text-[#92400E]">
+                    {hintsLine}{" "}
+                    {hintsCta ? (
+                      <Link href={hintsUrl} className="font-semibold underline">
+                        {hintsCta}
+                      </Link>
+                    ) : null}
+                  </Text>
+                </Section>
               ) : null}
 
               <Section className="mb-2 mt-4">

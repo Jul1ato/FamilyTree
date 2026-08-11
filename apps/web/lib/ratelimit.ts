@@ -169,6 +169,11 @@ export const aiExtractDailyRateLimit = makeLimiter("api-ai-extract-day", 40, 86_
 export const aiEnrichRateLimit = makeLimiter("api-ai-enrich", 3, 60);
 export const aiEnrichDailyRateLimit = makeLimiter("api-ai-enrich-day", 20, 86_400);
 
+// Resolving a Vondsten hint: one show.json hydrate, no model call. Wider
+// than enrich's budget — no Opus cost to guard against — but still
+// bounded, since it's an authenticated write path.
+export const hintResolveRateLimit = makeLimiter("api-hint-resolve", 10, 60);
+
 // Undo from the change feed. Half the person-update budget: every revert
 // is a full person write plus two log reads, and there is no legitimate
 // reason to undo more than a handful of edits a minute by hand.

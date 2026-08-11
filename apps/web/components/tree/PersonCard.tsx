@@ -18,6 +18,12 @@ interface Props {
   inLineage: boolean;
   dimmed: boolean;
   onFocus: (id: string) => void;
+  /** Unreviewed Vondsten finds for this person. Undefined/0 shows nothing
+   *  — the dot is a "something's here", not a running total. */
+  hintCount?: number;
+  /** Passed in rather than looked up here so this memoized leaf stays
+   *  i18n-free, same reasoning as every other label on this card. */
+  hintCountLabel?: string;
 }
 
 // Heritage palette: deep slate-blue for male, deep wine for female.
@@ -65,7 +71,15 @@ const SHADOW_FOCUSED =
 const AVATAR_RING =
   "inset 0 0 0 1px rgba(15, 23, 42, 0.08), 0 1px 1px rgba(15, 23, 42, 0.04)";
 
-function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) {
+function PersonCardImpl({
+  person,
+  focused,
+  inLineage,
+  dimmed,
+  onFocus,
+  hintCount,
+  hintCountLabel,
+}: Props) {
   // Track the specific avatarPath that failed to load, not a boolean.
   // When the path changes (e.g. after an avatar upload), brokenPath is
   // stale and imgBroken naturally becomes false — no effect needed.
@@ -142,6 +156,21 @@ function PersonCardImpl({ person, focused, inLineage, dimmed, onFocus }: Props) 
           background: accent.bar,
         }}
       />
+
+      {/* A find worth reviewing — amber to read as "new", not "wrong"
+          the way a red badge would. A count, never a name: the card is
+          reachable from a shared canvas view, and what Vondsten found is
+          not. */}
+      {hintCount && hintCount > 0 ? (
+        <span
+          role="status"
+          aria-label={hintCountLabel}
+          title={hintCountLabel}
+          className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-none text-white shadow-sm"
+        >
+          {hintCount > 9 ? "9+" : hintCount}
+        </span>
+      ) : null}
 
       <div
         className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full"

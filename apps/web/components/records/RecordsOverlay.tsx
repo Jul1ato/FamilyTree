@@ -23,6 +23,8 @@ interface Props {
   aiConfigured: boolean;
   focus: { id: string; name: string; deceased: boolean } | null;
   initialMode: ApplyMode;
+  /** Opened from a specific find's badge/button rather than a general focus. */
+  initialHintId?: string | null;
   onClose: () => void;
   /** Something was applied — re-read the payload once the overlay closes. */
   onTreeChanged: () => void;
@@ -35,6 +37,7 @@ export function RecordsOverlay({
   aiConfigured,
   focus,
   initialMode,
+  initialHintId,
   onClose,
   onTreeChanged,
 }: Props) {
@@ -90,6 +93,7 @@ export function RecordsOverlay({
             aiConfigured={aiConfigured}
             focus={focus}
             initialMode={initialMode}
+            initialHintId={initialHintId}
             embedded
             onApplied={(summary) => {
               if (summary.applied > 0) appliedRef.current = true;

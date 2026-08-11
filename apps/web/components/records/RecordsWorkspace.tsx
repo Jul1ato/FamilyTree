@@ -6,9 +6,11 @@ import { useT } from "@/lib/i18n/context";
 import type { ApplyMode, ProviderId } from "@/lib/records/ai-settings";
 import type { ReviewPlan } from "@/lib/records/plan";
 import type { ApplySummary } from "@/lib/records/apply";
+import { decideHint } from "@/app/t/[treeId]/records/actions";
 import { RecordScanUploader } from "./RecordScanUploader";
 import { RecordReviewPanel } from "./RecordReviewPanel";
 import { EnrichPanel } from "./EnrichPanel";
+import { FindsPanel } from "./FindsPanel";
 
 // The records page, minus the server's half.
 //
@@ -31,6 +33,8 @@ interface Props {
   focus: { id: string; name: string; deceased: boolean } | null;
   /** Seeds the review panel's own mode switcher — the chat popup's session mode. */
   initialMode?: ApplyMode;
+  /** Opened on a specific Vondsten find — auto-resolves it into the queue. */
+  initialHintId?: string | null;
   /** Set when hosted inside RecordsOverlay: hides the standalone page's
    *  back-to-person link, which would otherwise navigate away from a
    *  dialog that is already sitting on top of the tree. */
@@ -44,6 +48,9 @@ interface QueuedPlan {
   plan: ReviewPlan;
   scanUrl: string | null;
   key: number;
+  /** Set when this plan came from a Vondsten find — applying it decides
+   *  the hint 'accepted'; there is no separate confirmation step. */
+  hintId?: string;
 }
 
 let nextKey = 1;
@@ -55,6 +62,7 @@ export function RecordsWorkspace({
   aiConfigured,
   focus,
   initialMode,
+  initialHintId,
   embedded = false,
   onApplied,
 }: Props) {
@@ -74,9 +82,9 @@ export function RecordsWorkspace({
   // Deriving inside a setQueue updater would look tidier and would run
   // twice under StrictMode, which for a counter like `nextKey` means two
   // different keys for the same plan.
-  function enqueue(plans: ReviewPlan[], scanUrl: string | null) {
+  function enqueue(plans: ReviewPlan[], scanUrl: string | null, hintId?: string) {
     if (plans.length === 0) return;
-    const added = plans.map((plan) => ({ plan, scanUrl, key: nextKey++ }));
+    const added = plans.map((plan) => ({ plan, scanUrl, key: nextKey++, hintId }));
     setQueue([...queue, ...added]);
     setActive(queue.length);
   }
@@ -112,6 +120,13 @@ export function RecordsWorkspace({
           {t("recLivingPerson")}
         </p>
       ) : null}
+
+      <FindsPanel
+        treeId={treeId}
+        focus={focus}
+        initialHintId={initialHintId}
+        onReview={(plan, hintId) => enqueue([plan], null, hintId)}
+      />
 
       {queue.length > 1 ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -150,6 +165,13 @@ export function RecordsWorkspace({
             /* The panel stays on its summary; the queue entry goes when
                the reviewer moves on. */
             onApplied?.(summary);
+            // A hint-sourced plan that was actually applied is the
+            // acceptance — there is no separate confirm step. Nothing
+            // applied (everything skipped) leaves the hint 'new', same
+            // as if the reviewer had put it aside without opening it.
+            if (current.hintId && summary.applied > 0) {
+              void decideHint(treeId, current.hintId, "accepted", summary.sourceId);
+            }
           }}
         />
       ) : null}

@@ -389,6 +389,23 @@ async function digestOneTree(args: {
   // privileged rows because they are the superset.
   const actorNames = await resolveActorNames(svc, privilegedRows);
 
+  // Vondsten's nightly scan, counted over the same window. Best-effort:
+  // a failed count costs the digest one line, never the whole send —
+  // there is already real news in this tree this week regardless.
+  let hintsCount = 0;
+  try {
+    const { count, error: hintsErr } = await svc
+      .from("record_hints")
+      .select("id", { count: "exact", head: true })
+      .eq("tree_id", treeId)
+      .gte("found_at", since.toISOString())
+      .lt("found_at", until.toISOString());
+    if (hintsErr) throw hintsErr;
+    hintsCount = count ?? 0;
+  } catch (err) {
+    logger.warn({ err, treeId }, "weekly-digest: hints count unavailable");
+  }
+
   const profileIds = addressed.map((m) => m.user_id);
   const { data: profileRows, error: profileErr } = await svc
     .from("profiles")
@@ -492,7 +509,7 @@ async function digestOneTree(args: {
         r.privileged ? privilegedRows : plainRows,
         r.locale,
         treeName,
-        { actorNames, aiSummary: aiByLocale.get(r.locale) ?? null }
+        { actorNames, aiSummary: aiByLocale.get(r.locale) ?? null, hintsCount }
       );
       contentCache.set(key, content);
     }
@@ -547,6 +564,7 @@ async function digestOneTree(args: {
   for (const recipient of mailable) {
     const content = contentFor(recipient);
     const ctaUrl = `${origin}/t/${treeId}/changes`;
+    const hintsUrl = `${origin}/t/${treeId}/records`;
     const unsubscribeUrl = unsubUrl(origin, recipient.userId);
     const element = (
       <DigestEmail
@@ -561,6 +579,9 @@ async function digestOneTree(args: {
         moreLine={content.moreLine}
         cta={content.cta}
         ctaUrl={ctaUrl}
+        hintsLine={content.hintsLine}
+        hintsCta={content.hintsCta}
+        hintsUrl={hintsUrl}
         unsubscribeLabel={content.unsubscribeLabel}
         unsubscribeUrl={unsubscribeUrl}
         footer={content.footer}
