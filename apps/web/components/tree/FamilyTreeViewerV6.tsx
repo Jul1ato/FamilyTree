@@ -39,7 +39,13 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import { appendToTrail, trailFromHistoryState } from "@/lib/tree/visit-trail";
-import { cullRect, GESTURE_CULL_MS } from "@/lib/tree/viewport-cull";
+import {
+  cullRect,
+  runwayPx,
+  shouldEmergencyCull,
+  GESTURE_CULL_MS,
+  type CulledViewStamp,
+} from "@/lib/tree/viewport-cull";
 import {
   computePedigreeLayoutV3 as computePedigreeLayout,
   computeRelatedSet,
@@ -284,6 +290,15 @@ const isFilterMode = (v: string | null | undefined): v is FilterMode =>
 // flicker is fixed at the source (centre-priority mounting) — and the
 // DOM band no longer HAS a 13k-tree worst case, since TreeCanvas now
 // owns every scale below LOW_DETAIL_EXIT_SCALE.
+//
+// The emergency cull (see viewport-cull.ts's runwayPx/shouldEmergencyCull)
+// makes the periphery this cap sheds during a fast pan reappear sooner,
+// but can't make the cap's own shed set never happen — a violent flick at
+// the 4K/handover worst case above can still shed ~100 periphery cards
+// for a beat. TreeCanvas's skeleton underlay (shown during any real
+// DOM-band gesture — see showGestureUnderlay) is what actually covers
+// that: cap-shed cards show as pale skeletons, never as void, until the
+// next commit re-mounts them for real.
 const HARD_MOUNT_CAP = 1200;
 
 // Below this, a card paints under ~17 px wide and clicking one is a
@@ -981,7 +996,7 @@ export function FamilyTreeViewerV6({
   );
 
   // Viewport version counter — bumped on every pan/zoom so cards
-  // re-derive their visible set. Two-rate scheduling:
+  // re-derive their visible set. Three-rate scheduling:
   //   - idle / one-off: rAF (60 Hz) — a single transform change
   //     re-culls on the next frame.
   //   - active gesture OR in-flight animation: setTimeout (~6 Hz) —
@@ -990,6 +1005,12 @@ export function FamilyTreeViewerV6({
   //     mounted between refreshes. Whoever opened the window closes it
   //     (endGestureCull) with one immediate bump so the cull snaps to
   //     the final viewport.
+  //   - emergency, mid-gesture: at input rate, checked every applyTransform
+  //     but rate-limited to EMERGENCY_MIN_INTERVAL_MS — pulls a cull tick
+  //     forward when the 200px margin is about to be outrun before the
+  //     next ~6 Hz tick would refresh it (see runwayPx/shouldEmergencyCull
+  //     in viewport-cull.ts, and scheduleViewBump below). The ~6 Hz rate
+  //     is a ceiling now, not the only cadence.
   // Tweens (animateTo) and fling inertia (startInertia) count as
   // "active": at 13k people a 60 Hz re-render of every mounted card and
   // every edge path is the flicker, and the transform is composited
@@ -1045,6 +1066,19 @@ export function FamilyTreeViewerV6({
     null
   );
   const cullVelRef = useRef<{ vx: number; vy: number }>({ vx: 0, vy: 0 });
+  // Params of the cull rect actually committed by the last cull tick
+  // (regular, idle, or emergency) — see recordCullRectParams below. Lets
+  // the emergency check rebuild that exact rect later (via cullRect) and
+  // measure how much runway is left against the CURRENT, live transform,
+  // without re-deriving it from component state on every input event.
+  const lastCullRectParamsRef = useRef<CulledViewStamp | null>(null);
+  // performance.now() of the last emergency (out-of-band) cull — rate-
+  // limits emergencies to EMERGENCY_MIN_INTERVAL_MS apart. -Infinity so
+  // the very first emergency of a gesture is never blocked by this guard.
+  const lastEmergencyTsRef = useRef(-Infinity);
+  // ?diag=1 counter only — how many emergency culls have fired this
+  // session. Ref, not state: reading it shouldn't trigger a render.
+  const emergencyCullsRef = useRef(0);
   // Zero the velocity and re-stamp from the current transform. Called at
   // gesture start (so the first tick doesn't measure a multi-minute-old
   // stamp as "velocity") and at settle (so the snap-to-final-viewport cull
@@ -1084,6 +1118,24 @@ export function FamilyTreeViewerV6({
     }
     lastCullViewRef.current = { tx, ty, s, t: now };
   }, []);
+  // Snapshot of the cull rect a cull tick is about to commit — called at
+  // every path that bumps viewVer for a re-cull (regular gesture tick,
+  // emergency, idle rAF, gesture end). The emergency check rebuilds this
+  // exact rect later (via cullRect) to measure runway against the live
+  // transform; see viewport-cull.ts's runwayPx.
+  const recordCullRectParams = useCallback(() => {
+    const vpRect = rectRef.current;
+    if (!vpRect) return;
+    lastCullRectParamsRef.current = {
+      vpW: vpRect.width,
+      vpH: vpRect.height,
+      s: scaleRef.current,
+      tx: txRef.current,
+      ty: tyRef.current,
+      vx: cullVelRef.current.vx,
+      vy: cullVelRef.current.vy,
+    };
+  }, []);
   // Idempotent gesture-start marker: on the false→true transition, sets
   // the active flag AND resets the velocity baseline, so every gesture
   // entry point (tween, inertia, wheel, pointerdown) measures velocity
@@ -1097,6 +1149,18 @@ export function FamilyTreeViewerV6({
     gestureActiveRef.current = true;
     resetCullVelocity();
   }, [resetCullVelocity]);
+  // Shows the canvas skeleton underlay (see TreeCanvas's doc comment) —
+  // deliberately NOT folded into beginGestureCull/onPointerDown: a plain
+  // click must cause zero visible change (at 4K near the DOM/canvas
+  // handover the mount cap sheds ~100 periphery cards, whose skeletons
+  // would otherwise flash in for a tap). Callers show it once they know
+  // the gesture is an actual pan/zoom, not a click. No canvasMode gate —
+  // in the canvas band `active` already wins (see `draw()`'s gating), so
+  // this is a harmless no-op there, and a gesture that crosses INTO the
+  // DOM band mid-flight is covered the instant `active` flips.
+  const showGestureUnderlay = useCallback(() => {
+    treeCanvasRef.current?.setUnderlay(true);
+  }, []);
   // Last view key a cull tick actually bumped viewVer for — see
   // cullKeyOf. Lets scheduleViewBump skip a tick whose view is
   // indistinguishable from the one already rendered (a slow drag inside
@@ -1115,6 +1179,77 @@ export function FamilyTreeViewerV6({
   }, []);
   const scheduleViewBump = useCallback(() => {
     if (gestureActiveRef.current) {
+      // Emergency escape hatch: GESTURE_CULL_MS is a ceiling, not the only
+      // cadence. Checked at input rate (every applyTransform, i.e. every
+      // pointermove/wheel/animation frame) so a violent flick can pull the
+      // next cull tick forward instead of waiting out the throttle. Not
+      // needed in the canvas band — TreeCanvas repaints every frame there,
+      // so there's no DOM cull to outrun.
+      if (!canvasModeRef.current) {
+        const vpRect = rectRef.current;
+        const stamp = lastCullRectParamsRef.current;
+        const sample = lastCullViewRef.current;
+        if (vpRect && stamp && sample) {
+          const now = performance.now();
+          const sampleDtMs = now - sample.t;
+          if (sampleDtMs > 0) {
+            const speedPxPerMs =
+              Math.hypot(txRef.current - sample.tx, tyRef.current - sample.ty) /
+              sampleDtMs;
+            const stampedRect = cullRect(
+              stamp.vpW,
+              stamp.vpH,
+              stamp.s,
+              stamp.tx,
+              stamp.ty,
+              stamp.vx,
+              stamp.vy
+            );
+            const runway = runwayPx(
+              stampedRect,
+              vpRect.width,
+              vpRect.height,
+              scaleRef.current,
+              txRef.current,
+              tyRef.current
+            );
+            if (
+              shouldEmergencyCull({
+                runwayPx: runway,
+                speedPxPerMs,
+                sampleDtMs,
+                msSinceLastEmergency: now - lastEmergencyTsRef.current,
+              })
+            ) {
+              lastEmergencyTsRef.current = now;
+              if (cullTimerRef.current !== null) {
+                clearTimeout(cullTimerRef.current);
+                cullTimerRef.current = null;
+              }
+              syncScaleDisplay();
+              sampleCullVelocity();
+              // Unconditional, like endGestureCull: an emergency by
+              // definition means the view moved enough to matter, so the
+              // usual "did the rounded view actually change" skip doesn't
+              // apply here.
+              lastCullKeyRef.current = cullKeyOf(
+                txRef.current,
+                tyRef.current,
+                scaleRef.current,
+                vpRect.width
+              );
+              recordCullRectParams();
+              emergencyCullsRef.current += 1;
+              setViewVer((v) => v + 1);
+              // The next applyTransform re-enters this function with
+              // cullTimerRef cleared, so a fresh GESTURE_CULL_MS timer gets
+              // scheduled below on the very next call — cadence self-heals
+              // back down to the normal throttle once runway is healthy.
+              return;
+            }
+          }
+        }
+      }
       if (cullTimerRef.current !== null) return;
       cullTimerRef.current = window.setTimeout(() => {
         cullTimerRef.current = null;
@@ -1132,6 +1267,7 @@ export function FamilyTreeViewerV6({
         // lookahead extension for that little motion is ~0 anyway, and
         // skipping keeps the stamp's dt honest for the next real tick.
         sampleCullVelocity();
+        recordCullRectParams();
         setViewVer((v) => v + 1);
       }, GESTURE_CULL_MS);
       return;
@@ -1151,9 +1287,15 @@ export function FamilyTreeViewerV6({
       );
       if (key === lastCullKeyRef.current) return;
       lastCullKeyRef.current = key;
+      recordCullRectParams();
       setViewVer((v) => v + 1);
     });
-  }, [syncScaleDisplay, sampleCullVelocity, resetCullVelocity]);
+  }, [
+    syncScaleDisplay,
+    sampleCullVelocity,
+    resetCullVelocity,
+    recordCullRectParams,
+  ]);
   // Called when a gesture ends — clears the throttle and snaps the
   // cull to the final viewport in one render. No-op if no gesture
   // was active (e.g. a plain card/line click) so click-storms don't
@@ -1173,6 +1315,14 @@ export function FamilyTreeViewerV6({
     // on screen until the next interaction; `force: true` bypasses the
     // restroke rate limit so settle always gets one final crisp,
     // tightly-centred capture.
+    //
+    // If the skeleton underlay is still showing at this exact instant
+    // (DOM-band gesture, canvas not `active`), this repaints one more
+    // skeleton frame into the canvas's own backing store — harmless: the
+    // settle-hide layout effect (below the writeTransform reassert)
+    // hides the canvas in the SAME render this call's setViewVer
+    // triggers, before the browser ever paints, so that frame is never
+    // actually seen.
     treeCanvasRef.current?.draw({ force: true });
     syncScaleDisplay();
     // Unconditional, unlike scheduleViewBump's ticks: a gesture end must
@@ -1202,8 +1352,9 @@ export function FamilyTreeViewerV6({
     // lookahead strip sits >= the base margin off-screen, so the churn
     // is invisible.
     resetCullVelocity();
+    recordCullRectParams();
     setViewVer((v) => v + 1);
-  }, [syncScaleDisplay, resetCullVelocity]);
+  }, [syncScaleDisplay, resetCullVelocity, recordCullRectParams]);
 
   // Pure DOM write — no React work, no scheduling. Safe to call from
   // a post-commit layout effect because it cannot cause another render.
@@ -1235,6 +1386,33 @@ export function FamilyTreeViewerV6({
   // so this effect cannot feed itself by scheduling a new viewVer.
   useLayoutEffect(() => {
     writeTransform();
+  });
+
+  // Settle-hide for the skeleton underlay. Unconditional (no deps array,
+  // like the writeTransform reassert above) so it runs after EVERY
+  // render, not just ones that touched underlay-related state — the
+  // underlay can be showing when a completely unrelated render happens
+  // to land mid-gesture, and this must still see it and leave it alone.
+  //
+  // Ordering guarantee this depends on: endGestureCull's sync setViewVer
+  // triggers the render that mounts the final, settled card set; React
+  // runs ALL of that render's layout effects — including this one —
+  // before the next browser paint. So the underlay-hide and the newly-
+  // settled cards land in the exact same frame: never a paint with the
+  // underlay gone and the new cards not yet in (a flash of void), never
+  // one with the cards already in and the underlay still lingering on
+  // top... underneath them, technically, but still an unnecessary extra
+  // frame of a stale skeleton. A rAF-based hide was rejected for exactly
+  // this reason — no ordering guarantee against the commit that mounts
+  // the cards.
+  //
+  // Chained gestures (pointerup → inertia, wheel-idle → spring) re-set
+  // gestureActiveRef synchronously, before React renders again, so this
+  // effect correctly leaves the underlay up across the handoff instead of
+  // flickering it off and back on. `cancelAnimations` is also covered —
+  // it funnels through endGestureCull.
+  useLayoutEffect(() => {
+    if (!gestureActiveRef.current) treeCanvasRef.current?.setUnderlay(false);
   });
 
   // `?perf=1` frame-time meter. A dedicated rAF loop rather than a hook
@@ -1893,6 +2071,10 @@ export function FamilyTreeViewerV6({
       // leading-edge lookahead measures the tween's own motion instead of
       // whatever the previous gesture left behind.
       beginGestureCull();
+      // A tween is a deliberate, often large jump (focus-jump, fit,
+      // void-rescue) — always worth covering with the skeleton underlay,
+      // unlike a click.
+      showGestureUnderlay();
       const step = () => {
         const t = Math.min(1, (performance.now() - t0) / duration);
         const e = easeOutCubic(t);
@@ -1908,7 +2090,13 @@ export function FamilyTreeViewerV6({
       };
       rafRef.current = requestAnimationFrame(step);
     },
-    [cancelAnimations, applyTransform, endGestureCull, beginGestureCull]
+    [
+      cancelAnimations,
+      applyTransform,
+      endGestureCull,
+      beginGestureCull,
+      showGestureUnderlay,
+    ]
   );
 
   // Void-rescue chip's action. Linear scan of every node for the one
@@ -1999,6 +2187,11 @@ export function FamilyTreeViewerV6({
     // the session. It also resets the velocity baseline to the release
     // velocity's own start, not a stamp from whatever preceded the fling.
     beginGestureCull();
+    // A fling already passed the onPointerMove drag threshold (that's how
+    // it got a release velocity), so it's always a real gesture — show
+    // the underlay for the whole coast, not just the drag that preceded
+    // it.
+    showGestureUnderlay();
     const step = () => {
       vx *= INERTIA_DECAY;
       vy *= INERTIA_DECAY;
@@ -2013,7 +2206,7 @@ export function FamilyTreeViewerV6({
       rafRef.current = requestAnimationFrame(step);
     };
     rafRef.current = requestAnimationFrame(step);
-  }, [applyTransform, endGestureCull, beginGestureCull]);
+  }, [applyTransform, endGestureCull, beginGestureCull, showGestureUnderlay]);
 
   // Tweened fit — first call after mount is instant (skip-tween) so the
   // user doesn't see the canvas zoom in from origin on page load.
@@ -2183,6 +2376,11 @@ export function FamilyTreeViewerV6({
       // Each wheel tick keeps the gesture active; the idle timer above
       // is what eventually clears it.
       beginGestureCull();
+      // A wheel/trackpad event is always a real pan or zoom, never a
+      // click — safe (and cheap, via setUnderlay's idempotent early
+      // return) to call on every tick rather than gating it like the
+      // pointer path has to.
+      showGestureUnderlay();
       // Any wheel kills in-flight tween/inertia so the user never
       // fights the animation.
       if (rafRef.current != null) {
@@ -2237,7 +2435,16 @@ export function FamilyTreeViewerV6({
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
     return () => vp.removeEventListener("wheel", onWheel);
-  }, [zoomAt, applyTransform, springScaleIntoBounds, startInertia, endGestureCull, beginGestureCull, layoutState]);
+  }, [
+    zoomAt,
+    applyTransform,
+    springScaleIntoBounds,
+    startInertia,
+    endGestureCull,
+    beginGestureCull,
+    showGestureUnderlay,
+    layoutState,
+  ]);
 
   // Stop trackpad pinch from zooming the BROWSER while the tree page is
   // open. The viewport's own wheel handler already prevents it over the
@@ -2381,6 +2588,11 @@ export function FamilyTreeViewerV6({
         Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 5
       ) {
         panMovedRef.current = true;
+        // Fires exactly once per real drag, the instant it stops being a
+        // ≤5px wobble that could still turn out to be a click — never for
+        // an actual click (see showGestureUnderlay's own comment for why
+        // that matters at the mount-cap boundary).
+        showGestureUnderlay();
       }
       const nx = p.tx + (e.clientX - p.x);
       const ny = p.ty + (e.clientY - p.y);
@@ -2394,7 +2606,7 @@ export function FamilyTreeViewerV6({
       tyRef.current = ny;
       applyTransform();
     },
-    [applyTransform, writeCursor]
+    [applyTransform, writeCursor, showGestureUnderlay]
   );
   const onPointerUp = useCallback(
     (e: React.PointerEvent) => {
@@ -3428,7 +3640,8 @@ export function FamilyTreeViewerV6({
             >
               cards: {mountedCardsRef.current.toLocaleString()} mounted /{" "}
               {cardCandidatesRef.current.toLocaleString()} visible · families=
-              {(visibleEdges?.familyPaths.length ?? 0).toLocaleString()}
+              {(visibleEdges?.familyPaths.length ?? 0).toLocaleString()} · emerg=
+              {emergencyCullsRef.current.toLocaleString()}
               {diagVoidTruth !== null ? (
                 <span className={diagVoidTruth > 0 ? "text-red-400" : "text-neutral-500"}>
                   {" "}
@@ -3481,7 +3694,10 @@ export function FamilyTreeViewerV6({
         // works around for `transform`.
       >
         {/* Tree canvas. Sits behind the transformed layer so that during
-            the one cull tick where both could be live, real cards win.
+            the one cull tick where both could be live, real cards win —
+            the same ordering also makes it double as a skeleton underlay
+            during DOM-band gestures (see showGestureUnderlay/TreeCanvas's
+            doc comment): shown beneath the DOM cards, never on top.
             Draws itself imperatively — see applyTransform. */}
         <TreeCanvas
           ref={treeCanvasRef}
