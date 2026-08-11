@@ -36,6 +36,24 @@ import { SLOT } from "@/lib/tree/pedigree-v3/types";
 // transform path (the same place it writes the CSS transform), and
 // `draw()` reads the live pan/zoom refs through the `readView` prop.
 // React is out of the frame loop entirely.
+//
+// Skeleton underlay: `dots`/`edges` are built once for the WHOLE tree,
+// independent of viewport and of whether this canvas currently owns the
+// frame (see FamilyTreeViewerV6's canvasDots/canvasEdges) — so this
+// component can paint a full-tree frame at any time, at any scale, for
+// free. `setUnderlay(true)` uses that to show this canvas UNDERNEATH the
+// DOM card layer during a DOM-band gesture: at scale > LOW_DETAIL_EXIT_SCALE
+// the minicard body/stripe/border pass degenerates to a fully pale
+// skeleton (blendT clamps to 0), painted at each card's exact final
+// position. Any strip the DOM cull hasn't committed to yet then shows a
+// pale card shape instead of empty void — no cull timing, however good,
+// can fully close that gap on its own (mounting hundreds of PersonCards
+// still costs a React commit), so this makes the gap invisible instead.
+// `active` and the underlay flag are independent: `active` means this
+// canvas OWNS the frame (far-zoom band); the underlay flag means it's
+// visible ANYWAY, underneath the DOM layer, without taking over drawing
+// duties like the edge snapshot or the focus ring (see `skeleton` in
+// `draw()`).
 
 // Below this scale, individual people are visually indistinct specks —
 // too small to draw a legible minicard (border/stripe/body would just
@@ -81,6 +99,11 @@ export interface TreeCanvasHandle {
   // never leaves a stale/headroom-blurred snapshot on screen after the
   // user has stopped moving. Every other caller omits it.
   draw: (opts?: { force?: boolean }) => void;
+  // Shows (or hides) this canvas as a skeleton underlay beneath the DOM
+  // card layer, independent of `active` — see the component doc comment.
+  // Idempotent; turning it on repaints synchronously (in case the last
+  // frame drawn was from a different band/transform).
+  setUnderlay: (on: boolean) => void;
 }
 
 interface TreeCanvasProps {
@@ -463,6 +486,11 @@ export const TreeCanvas = forwardRef<
   // the parent's rAF path, which can outlive the render that produced a
   // given prop value, so it must never close over a stale one.
   const dataRef = useRef({ active, dots, edges, focus });
+  // Skeleton-underlay flag — see `setUnderlay`/the component doc comment.
+  // A ref (not state) because it's flipped from the parent's imperative
+  // gesture handlers, at input rate, and must never trigger a React
+  // render of this always-mounted component.
+  const underlayRef = useRef(false);
 
   // Offscreen edge snapshot. `edgeCanvasElRef` is never attached to the
   // DOM — it exists purely as a bitmap `draw()` strokes into and blits
@@ -478,11 +506,21 @@ export const TreeCanvas = forwardRef<
   const draw = useCallback((opts?: { force?: boolean }) => {
     const d = dataRef.current;
     const ctx = ctxRef.current;
-    if (!ctx || !d.active || !d.dots) return;
+    if (!ctx || (!d.active && !underlayRef.current) || !d.dots) return;
     const { w, h, dpr } = sizeRef.current;
     if (w === 0 || h === 0) return;
     const { s, tx, ty } = readView();
     if (!(s > 0)) return;
+    // Underlay-only frame (this canvas doesn't own the frame, it's just
+    // visible underneath the DOM layer): skip the edge-snapshot pass (at
+    // DOM-band scale its margin covers little of the canvas, so it would
+    // restroke often for a layer the SVG edges already draw with their
+    // own lookahead) and the focus ring (the focused DOM card draws its
+    // own halo; near the band boundary this ring would peek past the
+    // card body). The node/stripe/border passes below need no change —
+    // at DOM-band scale `blendT` already clamps to 0, painting fully pale
+    // card-shaped skeletons at each card's exact final position.
+    const skeleton = !d.active;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -493,7 +531,7 @@ export const TreeCanvas = forwardRef<
     // and uses its own transform, so it must run before the
     // canvas-space transform below is established.
     const e = d.edges;
-    if (e && e.count > 0) {
+    if (!skeleton && e && e.count > 0) {
       const view = { s, tx, ty };
       const size = { w, h, dpr };
       const now = performance.now();
@@ -625,7 +663,7 @@ export const TreeCanvas = forwardRef<
     // Locator ring for the person in view. At this zoom their card is a
     // speck indistinguishable from 13,000 others, so the ring — drawn at
     // a fixed screen size — is the only thing that answers "where am I".
-    if (d.focus) {
+    if (!skeleton && d.focus) {
       const cx = d.focus.x + SLOT.CARD_W / 2;
       const cy = d.focus.y + SLOT.CARD_H / 2;
       ctx.strokeStyle = "#0f172a";
@@ -636,7 +674,32 @@ export const TreeCanvas = forwardRef<
     }
   }, [readView]);
 
-  useImperativeHandle(ref, () => ({ draw }), [draw]);
+  // Single writer of the element's visibility — imperative, like
+  // `writeTransform`/`writeCursor` elsewhere in this pipeline, so a
+  // React re-render (e.g. the `active` prop flipping) can never race an
+  // in-gesture `setUnderlay` call and clobber it. See the JSX below:
+  // `visibility` is deliberately NOT in that style object.
+  const writeVisibility = useCallback(() => {
+    const el = elRef.current;
+    if (!el) return;
+    el.style.visibility = dataRef.current.active || underlayRef.current ? "visible" : "hidden";
+  }, []);
+
+  const setUnderlay = useCallback(
+    (on: boolean) => {
+      if (underlayRef.current === on) return;
+      underlayRef.current = on;
+      writeVisibility();
+      // Turning ON: the backing store may still hold a stale frame from
+      // whichever band/transform last drew into it (this canvas doesn't
+      // repaint while hidden-and-inactive) — repaint synchronously so the
+      // first visible frame is never stale.
+      if (on) draw();
+    },
+    [writeVisibility, draw]
+  );
+
+  useImperativeHandle(ref, () => ({ draw, setUnderlay }), [draw, setUnderlay]);
 
   // Size the backing store to the element, in device pixels, and redraw.
   // Declared before the data effect below so that on mount the context
@@ -706,10 +769,14 @@ export const TreeCanvas = forwardRef<
   // connectors.
   useLayoutEffect(() => {
     dataRef.current = { active, dots, edges, focus };
+    // Runs on mount and on every `active` flip, pre-paint — so a
+    // canvas/DOM band crossing and the underlay's own on/off calls can
+    // never land in different frames from each other.
+    writeVisibility();
     const edgesChanged = prevEdgesRef.current !== edges;
     prevEdgesRef.current = edges;
     draw(edgesChanged ? { force: true } : undefined);
-  }, [draw, active, dots, edges, focus]);
+  }, [draw, writeVisibility, active, dots, edges, focus]);
 
   return (
     <canvas
@@ -723,12 +790,21 @@ export const TreeCanvas = forwardRef<
         // Clicks are handled by the viewport, which hit-tests against
         // the same spatial index the DOM layer uses.
         pointerEvents: "none",
-        // `visibility`, not `display`. A display:none canvas reports
-        // clientWidth 0, so the backing store would be resized to 1×1
-        // while hidden and the first frame after entering far mode
-        // would paint into it — a blank flash exactly at the handover.
-        // Hidden-but-laid-out keeps the ResizeObserver honest.
-        visibility: active ? "visible" : "hidden",
+        // `visibility`, not `display`, when hidden. A display:none canvas
+        // reports clientWidth 0, so the backing store would be resized to
+        // 1×1 while hidden and the first frame after entering far mode
+        // (or after an underlay turns on) would paint into it — a blank
+        // flash exactly at the handover. Hidden-but-laid-out keeps the
+        // ResizeObserver honest.
+        //
+        // Deliberately NOT set here. `active` flipping is a React prop
+        // change, but `setUnderlay` is an imperative, input-rate call
+        // from the parent's gesture handlers — if this were a plain style
+        // value, the next React re-render (e.g. `active` itself changing)
+        // would diff it back to whatever `active` says and silently
+        // clobber an in-gesture `setUnderlay(true)`. `writeVisibility` is
+        // the single writer of this property; see its definition and the
+        // layout effect that calls it on every `active` flip.
       }}
     />
   );

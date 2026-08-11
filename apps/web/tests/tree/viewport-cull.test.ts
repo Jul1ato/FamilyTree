@@ -8,10 +8,17 @@
 import { describe, it, expect } from "vitest";
 import {
   cullRect,
+  runwayPx,
+  emergencyThresholdPx,
+  shouldEmergencyCull,
   CULL_BASE_MARGIN_PX,
   CULL_LOOKAHEAD_MS,
   CULL_MAX_LOOKAHEAD_PX,
   GESTURE_CULL_MS,
+  EMERGENCY_COMMIT_BUDGET_MS,
+  EMERGENCY_MIN_RUNWAY_PX,
+  EMERGENCY_MIN_INTERVAL_MS,
+  EMERGENCY_MIN_SAMPLE_MS,
 } from "@/lib/tree/viewport-cull";
 
 const VP_W = 1600;
@@ -212,5 +219,145 @@ describe("cullRect", () => {
       expect(r.centerX - base.centerX).toBeCloseTo(maxBiasCanvasUnits);
       expect(r.centerX - base.centerX).toBeLessThanOrEqual(maxBiasCanvasUnits + 1e-9);
     });
+  });
+});
+
+// Emergency cull: a pure "runway" check that lets the viewer pull a cull
+// tick forward, at input rate, instead of waiting for the next
+// GESTURE_CULL_MS tick — closes the two timing holes plain lookahead can't
+// (velocity==0 at gesture start, and lookahead saturating on very fast
+// drags). See apps/web/lib/tree/viewport-cull.ts's module doc comment.
+describe("runwayPx", () => {
+  it("is exactly CULL_BASE_MARGIN_PX for a fresh v=0 cull, at multiple scales", () => {
+    for (const s of [0.1, 0.5, 1, 2]) {
+      const tx = 37;
+      const ty = -19;
+      const rect = cullRect(VP_W, VP_H, s, tx, ty, 0, 0);
+      expect(runwayPx(rect, VP_W, VP_H, s, tx, ty)).toBeCloseTo(CULL_BASE_MARGIN_PX);
+    }
+  });
+
+  it("shrinks by exactly the pan distance as the viewport moves past the stamp", () => {
+    const s = 1;
+    const rect = cullRect(VP_W, VP_H, s, 0, 0, 0, 0);
+    // Pan 50 screen px to the right (tx decreases as content moves left
+    // under the finger, exposing new content on the right/maxX side).
+    const runway = runwayPx(rect, VP_W, VP_H, s, -50, 0);
+    // maxX side consumed by 50px -> runway drops to 200-50=150; minX side
+    // gains 50px -> runway there is 250. Min of the four is 150.
+    expect(runway).toBeCloseTo(CULL_BASE_MARGIN_PX - 50);
+  });
+
+  it("goes negative once the viewport has outrun the culled rect (a hole is visible now)", () => {
+    const s = 1;
+    const rect = cullRect(VP_W, VP_H, s, 0, 0, 0, 0);
+    const runway = runwayPx(rect, VP_W, VP_H, s, -250, 0);
+    expect(runway).toBeCloseTo(CULL_BASE_MARGIN_PX - 250);
+    expect(runway).toBeLessThan(0);
+  });
+
+  it("velocity-extended stamp: min-of-four picks the un-extended perpendicular edge (pan-dominant motion)", () => {
+    const s = 1;
+    const vx = 2; // extends minX by lead = min(2*320,1200) = 640
+    const rect = cullRect(VP_W, VP_H, s, 0, 0, vx, 0);
+    // No further motion since the stamp: minX runway = 200+640=840,
+    // maxX runway = 200, minY/maxY runway = 200. Min = 200 (unextended axis).
+    expect(runwayPx(rect, VP_W, VP_H, s, 0, 0)).toBeCloseTo(CULL_BASE_MARGIN_PX);
+  });
+
+  it("diagonal motion: min-of-four reflects whichever axis is closest to breach", () => {
+    const s = 1;
+    const rect = cullRect(VP_W, VP_H, s, 0, 0, 0, 0);
+    // Panned 30px right and 120px down since the stamp.
+    const runway = runwayPx(rect, VP_W, VP_H, s, -30, -120);
+    expect(runway).toBeCloseTo(CULL_BASE_MARGIN_PX - 120);
+  });
+
+  it("zoom-out shrinks all four edges' runway at once", () => {
+    const rect = cullRect(VP_W, VP_H, 1, 0, 0, 0, 0);
+    const runwayAtSameScale = runwayPx(rect, VP_W, VP_H, 1, 0, 0);
+    const runwayAfterZoomOut = runwayPx(rect, VP_W, VP_H, 0.5, 0, 0);
+    expect(runwayAfterZoomOut).toBeLessThan(runwayAtSameScale);
+  });
+
+  it("s<=0 falls back to Infinity", () => {
+    const rect = cullRect(VP_W, VP_H, 1, 0, 0, 0, 0);
+    expect(runwayPx(rect, VP_W, VP_H, 0, 0, 0)).toBe(Infinity);
+  });
+});
+
+describe("emergencyThresholdPx", () => {
+  it("is floored at EMERGENCY_MIN_RUNWAY_PX for slow/zero speed", () => {
+    expect(emergencyThresholdPx(0)).toBe(EMERGENCY_MIN_RUNWAY_PX);
+    expect(emergencyThresholdPx(0.1)).toBe(EMERGENCY_MIN_RUNWAY_PX);
+  });
+
+  it("is linear in speed above the floor", () => {
+    const speed = 5; // 5 px/ms * 50ms budget = 250 > floor
+    expect(emergencyThresholdPx(speed)).toBeCloseTo(speed * EMERGENCY_COMMIT_BUDGET_MS);
+  });
+});
+
+describe("shouldEmergencyCull", () => {
+  const base = {
+    runwayPx: 50,
+    speedPxPerMs: 3,
+    sampleDtMs: 100,
+    msSinceLastEmergency: 200,
+  };
+
+  it("fires when runway has dropped below the speed-scaled threshold", () => {
+    // threshold = max(100, 3*50) = 150; runway=50 < 150
+    expect(shouldEmergencyCull(base)).toBe(true);
+  });
+
+  it("does not fire when runway is comfortably above threshold", () => {
+    expect(shouldEmergencyCull({ ...base, runwayPx: 500 })).toBe(false);
+  });
+
+  it("is blocked by the min-sample-age guard independently", () => {
+    expect(
+      shouldEmergencyCull({ ...base, sampleDtMs: EMERGENCY_MIN_SAMPLE_MS - 1 })
+    ).toBe(false);
+  });
+
+  it("is blocked by the min-interval-since-last-emergency guard independently", () => {
+    expect(
+      shouldEmergencyCull({
+        ...base,
+        msSinceLastEmergency: EMERGENCY_MIN_INTERVAL_MS - 1,
+      })
+    ).toBe(false);
+  });
+
+  it("boundary: strictly less-than, not less-than-or-equal", () => {
+    // threshold = max(100, 3*50) = 150; runway exactly at threshold does not fire
+    expect(shouldEmergencyCull({ ...base, runwayPx: 150 })).toBe(false);
+    expect(shouldEmergencyCull({ ...base, runwayPx: 149.999 })).toBe(true);
+  });
+
+  it("hole-1 timing scenario: a 3px/ms drag starting from rest triggers well before the fixed 200px margin breaches", () => {
+    // v=3px/ms, from a fresh v=0 cull (runway=200 at t=0). Margin alone is
+    // consumed at t = 200/3 ~= 66.7ms. The emergency check first becomes
+    // eligible once EMERGENCY_MIN_SAMPLE_MS has elapsed (24ms), at which
+    // point runway = 200 - 3*24 = 128, and threshold = max(100,3*50)=150 —
+    // so it fires immediately at t=24ms, well ahead of the t~=66.7ms breach.
+    const speed = 3;
+    const tMs = EMERGENCY_MIN_SAMPLE_MS;
+    const runwayAtT = CULL_BASE_MARGIN_PX - speed * tMs;
+    expect(
+      shouldEmergencyCull({
+        runwayPx: runwayAtT,
+        speedPxPerMs: speed,
+        sampleDtMs: tMs,
+        msSinceLastEmergency: Infinity,
+      })
+    ).toBe(true);
+    expect(tMs).toBeLessThan(CULL_BASE_MARGIN_PX / speed);
+  });
+
+  it("constants sanity: emergency interval is faster than the gesture cull tick, and the runway floor is below the base margin", () => {
+    expect(EMERGENCY_MIN_INTERVAL_MS).toBeLessThan(GESTURE_CULL_MS);
+    expect(EMERGENCY_MIN_RUNWAY_PX).toBeLessThan(CULL_BASE_MARGIN_PX);
   });
 });
