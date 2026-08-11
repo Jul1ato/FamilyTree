@@ -1,0 +1,13 @@
+title = "gitleaks config"
+
+# Extend rather than replace the default ruleset — this repo has no
+# custom rules of its own, only a narrow allowlist for one class of
+# proven false positive.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Live openarch.nl API fixtures (apps/web/lib/records/__tests__/fixtures/openarch-*.json). Captured from a keyless, unauthenticated public archive API — nothing in these files can be a credential. Opaque archive/person keys such as RelationEP.PersonKeyRef ('Person3049323691') occasionally trip generic-api-key on length and entropy alone, with no secret behind them."
+paths = [
+  '''apps/web/lib/records/__tests__/fixtures/openarch-.*\.json''',
+]
