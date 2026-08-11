@@ -1,0 +1,66 @@
+name: Record-hints scan
+
+# Vondsten's nightly scan. Vercel cron isn't on this plan and this route
+# needs to run unattended, so Actions fires it the same way it fires the
+# digest — a curl with a shared secret.
+#
+# Runs a few hours before the digest dispatch (08:00 UTC) so a night's
+# finds are already in record_hints by the time that morning's digest
+# window is computed. No dependency between the two jobs: if this run is
+# late or fails, the digest still sends — it just counts fewer hints, or
+# none, for that day.
+#
+# Idempotent the same way weekly-digest is, by a different mechanism:
+# record_hints' unique constraint (person_id, provider, external_id)
+# makes a re-run of the same night a no-op upsert, not a duplicate. A
+# hand-fired dispatch is always safe to press.
+
+on:
+  schedule:
+    # 05:30 UTC daily — well before the digest's 08:00 UTC dispatch.
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: "Report eligible people without calling openarch.nl or writing anything"
+        type: boolean
+        default: false
+      tree:
+        description: "Scope to one tree UUID (recommended for the first real run)"
+        type: string
+        default: ""
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the record-hints run
+        run: |
+          url="${DIGEST_SITE_URL}/api/cron/record-hints"
+          sep="?"
+          if [ "${DRY_RUN}" = "true" ]; then
+            url="${url}${sep}dryRun=1"; sep="&"
+          fi
+          if [ -n "${TREE}" ]; then
+            url="${url}${sep}tree=${TREE}"
+          fi
+          # No --fail: the route's error body says WHICH env var is
+          # missing, which --fail would hide. Status checked below
+          # instead, same reasoning as weekly-digest.yml.
+          status=$(curl -sS --max-time 600 \
+            -o response.body -w "%{http_code}" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "$url")
+          echo "HTTP $status"
+          cat response.body
+          echo
+
+          if [ "$status" -ne 200 ]; then
+            echo "::error::record-hints scan returned HTTP $status"
+            exit 1
+          fi
+        env:
+          DIGEST_SITE_URL: ${{ secrets.DIGEST_SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DRY_RUN: ${{ inputs.dryRun }}
+          TREE: ${{ inputs.tree }}
