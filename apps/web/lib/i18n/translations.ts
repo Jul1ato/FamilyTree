@@ -1233,6 +1233,9 @@ const en = {
     "This summary was written by an AI model from the changes listed below. It can misread what happened — the list itself, and the tree, are the record.",
   digestAiPreheader: "What changed in your family tree, summarized by AI.",
   digestCta: "Open the full history",
+  digestHintsLineSingle: "Vondsten found 1 new record this week.",
+  digestHintsLine: "Vondsten found {count} new records this week.",
+  digestHintsCta: "Review them",
   digestUnsubscribe: "Turn these emails off",
   digestFooter:
     "You're getting this because you're a member of {tree}. Sent only when something changed.",
@@ -1508,6 +1511,19 @@ const en = {
     "A search sends a name, a rough year and a place to the service you allow. Living relatives are never included — not filtered out afterwards, but never gathered in the first place.",
   recSettingsSaved: "Saved.",
   recSettingsFailed: "Could not save. Try again.",
+
+  // Vondsten — the nightly background scan and its surfaces
+  findsSectionTitle: "Finds",
+  findsInboxTitle: "New finds",
+  findsInboxIntro:
+    "Records Vondsten found overnight in the Dutch archives. Review turns one into the same checklist a search would.",
+  findsReview: "Review",
+  findsDismiss: "Dismiss",
+  findsResolveFailed: "Could not open that record just now. Try again in a moment.",
+  findsCountBadge: "{count} new finds",
+  aiHintsToggleLabel: "Vondsten — nightly background search",
+  aiHintsToggleHelp:
+    "Every night, Vondsten looks for archive records about people recorded as deceased. Only their name and birth year are sent.",
 } as const;
 
 type TranslationDict = { [K in keyof typeof en]: string };
@@ -2716,6 +2732,9 @@ const nl: TranslationDict = {
     "Deze samenvatting is door een AI-model geschreven op basis van de wijzigingen hieronder. Het model kan iets verkeerd lezen — de lijst zelf, en de stamboom, zijn leidend.",
   digestAiPreheader: "Wat er veranderd is in je stamboom, samengevat door AI.",
   digestCta: "Bekijk de hele geschiedenis",
+  digestHintsLineSingle: "Vondsten vond deze week 1 nieuwe vondst.",
+  digestHintsLine: "Vondsten vond deze week {count} nieuwe vondsten.",
+  digestHintsCta: "Bekijk ze",
   digestUnsubscribe: "Deze e-mails uitzetten",
   digestFooter:
     "Je krijgt dit omdat je lid bent van {tree}. Wordt alleen verstuurd als er iets veranderd is.",
@@ -2987,6 +3006,19 @@ const nl: TranslationDict = {
     "Een zoekopdracht stuurt een naam, een globaal jaartal en een plaats naar de dienst die je toestaat. Levende familieleden gaan nooit mee — ze worden er niet achteraf uitgefilterd, ze worden niet eens verzameld.",
   recSettingsSaved: "Opgeslagen.",
   recSettingsFailed: "Kon niet opslaan. Probeer het opnieuw.",
+
+  // Vondsten — de nachtelijke achtergrondscan en de plekken waar die verschijnt
+  findsSectionTitle: "Vondsten",
+  findsInboxTitle: "Nieuwe vondsten",
+  findsInboxIntro:
+    "Akten die Vondsten vannacht vond in de Nederlandse archieven. Beoordelen opent dezelfde checklist als bij een zoekopdracht.",
+  findsReview: "Beoordeel",
+  findsDismiss: "Negeer",
+  findsResolveFailed: "Kon deze akte nu niet openen. Probeer het zo weer.",
+  findsCountBadge: "{count} nieuwe vondsten",
+  aiHintsToggleLabel: "Vondsten — nachtelijke achtergrondzoektocht",
+  aiHintsToggleHelp:
+    "Elke nacht zoekt Vondsten naar archiefakten over mensen die als overleden zijn vastgelegd. Alleen hun naam en geboortejaar worden verstuurd.",
 };
 
 export type TranslationKey = keyof typeof en;

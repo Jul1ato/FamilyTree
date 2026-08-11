@@ -79,6 +79,11 @@ const AUTH_REFRESH_SKIP = [
   // as a generic failure; answering 401 in-route lets it say "you're
   // signed out" instead. Freshness is handled by ensureFreshSession().
   /^\/api\/trees\/[0-9a-f-]{36}\/ai\//,
+  // Record finds (Vondsten) — the drawer badge and the finds inbox both
+  // fetch this from the client. Same reasoning as /ai/ above: it answers
+  // 401 in-route, and a redirect to /login would be followed by fetch()
+  // and read as a silently empty list rather than "you're signed out".
+  /^\/api\/trees\/[0-9a-f-]{36}\/hints\b/,
   // Avatar proxy — authenticates in-route (ensureFreshSession + membership).
   /^\/api\/avatars\//,
   // Cross-tree search from the trees overview. Type-ahead, so it fires

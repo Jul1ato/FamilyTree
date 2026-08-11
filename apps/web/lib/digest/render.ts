@@ -49,6 +49,14 @@ export interface DigestContent {
   lines: DigestLine[];
   moreLine: string | null;
   cta: string;
+  /**
+   * Vondsten's nightly scan, folded into the same mail rather than a
+   * separate one — a line, not a section, and never what decides whether
+   * this digest sends at all (see buildDigestOptions.hintsCount's own
+   * comment). Null when nothing was found in the window.
+   */
+  hintsLine: string | null;
+  hintsCta: string | null;
   unsubscribeLabel: string;
   footer: string;
   /**
@@ -72,6 +80,15 @@ export interface BuildDigestOptions {
   actorNames?: Map<string, string>;
   /** Paragraphs from the model, or null/absent to render no AI block. */
   aiSummary?: string[] | null;
+  /**
+   * Hints found in this same window. Deliberately NOT part of `total` and
+   * never what turns an empty week into a sent one — the cron still bails
+   * on `no_changes` before this function is ever called, so a week with
+   * only finds and no tree changes sends nothing yet (a known v1 gap,
+   * not an oversight: folding it into the send-or-not decision needs its
+   * own idempotency story, since record_hints has no ledger of its own).
+   */
+  hintsCount?: number;
 }
 
 function boundT(locale: Locale): TranslationFn {
@@ -286,6 +303,8 @@ export function buildDigest(
         }
       : null;
 
+  const hintsCount = opts.hintsCount ?? 0;
+
   return {
     subject:
       total === 1
@@ -312,6 +331,13 @@ export function buildDigest(
           : t("digestMore", { count: remaining })
         : null,
     cta: t("digestCta"),
+    hintsLine:
+      hintsCount > 0
+        ? hintsCount === 1
+          ? t("digestHintsLineSingle")
+          : t("digestHintsLine", { count: hintsCount })
+        : null,
+    hintsCta: hintsCount > 0 ? t("digestHintsCta") : null,
     unsubscribeLabel: t("digestUnsubscribe"),
     footer: t("digestFooter", { tree: treeName }),
     ai,

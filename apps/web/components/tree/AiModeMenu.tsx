@@ -178,6 +178,7 @@ function AdminSection({
     const result = await saveAiSettings(treeId, {
       applyMode: next.applyMode,
       enabledProviders: next.enabledProviders,
+      hintsEnabled: next.hintsEnabled,
     });
     setPending(false);
     if (!result.ok) {
@@ -270,6 +271,24 @@ function AdminSection({
             );
           })}
         </div>
+      </div>
+
+      <div className="mt-3 border-t border-neutral-100 px-3 pt-2">
+        <label className="flex cursor-pointer items-start gap-2 py-0.5">
+          <input
+            type="checkbox"
+            checked={treeAi.hintsEnabled}
+            disabled={pending}
+            onChange={(e) => void save({ ...treeAi, hintsEnabled: e.target.checked })}
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-neutral-300 accent-neutral-900"
+          />
+          <span className="min-w-0 text-[12px] text-neutral-800">
+            {t("aiHintsToggleLabel")}
+            <span className="block text-[11px] leading-snug text-neutral-500">
+              {t("aiHintsToggleHelp")}
+            </span>
+          </span>
+        </label>
       </div>
 
       {failed ? (

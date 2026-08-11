@@ -384,12 +384,78 @@ export async function saveAiSettings(
       tree_id: treeId,
       apply_mode: parsed.data.applyMode,
       enabled_providers: providers,
+      hints_enabled: parsed.data.hintsEnabled,
     },
     { onConflict: "tree_id" }
   );
   if (error) {
     logger.error({ err: error, treeId }, "ai settings: save failed");
     return { ok: false, error: "unknown", message: "Could not save. Try again." };
+  }
+
+  revalidatePath(`/t/${treeId}/records`);
+  return { ok: true };
+}
+
+// ─── 5. Decide a Vondsten find ──────────────────────────────────────────
+//
+// record_hints has no insert/delete policy for `authenticated` — only its
+// update policy applies here, and the write goes through with the
+// CALLER'S client for the same reason every other write in this file
+// does: RLS (can_write_tree) and the column grant (status, decided_at,
+// decided_by, source_id — 0067) are the actual boundary, not this
+// function. `.select("id")` after the update is what tells the two apart
+// from a hint that simply doesn't exist for this tree: either way
+// Postgres returns zero rows rather than an error, and both read as
+// "you may not decide this" from here.
+
+export type DecideHintResult =
+  | { ok: true }
+  | { ok: false; error: "validation" | "forbidden" | "unknown"; message: string };
+
+export async function decideHint(
+  treeId: string,
+  hintId: string,
+  decision: "accepted" | "dismissed",
+  sourceId?: string | null
+): Promise<DecideHintResult> {
+  if (!UUID_RE.test(treeId) || !UUID_RE.test(hintId)) {
+    return { ok: false, error: "validation", message: "Invalid id." };
+  }
+  if (decision !== "accepted" && decision !== "dismissed") {
+    return { ok: false, error: "validation", message: "Invalid decision." };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return { ok: false, error: "forbidden", message: "You must be signed in." };
+  }
+
+  const { data, error } = await db
+    .from("record_hints")
+    .update({
+      status: decision,
+      decided_at: new Date().toISOString(),
+      decided_by: user.id,
+      ...(decision === "accepted" && sourceId ? { source_id: sourceId } : {}),
+    })
+    .eq("id", hintId)
+    .eq("tree_id", treeId)
+    .select("id");
+
+  if (error) {
+    logger.error({ err: error, treeId, hintId }, "decideHint: update failed");
+    return { ok: false, error: "unknown", message: "Could not save. Try again." };
+  }
+  if (!data || data.length === 0) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "You don't have permission to decide on finds for this tree.",
+    };
   }
 
   revalidatePath(`/t/${treeId}/records`);

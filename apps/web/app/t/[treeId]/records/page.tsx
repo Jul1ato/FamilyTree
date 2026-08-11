@@ -25,10 +25,10 @@ export default async function RecordsPage({
   searchParams,
 }: {
   params: Promise<{ treeId: string }>;
-  searchParams: Promise<{ personId?: string }>;
+  searchParams: Promise<{ personId?: string; hintId?: string }>;
 }) {
   const { treeId } = await params;
-  const { personId } = await searchParams;
+  const { personId, hintId } = await searchParams;
   const t = await getT();
 
   const db = await createSupabaseServerClient();
@@ -92,6 +92,7 @@ export default async function RecordsPage({
         availableProviders={settings.enabledProviders}
         aiConfigured={aiConfigured()}
         focus={focus}
+        initialHintId={hintId && UUID_RE.test(hintId) ? hintId : null}
       />
     </main>
   );

@@ -284,6 +284,7 @@ export const PROVIDER_ID_ENUM = z.enum(["openarch", "wikitree", "websearch"]);
 export const TreeAiSettingsSchema = z.object({
   applyMode:        APPLY_MODE_ENUM,
   enabledProviders: z.array(PROVIDER_ID_ENUM).max(8),
+  hintsEnabled:     z.boolean(),
 });
 export type TreeAiSettingsInput = z.infer<typeof TreeAiSettingsSchema>;
 

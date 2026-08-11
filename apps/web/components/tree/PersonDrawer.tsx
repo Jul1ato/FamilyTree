@@ -47,6 +47,7 @@ import type { RelationDetails } from "@/lib/validation/schemas";
 import { PersonPicker } from "./PersonPicker";
 import { MedicalSection } from "./MedicalSection";
 import { PhotoGallerySection } from "./PhotoGallerySection";
+import { FindsSection } from "./FindsSection";
 import DateInput from "./DateInput";
 import {
   deathCircumstances,
@@ -251,6 +252,10 @@ interface Props {
   // admin/editor, not share mode); the legacy viewer and share mode fall
   // back to the plain link.
   onOpenRecords?: (personId: string) => void;
+  // Opens the records overlay pre-focused on one Vondsten find rather
+  // than a general search. Same availability as onOpenRecords — the V6
+  // viewer only, for the same reason.
+  onReviewHint?: (hintId: string, personId: string) => void;
 }
 
 function PersonDrawerImpl({
@@ -269,6 +274,7 @@ function PersonDrawerImpl({
   onPersonCreated,
   onBulkHide,
   onOpenRecords,
+  onReviewHint,
 }: Props) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -539,6 +545,16 @@ function PersonDrawerImpl({
               editing={editing}
               onSaved={() => setJustSaved(true)}
             />
+            {/* Deceased only — the same gate the search panel and the
+                enrich route both enforce. A living person's drawer never
+                even asks whether Vondsten found anything about them. */}
+            {person.alive === false && onReviewHint ? (
+              <FindsSection
+                treeId={treeId}
+                personId={person.id}
+                onReviewHint={onReviewHint}
+              />
+            ) : null}
           </>
         )}
         <RelationsSection

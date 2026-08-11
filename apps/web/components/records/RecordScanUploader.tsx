@@ -176,6 +176,7 @@ export function errorText(
   if (error === "not_configured") return t("aiNotConfigured");
   if (error === "living_person") return t("recLivingPerson");
   if (error === "no_providers") return t("recNoProviders");
+  if (error === "provider_unavailable") return t("findsResolveFailed");
   if (error === "scan_unreadable") return t("recScanUnreadable");
   if (error === "forbidden" || status === 403) return t("aiForbidden");
   if (error === "unauthorized" || status === 401) return t("aiSignedOut");

@@ -592,6 +592,8 @@ interface FullDetailCardWrapperProps {
   person: TreePerson;
   focused: boolean;
   onFocus: (id: string) => void;
+  hintCount?: number;
+  hintCountLabel?: string;
 }
 const FullDetailCardWrapper = memo(function FullDetailCardWrapper({
   left,
@@ -599,6 +601,8 @@ const FullDetailCardWrapper = memo(function FullDetailCardWrapper({
   person,
   focused,
   onFocus,
+  hintCount,
+  hintCountLabel,
 }: FullDetailCardWrapperProps) {
   const style: React.CSSProperties = {
     ...FULL_CARD_BASE_STYLE,
@@ -612,6 +616,8 @@ const FullDetailCardWrapper = memo(function FullDetailCardWrapper({
         inLineage={false}
         dimmed={false}
         onFocus={onFocus}
+        hintCount={hintCount}
+        hintCountLabel={hintCountLabel}
       />
     </div>
   );
@@ -763,6 +769,12 @@ export function FamilyTreeViewerV6({
   // row's id or its decoded dates.
   const [reloadKey, setReloadKey] = useState(0);
   const reloadTree = useCallback(() => setReloadKey((n) => n + 1), []);
+  // Vondsten badge counts: person id -> unreviewed find count. Fetched
+  // once (see the effect below); bumped by hintsRefreshKey after the
+  // records overlay closes with something decided, same "reload on
+  // close" shape reloadTree already has for the payload itself.
+  const [hintCounts, setHintCounts] = useState<Map<string, number>>(new Map());
+  const [hintsRefreshKey, setHintsRefreshKey] = useState(0);
   // Hoisted rather than written inline at the JSX call sites: these are
   // the ONLY unstable props either panel receives, and both panels are
   // memo()'d at their source module. An inline arrow here would defeat
@@ -794,9 +806,25 @@ export function FamilyTreeViewerV6({
   // full dialog over the canvas, not a right-hand pane.
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [recordsFocusId, setRecordsFocusId] = useState<string | null>(null);
-  const closeRecords = useCallback(() => setRecordsOpen(false), []);
+  // Set only when the overlay was opened from a specific find's Review
+  // button — cleared on close so the next ordinary open never re-resolves
+  // a stale hint.
+  const [recordsHintId, setRecordsHintId] = useState<string | null>(null);
+  const closeRecords = useCallback(() => {
+    setRecordsOpen(false);
+    setRecordsHintId(null);
+    // The badge count is stale the moment the overlay could have decided
+    // one; re-fetching unconditionally is one small request, not worth
+    // threading "did anything actually change" through onTreeChanged too.
+    setHintsRefreshKey((n) => n + 1);
+  }, []);
   const openRecordsForPerson = useCallback((personId: string) => {
     setRecordsFocusId(personId);
+    setRecordsOpen(true);
+  }, []);
+  const openRecordsForHint = useCallback((hintId: string, personId: string) => {
+    setRecordsFocusId(personId);
+    setRecordsHintId(hintId);
     setRecordsOpen(true);
   }, []);
   // The chat panel's "Records" button has no specific person in mind —
@@ -1614,6 +1642,27 @@ export function FamilyTreeViewerV6({
       cancelled = true;
     };
   }, [treeId, showHidden, reloadKey, share]);
+
+  // Vondsten badge counts — one small fetch, once per tree, member-only.
+  // canEdit && !share is the same gate onOpenRecords already uses below:
+  // a share-link visitor has no session to fetch with, and a viewer has
+  // nothing to review even if they could see the count.
+  useEffect(() => {
+    if (!canEdit || share) return;
+    let cancelled = false;
+    fetch(`/api/trees/${treeId}/hints?view=counts`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((body: { ok?: boolean; counts?: Record<string, number> }) => {
+        if (cancelled || !body.ok) return;
+        setHintCounts(new Map(Object.entries(body.counts ?? {})));
+      })
+      .catch(() => {
+        /* A missing badge is not worth an error banner. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [treeId, canEdit, share, hintsRefreshKey]);
 
   // Optimistic patch callbacks for the drawer. Mutations apply locally
   // first (instant UI) and write to IndexedDB on a 150ms debounce so the
@@ -3135,6 +3184,7 @@ export function FamilyTreeViewerV6({
 
     const out: React.ReactNode[] = [];
     for (const c of candidates) {
+      const hintCount = hintCounts.get(c.id);
       out.push(
         <FullDetailCardWrapper
           key={c.id}
@@ -3143,6 +3193,10 @@ export function FamilyTreeViewerV6({
           person={c.person}
           focused={c.id === currentFocusId}
           onFocus={navigateToFocus}
+          hintCount={hintCount}
+          hintCountLabel={
+            hintCount ? t("findsCountBadge", { count: hintCount }) : undefined
+          }
         />
       );
     }
@@ -3153,6 +3207,8 @@ export function FamilyTreeViewerV6({
     base,
     currentFocusId,
     navigateToFocus,
+    hintCounts,
+    t,
     viewVer,
     visibleRect,
     canvasMode,
@@ -3984,6 +4040,7 @@ export function FamilyTreeViewerV6({
           onPersonCreated={addCreatedPerson}
           onBulkHide={onBulkHide}
           onOpenRecords={canEdit && !share ? openRecordsForPerson : undefined}
+          onReviewHint={canEdit && !share ? openRecordsForHint : undefined}
         />
       ) : null}
 
@@ -4014,6 +4071,7 @@ export function FamilyTreeViewerV6({
           aiConfigured={aiConfigured}
           focus={recordsFocus ?? null}
           initialMode={clampMode(aiSessionMode, treeAi.applyMode)}
+          initialHintId={recordsHintId}
           onClose={closeRecords}
           onTreeChanged={reloadTree}
         />
