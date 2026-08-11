@@ -210,12 +210,18 @@ export async function GET(req: NextRequest) {
         deathPlace: candidate.death_place,
       };
       const matchName = composeMatchName(hintCandidate);
+      const callStarted = Date.now();
       const docs = await matchRecords({ name: matchName, birthyear: birthYear });
+      const callMs = Date.now() - callStarted;
       personsThisRun += 1;
       scanned += 1;
 
       if (docs === null) {
         consecutiveFailures += 1;
+        logger.warn(
+          { treeId: tree.id, personId: candidate.person_id, callMs, consecutiveFailures },
+          "record-hints: match.json call failed"
+        );
         // Not stamped: an unreachable index tonight is not this person
         // "checked and clear" — they stay a candidate for tomorrow.
         continue;
