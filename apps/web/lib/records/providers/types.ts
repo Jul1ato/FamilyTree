@@ -16,6 +16,7 @@
 
 import type { ProviderId } from "../ai-settings";
 import type { ArchiveScan, ExtractedRecord } from "../extraction";
+import logger from "@/lib/logger";
 
 export interface ProviderQuery {
   surname: string;
@@ -90,9 +91,16 @@ export async function fetchJson(
       // nothing about the family is cached at the edge.
       cache: "no-store",
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      logger.warn({ url, status: res.status }, "fetchJson: non-ok response");
+      return null;
+    }
     return (await res.json()) as unknown;
-  } catch {
+  } catch (err) {
+    logger.warn(
+      { url, err: err instanceof Error ? err.message : String(err) },
+      "fetchJson: request failed"
+    );
     return null;
   } finally {
     clearTimeout(timer);
