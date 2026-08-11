@@ -12,6 +12,7 @@ import { recordScanUploadRateLimit } from "@/lib/ratelimit";
 import { normalizeProviders } from "@/lib/records/ai-settings";
 import { requireVerifiedUser } from "@/lib/supabase/session-user";
 import type { CreatedPerson } from "@/app/t/[treeId]/tree/[personId]/actions";
+import { insertStandalonePerson } from "@/lib/db/standalone-person";
 import logger from "@/lib/logger";
 
 // The three writes the record features need that the app didn't already
@@ -315,60 +316,11 @@ export async function createStandalonePerson(
   }
 
   const db = await createSupabaseServerClient();
-
-  // The same naive split createPersonAndLink uses. Not clever on purpose:
-  // it makes the person findable by surname straight away, and the drawer
-  // is where anybody who cares will fix "van der Meer" into its parts.
-  const parts = name.split(/\s+/).filter(Boolean);
-  const firstName = parts.length > 0 ? parts[0] : "";
-  const surname = parts.length > 1 ? parts.slice(1).join(" ") : "";
-
-  const { data: created, error } = await db
-    .from("persons")
-    .insert({
-      tree_id: treeId,
-      name,
-      first_name: firstName,
-      surname,
-      gender: newPerson.gender,
-      is_placeholder: false,
-    })
-    .select("id, name, first_name, surname, gender, updated_at")
-    .single();
-
-  if (error) {
-    if (error.code === "42501") {
-      return {
-        ok: false,
-        error: "forbidden",
-        message: "You don't have permission to edit this tree.",
-      };
-    }
-    logger.error({ err: error, treeId }, "createStandalonePerson failed");
-    return { ok: false, error: "unknown", message: error.message };
-  }
+  const result = await insertStandalonePerson(db, treeId, newPerson);
+  if (!result.ok) return result;
 
   revalidateTag(`dashboard:${treeId}`);
-
-  const row = created as unknown as {
-    id: string;
-    name: string | null;
-    first_name: string | null;
-    surname: string | null;
-    gender: string | null;
-    updated_at: string | null;
-  };
-  return {
-    ok: true,
-    person: {
-      id: row.id,
-      name: row.name ?? name,
-      firstName: row.first_name ?? firstName,
-      surname: row.surname ?? surname,
-      gender: (row.gender as "M" | "V" | "X" | null) ?? newPerson.gender,
-      updatedAt: row.updated_at ?? "",
-    },
-  };
+  return result;
 }
 
 // ─── 4. Save the tree's AI settings ────────────────────────────────────

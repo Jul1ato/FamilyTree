@@ -103,5 +103,5 @@ export async function createEmptyTree(
   }
 
   revalidatePath("/trees");
-  redirect(`/t/${created.id as string}`);
+  redirect(`/t/${created.id as string}/start`);
 }

@@ -21,21 +21,11 @@ export default async function NewTreePage({
   if (!user) redirect("/login?next=/trees/new");
   await ensureFreshSession(db as unknown as SupabaseClient);
 
-  // Marketing login often lands here. Members with trees should see
-  // their list instead of an empty create form.
-  const { count: membershipCount } = await db
-    .from("memberships")
-    .select("*", { count: "exact", head: true })
-    .eq("user_id", user.id);
-  if ((membershipCount ?? 0) > 0) {
-    redirect("/trees");
-  }
-
   const { error, name: prefilledName } = await searchParams;
   const t = await getT();
 
   return (
-    <main className="mx-auto max-w-xl p-6">
+    <main className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
         <h1 className="text-xl font-semibold">{t("newTreeTitle")}</h1>
         <Link href="/trees" className="text-sm text-neutral-500 underline">
@@ -43,7 +33,7 @@ export default async function NewTreePage({
         </Link>
       </div>
 
-      <p className="mb-4 text-sm text-neutral-600">{t("newTreeHelp")}</p>
+      <p className="mb-6 text-sm text-neutral-600">{t("newTreeChooseHow")}</p>
 
       {error ? (
         <p className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
@@ -51,35 +41,48 @@ export default async function NewTreePage({
         </p>
       ) : null}
 
-      <form action={createEmptyTree} className="space-y-4 rounded border border-neutral-200 bg-white p-4">
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-neutral-800">
-            {t("treeNameLabel")}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded border border-neutral-300 bg-white p-4">
+          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-neutral-500">
+            {t("startFromScratchTitle")}
           </span>
-          <input
-            name="name"
-            required
-            maxLength={200}
-            defaultValue={prefilledName ?? ""}
-            placeholder={t("newTreePlaceholder")}
-            className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200"
-          />
-        </label>
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="submit"
-            className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
-          >
-            {t("createTree")}
-          </button>
-          <Link
-            href="/trees/import"
-            className="text-sm text-neutral-600 underline hover:text-neutral-900"
-          >
-            {t("orImportHzb")}
-          </Link>
+          <p className="mb-4 text-sm text-neutral-600">{t("startFromScratchHelp")}</p>
+          <form action={createEmptyTree} className="space-y-3">
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-neutral-800">
+                {t("treeNameLabel")}
+              </span>
+              <input
+                name="name"
+                required
+                maxLength={200}
+                defaultValue={prefilledName ?? ""}
+                placeholder={t("newTreePlaceholder")}
+                className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200"
+              />
+            </label>
+            <button
+              type="submit"
+              className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+            >
+              {t("createTree")}
+            </button>
+          </form>
         </div>
-      </form>
+
+        <Link
+          href="/trees/import"
+          className="flex flex-col rounded border border-neutral-300 bg-white p-4 transition-colors hover:border-neutral-400"
+        >
+          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-neutral-500">
+            {t("importFileTitle")}
+          </span>
+          <p className="mb-4 flex-1 text-sm text-neutral-600">{t("importFileHelp")}</p>
+          <span className="text-sm font-medium text-neutral-900 underline">
+            {t("importFileCta")}
+          </span>
+        </Link>
+      </div>
     </main>
   );
 }
