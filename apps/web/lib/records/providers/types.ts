@@ -15,7 +15,7 @@
 // through the model's report_record tool.
 
 import type { ProviderId } from "../ai-settings";
-import type { ExtractedRecord } from "../extraction";
+import type { ArchiveScan, ExtractedRecord } from "../extraction";
 
 export interface ProviderQuery {
   surname: string;
@@ -52,6 +52,15 @@ export interface RecordProvider {
   /** False when the key is unset. An unconfigured provider is never offered. */
   configured(): boolean;
   search(query: ProviderQuery): Promise<ProviderHit[]>;
+  /**
+   * For a provider whose search hits arrive with `record: null` — the
+   * summary was enough to list, but not enough to review. Called once,
+   * only for the hit the caller actually chose, so a search that returns
+   * ten hits costs one extra request rather than ten.
+   */
+  hydrate?(
+    hit: ProviderHit
+  ): Promise<{ record: ExtractedRecord; archiveScan: ArchiveScan | null } | null>;
 }
 
 /** Every provider call is bounded — a hung index must not hold a route open. */
@@ -68,10 +77,11 @@ export const PROVIDER_MAX_HITS = 10;
  */
 export async function fetchJson(
   url: string,
-  init?: RequestInit
+  init?: RequestInit,
+  timeoutMs: number = PROVIDER_TIMEOUT_MS
 ): Promise<unknown | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
       ...init,

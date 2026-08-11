@@ -17,6 +17,7 @@
 // Types only; the review panel is a client component and imports this.
 
 import type {
+  ArchiveScan,
   Confidence,
   ExtractedRecord,
   PersonRole,
@@ -188,6 +189,8 @@ export interface ReviewPlan {
   relations: ReviewRelationItem[];
   events: ReviewEventItem[];
   source: ReviewSource;
+  /** The scanned original, when the provider published one. */
+  archiveScan: ArchiveScan | null;
 }
 
 /** Human-readable label for a provenance, for the panel header. */

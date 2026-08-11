@@ -1,0 +1,68 @@
+{
+  "response": {
+    "docs": [
+      {
+        "pid": "Person:e0b78cb8-e91f-658b-6173-a04001d809b4",
+        "identifier": "6c39416a-bca1-58ae-6397-3fc2e370c0ee",
+        "archive_code": "brd",
+        "archive_org": "Stadsarchief Breda",
+        "archive": "City archive Breda",
+        "personname": "A van Rozen",
+        "relationtype": "Registered",
+        "_relationtype": "Geregistreerde",
+        "eventtype": "Registration",
+        "_eventtype": "Registratie",
+        "eventdate": {
+          "year": 1904
+        },
+        "eventplace": [
+          "Breda"
+        ],
+        "sourcetype": "Population register",
+        "url": "https://www.openarchieven.nl/brd:6c39416a-bca1-58ae-6397-3fc2e370c0ee/en"
+      },
+      {
+        "pid": "Person:2eea6355-6f56-02d2-37d2-69b490ccb3c2",
+        "identifier": "ec02648f-b41c-03cf-076f-2f53c3e60632",
+        "archive_code": "brd",
+        "archive_org": "Stadsarchief Breda",
+        "archive": "City archive Breda",
+        "personname": "A van Rozen",
+        "relationtype": "Registered",
+        "_relationtype": "Geregistreerde",
+        "eventtype": "Registration",
+        "_eventtype": "Registratie",
+        "eventdate": {
+          "year": 1904
+        },
+        "eventplace": [
+          "Breda"
+        ],
+        "sourcetype": "Population register",
+        "url": "https://www.openarchieven.nl/brd:ec02648f-b41c-03cf-076f-2f53c3e60632/en"
+      },
+      {
+        "pid": "Person2704051661",
+        "identifier": "24770FDD-0073-405E-B329-39A0B12D3D4E",
+        "archive_code": "srt",
+        "archive_org": "Stadsarchief Rotterdam",
+        "archive": "Rotterdam City Archives",
+        "personname": "A. Rozen",
+        "relationtype": "Travelers",
+        "_relationtype": "Reiziger",
+        "eventtype": "Departure",
+        "_eventtype": "Vertrek",
+        "eventdate": {
+          "day": 4,
+          "month": 10,
+          "year": 1955
+        },
+        "eventplace": [
+          "Rotterdam"
+        ],
+        "sourcetype": "Passenger registers",
+        "url": "https://www.openarchieven.nl/srt:24770FDD-0073-405E-B329-39A0B12D3D4E/en"
+      }
+    ]
+  }
+}

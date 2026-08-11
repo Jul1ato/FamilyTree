@@ -1,0 +1,66 @@
+{
+  "response": {
+    "docs": [
+      {
+        "uri": "https://www.openarchieven.nl/frl:0cd78bdf-1c0b-21ec-2628-bd30ddc44b47",
+        "eventtype": "Birth",
+        "eventplace": [
+          "Achtkarspelen"
+        ],
+        "sourcetype": "Civil registration births",
+        "archive": "AlleFriezen",
+        "archive_code": "frl"
+      },
+      {
+        "uri": "https://www.openarchieven.nl/gra:1f97f43f-440e-648a-d10c-31bfc1959742",
+        "eventtype": "Birth",
+        "eventplace": [
+          "Woldendorp"
+        ],
+        "sourcetype": "Civil registration births",
+        "archive": "AlleGroningers",
+        "archive_code": "gra"
+      },
+      {
+        "uri": "https://www.openarchieven.nl/frl:2a958711-1d21-75d8-f6e1-c863abfb27f5",
+        "eventtype": "Birth",
+        "eventplace": [
+          "Leeuwarden"
+        ],
+        "sourcetype": "Civil registration births",
+        "archive": "AlleFriezen",
+        "archive_code": "frl"
+      },
+      {
+        "uri": "https://www.openarchieven.nl/frl:402c43ca-872f-ca9b-93cc-fb41065044cf",
+        "eventtype": "Birth",
+        "eventplace": [
+          "Smallingerland"
+        ],
+        "sourcetype": "Civil registration births",
+        "archive": "AlleFriezen",
+        "archive_code": "frl"
+      },
+      {
+        "uri": "https://www.openarchieven.nl/rad:41ef0ec3-28d1-f433-bef9-e9d44c64cf5c",
+        "eventtype": "Birth",
+        "eventplace": [
+          "Dordrecht"
+        ],
+        "sourcetype": "Civil registration births",
+        "archive": "Regional Archives Dordrecht",
+        "archive_code": "rad"
+      },
+      {
+        "uri": "https://www.openarchieven.nl/frl:41cf70b1-7c8a-d096-d0de-469c00114451",
+        "eventtype": "Birth",
+        "eventplace": [
+          "Opsterland"
+        ],
+        "sourcetype": "Civil registration births",
+        "archive": "AlleFriezen",
+        "archive_code": "frl"
+      }
+    ]
+  }
+}

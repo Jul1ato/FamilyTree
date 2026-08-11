@@ -96,6 +96,15 @@ export interface ExtractedRelationship {
   note: string;
 }
 
+/** The scanned original a provider publishes, when it publishes one. */
+export interface ArchiveScan {
+  /** A viewable image, direct from the holding archive's own CDN. */
+  thumbUrl: string;
+  /** A page a human can open — never rendered as an `<img>`: the app's
+   *  CSP pins `img-src`, and an arbitrary archive CDN is not on it. */
+  viewerUrl: string;
+}
+
 export interface ExtractedRecord {
   recordType: RecordType;
   /** The date of the record itself (registration/event), as written. */

@@ -5,17 +5,21 @@ import {
   a2aRole,
   a2aToExtractedRecord,
 } from "../providers/a2a";
+import birthFixture from "./fixtures/openarch-show-birth.json";
+import marriageFixture from "./fixtures/openarch-show-marriage.json";
+import deathFixture from "./fixtures/openarch-show-death.json";
+import baptismFixture from "./fixtures/openarch-show-baptism.json";
 
 // The A2A mapper is the reason Feature B can be trusted with a date: the
 // model never re-types what an archive published, so a wrong date can only
 // come from the archive or from this file. These tests are the file's half
 // of that bargain.
 //
-// The exact JSON envelope Open Archives wraps A2A in is not verified
-// against a live response yet (the key is unset). What is fixed here is
-// the mapping itself — the vocabulary, the date shapes, and the direction
-// of a parent-child edge — which is what would be expensive to get wrong
-// quietly.
+// The hand-built docs below predate any live call and are kept for their
+// own value — a minimal, readable spec of the vocabulary and the
+// parent-child direction. The "live fixtures" suite further down is what
+// actually pins the envelope: four unedited show.json responses captured
+// while building this feature.
 
 describe("a2aDate", () => {
   it("renders each precision the records actually have", () => {
@@ -205,5 +209,95 @@ describe("a2aToExtractedRecord", () => {
     expect(record.recordType).toBe("birth");
     expect(record.recordDateRaw).toBe("1900");
     expect(record.persons[0].role).toBe("child");
+  });
+});
+
+// ── Fixtures: unedited show.json responses ─────────────────────────────
+//
+// Captured live while building this feature — a birth (frl), a marriage
+// (gra, all six roles), a death (gld) and a 1713 baptism (gld). These are
+// what confirmed the envelope in the first place; pinning them here is
+// what stops it drifting back to "not verified against a live call".
+
+describe("a2aToExtractedRecord — live fixtures", () => {
+  it("maps a birth: child + both parents, a patronym folded into each surname", () => {
+    const mapped = a2aToExtractedRecord(birthFixture);
+    expect(mapped).not.toBeNull();
+    const { record, archiveScan } = mapped!;
+
+    expect(record.recordType).toBe("birth");
+    expect(record.recordDateRaw).toBe("11-08-1880");
+    expect(record.placeText).toBe("Achtkarspelen");
+    expect(record.archiveOrSource).toContain("AlleFriezen");
+    expect(record.registrationNumber).toBe("0202");
+
+    const child = record.persons.find((p) => p.role === "child")!;
+    expect(child.name).toBe("Jan de Vries");
+
+    // Aaltje Ritskes Kiersma: patronym "Ritskes" ahead of the surname.
+    const mother = record.persons.find((p) => p.role === "mother")!;
+    expect(mother.surname).toBe("Ritskes Kiersma");
+    expect(mother.name).toBe("Aaltje Ritskes Kiersma");
+
+    // Melle Gerbens de Vries: patronym, THEN the "de" prefix, then Vries.
+    const father = record.persons.find((p) => p.role === "father")!;
+    expect(father.surname).toBe("Gerbens de Vries");
+
+    expect(record.relationships).toHaveLength(2);
+    expect(record.relationships.every((r) => r.kind === "parent_child")).toBe(true);
+
+    expect(archiveScan).toEqual({
+      thumbUrl:
+        "https://tresoar-images.memorix.nl/frl/thumb/640x480/615bdbe6-6042-4913-b917-a5b1fa41f0b8.jpg",
+      viewerUrl: "http://allefriezen.nl/zoeken/deeds/0cd78bdf-1c0b-21ec-2628-bd30ddc44b47",
+    });
+  });
+
+  it("maps a marriage: bride, groom and all four parents, gender Onbekend falling to X", () => {
+    const { record } = a2aToExtractedRecord(marriageFixture)!;
+
+    expect(record.recordType).toBe("marriage");
+    expect(record.recordDateRaw).toBe("28-04-1880");
+    expect(record.persons).toHaveLength(6);
+    expect(record.persons.every((p) => p.gender === "X")).toBe(true);
+
+    const bride = record.persons.find((p) => p.role === "bride")!;
+    const groom = record.persons.find((p) => p.role === "groom")!;
+    expect(bride.name).toBe("Martje Zijlema");
+    expect(groom.name).toBe("Pieter Bolhuis");
+    expect(bride.ageAtRecord).toBe("31 jaar");
+    expect(groom.occupation).toBe("broodbakker");
+
+    const brideParents = record.relationships.filter(
+      (r) => r.kind === "parent_child" && r.person1Ref === bride.ref
+    );
+    const groomParents = record.relationships.filter(
+      (r) => r.kind === "parent_child" && r.person1Ref === groom.ref
+    );
+    expect(brideParents).toHaveLength(2);
+    expect(groomParents).toHaveLength(2);
+    expect(record.relationships.some((r) => r.kind === "partner")).toBe(true);
+  });
+
+  it("maps a death: the deceased and their parents, from Overledene/Vader/Moeder", () => {
+    const { record } = a2aToExtractedRecord(deathFixture)!;
+
+    expect(record.recordType).toBe("death");
+    const deceased = record.persons.find((p) => p.role === "deceased")!;
+    expect(deceased.name).toBe("Gerritjen Veenhuizen");
+    expect(deceased.ageAtRecord).toBe("61 Jaar");
+
+    const parentEdges = record.relationships.filter(
+      (r) => r.kind === "parent_child" && r.person1Ref === deceased.ref
+    );
+    expect(parentEdges).toHaveLength(2);
+  });
+
+  it("maps a 1713 baptism naming nobody with a stabilised surname", () => {
+    const { record } = a2aToExtractedRecord(baptismFixture)!;
+    expect(record.recordType).toBe("baptism");
+    expect(record.persons.length).toBeGreaterThan(0);
+    expect(record.persons.some((p) => p.role === "father")).toBe(true);
+    expect(record.persons.some((p) => p.role === "mother")).toBe(true);
   });
 });

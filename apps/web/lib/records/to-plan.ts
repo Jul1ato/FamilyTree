@@ -17,6 +17,7 @@ import type { TreePerson } from "@/lib/tree/types";
 import type { LifeEventKind, ProposedPersonFields } from "@/lib/ai/proposals";
 import { FLEX_DATE_RE } from "@/lib/validation/schemas";
 import type {
+  ArchiveScan,
   ExtractedPerson,
   ExtractedRecord,
   PersonRole,
@@ -46,6 +47,49 @@ export interface ToPlanInput {
    * know who we were looking for, and re-deriving it could disagree.
    */
   pinned?: { ref: string; personId: string };
+  /** The scanned original, when a provider published one. */
+  archiveScan?: ArchiveScan | null;
+}
+
+/**
+ * Which person ON THE RECORD is the person a search was run for.
+ *
+ * Run through the same scorer the matcher uses, one candidate deep: the
+ * subject of a record found by searching for somebody is usually — but
+ * not always — that somebody, and a marriage record found through the
+ * groom's name lists his parents too. Below the suggestion threshold this
+ * returns nothing and every person on the record goes through the
+ * ordinary matcher, which is the safe outcome.
+ */
+export function pinnedRefFor(
+  record: ExtractedRecord,
+  target: TreePerson
+): { ref: string; personId: string } | undefined {
+  let bestRef: string | null = null;
+  let bestScore = -1;
+  for (const p of record.persons) {
+    const { candidates } = matchPerson(
+      {
+        name: p.name,
+        firstName: p.firstName,
+        surname: p.surname,
+        gender: p.gender,
+        birthDateRaw: p.birthDateRaw,
+        birthPlace: p.birthPlace,
+        deathDateRaw: p.deathDateRaw,
+        deathPlace: p.deathPlace,
+      },
+      [target]
+    );
+    const top = candidates[0];
+    if (top && top.score > bestScore) {
+      bestScore = top.score;
+      bestRef = p.ref;
+    }
+  }
+  return bestRef && bestScore >= SUGGEST_MIN
+    ? { ref: bestRef, personId: target.id }
+    : undefined;
 }
 
 // ── Which roles are the record ABOUT ─────────────────────────────────
@@ -257,7 +301,7 @@ export function sourceFrom(
 // ── The mapper ───────────────────────────────────────────────────────
 
 export function extractionToPlan(input: ToPlanInput): ReviewPlan {
-  const { record, provenance, persons, pinned } = input;
+  const { record, provenance, persons, pinned, archiveScan } = input;
 
   // Ids already spoken for. Seeded with the pinned person so nobody else
   // on the same document can be matched to them — two names on one page
@@ -445,5 +489,6 @@ export function extractionToPlan(input: ToPlanInput): ReviewPlan {
     relations,
     events,
     source: sourceFrom(record, provenance),
+    archiveScan: archiveScan ?? null,
   };
 }
