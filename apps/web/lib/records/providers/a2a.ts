@@ -13,15 +13,19 @@
 // date looks exactly as plausible as the right one. Mapped in code, a
 // date is either the provider's date or an empty field.
 //
-// ⚠ The precise JSON envelope Open Archives wraps A2A in is not verified
-// against a live response in this build (the key is unset). Everything
-// below therefore reads defensively: every path has a fallback, every
-// missing field becomes "", and a document it cannot make sense of
-// returns null rather than a half-invented record. The first live call is
-// what confirms the envelope — see the plan's verification step 4.
+// Verified against four live show.json calls (a birth, a marriage, a
+// death, a 1713 baptism) — the fixtures in __tests__/fixtures/ are those
+// calls, unedited. show.json answers with exactly this shape, no
+// wrapping envelope: {Person: [...], Event: {...}, RelationEP: [...],
+// Source: {...}} at the top level. Everything below still reads
+// defensively — every path has a fallback, every missing field becomes
+// "", and a document it cannot make sense of returns null rather than a
+// half-invented record — because the *next* archive to answer through
+// this endpoint is still one this app hasn't seen.
 
 import { fold } from "@/lib/text/fold";
 import type {
+  ArchiveScan,
   ExtractedPerson,
   ExtractedRecord,
   ExtractedRelationship,
@@ -187,6 +191,13 @@ export function a2aRole(relationType: string): {
   return { role: "other", parentOf: null };
 }
 
+/**
+ * "Onbekend" (unknown) is a real, observed value — a 1880 Groningen
+ * marriage record has it for all six people on it, presumably because
+ * that archive's index never recorded gender at all. It falls through to
+ * X exactly like an absent field, which is the correct reading: recorded
+ * as "not stated" is not evidence of anything.
+ */
 function a2aGender(raw: string): "M" | "V" | "X" {
   const g = fold(raw);
   if (g.startsWith("m") || g === "man" || g === "male") return "M";
@@ -201,12 +212,33 @@ function personName(node: unknown): {
 } {
   const nameNode = pick(node, "PersonName") ?? node;
   const firstName = text(nameNode, "PersonNameFirstName", "FirstName");
+  const patronym = text(nameNode, "PersonNamePatronym", "Patronym");
   const prefix = text(nameNode, "PersonNamePrefixLastName", "PrefixLastName");
   const last = text(nameNode, "PersonNameLastName", "LastName");
-  const surname = [prefix, last].filter(Boolean).join(" ");
+  // A patronym ("Gerbens", "Ritskes") sits between the first name and the
+  // family name — pre-1811 Frisian and Groninger naming before surnames
+  // stabilised, and, per a live 1880 record, still recorded alongside an
+  // already-stabilised surname decades later. It names the person; it is
+  // not a fact to fold away.
+  const surname = [patronym, prefix, last].filter(Boolean).join(" ");
   const literal = text(nameNode, "PersonNameLiteral", "Literal");
   const name = literal || [firstName, surname].filter(Boolean).join(" ");
   return { name, firstName, surname };
+}
+
+/**
+ * The scanned original, when the archive publishes one. Never rendered as
+ * an `<img>` — the app's CSP pins `img-src`, and an arbitrary archive CDN
+ * is not on it — only linked out to.
+ */
+function a2aArchiveScan(source: unknown): ArchiveScan | null {
+  const scans = pick(source, "SourceAvailableScans");
+  const scan = list(scans, "Scan")[0];
+  if (!scan) return null;
+  const thumbUrl = text(scan, "Uri");
+  const viewerUrl = text(scan, "UriViewer") || thumbUrl;
+  if (!thumbUrl && !viewerUrl) return null;
+  return { thumbUrl, viewerUrl };
 }
 
 // ── The mapper ───────────────────────────────────────────────────────
@@ -215,6 +247,8 @@ export interface A2AMapped {
   record: ExtractedRecord;
   /** Person key → the ref the record uses, for callers that need it. */
   refByKey: Record<string, string>;
+  /** The scanned original, when the archive publishes one. */
+  archiveScan: ArchiveScan | null;
 }
 
 /**
@@ -242,10 +276,16 @@ export function a2aToExtractedRecord(doc: unknown): A2AMapped | null {
   const placeText =
     a2aPlace(pick(event, "EventPlace")) || a2aPlace(pick(source, "SourcePlace"));
 
+  // "InstitutionName" is the live key ("AlleFriezen", "Gelders Archief");
+  // "Institution" is kept for a fixture-only alternate spelling this
+  // mapper was written against before any live call. "Archive" is NOT a
+  // name — verified live, it is a reference code ("30-01", "1624") — so
+  // it is never read as one.
   const reference = pick(source, "SourceReference");
   const archiveOrSource = [
-    text(reference, "Institution", "Archive"),
-    text(reference, "Collection", "Book"),
+    text(reference, "InstitutionName", "Institution"),
+    text(reference, "Book"),
+    text(reference, "Collection"),
     text(reference, "Section"),
   ]
     .filter(Boolean)
@@ -253,6 +293,7 @@ export function a2aToExtractedRecord(doc: unknown): A2AMapped | null {
   const registrationNumber =
     text(reference, "DocumentNumber", "RegistryNumber") ||
     text(source, "SourceIndexDate");
+  const archiveScan = a2aArchiveScan(source);
 
   // ── People ────────────────────────────────────────────────────────
 
@@ -379,5 +420,6 @@ export function a2aToExtractedRecord(doc: unknown): A2AMapped | null {
       relationships,
     }) as ExtractedRecord,
     refByKey,
+    archiveScan,
   };
 }

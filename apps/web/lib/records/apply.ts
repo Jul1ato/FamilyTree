@@ -105,6 +105,9 @@ export interface ApplySummary {
   resolved: Record<string, string>;
   /** True when a person row was created or changed — the canvas is stale. */
   treeChanged: boolean;
+  /** The citation this run wrote, if it wrote one — a hint accept needs
+   *  this id to record what it was resolved with. */
+  sourceId: string | null;
 }
 
 /** The three columns the slim tree payload deliberately leaves out. */
@@ -641,6 +644,7 @@ export async function applyReviewPlan(
   // ── 5. The citation ───────────────────────────────────────────────
 
   const citedIds = [...new Set([...resolved.values()].map((r) => r.personId))];
+  let sourceId: string | null = null;
   if (selections.source && citedIds.length > 0) {
     const source = selections.source;
     const result = await createSourceWithCitations(treeId, {
@@ -650,6 +654,7 @@ export async function applyReviewPlan(
       scanId: plan.provenance.kind === "scan" ? plan.provenance.scanId : null,
       personIds: citedIds,
     });
+    if (result.ok) sourceId = result.sourceId;
     record({
       kind: "source",
       name: source.title,
@@ -670,6 +675,7 @@ export async function applyReviewPlan(
     failed: results.filter((r) => r.status === "failed").length,
     resolved: resolvedMap,
     treeChanged,
+    sourceId,
   };
 }
 

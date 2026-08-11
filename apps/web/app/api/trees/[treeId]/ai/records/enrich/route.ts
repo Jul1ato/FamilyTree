@@ -12,10 +12,10 @@ import type { TreePerson } from "@/lib/tree/types";
 import {
   EXTRACTED_RECORD_SCHEMA,
   normalizeExtractedRecord,
+  type ArchiveScan,
   type ExtractedRecord,
 } from "@/lib/records/extraction";
-import { extractionToPlan } from "@/lib/records/to-plan";
-import { matchPerson, SUGGEST_MIN, yearOf } from "@/lib/records/match";
+import { extractionToPlan, pinnedRefFor } from "@/lib/records/to-plan";
 import type { ReviewPlan } from "@/lib/records/plan";
 import {
   fetchTreeAiSettings,
@@ -60,7 +60,9 @@ import logger from "@/lib/logger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// keep_record can hydrate the record it just chose — an extra show.json
+// call, up to 6s each — and MAX_PLANS allows up to 5 of those in one run.
+export const maxDuration = 120;
 
 const MAX_TOKENS = 12_000;
 /** Tool round trips before the runner answers with what it has. */
@@ -258,8 +260,14 @@ export async function POST(
 
   /** Hits this run has fetched, by the id the model selects them with. */
   const hitsById = new Map<string, ProviderHit>();
+  /** So keep_record can hydrate a hit without a search-tool closure. */
+  const providerById = new Map(providers.map((p) => [p.id, p]));
   /** What the model chose to keep, in the order it chose them. */
-  const kept: Array<{ record: ExtractedRecord; hit: ProviderHit }> = [];
+  const kept: Array<{
+    record: ExtractedRecord;
+    hit: ProviderHit;
+    archiveScan: ArchiveScan | null;
+  }> = [];
   let providerCalls = 0;
 
   function searchTool(provider: (typeof providers)[number], description: string) {
@@ -356,19 +364,32 @@ export async function POST(
       if (!hit) {
         return json({ error: "No record with that hitId. Use one from a search result." });
       }
-      if (!hit.record) {
-        return json({
-          error:
-            "That result has no structured record behind it — use report_record instead.",
-        });
-      }
       if (kept.length >= MAX_PLANS) {
         return json({ error: "Enough records for one review. Stop and summarise." });
       }
       if (kept.some((k) => k.hit === hit)) {
         return json({ kept: true, note: "Already kept — do not keep it twice." });
       }
-      kept.push({ record: hit.record, hit });
+
+      // Open Archives hits arrive as a summary only — record is null until
+      // the one hit the model actually chose is hydrated with its own
+      // show.json call. A search hit that stays unchosen never costs one.
+      let record = hit.record;
+      let archiveScan: ArchiveScan | null = null;
+      if (!record) {
+        const provider = providerById.get(hit.provider);
+        const hydrated = await provider?.hydrate?.(hit);
+        if (!hydrated) {
+          return json({
+            error:
+              "That record could not be fetched just now. Try a different result, or the same search again.",
+          });
+        }
+        record = hydrated.record;
+        archiveScan = hydrated.archiveScan;
+      }
+
+      kept.push({ record, hit, archiveScan });
       return json({
         kept: true,
         note: "Shown to the user for review. Nothing is saved until they approve it.",
@@ -416,6 +437,7 @@ export async function POST(
           snippet: "",
           record,
         },
+        archiveScan: null,
       });
       return json({
         recorded: true,
@@ -512,7 +534,7 @@ export async function POST(
     .join("\n")
     .trim();
 
-  const plans: ReviewPlan[] = kept.slice(0, MAX_PLANS).map(({ record, hit }) =>
+  const plans: ReviewPlan[] = kept.slice(0, MAX_PLANS).map(({ record, hit, archiveScan }) =>
     extractionToPlan({
       record,
       provenance: {
@@ -523,6 +545,7 @@ export async function POST(
       },
       persons: payload.persons,
       pinned: pinnedRefFor(record, target),
+      archiveScan,
     })
   );
 
@@ -538,47 +561,6 @@ export async function POST(
   );
 
   return NextResponse.json({ ok: true, text, plans, usage });
-}
-
-/**
- * Which person ON THE RECORD is the person we went looking for.
- *
- * Run through the same scorer the matcher uses, one candidate deep: the
- * subject of a record found by searching for somebody is usually — but
- * not always — that somebody, and a marriage record found through the
- * groom's name lists his parents too. Below the suggestion threshold this
- * returns nothing and every person on the record goes through the ordinary
- * matcher, which is the safe outcome.
- */
-function pinnedRefFor(
-  record: ExtractedRecord,
-  target: TreePerson
-): { ref: string; personId: string } | undefined {
-  let bestRef: string | null = null;
-  let bestScore = -1;
-  for (const p of record.persons) {
-    const { candidates } = matchPerson(
-      {
-        name: p.name,
-        firstName: p.firstName,
-        surname: p.surname,
-        gender: p.gender,
-        birthDateRaw: p.birthDateRaw,
-        birthPlace: p.birthPlace,
-        deathDateRaw: p.deathDateRaw,
-        deathPlace: p.deathPlace,
-      },
-      [target]
-    );
-    const top = candidates[0];
-    if (top && top.score > bestScore) {
-      bestScore = top.score;
-      bestRef = p.ref;
-    }
-  }
-  return bestRef && bestScore >= SUGGEST_MIN
-    ? { ref: bestRef, personId: target.id }
-    : undefined;
 }
 
 function buildSystemPrompt(

@@ -260,6 +260,19 @@ export function RecordReviewPanel({
                   </a>
                 </>
               ) : null}
+              {plan.archiveScan?.viewerUrl ? (
+                <>
+                  {" · "}
+                  <a
+                    href={plan.archiveScan.viewerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline"
+                  >
+                    {t("recViewScan")}
+                  </a>
+                </>
+              ) : null}
             </p>
           </div>
           <ModeSwitcher modes={modes} mode={mode} onChange={switchMode} />

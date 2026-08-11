@@ -1379,6 +1379,7 @@ const en = {
   // The review panel
   recFoundVia: "Found via {provider}",
   recOpenAtProvider: "Open the original",
+  recViewScan: "View the original scan",
   recShowTranscript: "Show the transcript",
   recHideTranscript: "Hide the transcript",
   recModeLabel: "How changes are applied",
@@ -2856,6 +2857,7 @@ const nl: TranslationDict = {
   // Het beoordeelscherm
   recFoundVia: "Gevonden via {provider}",
   recOpenAtProvider: "Open het origineel",
+  recViewScan: "Bekijk de originele scan",
   recShowTranscript: "Toon de transcriptie",
   recHideTranscript: "Verberg de transcriptie",
   recModeLabel: "Hoe wijzigingen worden toegepast",

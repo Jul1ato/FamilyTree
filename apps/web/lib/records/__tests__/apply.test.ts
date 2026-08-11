@@ -109,6 +109,7 @@ function plan(over: Partial<ReviewPlan> = {}): ReviewPlan {
     relations: [],
     events: [],
     source: { title: "Doopinschrijving", citation: "…", url: "" },
+    archiveScan: null,
     ...over,
   };
 }
