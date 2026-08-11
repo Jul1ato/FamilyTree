@@ -179,6 +179,22 @@ export const RequestAccessSchema = z.object({
 // form use the same day/month/year DateInput as every other date.
 export const FLEX_DATE_RE = /^(\d{4}(-\d{2}){0,2}|\d{2}-\d{2}-\d{4})$/;
 
+// The /start onboarding wizard's per-person form — root, parents,
+// grandparents. Lighter than PersonEditsSchema (no middleName, nickname,
+// notes, isPlaceholder, hidden: none of those are asked during
+// onboarding) but the date fields share FLEX_DATE_RE with the drawer so
+// DateInput's ISO output validates the same way everywhere.
+export const WizardPersonSchema = z.object({
+  firstName:    z.string().trim().min(1).max(100),
+  surname:      z.string().max(100),
+  gender:       z.enum(["M", "V", "X"]),
+  birthDateRaw: z.string().regex(FLEX_DATE_RE).or(z.literal("")),
+  deathDateRaw: z.string().regex(FLEX_DATE_RE).or(z.literal("")),
+  alive:        z.boolean().nullable(),
+  birthPlace:   z.string().max(200),
+});
+export type WizardPersonInput = z.infer<typeof WizardPersonSchema>;
+
 // Mirrors the `partner_relationship_type` Postgres enum from migration
 // 0043. Keep in lockstep with lib/tree/types.ts and both i18n
 // dictionaries; adding a value later needs its own migration

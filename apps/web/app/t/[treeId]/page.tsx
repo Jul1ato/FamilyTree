@@ -94,40 +94,57 @@ export default async function TreeDashboard({
         <Stat label={t("placeholders")} value={placeholderCount} />
       </div>
 
-      <section className="rounded border border-neutral-200 bg-white p-4">
-        <h3 className="mb-3 text-sm font-medium text-neutral-600">
-          {t("first10Persons")}
-        </h3>
-        <ul className="divide-y divide-neutral-100">
-          {samplePersons.map((p) => (
-            <li key={p.id} className="flex items-center justify-between py-2 text-sm">
-              <span>
-                {p.name}
-                {p.nickname ? (
-                  <span className="ml-2 text-xs text-neutral-500">&ldquo;{p.nickname}&rdquo;</span>
-                ) : null}
-              </span>
-              <span className="text-xs uppercase text-neutral-400">{p.gender}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {personCount === 0 ? (
+        <section className="rounded border border-dashed border-neutral-300 bg-white p-6 text-center">
+          <h3 className="mb-1 text-sm font-medium text-neutral-800">
+            {t("emptyTreeTitle")}
+          </h3>
+          <p className="mb-4 text-sm text-neutral-600">{t("emptyTreeHelp")}</p>
+          <Link
+            href={`/t/${treeId}/start`}
+            prefetch={true}
+            className="inline-block rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+          >
+            {t("addFirstPerson")}
+          </Link>
+        </section>
+      ) : (
+        <section className="rounded border border-neutral-200 bg-white p-4">
+          <h3 className="mb-3 text-sm font-medium text-neutral-600">
+            {t("first10Persons")}
+          </h3>
+          <ul className="divide-y divide-neutral-100">
+            {samplePersons.map((p) => (
+              <li key={p.id} className="flex items-center justify-between py-2 text-sm">
+                <span>
+                  {p.name}
+                  {p.nickname ? (
+                    <span className="ml-2 text-xs text-neutral-500">&ldquo;{p.nickname}&rdquo;</span>
+                  ) : null}
+                </span>
+                <span className="text-xs uppercase text-neutral-400">{p.gender}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <Link
           // Direct URL (no redirect) when we know the default person —
           // saves 300-500ms and unlocks Speculation Rules prerender.
-          // Falls back to the redirect route for the pathological case
-          // where the RPC returns null (empty tree / all hidden).
+          // No default person (empty tree, or every person is a
+          // placeholder) sends straight to /start, skipping the
+          // tree-v6 redirect hop.
           href={
             defaultPersonId
               ? `/t/${treeId}/tree-v6/${defaultPersonId}`
-              : `/t/${treeId}/tree-v6`
+              : `/t/${treeId}/start`
           }
           prefetch={true}
           className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
         >
-          {t("openVisualTree")}
+          {defaultPersonId ? t("openVisualTree") : t("addFirstPerson")}
         </Link>
         {showInviteLink ? (
           <Link
