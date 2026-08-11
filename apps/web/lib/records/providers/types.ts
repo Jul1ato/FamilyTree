@@ -97,8 +97,16 @@ export async function fetchJson(
     }
     return (await res.json()) as unknown;
   } catch (err) {
+    const cause = err instanceof Error ? err.cause : undefined;
     logger.warn(
-      { url, err: err instanceof Error ? err.message : String(err) },
+      {
+        url,
+        err: err instanceof Error ? err.message : String(err),
+        cause:
+          cause instanceof Error
+            ? { name: cause.name, message: cause.message, code: (cause as { code?: string }).code }
+            : cause,
+      },
       "fetchJson: request failed"
     );
     return null;
