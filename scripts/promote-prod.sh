@@ -112,8 +112,12 @@ echo
 # ── 4. Rebuild against production configuration ─────────────────────────
 
 bold "→ Building for production"
-PROD_URL="$(npx vercel deploy --prod --yes | tail -1 | tr -d '[:space:]')"
-[ -n "$PROD_URL" ] || fail "vercel deploy --prod returned no URL"
+# Scraped, not read off the last line — see the note in deploy-test.sh.
+LOG="$(mktemp)"
+trap 'rm -f "$LOG"' EXIT
+npx vercel deploy --prod --yes 2>&1 | tee "$LOG"
+PROD_URL="$(grep -oE 'https://[a-zA-Z0-9.-]+\.vercel\.app' "$LOG" | tail -1)"
+[ -n "$PROD_URL" ] || fail "Could not find a deployment URL in the vercel output."
 
 # autoAssignCustomDomains is on, so a production deploy can sweep up every
 # project domain. test.stamboom.xyz is pinned to a branch name to prevent
