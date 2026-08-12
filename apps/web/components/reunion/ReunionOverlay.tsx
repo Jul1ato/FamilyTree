@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useT } from "@/lib/i18n/context";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
 import { yearOf } from "@/lib/date";
 import type { TreePerson } from "@/lib/tree/types";
 import type { ReunionFace, ReunionVoice } from "@/lib/records/ai-settings";
+import { btnPrimaryCls } from "@/components/tree/PersonDrawer";
 import { initialsOf } from "./LivingPortrait";
 import { ReunionInterstitial } from "./ReunionInterstitial";
 import { ReunionScene } from "./ReunionScene";
@@ -66,6 +67,7 @@ export function ReunionOverlay({
 }) {
   const t = useT();
   const { locale } = useLocale();
+  const titleId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const enterRef = useRef<HTMLButtonElement>(null);
@@ -247,79 +249,110 @@ export function ReunionOverlay({
     : null;
 
   return createPortal(
+    // The app's overlay chrome, not a bespoke one: same scrim, same white
+    // card, same header rule and same close affordance as RecordsOverlay,
+    // because this is the same product. The first build put the whole
+    // feature on full-bleed black in a serif face and it read as a
+    // different application bolted on — which is exactly what a family
+    // should never wonder about a page holding their grandmother.
+    //
+    // The one thing that stays dark is the stage inside the card. That is
+    // not a leftover: a photograph needs a dark mat the way it needs one
+    // on a gallery wall, and confining the darkness to the frame is what
+    // makes it read as a portrait rather than as a theme.
     <div
       ref={overlayRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("reunionMeet", { name: person.name })}
       onKeyDown={trapTab}
-      className="fixed inset-0 z-[300] flex items-center justify-center bg-black"
+      className="fixed inset-0 z-[300] flex items-center justify-center bg-neutral-900/40 p-4"
     >
-      {/* Quiet until you look for it. On a nearly empty screen the
-          brightest element is whatever the eye lands on first, and that
-          must not be the way out. */}
-      <button
-        ref={closeRef}
-        type="button"
-        onClick={close}
-        title={t("reunionClose")}
-        aria-label={t("reunionClose")}
-        className="absolute right-5 top-5 z-20 inline-flex h-9 items-center justify-center rounded-full bg-white/[0.06] px-4 text-[12px] text-white/45 transition-colors hover:bg-white/15 hover:text-white/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="ft-fade-in flex h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded bg-white text-sm shadow-xl"
       >
-        {t("reunionClose")}
-      </button>
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3">
+          <div className="min-w-0">
+            <div
+              id={titleId}
+              className="truncate text-base font-semibold tracking-tight text-neutral-900"
+            >
+              {person.name}
+            </div>
+            {years ? (
+              <div className="truncate text-xs text-neutral-500">{years}</div>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Amber, the app's existing "this is AI" mark — the same one
+                the proposals and the drawer button already wear. The
+                ribbon downstairs says it at length; this says it at a
+                glance, and it is on screen in every state. */}
+            <span className="hidden items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-900 sm:inline-flex">
+              {t("reunionBadge")}
+            </span>
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={close}
+              title={t("reunionClose")}
+              className="text-xs text-neutral-500 transition-colors hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
+            >
+              {t("reunionClose")}
+            </button>
+          </div>
+        </header>
 
-      {!entered ? (
-        <ReunionInterstitial
-          name={person.name}
-          years={years}
-          portraitSrc={portraitSrc}
-          firstRun={firstRun}
-          consentLines={consentLines}
-          onEnter={enter}
-          onCancel={close}
-          enterRef={enterRef}
-        />
-      ) : chat.thin ? (
-        <ThinState name={person.name} onClose={close} />
-      ) : (
-        <ReunionScene
-          name={person.name}
-          years={years}
-          portraitSrc={portraitSrc}
-          colorSrc={colorSrc}
-          entries={chat.entries}
-          busy={chat.busy}
-          errorText={errorText}
-          speaking={speech.speaking || stream.speaking}
-          onSend={chat.send}
-          onRetry={chat.retry}
-          toolbar={
-            <>
-              {speech.available ? (
-                <button
-                  type="button"
-                  onClick={speech.toggleMuted}
-                  aria-pressed={speech.muted}
-                  className="rounded-full border border-amber-100/10 px-3.5 py-1.5 text-[11px] text-amber-100/45 transition-colors hover:border-amber-100/25 hover:text-amber-100/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40"
-                >
-                  {speech.muted ? t("reunionUnmute") : t("reunionMute")}
-                </button>
-              ) : null}
-              {stream.failed ? (
-                <span className="text-[11px] text-amber-100/30">
-                  {t("reunionStreamFailed")}
-                </span>
-              ) : null}
-            </>
-          }
-        />
-      )}
-
-      {/* The moving portrait, when there is one. Mounted over the still
-          image rather than instead of it, so a mid-sentence failure is a
-          dissolve back to the photograph and nothing else changes. */}
-      {entered && stream.live ? <StreamStage stream={stream} /> : null}
+        {!entered ? (
+          <ReunionInterstitial
+            name={person.name}
+            portraitSrc={portraitSrc}
+            firstRun={firstRun}
+            consentLines={consentLines}
+            onEnter={enter}
+            onCancel={close}
+            enterRef={enterRef}
+          />
+        ) : chat.thin ? (
+          <ThinState name={person.name} onClose={close} />
+        ) : (
+          <ReunionScene
+            name={person.name}
+            portraitSrc={portraitSrc}
+            colorSrc={colorSrc}
+            entries={chat.entries}
+            busy={chat.busy}
+            errorText={errorText}
+            speaking={speech.speaking || stream.speaking}
+            onSend={chat.send}
+            onRetry={chat.retry}
+            // The moving portrait, when there is one. Rendered inside the
+            // stage and over the still image rather than instead of it,
+            // so a mid-sentence failure is a dissolve back to the
+            // photograph and nothing else on the page moves.
+            faceOverlay={stream.live ? <StreamStage stream={stream} /> : null}
+            toolbar={
+              <>
+                {speech.available ? (
+                  <button
+                    type="button"
+                    onClick={speech.toggleMuted}
+                    aria-pressed={speech.muted}
+                    className="shrink-0 text-[11px] text-neutral-500 transition-colors hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
+                  >
+                    {speech.muted ? t("reunionUnmute") : t("reunionMute")}
+                  </button>
+                ) : null}
+                {stream.failed ? (
+                  <span className="text-[11px] text-neutral-400">
+                    {t("reunionStreamFailed")}
+                  </span>
+                ) : null}
+              </>
+            }
+          />
+        )}
+      </div>
     </div>,
     document.body
   );
@@ -335,42 +368,24 @@ export function ReunionOverlay({
 function ThinState({ name, onClose }: { name: string; onClose: () => void }) {
   const t = useT();
   return (
-    <div className="ft-reunion-enter relative flex w-full max-w-[30rem] flex-col items-center px-6">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[170%] w-[190%] -translate-x-1/2 -translate-y-1/2"
-        style={{
-          background:
-            "radial-gradient(ellipse at 50% 45%, rgba(122,96,68,0.26) 0%, rgba(42,33,25,0.16) 42%, transparent 72%)",
-        }}
-      />
-      <div className="relative flex flex-col items-center text-center">
-        {/* The same empty frame the stage would have shown — this state
-            is about a life the archive hasn't been given yet, and the
-            frame says that faster than the sentence does. */}
-        <div
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-10 text-center">
+      {/* The same empty frame the stage would have shown, in miniature.
+          This state is about a life the archive has not been given yet,
+          and the frame says that faster than the sentence does. */}
+      <div className="flex h-20 w-20 items-center justify-center rounded-full border border-neutral-200 bg-neutral-50">
+        <span
           aria-hidden="true"
-          className="ft-reunion-halo flex h-24 w-24 items-center justify-center rounded-full border border-amber-200/20"
-          style={{
-            background:
-              "radial-gradient(circle at 50% 38%, rgba(255,225,190,0.10) 0%, transparent 72%)",
-          }}
+          className="select-none text-[22px] font-medium tracking-wide text-neutral-300"
         >
-          <span className="select-none font-serif text-[26px] tracking-[0.08em] text-amber-100/25">
-            {initialsOf(name)}
-          </span>
-        </div>
-        <p className="mt-8 text-[15px] leading-[1.75] text-amber-50/90">
-          {t("reunionThin", { name })}
-        </p>
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-8 rounded-full border border-amber-200/45 bg-amber-100/[0.12] px-7 py-2.5 text-[13px] font-medium tracking-[0.04em] text-amber-50 shadow-[0_0_45px_-16px_rgba(251,191,36,0.5)] transition-colors hover:bg-amber-100/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/60"
-        >
-          {t("reunionThinAddNotes")}
-        </button>
+          {initialsOf(name)}
+        </span>
       </div>
+      <p className="mt-6 max-w-sm text-[13px] leading-relaxed text-neutral-600">
+        {t("reunionThin", { name })}
+      </p>
+      <button type="button" onClick={onClose} className={`mt-6 ${btnPrimaryCls}`}>
+        {t("reunionThinAddNotes")}
+      </button>
     </div>
   );
 }
