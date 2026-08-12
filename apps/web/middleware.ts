@@ -22,6 +22,14 @@ function buildCsp(nonce: string): string {
     "frame-src https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: https://${SUPABASE_HOST}`,
+    // Weerzien's premium voice arrives as an audio/mpeg blob from our own
+    // TTS proxy and is played from a blob: URL. Without this directive
+    // media falls back to default-src 'self', which does NOT cover blob:,
+    // and the <audio> element fails silently — no console error the user
+    // would see, just a portrait that never speaks. WebRTC media (the
+    // moving portrait) is deliberately absent: peer-connection tracks are
+    // not governed by CSP at all.
+    "media-src 'self' blob:",
     "font-src 'self'",
     "frame-ancestors 'none'",
     "object-src 'none'",

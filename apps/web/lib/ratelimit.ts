@@ -48,8 +48,30 @@ function createRedis(): Redis | null {
 const redis = createRedis();
 
 /**
+ * The raw client, for the handful of callers that need a counter rather
+ * than a limiter — lib/ai/spend-guard.ts, which has to fail CLOSED and so
+ * cannot use anything on this page.
+ *
+ * Exported rather than re-constructed there so there is exactly one
+ * Upstash client, one set of "is it even configured" warnings, and one
+ * place where a bad env var is diagnosed.
+ *
+ * @returns null when Redis is unconfigured or unconstructable.
+ */
+export function getRedis(): Redis | null {
+  return redis;
+}
+
+/**
  * Every limiter fails open (allows the request) if Redis is unreachable or
  * unconfigured — a limiter outage must never take the app down.
+ *
+ * `units` lets one request consume more than one slot, which is how the
+ * character budgets work: a 900-character line of speech spends 900 of a
+ * daily 20 000, not one of a daily 20 000. Defaults to 1, so every
+ * existing call site keeps its meaning. Consumption is checked before the
+ * increment, so a budget can overshoot by at most one request's units —
+ * acceptable for a spend guard measured in thousands.
  */
 function makeLimiter(prefix: string, limit: number, windowSeconds: number) {
   let limiter: Ratelimit | null = null;
@@ -67,10 +89,10 @@ function makeLimiter(prefix: string, limit: number, windowSeconds: number) {
   }
 
   return {
-    limit: async (key: string): Promise<{ success: boolean }> => {
+    limit: async (key: string, units = 1): Promise<{ success: boolean }> => {
       if (!limiter) return { success: true };
       try {
-        const { success } = await limiter.limit(key);
+        const { success } = await limiter.limit(key, { rate: units });
         return { success };
       } catch (err) {
         console.warn(`[ratelimit] ${prefix} unreachable; failing open`, err);
@@ -149,6 +171,39 @@ export const searchRateLimit = makeLimiter("api-search", 90, 60);
 // signed-in route has no reason to fall back to IP.
 export const aiChatRateLimit = makeLimiter("api-ai-chat", 10, 60);
 export const aiChatDailyRateLimit = makeLimiter("api-ai-chat-day", 150, 86_400);
+
+// Weerzien. Same two-bucket shape as the chat above and for the same two
+// reasons, with different numbers because the turn is a different animal:
+// no tool loop, effort "low", a shorter answer — cheaper per turn, but
+// people talk to an ancestor for far longer than they interrogate an
+// assistant. 8/min is a fraction under chat's 10 (nothing legitimate
+// types faster than that); 100/day is a whole evening of conversation and
+// is the number the plan's cost ceiling is built on.
+export const reunionChatRateLimit = makeLimiter("reunion-chat", 8, 60);
+export const reunionChatDailyRateLimit = makeLimiter("reunion-chat-day", 100, 86_400);
+
+// Premium voice. The per-minute bucket is a stuck-client guard; the daily
+// one is measured in CHARACTERS rather than requests, because that is
+// what ElevenLabs bills — one 900-character reply and one 40-character
+// reply are not the same purchase. Spent via limit(userId, text.length).
+export const reunionTtsRateLimit = makeLimiter("reunion-tts", 12, 60);
+export const reunionTtsCharsDailyLimit = makeLimiter("reunion-tts-chars", 20_000, 86_400);
+
+// Starting a D-ID stream. Four in ten minutes: a session that drops and
+// is retried twice is normal, a loop that opens one a second is not.
+// The per-tree minute budget is NOT here — it is a raw Redis counter in
+// spend-guard.ts, because a fail-open limiter guarding a per-minute
+// provider bill is not a guard at all.
+export const reunionStreamSessionRateLimit = makeLimiter("reunion-stream", 4, 10 * 60);
+
+// Colorizing a photo. Generous on both sides because the result is
+// cached on the row forever: the second request for the same photo never
+// reaches the provider, so the realistic worst case is a family working
+// through a genuinely large gallery once. The daily bucket is keyed by
+// TREE, not by user — the spend belongs to the archive, and four members
+// colorizing the same album should share one budget, not have four.
+export const colorizeRateLimit = makeLimiter("colorize", 6, 60);
+export const colorizeDailyRateLimit = makeLimiter("colorize-day", 60, 86_400);
 
 // Record scans and the two AI record features. Three separate costs, so
 // three separate buckets.

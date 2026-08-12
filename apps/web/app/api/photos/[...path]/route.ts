@@ -60,13 +60,38 @@ export async function GET(
   // person_photos pins storage_path to the row's own
   // {tree_id}/{person_id}/ folder, so a match here also proves the path
   // segments above describe the row we just authorized.
-  const { data: row } = await (db as unknown as SupabaseClient)
+  const user_db = db as unknown as SupabaseClient;
+  const { data: row } = await user_db
     .from("person_photos")
     .select("id")
     .eq("tree_id", treeId)
     .eq("storage_path", storagePath)
     .maybeSingle();
-  if (!row) {
+
+  // Second lookup, only on a miss: colourised derivatives (0068) live in
+  // person_photos.color_path rather than in a row of their own, so an
+  // exact storage_path match cannot find them and every "In kleur" image
+  // would 404.
+  //
+  // Deliberately two queries rather than one .or(): PostgREST's or()
+  // takes a filter string, which couples this route to that syntax for
+  // no gain — the extra round trip happens only for derivative requests,
+  // and the browser caches the 302 for 55 minutes either way.
+  //
+  // Same client, so the same select policy applies: color_path carries
+  // its own folder-scoped CHECK, so a matching row still proves the path
+  // belongs to the person the caller was just authorized against.
+  let found = !!row;
+  if (!found) {
+    const { data: derivative } = await user_db
+      .from("person_photos")
+      .select("id")
+      .eq("tree_id", treeId)
+      .eq("color_path", storagePath)
+      .maybeSingle();
+    found = !!derivative;
+  }
+  if (!found) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 

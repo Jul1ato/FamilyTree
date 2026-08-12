@@ -17,7 +17,7 @@ import {
   type PersonEdits,
   type UpdatePersonResult,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
-import { AiModeMenu } from "./AiModeMenu";
+import { AiModeMenu, type ReunionProviderAvailability } from "./AiModeMenu";
 import type { ApplyMode, ProviderId, TreeAiSettings } from "@/lib/records/ai-settings";
 
 // The "Ask AI" side panel.
@@ -59,6 +59,8 @@ interface Props {
   onTreeAiSaved: (next: TreeAiSettings) => void;
   isAdmin: boolean;
   configuredProviders: ProviderId[];
+  /** Which paid Weerzien layers this deployment holds a key for. */
+  reunionProviders: ReunionProviderAvailability;
   /** Opens the records overlay on the currently focused person. */
   onOpenRecords: () => void;
 }
@@ -95,6 +97,7 @@ function AiChatPanelImpl({
   onTreeAiSaved,
   isAdmin,
   configuredProviders,
+  reunionProviders,
   onOpenRecords,
 }: Props) {
   const t = useT();
@@ -368,6 +371,7 @@ function AiChatPanelImpl({
             onTreeAiSaved={onTreeAiSaved}
             isAdmin={isAdmin}
             configuredProviders={configuredProviders}
+            reunionProviders={reunionProviders}
           />
           <p className="min-w-0 flex-1 text-[11px] leading-snug text-neutral-400">
             {t("aiDisclaimer")}

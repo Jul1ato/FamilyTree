@@ -280,11 +280,20 @@ export type TreeEmailSettingsInput = z.infer<typeof TreeEmailSettingsSchema>;
 // to express it.
 export const APPLY_MODE_ENUM = z.enum(["review", "confirm_each", "auto"]);
 export const PROVIDER_ID_ENUM = z.enum(["openarch", "wikitree", "websearch"]);
+// Weerzien (0068). Enums mirrored from the CHECK constraints, same as
+// above; REUNION_VOICES / REUNION_FACES in lib/records/ai-settings.ts is
+// the third copy and the one the UI iterates. All three move together.
+export const REUNION_VOICE_ENUM = z.enum(["off", "browser", "elevenlabs"]);
+export const REUNION_FACE_ENUM = z.enum(["portrait", "stream"]);
 
 export const TreeAiSettingsSchema = z.object({
   applyMode:        APPLY_MODE_ENUM,
   enabledProviders: z.array(PROVIDER_ID_ENUM).max(8),
   hintsEnabled:     z.boolean(),
+  reunionEnabled:   z.boolean(),
+  reunionVoice:     REUNION_VOICE_ENUM,
+  reunionFace:      REUNION_FACE_ENUM,
+  colorizeEnabled:  z.boolean(),
 });
 export type TreeAiSettingsInput = z.infer<typeof TreeAiSettingsSchema>;
 

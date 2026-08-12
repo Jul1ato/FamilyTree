@@ -1524,6 +1524,79 @@ const en = {
   aiHintsToggleLabel: "Vondsten — nightly background search",
   aiHintsToggleHelp:
     "Every night, Vondsten looks for archive records about people recorded as deceased. Only their name and birth year are sent.",
+
+  // ── Weerzien / Reunion ──────────────────────────────────────────────
+  //
+  // The honesty copy here is load-bearing, not boilerplate. A portrayal
+  // that a family half-believes is worse than one they enjoy knowing what
+  // it is, so the ribbon is never dismissible and the interstitial says
+  // "not {name}" in its second sentence rather than in a footnote.
+  reunionMeet: "Meet {name}",
+  reunionMeetShort: "Meet",
+  reunionRibbon:
+    "AI portrayal — blends the family's records with imagination of the period",
+  reunionInterstitialTitle: "Before you meet {name}",
+  reunionInterstitialBody:
+    "This is an AI portrayal, not {name}. Everything the family recorded about them is treated as fact and repeated as it stands. The small everyday details in between — a smell, a walk, the weather — are imagined from their time and place. Nothing you say here is saved.",
+  reunionInterstitialShort:
+    "An AI portrayal built from the family's records. Recorded facts stand; the everyday detail around them is imagined. Nothing is saved.",
+  reunionInterstitialEnter: "Step in",
+  reunionInterstitialCancel: "Not now",
+  reunionTitleCard: "{name}",
+  reunionTranscriptLabel: "Conversation",
+  reunionComposerPlaceholder: "Say something to {name}…",
+  reunionSend: "Say it",
+  reunionSending: "…",
+  reunionClose: "Leave",
+  reunionThin:
+    "Not enough is recorded yet to bring {name} to life. Add notes, photos or records to their page first — the more the family writes down, the more there is to say.",
+  reunionThinAddNotes: "Open their page",
+  reunionThinFindRecords: "Find records",
+  reunionRefusal:
+    "The portrayal can't go there. Try asking something else.",
+  reunionEnded: "The portrait is still again.",
+  reunionRateLimited: "Give it a moment — that was a lot at once.",
+  reunionDailyLimit: "That's enough for today. Come back tomorrow.",
+  reunionDisabled: "Weerzien is switched off for this tree.",
+  reunionNotEligible: "Weerzien is only for people the record says have died.",
+  reunionNotFound: "That person isn't in this tree.",
+  reunionFailed: "Something went wrong. Try again.",
+  reunionSignedOut: "You're signed out. Sign in again to continue.",
+  reunionNotConfigured: "The AI isn't configured on this installation.",
+  reunionRetry: "Try again",
+  // Voice (Phase B)
+  reunionMute: "Silence the voice",
+  reunionUnmute: "Let them speak",
+  reunionVoiceUnavailable: "Using the browser's own voice.",
+  // Streaming face (Phase C)
+  reunionStreamStarting: "Waking the portrait…",
+  reunionStreamEnded: "The portrait rests now.",
+  reunionStreamFailed: "The moving portrait isn't available — the picture stays still.",
+  // Colour (Phase D)
+  photoInColor: "In colour",
+  photoOriginal: "Original",
+  photoAiColorBadge: "AI colour",
+  photoColorize: "Colourise",
+  photoColorizing: "Colourising…",
+  photoColorizeFailed: "Could not colourise that photo. Try again later.",
+  photoColorizeDisabled: "Colourising is switched off for this tree.",
+  // Weerzien settings — the admin section of the mode popup
+  recReunionGroup: "Weerzien",
+  recReunionEnable: "Let members talk with someone who has died",
+  recReunionEnableHelp:
+    "Opens a portrayal built from what this tree records about them. Only for people recorded as deceased; living relatives are never named.",
+  recReunionVoiceTitle: "Voice",
+  recReunionVoiceOff: "No voice — text only",
+  recReunionVoiceBrowser: "The browser's own voice (free, stays on the device)",
+  recReunionVoiceElevenlabs: "ElevenLabs (better, sends the reply text to them)",
+  recReunionFaceTitle: "The face",
+  recReunionFacePortrait: "Living portrait (free, stays on the device)",
+  recReunionFaceStream: "Moving portrait (D-ID — sends the photo to them)",
+  recColorizeLabel: "Colourise black-and-white photos",
+  recColorizeHelp:
+    "Sends the photo to Replicate once, and keeps the result. The original is never changed or replaced.",
+  recReunionExternalNote:
+    "The last three send something outside this app and cost money per use. Everything else runs here.",
 } as const;
 
 type TranslationDict = { [K in keyof typeof en]: string };
@@ -3019,6 +3092,74 @@ const nl: TranslationDict = {
   aiHintsToggleLabel: "Vondsten — nachtelijke achtergrondzoektocht",
   aiHintsToggleHelp:
     "Elke nacht zoekt Vondsten naar archiefakten over mensen die als overleden zijn vastgelegd. Alleen hun naam en geboortejaar worden verstuurd.",
+
+  // ── Weerzien ────────────────────────────────────────────────────────
+  reunionMeet: "Weerzien met {name}",
+  reunionMeetShort: "Weerzien",
+  reunionRibbon:
+    "AI-vertolking — mengt de vastgelegde familiegegevens met verbeelding van die tijd",
+  reunionInterstitialTitle: "Voordat u {name} ontmoet",
+  reunionInterstitialBody:
+    "Dit is een AI-vertolking, niet {name} zelf. Alles wat de familie over hen heeft vastgelegd geldt als feit en wordt onveranderd herhaald. De kleine alledaagse details ertussen — een geur, een wandeling, het weer — zijn verbeeld vanuit hun tijd en plaats. Niets van dit gesprek wordt bewaard.",
+  reunionInterstitialShort:
+    "Een AI-vertolking, opgebouwd uit wat de familie vastlegde. Vastgelegde feiten blijven staan; de alledaagse details eromheen zijn verbeeld. Er wordt niets bewaard.",
+  reunionInterstitialEnter: "Stap binnen",
+  reunionInterstitialCancel: "Nu even niet",
+  reunionTitleCard: "{name}",
+  reunionTranscriptLabel: "Gesprek",
+  reunionComposerPlaceholder: "Zeg iets tegen {name}…",
+  reunionSend: "Zeg het",
+  reunionSending: "…",
+  reunionClose: "Afscheid nemen",
+  reunionThin:
+    "Er is nog te weinig vastgelegd om {name} tot leven te brengen. Voeg eerst notities, foto's of akten toe — hoe meer de familie opschrijft, hoe meer er te vertellen valt.",
+  reunionThinAddNotes: "Naar hun pagina",
+  reunionThinFindRecords: "Akten zoeken",
+  reunionRefusal:
+    "Daar kan de vertolking niet in meegaan. Probeer iets anders te vragen.",
+  reunionEnded: "Het portret is weer stil.",
+  reunionRateLimited: "Even rustig aan — dat was veel tegelijk.",
+  reunionDailyLimit: "Voor vandaag is het genoeg. Kom morgen terug.",
+  reunionDisabled: "Weerzien staat uit voor deze stamboom.",
+  reunionNotEligible: "Weerzien is alleen voor mensen die als overleden zijn vastgelegd.",
+  reunionNotFound: "Die persoon staat niet in deze stamboom.",
+  reunionFailed: "Er ging iets mis. Probeer het opnieuw.",
+  reunionSignedOut: "U bent uitgelogd. Log opnieuw in om verder te gaan.",
+  reunionNotConfigured: "De AI is niet ingesteld op deze installatie.",
+  reunionRetry: "Opnieuw proberen",
+  // Stem (fase B)
+  reunionMute: "Stem uitzetten",
+  reunionUnmute: "Laat ze spreken",
+  reunionVoiceUnavailable: "De eigen stem van de browser wordt gebruikt.",
+  // Bewegend portret (fase C)
+  reunionStreamStarting: "Het portret wordt gewekt…",
+  reunionStreamEnded: "Het portret rust nu.",
+  reunionStreamFailed: "Het bewegende portret is niet beschikbaar — de foto blijft stil.",
+  // Kleur (fase D)
+  photoInColor: "In kleur",
+  photoOriginal: "Origineel",
+  photoAiColorBadge: "AI-kleur",
+  photoColorize: "Inkleuren",
+  photoColorizing: "Bezig met inkleuren…",
+  photoColorizeFailed: "Deze foto kon niet worden ingekleurd. Probeer het later opnieuw.",
+  photoColorizeDisabled: "Inkleuren staat uit voor deze stamboom.",
+  // Weerzien-instellingen — het beheerdersdeel van het moduspopup
+  recReunionGroup: "Weerzien",
+  recReunionEnable: "Laat leden spreken met iemand die is overleden",
+  recReunionEnableHelp:
+    "Opent een vertolking op basis van wat deze stamboom over hen vastlegt. Alleen voor mensen die als overleden zijn vastgelegd; levende familieleden worden nooit genoemd.",
+  recReunionVoiceTitle: "Stem",
+  recReunionVoiceOff: "Geen stem — alleen tekst",
+  recReunionVoiceBrowser: "De eigen stem van de browser (gratis, blijft op het apparaat)",
+  recReunionVoiceElevenlabs: "ElevenLabs (mooier, stuurt de antwoordtekst naar hen)",
+  recReunionFaceTitle: "Het gezicht",
+  recReunionFacePortrait: "Levend portret (gratis, blijft op het apparaat)",
+  recReunionFaceStream: "Bewegend portret (D-ID — stuurt de foto naar hen)",
+  recColorizeLabel: "Zwart-witfoto's inkleuren",
+  recColorizeHelp:
+    "Stuurt de foto één keer naar Replicate en bewaart het resultaat. Het origineel wordt nooit gewijzigd of vervangen.",
+  recReunionExternalNote:
+    "De laatste drie sturen iets buiten deze app en kosten geld per gebruik. Al het andere draait hier.",
 };
 
 export type TranslationKey = keyof typeof en;

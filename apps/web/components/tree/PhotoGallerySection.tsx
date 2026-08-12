@@ -37,6 +37,8 @@ import {
 interface DrawerPhoto {
   id: string;
   storagePath: string;
+  /** The colourised derivative (0068), or null when there isn't one. */
+  colorPath?: string | null;
   mimeType: string;
   caption: string | null;
   dateTaken: string | null;
@@ -53,6 +55,28 @@ function photoUrl(storagePath: string): string {
   return `/api/photos/${storagePath}`;
 }
 
+/**
+ * Which of a photo's two files to show.
+ *
+ * There is exactly one tile per photo, always — the colourisation is a
+ * column on the row, not a row of its own, precisely so a gallery does
+ * not silently double in length the day somebody turns the feature on.
+ * This chooses which variant that one tile renders.
+ */
+function variantUrl(p: DrawerPhoto, showColor: boolean): string {
+  return photoUrl(showColor && p.colorPath ? p.colorPath : p.storagePath);
+}
+
+/** Inferred colour is imagination, not record. It is labelled everywhere. */
+function ColorBadge() {
+  const t = useT();
+  return (
+    <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-black/55 px-1 py-px text-[9px] font-medium uppercase tracking-wide text-white/90">
+      {t("photoAiColorBadge")}
+    </span>
+  );
+}
+
 // Mirrors the RPC's ORDER BY (sort_order, created_at, id) so an
 // optimistic insert or reorder lands where a refetch would have put it.
 function comparePhotos(a: DrawerPhoto, b: DrawerPhoto): number {
@@ -65,6 +89,7 @@ function rowToDrawerPhoto(row: PersonPhotoRow): DrawerPhoto {
   return {
     id: row.id,
     storagePath: row.storagePath,
+    colorPath: row.colorPath,
     mimeType: row.mimeType,
     caption: row.caption,
     dateTaken: row.dateTaken,
@@ -78,6 +103,7 @@ export function PhotoGallerySection({
   treeId,
   personId,
   editing,
+  canColorize = false,
   onSaved,
 }: {
   treeId: string;
@@ -85,6 +111,10 @@ export function PhotoGallerySection({
   // Drawer-wide edit mode. Off = read-only: the grid and the lightbox
   // still work, but nothing can be added, captioned, moved or removed.
   editing: boolean;
+  // The tree has colourising switched on, a Replicate key exists, and
+  // this member may write. Triggering is editor+; SEEING the result is
+  // not gated at all, which is why the toggle below does not check it.
+  canColorize?: boolean;
   onSaved: () => void;
 }) {
   const t = useT();
@@ -106,6 +136,15 @@ export function PhotoGallerySection({
   // Paths whose <img> failed. Tracked per path rather than as a boolean
   // so a replacement upload doesn't inherit a broken tile.
   const [brokenPaths, setBrokenPaths] = useState<string[]>([]);
+  // Which variant the whole section is showing. Defaults to colour when
+  // any photo has one: the colourised copy is why somebody turned this
+  // on, and making them press a button to see it every time reads as the
+  // feature not having worked.
+  const [showColor, setShowColor] = useState(true);
+  // Photo ids with a provider call in flight. A set rather than a single
+  // id: a family working through an album will queue several, and each
+  // resolves on its own.
+  const [colorizing, setColorizing] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // The person currently on screen, readable from callbacks created for
@@ -127,6 +166,71 @@ export function PhotoGallerySection({
       // Swallow — silent refetch.
     }
   }, [personId]);
+
+  // Colourise one photo. The route answers either with the finished
+  // path or with `pending`, in which case the model is still running and
+  // this polls the same route — the prediction id lives server-side, so a
+  // poll costs nothing at the provider and a second press while one is in
+  // flight is deduplicated there too.
+  const colorize = useCallback(
+    async (photoId: string) => {
+      const target = personId;
+      setActionError(null);
+      setColorizing((prev) => (prev.includes(photoId) ? prev : [...prev, photoId]));
+      const finish = (colorPath: string | null) => {
+        if (shownPersonRef.current !== target) return;
+        if (colorPath) {
+          setPhotos((prev) =>
+            prev.map((p) => (p.id === photoId ? { ...p, colorPath } : p))
+          );
+          setShowColor(true);
+        }
+        setColorizing((prev) => prev.filter((id) => id !== photoId));
+      };
+      try {
+        // Bounded so a provider that never finishes cannot leave a
+        // spinner turning forever: ~3s x 60 is five minutes, well past
+        // any honest colourisation.
+        for (let attempt = 0; attempt < 60; attempt += 1) {
+          const res = await fetch(`/api/trees/${treeId}/ai/photos/colorize`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ photoId }),
+          });
+          const body = (await res.json().catch(() => null)) as
+            | { ok?: boolean; pending?: boolean; colorPath?: string | null; error?: string }
+            | null;
+          if (!res.ok) {
+            if (shownPersonRef.current === target) {
+              setActionError(
+                body?.error === "colorize_disabled"
+                  ? t("photoColorizeDisabled")
+                  : t("photoColorizeFailed")
+              );
+            }
+            finish(null);
+            return;
+          }
+          if (!body?.pending) {
+            finish(body?.colorPath ?? null);
+            return;
+          }
+          if (shownPersonRef.current !== target) {
+            finish(null);
+            return;
+          }
+          await new Promise((r) => setTimeout(r, 3000));
+        }
+        if (shownPersonRef.current === target) setActionError(t("photoColorizeFailed"));
+        finish(null);
+      } catch {
+        if (shownPersonRef.current === target) setActionError(t("photoColorizeFailed"));
+        finish(null);
+      }
+    },
+    [treeId, personId, t]
+  );
+
 
   useEffect(() => {
     let cancelled = false;
@@ -335,6 +439,7 @@ export function PhotoGallerySection({
     });
   }
 
+  const anyColor = photos.some((p) => !!p.colorPath);
   const showAddButton = editing && !failed;
   const editingPhoto = photos.find((p) => p.id === editingId) ?? null;
 
@@ -344,7 +449,18 @@ export function PhotoGallerySection({
     <section className="border-t border-neutral-100 px-4 pt-3 pb-4">
       <SectionHeader
         action={
-          showAddButton ? (
+          <div className="flex items-center gap-1">
+            {anyColor ? (
+              <button
+                type="button"
+                onClick={() => setShowColor((v) => !v)}
+                aria-pressed={showColor}
+                className="rounded px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-200"
+              >
+                {showColor ? t("photoOriginal") : t("photoInColor")}
+              </button>
+            ) : null}
+            {showAddButton ? (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -359,7 +475,8 @@ export function PhotoGallerySection({
                 <PlusIcon className="h-3.5 w-3.5" />
               )}
             </button>
-          ) : null
+            ) : null}
+          </div>
         }
       >
         {t("photosSection")}
@@ -422,6 +539,10 @@ export function PhotoGallerySection({
               index={i}
               total={photos.length}
               editing={editing}
+              showColor={showColor}
+              // Already colourised photos offer nothing to press.
+              onColorize={canColorize && !p.colorPath ? () => void colorize(p.id) : undefined}
+              colorizing={colorizing.includes(p.id)}
               broken={brokenPaths.includes(p.storagePath)}
               busy={deletingId === p.id}
               reordering={reordering}
@@ -461,6 +582,8 @@ export function PhotoGallerySection({
         <Lightbox
           photos={photos}
           index={lightboxIndex}
+          showColor={showColor}
+          onToggleColor={() => setShowColor((v) => !v)}
           onIndex={setLightboxIndex}
           onClose={() => setLightboxIndex(null)}
         />
@@ -474,6 +597,8 @@ function PhotoTile({
   index,
   total,
   editing,
+  showColor,
+  colorizing,
   broken,
   busy,
   reordering,
@@ -482,11 +607,14 @@ function PhotoTile({
   onEdit,
   onDelete,
   onMove,
+  onColorize,
 }: {
   photo: DrawerPhoto;
   index: number;
   total: number;
   editing: boolean;
+  showColor: boolean;
+  colorizing: boolean;
   broken: boolean;
   busy: boolean;
   reordering: boolean;
@@ -495,6 +623,8 @@ function PhotoTile({
   onEdit: () => void;
   onDelete: () => void;
   onMove: (delta: number) => void;
+  /** Absent when the tree has colourising off, or this one is done. */
+  onColorize?: () => void;
 }) {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
@@ -521,14 +651,31 @@ function PhotoTile({
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={photoUrl(p.storagePath)}
+            src={variantUrl(p, showColor)}
             alt={p.caption ?? ""}
             loading="lazy"
-            className="h-full w-full object-cover"
+            // A slow crossfade rather than a swap: the reveal IS the
+            // product moment, and at thumbnail size it is the only place
+            // the change is legible at all.
+            className="h-full w-full object-cover transition-opacity duration-500"
             onError={onBroken}
           />
         )}
       </button>
+      {showColor && p.colorPath && !broken ? <ColorBadge /> : null}
+
+      {onColorize ? (
+        <button
+          type="button"
+          onClick={onColorize}
+          disabled={colorizing}
+          title={colorizing ? t("photoColorizing") : t("photoColorize")}
+          aria-label={colorizing ? t("photoColorizing") : t("photoColorize")}
+          className="absolute bottom-1 right-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-[11px] text-white transition-colors hover:bg-black/70 focus:outline-none focus:ring-2 focus:ring-white/60 disabled:opacity-60"
+        >
+          {colorizing ? <Spinner size="xs" tone="white" /> : "\u25D0"}
+        </button>
+      ) : null}
 
       {p.caption ? (
         <div className="mt-0.5 truncate text-[10px] text-neutral-500" title={p.caption}>
@@ -731,11 +878,15 @@ function PhotoCaptionForm({
 function Lightbox({
   photos,
   index,
+  showColor,
+  onToggleColor,
   onIndex,
   onClose,
 }: {
   photos: DrawerPhoto[];
   index: number;
+  showColor: boolean;
+  onToggleColor: () => void;
   onIndex: (i: number) => void;
   onClose: () => void;
 }) {
@@ -812,13 +963,32 @@ function Lightbox({
 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={photoUrl(p.storagePath)}
+        src={variantUrl(p, showColor)}
         alt={p.caption ?? ""}
         // The backdrop closes on click; the image itself must not, or
         // every attempt to look closely dismisses what you're looking at.
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[80vh] max-w-full rounded object-contain"
+        className="max-h-[80vh] max-w-full rounded object-contain transition-opacity duration-500"
       />
+
+      {p.colorPath ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleColor();
+          }}
+          aria-pressed={showColor}
+          className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] text-white transition-colors hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/60"
+        >
+          {showColor ? t("photoOriginal") : t("photoInColor")}
+          {showColor ? (
+            <span className="rounded bg-white/15 px-1 py-px text-[9px] uppercase tracking-wide">
+              {t("photoAiColorBadge")}
+            </span>
+          ) : null}
+        </button>
+      ) : null}
 
       {p.caption || p.dateTaken ? (
         <div
