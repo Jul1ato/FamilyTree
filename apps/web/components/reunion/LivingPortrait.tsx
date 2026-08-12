@@ -136,7 +136,7 @@ export function LivingPortrait({
                 ) : null}
               </>
             ) : (
-              <NoPortrait />
+              <NoPortrait name={alt} />
             )}
             {children}
           </div>
@@ -177,18 +177,72 @@ export function LivingPortrait({
   );
 }
 
-/** No photograph in the archive. Not an error — an absence, drawn. */
-function NoPortrait() {
+/**
+ * Initials, for the frame with nothing in it.
+ *
+ * First and last word only — Dutch tussenvoegsels ("van", "de") are
+ * skipped by taking the ends rather than every word, so
+ * "Jacobus van Haaster" is JH rather than JVH.
+ */
+export function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "";
+  const first = parts[0][0] ?? "";
+  const last = parts.length > 1 ? parts[parts.length - 1][0] ?? "" : "";
+  return (first + last).toUpperCase();
+}
+
+/**
+ * No photograph in the archive. Not an error — an absence, drawn.
+ *
+ * This is not the edge case it looks like: most people in most archives
+ * left no picture, so for the great majority of ancestors THIS is the
+ * scene. It therefore has to be composed rather than merely handled, and
+ * it has to hold a full-screen stage — which the original fixed 160px
+ * circle did not, reading as a dot marooned in a void on any display
+ * bigger than a laptop.
+ *
+ * Sized in viewport units so it scales with the room it hangs in, two
+ * rings rather than one (a single hairline circle reads as a missing
+ * image; concentric rings read as a frame), and the initials at the
+ * threshold of visibility inside — enough to say whose absence this is,
+ * not enough to become a monogram logo.
+ */
+function NoPortrait({ name }: { name: string }) {
+  const initials = initialsOf(name);
   return (
     <div className="absolute inset-0 flex items-center justify-center">
       <div
-        aria-hidden="true"
-        className="h-40 w-40 rounded-full border border-amber-200/20"
-        style={{
-          background:
-            "radial-gradient(circle at 50% 38%, rgba(255,225,190,0.10) 0%, transparent 70%)",
-        }}
-      />
+        className="relative flex items-center justify-center rounded-full"
+        style={{ width: "min(34vh, 300px)", height: "min(34vh, 300px)" }}
+      >
+        <div
+          aria-hidden="true"
+          className="ft-reunion-halo absolute inset-0 rounded-full border border-amber-200/20"
+          style={{
+            background:
+              "radial-gradient(circle at 50% 38%, rgba(255,225,190,0.11) 0%, rgba(255,214,160,0.035) 55%, transparent 73%)",
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute rounded-full border border-amber-200/10"
+          style={{ inset: "-7%" }}
+        />
+        {initials ? (
+          <span
+            aria-hidden="true"
+            className="select-none font-serif text-amber-100/[0.13]"
+            style={{
+              fontSize: "min(12vh, 104px)",
+              lineHeight: 1,
+              letterSpacing: "0.08em",
+            }}
+          >
+            {initials}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }

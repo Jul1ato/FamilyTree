@@ -1535,7 +1535,9 @@ const en = {
   reunionMeetShort: "Meet",
   reunionRibbon:
     "AI portrayal — blends the family's records with imagination of the period",
-  reunionInterstitialTitle: "Before you meet {name}",
+  // No {name} in the eyebrow on purpose — the name is set large directly
+  // underneath it, and saying it twice in four words reads as a form.
+  reunionInterstitialEyebrow: "Before you step in",
   reunionInterstitialBody:
     "This is an AI portrayal, not {name}. Everything the family recorded about them is treated as fact and repeated as it stands. The small everyday details in between — a smell, a walk, the weather — are imagined from their time and place. Nothing you say here is saved.",
   reunionInterstitialShort:
@@ -3098,7 +3100,7 @@ const nl: TranslationDict = {
   reunionMeetShort: "Weerzien",
   reunionRibbon:
     "AI-vertolking — mengt de vastgelegde familiegegevens met verbeelding van die tijd",
-  reunionInterstitialTitle: "Voordat u {name} ontmoet",
+  reunionInterstitialEyebrow: "Voordat u binnenstapt",
   reunionInterstitialBody:
     "Dit is een AI-vertolking, niet {name} zelf. Alles wat de familie over hen heeft vastgelegd geldt als feit en wordt onveranderd herhaald. De kleine alledaagse details ertussen — een geur, een wandeling, het weer — zijn verbeeld vanuit hun tijd en plaats. Niets van dit gesprek wordt bewaard.",
   reunionInterstitialShort:
