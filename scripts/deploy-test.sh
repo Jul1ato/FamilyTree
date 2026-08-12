@@ -57,8 +57,16 @@ echo
 # read here, which is exactly why this is safe to break.
 
 bold "→ Building"
-URL="$(npx vercel deploy --yes | tail -1 | tr -d '[:space:]')"
-[ -n "$URL" ] || fail "vercel deploy returned no URL"
+# Scraped rather than read off the last line: the CLI prints a plain URL
+# in a terminal and a JSON envelope when it thinks it is being scripted,
+# so "the last line" is sometimes just a closing brace. The deployment
+# URL is the one thing both shapes contain. Inspect links live on
+# vercel.com, so matching *.vercel.app cannot pick one up by mistake.
+LOG="$(mktemp)"
+trap 'rm -f "$LOG"' EXIT
+npx vercel deploy --yes 2>&1 | tee "$LOG"
+URL="$(grep -oE 'https://[a-zA-Z0-9.-]+\.vercel\.app' "$LOG" | tail -1)"
+[ -n "$URL" ] || fail "Could not find a deployment URL in the vercel output."
 
 bold "→ Aliasing to ${TEST_DOMAIN}"
 npx vercel alias set "$URL" "$TEST_DOMAIN" >/dev/null
