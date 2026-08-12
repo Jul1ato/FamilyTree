@@ -10,8 +10,9 @@ you do not have to remember it.
 
 ## The two environments
 
-| | test.stamboom.xyz | app.stamboom.xyz |
+| | staging | app.stamboom.xyz |
 |---|---|---|
+| URL | **familytree-test.vercel.app** (always works)<br>test.stamboom.xyz (once DNS exists) | app.stamboom.xyz |
 | Who uses it | you | the family |
 | Vercel target | Preview | Production |
 | `NEXT_PUBLIC_SITE_URL` | `https://test.stamboom.xyz` | `https://app.stamboom.xyz` |
@@ -21,11 +22,18 @@ you do not have to remember it.
 
 Both live in the same Vercel project (`family-tree`), which is what lets a
 production deploy and a test deploy be the *same commit compiled against
-different configuration*. `test.stamboom.xyz` is pinned to the git branch
-name `staging` in its Vercel domain settings — not because a `staging`
-branch exists, but because pinning it to any branch stops
-`autoAssignCustomDomains` from handing it to the next production deploy.
-Don't unpin it.
+different configuration*. Both staging names are pinned to the git branch
+name `staging` in their Vercel domain settings — not because a `staging`
+branch exists, but because pinning to any branch stops
+`autoAssignCustomDomains` from handing them to the next production
+deploy. It already happened once, at `vercel domains add` time. Don't
+unpin them.
+
+`promote-prod.sh` reads the tested commit from **familytree-test.vercel.app**,
+because Vercel owns that zone and it therefore always exists. If you ever
+change the first entry of `TEST_DOMAINS` in `deploy-test.sh`, change
+`TEST_DOMAIN` in `promote-prod.sh` to match or the gate reads the wrong
+domain.
 
 ## Shipping something
 
@@ -90,16 +98,43 @@ migrations so the currently-deployed code survives them (add columns, don't
 rename; make new columns nullable or defaulted). Production is running the
 old code for the minutes between the two steps.
 
-## The gap: test.stamboom.xyz shares production's database
+## DNS: test.stamboom.xyz is not wired up yet
+
+Staging works today on `familytree-test.vercel.app`. The prettier name
+needs one record, and the trap is where to put it:
+
+**stamboom.xyz is registered at Namecheap, but its nameservers point at
+Cloudflare** (`fonzie.ns.cloudflare.com`, `gina.ns.cloudflare.com`, which
+the SOA confirms). Namecheap's DNS panel is therefore inert for this
+domain — records added there will appear to save and do nothing. The zone
+lives in a Cloudflare account.
+
+    Type:   CNAME
+    Name:   test
+    Target: 4c7f80d36e30b673.vercel-dns-017.com
+    Proxy:  DNS only (grey cloud — an orange cloud proxies the validation
+            request and certificate issuance never completes)
+
+Then re-run `./scripts/deploy-test.sh` and it will pick the name up.
+
+The Cloudflare MCP servers are installed (`claude plugin install
+cloudflare@cloudflare`), so once they are authorised the record can be
+added from here instead of by hand.
+
+For reference, the zone currently holds: apex `stamboom.xyz`,
+`www`, `app`, `ia` — and **no MX records**, so DNS changes carry no email
+risk.
+
+## The gap: staging shares production's database
 
 This is the one piece of the pipeline that is not finished, and it is not
 an oversight — Supabase's free tier allows **two active projects per
 organisation** and both are already in use (`VertAI`, `familytree`), so a
 third could not be created.
 
-What that means today: `test.stamboom.xyz` is a genuine test of the
-**code**, and no test at all of anything that **writes**. Deleting a person
-there deletes them for real. Running an import there imports for real.
+What that means today: staging is a genuine test of the **code**, and no
+test at all of anything that **writes**. Deleting a person there deletes
+them for real. Running an import there imports for real.
 
 To close it, one of:
 
@@ -130,7 +165,8 @@ npx vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY preview
 npx vercel env add SUPABASE_SERVICE_ROLE_KEY preview
 ```
 
-Finally, add `https://test.stamboom.xyz/auth/callback` to the new project's
-allowed redirect URLs, or sign-in on test will bounce.
+Finally, add both `https://familytree-test.vercel.app/auth/callback` and
+`https://test.stamboom.xyz/auth/callback` to the new project's allowed
+redirect URLs, or sign-in on staging will bounce.
 
 `NEXT_PUBLIC_SITE_URL` is already split per target and needs no change.
