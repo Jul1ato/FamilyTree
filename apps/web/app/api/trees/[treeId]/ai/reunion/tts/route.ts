@@ -81,12 +81,33 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
 
-  const { data: membership } = await db
+  // Limiters before the database, exactly as the chat route orders them:
+  // an unauthenticated flood is already stopped above, and everything
+  // after this point costs either a query or a provider call. The
+  // character budget is weighted, because the meter counts characters.
+  const [perMinute, perDayChars] = await Promise.all([
+    reunionTtsRateLimit.limit(user.id),
+    reunionTtsCharsDailyLimit.limit(user.id, text.length),
+  ]);
+  if (!perMinute.success || !perDayChars.success) {
+    // 429 rather than an error page. The client downgrades to the
+    // browser's voice for the rest of the day and says nothing.
+    return NextResponse.json(
+      { ok: false, error: "voice_budget" },
+      { status: 429, headers: { "Retry-After": "3600" } }
+    );
+  }
+
+  const { data: membership, error: memberErr } = await db
     .from("memberships")
     .select("role")
     .eq("tree_id", treeId)
     .eq("user_id", user.id)
     .maybeSingle();
+  if (memberErr) {
+    logger.error({ err: memberErr, treeId }, "reunion tts: membership lookup failed");
+    return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
+  }
   if (!(membership as { role?: string } | null)?.role) {
     return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   }
@@ -112,20 +133,6 @@ export async function POST(
   // touched: an unmetered call is worse than a missing one.
   if (!(await spendGuardAvailable())) {
     return NextResponse.json({ ok: false, error: "voice_unavailable" }, { status: 503 });
-  }
-
-  const [perMinute, perDayChars] = await Promise.all([
-    reunionTtsRateLimit.limit(user.id),
-    // Weighted: the meter counts characters, so the budget does too.
-    reunionTtsCharsDailyLimit.limit(user.id, text.length),
-  ]);
-  if (!perMinute.success || !perDayChars.success) {
-    // 429 rather than an error page. The client downgrades to the
-    // browser's voice for the rest of the day and says nothing.
-    return NextResponse.json(
-      { ok: false, error: "voice_budget" },
-      { status: 429, headers: { "Retry-After": "3600" } }
-    );
   }
 
   try {

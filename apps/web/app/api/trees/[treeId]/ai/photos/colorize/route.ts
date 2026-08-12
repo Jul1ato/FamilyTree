@@ -49,6 +49,19 @@ const SYNC_WAIT_S = 40;
 const MAX_OUTPUT_BYTES = 5 * 1024 * 1024;
 /** How long a still-running prediction is remembered for polling. */
 const PENDING_TTL_S = 600;
+/**
+ * How long a single prediction may stay in flight before the route gives
+ * up on it.
+ *
+ * Shorter than PENDING_TTL_S on purpose. Without a deadline, a prediction
+ * that never finishes keeps answering `{pending: true}` until the Redis
+ * key expires — and because that key is also the concurrency dedupe, it
+ * blocks every retry for the whole ten minutes. Three minutes is many
+ * times DDColor's normal few seconds, so anything past it is stuck rather
+ * than slow. Retrying is safe: the conditional row write makes a second
+ * attempt idempotent, and a duplicated $0.003 is not a real cost.
+ */
+const PREDICTION_DEADLINE_MS = 180_000;
 
 const REPLICATE_MODEL = process.env.REPLICATE_COLORIZE_MODEL || "piddnad/ddcolor";
 
@@ -148,6 +161,10 @@ export async function POST(
   // Already done. No provider call, ever again — this is the whole
   // economics of the feature.
   if (photo.color_path) {
+    // Logged, because "the second request never reaches the provider" is
+    // the economics of this whole feature and an unlogged cache hit is
+    // indistinguishable from a request that never happened.
+    logger.info({ treeId, photoId, cached: true }, "colorize");
     return NextResponse.json({ ok: true, colorPath: photo.color_path });
   }
 
@@ -163,12 +180,15 @@ export async function POST(
   // polling, or a second person who pressed the same button. The key
   // doubles as the concurrency dedupe, which is why it is keyed by photo
   // rather than by user.
-  const pending = await recallJson<{ id: string }>(pendingKey(photoId));
+  const pending = await recallJson<{ id: string; startedAt?: number }>(
+    pendingKey(photoId)
+  );
   if (pending?.id) {
     return finishFromPrediction(db as unknown as SupabaseClient, {
       treeId,
       photo,
       predictionId: pending.id,
+      startedAt: pending.startedAt ?? 0,
       apiToken,
     });
   }
@@ -193,6 +213,7 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
   }
 
+  const startedAt = Date.now();
   try {
     // Prefer: wait — the model usually answers in a few seconds and a
     // synchronous reply means the UI can crossfade immediately, which is
@@ -229,6 +250,7 @@ export async function POST(
         treeId,
         photo,
         output: prediction.output,
+        startedAt,
       });
     }
     if (prediction.status === "failed" || prediction.status === "canceled") {
@@ -237,7 +259,11 @@ export async function POST(
     if (!prediction.id) {
       return NextResponse.json({ ok: false, error: "colorize_failed" }, { status: 502 });
     }
-    await rememberJson(pendingKey(photoId), { id: prediction.id }, PENDING_TTL_S);
+    await rememberJson(
+      pendingKey(photoId),
+      { id: prediction.id, startedAt: startedAt },
+      PENDING_TTL_S
+    );
     return NextResponse.json({ ok: true, pending: true });
   } catch (err) {
     logger.error({ err, treeId, photoId }, "colorize: provider call failed");
@@ -248,7 +274,14 @@ export async function POST(
 /** A poll: read the prediction we already paid for, and finish the job. */
 async function finishFromPrediction(
   db: SupabaseClient,
-  ctx: { treeId: string; photo: PhotoRow; predictionId: string; apiToken: string }
+  ctx: {
+    treeId: string;
+    photo: PhotoRow;
+    predictionId: string;
+    /** When the prediction was created, or 0 for one stored before this. */
+    startedAt: number;
+    apiToken: string;
+  }
 ): Promise<NextResponse> {
   try {
     const res = await fetch(
@@ -266,11 +299,36 @@ async function finishFromPrediction(
         treeId: ctx.treeId,
         photo: ctx.photo,
         output: prediction.output,
+        startedAt: ctx.startedAt,
       });
     }
     if (prediction.status === "failed" || prediction.status === "canceled") {
       await forget(pendingKey(ctx.photo.id));
       return NextResponse.json({ ok: false, error: "colorize_failed" }, { status: 502 });
+    }
+    // Still running, and past the point where "slow" stops being a
+    // plausible explanation. Drop the pending key as well as answering,
+    // because that key is the concurrency dedupe: leaving it in place
+    // would block every retry until it expired on its own.
+    if (ctx.startedAt > 0 && Date.now() - ctx.startedAt > PREDICTION_DEADLINE_MS) {
+      // Cancel it at the provider first. This is the exact moment we
+      // decide its output will never be used, and after the pending key
+      // is dropped nothing in this system holds its id — so a hung
+      // prediction would keep burning GPU seconds with no way left to
+      // stop it, and a retry would start a second one beside it.
+      await fetch(
+        `https://api.replicate.com/v1/predictions/${ctx.predictionId}/cancel`,
+        { method: "POST", headers: { Authorization: `Bearer ${ctx.apiToken}` } }
+      ).catch(() => {});
+      await forget(pendingKey(ctx.photo.id));
+      logger.warn(
+        { treeId: ctx.treeId, photoId: ctx.photo.id, ms: Date.now() - ctx.startedAt },
+        "colorize: prediction deadline passed"
+      );
+      return NextResponse.json(
+        { ok: false, error: "colorize_timeout" },
+        { status: 504 }
+      );
     }
     return NextResponse.json({ ok: true, pending: true });
   } catch (err) {
@@ -295,7 +353,7 @@ function firstOutputUrl(output: unknown): string | null {
  */
 async function storeOutput(
   db: SupabaseClient,
-  ctx: { treeId: string; photo: PhotoRow; output: unknown }
+  ctx: { treeId: string; photo: PhotoRow; output: unknown; startedAt: number }
 ): Promise<NextResponse> {
   const url = firstOutputUrl(ctx.output);
   if (!url) {
@@ -363,19 +421,39 @@ async function storeOutput(
   }
 
   if (!updated || updated.length === 0) {
-    // Somebody else won. Remove the object we just wrote — it is
-    // unreferenced, and an unreferenced object in a private bucket is
-    // billable bytes nothing can ever reach — and return theirs.
-    await db.storage.from("person-photos").remove([colorPath]);
+    // Somebody else won. Read their path BEFORE deciding what to delete,
+    // because the derivative's name is deterministic: two racing requests
+    // for the same photo that got the same output type computed the same
+    // colorPath and uploaded with upsert, so there is only ONE object and
+    // it is the one the winner's row now points at. Deleting "ours" here
+    // unconditionally would delete theirs, leaving a row that claims a
+    // colourisation exists over an object that no longer does — and
+    // because the row is non-null, nothing would ever regenerate it.
     const { data: winner } = await db
       .from("person_photos")
       .select("color_path")
       .eq("id", ctx.photo.id)
       .maybeSingle();
     const path = (winner as { color_path?: string } | null)?.color_path ?? null;
+    // Only when our upload really is a separate, unreferenced object —
+    // a different output type, or a row that vanished under us. Billable
+    // bytes nothing can reach.
+    if (path !== colorPath) {
+      await db.storage.from("person-photos").remove([colorPath]);
+    }
     return NextResponse.json({ ok: true, colorPath: path });
   }
 
-  logger.info({ treeId: ctx.treeId, bytes: bytes.byteLength, ext }, "colorize");
+  logger.info(
+    {
+      treeId: ctx.treeId,
+      photoId: ctx.photo.id,
+      cached: false,
+      ms: ctx.startedAt > 0 ? Date.now() - ctx.startedAt : null,
+      bytes: bytes.byteLength,
+      ext,
+    },
+    "colorize"
+  );
   return NextResponse.json({ ok: true, colorPath });
 }

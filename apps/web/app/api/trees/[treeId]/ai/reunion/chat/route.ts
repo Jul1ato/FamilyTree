@@ -293,6 +293,10 @@ export async function POST(
           // every load, so this stays a permanent URL rather than a
           // signed one that goes stale in the transcript.
           url: `/api/photos/${paths.colorPath ?? paths.storagePath}`,
+          // Which variant that turned out to be, said out loud rather
+          // than left for the client to guess. The badge it drives is a
+          // promise: inferred colour is imagination, not record.
+          colorized: !!paths.colorPath,
         },
       ];
     });

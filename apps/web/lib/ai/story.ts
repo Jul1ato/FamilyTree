@@ -131,6 +131,14 @@ function splitByStatus(
     if (p.alive === false && !p.isPlaceholder) deceased.push(p);
     else omitted += 1;
   }
+  // Sorted before it is cut, for the same reason selectProtagonist sorts
+  // its candidates: `ids` arrives in whatever order get_tree_payload_slim
+  // happened to aggregate the relations, and that json_agg has no ORDER
+  // BY. Unsorted, an unlucky ancestor with more than MAX_RELATIVES
+  // children keeps a different twelve of them from one turn to the next —
+  // the portrayal gains and loses relatives mid-conversation, and the
+  // cached prompt prefix is invalidated each time it happens.
+  deceased.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { deceased: deceased.slice(0, MAX_RELATIVES), omitted };
 }
 
@@ -149,6 +157,15 @@ export async function assembleDossier(
       .select("notes")
       .eq("id", subject.id)
       .maybeSingle(),
+    // ORDER BY is load-bearing, not tidiness. Postgres guarantees no row
+    // order without one, so an unordered LIMIT picks a different subset
+    // and a different sequence from run to run. For the weekly story that
+    // is merely untidy; for Weerzien the dossier is JSON.stringify'd into
+    // a system prompt that carries a `cache_control` marker, so a
+    // reshuffle between turns invalidates the cached prefix and every
+    // remaining turn of the conversation pays full price for a
+    // five-thousand-token prompt. `id` last, so the sort is total even
+    // when two events share a date.
     svc
       .from("life_events")
       .select(
@@ -156,12 +173,16 @@ export async function assembleDossier(
       )
       .eq("tree_id", treeId)
       .eq("person_id", subject.id)
+      .order("event_date", { ascending: true, nullsFirst: false })
+      .order("id", { ascending: true })
       .limit(MAX_EVENTS),
     svc
       .from("occupations")
       .select("title, period")
       .eq("tree_id", treeId)
       .eq("person_id", subject.id)
+      .order("title", { ascending: true })
+      .order("id", { ascending: true })
       .limit(MAX_RELATIVES),
   ]);
 

@@ -7,7 +7,7 @@ import { avatarPublicUrl } from "@/lib/tree/avatar-url";
 import { yearOf } from "@/lib/date";
 import type { TreePerson } from "@/lib/tree/types";
 import type { ReunionFace, ReunionVoice } from "@/lib/records/ai-settings";
-import { initialsOf } from "./LivingPortrait";
+import { initialsOf, usePortraitSource } from "./LivingPortrait";
 import { ReunionInterstitial } from "./ReunionInterstitial";
 import { ReunionScene } from "./ReunionScene";
 import { useReunionChat, reunionErrorText } from "./useReunionChat";
@@ -56,12 +56,18 @@ export function ReunionOverlay({
   person,
   voice,
   face,
+  onOpenRecords,
   onClose,
 }: {
   treeId: string;
   person: TreePerson;
   voice: ReunionVoice;
   face: ReunionFace;
+  /**
+   * Absent when records aren't reachable for this viewer — the thin
+   * state simply drops the hop rather than offering a dead button.
+   */
+  onOpenRecords?: (personId: string) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -79,6 +85,7 @@ export function ReunionOverlay({
   const stream = useAvatarStream({
     treeId,
     personId: person.id,
+    locale,
     enabled: face === "stream" && entered,
   });
 
@@ -129,6 +136,21 @@ export function ReunionOverlay({
   // ── Speak each new reply ────────────────────────────────────────────
 
   const lastSpokenRef = useRef<number | null>(null);
+
+  // The moving portrait just dropped. Whatever it was in the middle of
+  // saying was never said by anything: the stream refused it and the
+  // browser was never asked, because the routing decision was made before
+  // the refusal came back. Forgetting what was "already spoken" lets the
+  // effect below pick that reply up again and give it to the browser —
+  // otherwise the visitor watches a paragraph of their grandmother's
+  // words appear in complete silence, and only the NEXT one is voiced.
+  //
+  // Declared before the speaking effect so it runs first in the same
+  // commit.
+  useEffect(() => {
+    if (stream.failed) lastSpokenRef.current = null;
+  }, [stream.failed]);
+
   useEffect(() => {
     if (!entered) return;
     const last = chat.entries[chat.entries.length - 1];
@@ -137,8 +159,16 @@ export function ReunionOverlay({
     lastSpokenRef.current = last.id;
     // The moving portrait speaks for itself — literally. Driving both
     // would produce two voices half a second apart.
-    if (stream.live) stream.speak(last.text);
-    else speech.speak(last.text);
+    if (stream.live) {
+      stream.speak(last.text);
+    } else {
+      speech.speak(last.text);
+      // "Reconnect on next message": an idle close is reopened by the
+      // next thing that gets said. This reply is voiced locally — the
+      // negotiation takes a few seconds — and the one after it moves.
+      // A no-op after the hard stop or a failure, by design.
+      stream.resume();
+    }
   }, [entered, chat.entries, speech, stream]);
 
   // ── a11y shell ──────────────────────────────────────────────────────
@@ -227,13 +257,25 @@ export function ReunionOverlay({
 
   const firstPhoto = gallery[0] ?? null;
   const avatarSrc = person.avatarUrl ?? avatarPublicUrl(person.avatarPath);
-  const portraitSrc =
-    avatarSrc ?? (firstPhoto ? `/api/photos/${firstPhoto.storagePath}` : null);
+  const gallerySrc = firstPhoto ? `/api/photos/${firstPhoto.storagePath}` : null;
+  // The avatar is the face on the card and the obvious first choice — but
+  // it is often a 256px crop uploaded years ago, and this is a
+  // full-screen stage where a 1600px gallery photograph beats it every
+  // time. The hook loads the avatar, measures it, and swaps if it turns
+  // out to be small. Computing the source inline instead (which is what
+  // this did) meant the probe never ran and every small avatar was
+  // upscaled across the whole room.
+  const portraitSrc = usePortraitSource(avatarSrc, gallerySrc);
   // The bloom only makes sense over the black-and-white original it was
   // derived from — over an unrelated avatar it is just a different photo
-  // fading in on top of a face.
+  // fading in on top of a face. Keyed on which source actually won, not
+  // on whether an avatar merely exists: a small avatar that lost to the
+  // gallery photograph has the colourised variant of that photograph
+  // sitting right there, and the old test threw it away.
   const colorSrc =
-    !avatarSrc && firstPhoto?.colorPath ? `/api/photos/${firstPhoto.colorPath}` : null;
+    portraitSrc && portraitSrc === gallerySrc && firstPhoto?.colorPath
+      ? `/api/photos/${firstPhoto.colorPath}`
+      : null;
 
   const birthYear = yearOf(person.birth);
   const deathYear = yearOf(person.death);
@@ -281,7 +323,18 @@ export function ReunionOverlay({
           enterRef={enterRef}
         />
       ) : chat.thin ? (
-        <ThinState name={person.name} onClose={close} />
+        <ThinState
+          name={person.name}
+          onClose={close}
+          onFindRecords={
+            onOpenRecords
+              ? () => {
+                  close();
+                  onOpenRecords(person.id);
+                }
+              : undefined
+          }
+        />
       ) : (
         <ReunionScene
           name={person.name}
@@ -294,6 +347,17 @@ export function ReunionOverlay({
           speaking={speech.speaking || stream.speaking}
           onSend={chat.send}
           onRetry={chat.retry}
+          // Handed down into the portrait's own frame rather than mounted
+          // over the scene, so the moving face lands in exactly the crop
+          // the photograph occupied. Gated on the track as well as on
+          // `live`: StreamStage renders nothing without a MediaStream, and
+          // an empty element here would still fade the photograph out and
+          // leave a black rectangle where a face was.
+          faceLayer={
+            entered && stream.live && stream.mediaStream ? (
+              <StreamStage stream={stream} />
+            ) : null
+          }
           toolbar={
             <>
               {speech.available ? (
@@ -306,20 +370,25 @@ export function ReunionOverlay({
                   {speech.muted ? t("reunionUnmute") : t("reunionMute")}
                 </button>
               ) : null}
-              {stream.failed ? (
+              {/* One quiet line for the whole face layer, in the order a
+                  session actually moves through: waking, rested, gone.
+                  Never an alert — nothing here is the visitor's problem
+                  and nothing here interrupts what they came for. */}
+              {face === "stream" ? (
                 <span className="text-[11px] text-amber-100/30">
-                  {t("reunionStreamFailed")}
+                  {stream.failed
+                    ? t("reunionStreamFailed")
+                    : stream.ended
+                    ? t("reunionStreamEnded")
+                    : stream.connecting
+                    ? t("reunionStreamStarting")
+                    : null}
                 </span>
               ) : null}
             </>
           }
         />
       )}
-
-      {/* The moving portrait, when there is one. Mounted over the still
-          image rather than instead of it, so a mid-sentence failure is a
-          dissolve back to the photograph and nothing else changes. */}
-      {entered && stream.live ? <StreamStage stream={stream} /> : null}
     </div>,
     document.body
   );
@@ -332,7 +401,15 @@ export function ReunionOverlay({
  * one moment where "add notes and photos to this person" is something
  * somebody actually wants to do.
  */
-function ThinState({ name, onClose }: { name: string; onClose: () => void }) {
+function ThinState({
+  name,
+  onClose,
+  onFindRecords,
+}: {
+  name: string;
+  onClose: () => void;
+  onFindRecords?: () => void;
+}) {
   const t = useT();
   return (
     <div className="ft-reunion-enter relative flex w-full max-w-[30rem] flex-col items-center px-6">
@@ -363,13 +440,30 @@ function ThinState({ name, onClose }: { name: string; onClose: () => void }) {
         <p className="mt-8 text-[15px] leading-[1.75] text-amber-50/90">
           {t("reunionThin", { name })}
         </p>
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-8 rounded-full border border-amber-200/45 bg-amber-100/[0.12] px-7 py-2.5 text-[13px] font-medium tracking-[0.04em] text-amber-50 shadow-[0_0_45px_-16px_rgba(251,191,36,0.5)] transition-colors hover:bg-amber-100/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/60"
-        >
-          {t("reunionThinAddNotes")}
-        </button>
+        {/* Two ways out, both of them forward. The archive is thin
+            because nobody has written this life down yet, and the two
+            things that fix that are typing it in and going to look for
+            it — so the state offers exactly those, and never a bare
+            "close". The records hop is dropped rather than disabled
+            where the viewer cannot reach records at all. */}
+        <div className="mt-8 flex flex-col items-center gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full border border-amber-200/45 bg-amber-100/[0.12] px-7 py-2.5 text-[13px] font-medium tracking-[0.04em] text-amber-50 shadow-[0_0_45px_-16px_rgba(251,191,36,0.5)] transition-colors hover:bg-amber-100/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/60"
+          >
+            {t("reunionThinAddNotes")}
+          </button>
+          {onFindRecords ? (
+            <button
+              type="button"
+              onClick={onFindRecords}
+              className="rounded-full border border-amber-100/15 px-6 py-2 text-[12.5px] text-amber-100/55 transition-colors hover:border-amber-100/30 hover:text-amber-100/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40"
+            >
+              {t("reunionThinFindRecords")}
+            </button>
+          ) : null}
+        </div>
       </div>
     </div>
   );

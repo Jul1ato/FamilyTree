@@ -6,6 +6,7 @@ import {
   sanitizeReply,
 } from "../reunion";
 import {
+  assembleReunionDossier,
   buildReunionSystemPrompt,
   eraBucket,
   yearOf,
@@ -15,6 +16,7 @@ import { dossierIsThin } from "../story";
 import { chunkForSpeech, pickVoice } from "@/components/reunion/useSpeech";
 
 import type { TreePerson } from "@/lib/tree/types";
+import type { TreeIndexes } from "@/lib/tree/indexes";
 import type { AiChatTurn } from "@/lib/ai/proposals";
 
 // The parts of Weerzien that can be wrong for months without anyone
@@ -396,5 +398,145 @@ describe("pickVoice", () => {
 
   test("an empty voice list is null rather than a crash", () => {
     expect(pickVoice([], "nl", "M")).toBeNull();
+  });
+
+  // Xander is the standard nl-NL MALE voice and is usually first out of
+  // getVoices(), so having him in the female alternation gave every Dutch
+  // woman in the archive a man's voice on the very first match.
+  test("a woman is never given Xander", () => {
+    const picked = pickVoice(
+      [voice("Xander", "nl-NL"), voice("Ellen", "nl-BE")],
+      "nl",
+      "V"
+    );
+    expect(picked?.name).toBe("Ellen");
+  });
+
+  // Unanchored, /male/ matches inside "Female" and /man/ inside "Woman" —
+  // so the male branch used to pick a voice named for the other gender.
+  test("a man is never given a voice literally named for a woman", () => {
+    const picked = pickVoice(
+      [voice("Microsoft Female Desktop", "en-GB"), voice("Daniel", "en-GB")],
+      "en",
+      "M"
+    );
+    expect(picked?.name).toBe("Daniel");
+  });
+});
+
+// ── The dossier's caps ───────────────────────────────────────────────
+//
+// Both numbers here are prompt SIZE limits, and prompt size is the bill.
+// A regression in either is invisible — nothing breaks, nothing errors,
+// the conversation reads exactly the same — and shows up weeks later as
+// an Anthropic invoice. The sidecar assertion guards a different failure
+// with the same property: the route validates model-chosen photo ids
+// against photoPaths but reads captions from dossier.photos, so if the
+// two halves ever stop being built from one loop, photos silently vanish
+// or arrive with no caption.
+
+/** The two chain shapes assembleDossier uses, and nothing else. */
+function fakeDb(opts: { notes: string; photoRows: unknown[] }) {
+  const builder = (rows: unknown[]) => {
+    const chain: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "in", "order", "limit"]) {
+      chain[method] = () => chain;
+    }
+    chain.maybeSingle = async () => ({ data: { notes: opts.notes }, error: null });
+    // Awaited directly by the list queries.
+    chain.then = (
+      resolve: (v: { data: unknown[]; error: null }) => unknown
+    ) => resolve({ data: rows, error: null });
+    return chain;
+  };
+  return {
+    from: (table: string) => builder(table === "persons" ? [] : []),
+    rpc: async () => ({ data: opts.photoRows, error: null }),
+  } as unknown as Parameters<typeof assembleReunionDossier>[0];
+}
+
+function emptyIndexes(): TreeIndexes {
+  return {
+    personById: new Map(),
+    childrenOf: new Map(),
+    parentsOf: new Map(),
+    partnersOf: new Map(),
+    partnerMarriage: new Map(),
+  };
+}
+
+describe("assembleReunionDossier", () => {
+  const photoRow = (n: number) => ({
+    id: `0000000${n}`.slice(-8) + "-1111-1111-1111-111111111111",
+    storagePath: `tree/person/photo-${n}.jpg`,
+    colorPath: n === 0 ? "tree/person/photo-0.jpg.color.png" : null,
+    caption: `caption ${n}`,
+    dateTaken: null,
+  });
+
+  test("caps photos at twelve and keeps the sidecar in step with them", async () => {
+    const { dossier: d, photoPaths } = await assembleReunionDossier(
+      fakeDb({ notes: "", photoRows: Array.from({ length: 20 }, (_, i) => photoRow(i)) }),
+      "tree",
+      person({ id: "p" }),
+      emptyIndexes()
+    );
+    expect(d.photos).toHaveLength(12);
+    // Same ids, same order — this is the assertion the route's caption
+    // lookup and marker validation both depend on.
+    expect([...photoPaths.keys()]).toEqual(d.photos.map((p) => p.id));
+    expect(photoPaths.get(d.photos[0].id)?.colorPath).toBe(
+      "tree/person/photo-0.jpg.color.png"
+    );
+  });
+
+  test("drops rows with no id or no storage path rather than half-adding them", async () => {
+    const { dossier: d, photoPaths } = await assembleReunionDossier(
+      fakeDb({
+        notes: "",
+        photoRows: [
+          photoRow(1),
+          { id: null, storagePath: "tree/person/x.jpg" },
+          { ...photoRow(2), storagePath: undefined },
+        ],
+      }),
+      "tree",
+      person({ id: "p" }),
+      emptyIndexes()
+    );
+    expect(d.photos).toHaveLength(1);
+    expect(photoPaths.size).toBe(1);
+  });
+
+  test("truncates notes at eight thousand characters", async () => {
+    const { dossier: d } = await assembleReunionDossier(
+      fakeDb({ notes: "x".repeat(20_000), photoRows: [] }),
+      "tree",
+      person({ id: "p" }),
+      emptyIndexes()
+    );
+    expect(d.subject.notes).toHaveLength(8_000);
+  });
+
+  test("a life with no notes stays null rather than becoming an empty string", async () => {
+    const { dossier: d } = await assembleReunionDossier(
+      fakeDb({ notes: "", photoRows: [] }),
+      "tree",
+      person({ id: "p" }),
+      emptyIndexes()
+    );
+    expect(d.subject.notes).toBeNull();
+  });
+
+  test("derives the years and the age at death from the recorded dates", async () => {
+    const { dossier: d } = await assembleReunionDossier(
+      fakeDb({ notes: "", photoRows: [] }),
+      "tree",
+      person({ id: "p", birth: "12 mei 1873", death: "3 maart 1941" }),
+      emptyIndexes()
+    );
+    expect(d.birthYear).toBe(1873);
+    expect(d.deathYear).toBe(1941);
+    expect(d.ageAtDeath).toBe(68);
   });
 });

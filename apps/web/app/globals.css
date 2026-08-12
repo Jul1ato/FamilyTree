@@ -206,4 +206,13 @@
   .ft-reunion-bloom {
     opacity: 1 !important;
   }
+  /* And the speaking glow gets its own value for the same reason with the
+   * opposite failure: its opacity comes ONLY from the keyframes (0.30 →
+   * 0.55), so killing the animation leaves it at the element default of
+   * 1 — roughly twice its animated peak, a warm wash over the whole face
+   * that is brighter for someone who asked for less. Pinned near the
+   * middle of the range it would otherwise have breathed through. */
+  .ft-reunion-speaking {
+    opacity: 0.42 !important;
+  }
 }

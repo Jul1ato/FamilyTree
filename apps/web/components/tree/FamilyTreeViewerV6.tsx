@@ -4144,6 +4144,10 @@ export function FamilyTreeViewerV6({
           person={reunionPerson}
           voice={treeAi.reunionVoice}
           face={treeAi.reunionFace}
+          // Only for the thin state's "find records" hop, and only where
+          // records are already reachable — the same canEdit && !share
+          // gate the drawer's own records button uses.
+          onOpenRecords={canEdit ? openRecordsForPerson : undefined}
           onClose={closeReunion}
         />
       ) : null}

@@ -35,6 +35,7 @@ export function ReunionScene({
   speaking,
   onSend,
   onRetry,
+  faceLayer,
   toolbar,
 }: {
   name: string;
@@ -48,6 +49,17 @@ export function ReunionScene({
   speaking: boolean;
   onSend: (text: string) => void;
   onRetry: () => void;
+  /**
+   * The moving face, when a layer above the photograph is live.
+   *
+   * Passed through to LivingPortrait's frame rather than mounted beside
+   * it: inside, it inherits the same crop, drift, grain and vignette and
+   * the still image fades out underneath it, which is what makes the
+   * upgrade a dissolve and the failure back down invisible. Mounted as a
+   * sibling it would simply be a video laid over the whole scene,
+   * conversation included.
+   */
+  faceLayer?: React.ReactNode;
   /** Voice/face controls, injected so the scene stays layer-agnostic. */
   toolbar?: React.ReactNode;
 }) {
@@ -74,6 +86,12 @@ export function ReunionScene({
     return null;
   })();
 
+  // The greeting has landed. Two things hang off this single fact: the
+  // colour bloom is released (it is timed to the reply, not to a
+  // stopwatch), and the badge that admits the colour was inferred appears
+  // with it.
+  const hasSpoken = entries.some((e) => e.role === "assistant");
+
   function submit() {
     const text = draft.trim();
     if (!text || busy) return;
@@ -91,7 +109,22 @@ export function ReunionScene({
             colorSrc={colorSrc}
             alt={name}
             speaking={speaking}
-          />
+            bloom={hasSpoken}
+          >
+            {faceLayer}
+          </LivingPortrait>
+
+          {/* Inferred colour is imagination, not record — so it says so,
+              here as well as in the gallery. Quiet enough not to compete
+              with the face, present enough that nobody discovers later
+              that the colour of their great-grandmother's coat was a
+              guess. Suppressed while the moving portrait is up: that
+              layer is not the colourised still. */}
+          {colorSrc && hasSpoken && !faceLayer ? (
+            <span className="pointer-events-none absolute bottom-4 right-5 z-10 rounded-sm bg-black/35 px-2 py-0.5 text-[9.5px] uppercase tracking-[0.12em] text-amber-100/45">
+              {t("photoAiColorBadge")}
+            </span>
+          ) : null}
 
           {latestPhoto ? (
             <PhotoDrift
