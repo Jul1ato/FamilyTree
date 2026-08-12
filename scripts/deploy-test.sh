@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+#
+# Put the current commit on test.stamboom.xyz.
+#
+# This is the only way code should reach anywhere. Production is never
+# deployed to directly — it is reached by scripts/promote-prod.sh, which
+# refuses to run unless the commit it is promoting is the one this script
+# last put on test.
+#
+# The working tree must be clean. That is not fussiness: the deployment
+# records the commit SHA, promote-prod.sh compares against it, and a dirty
+# tree means the SHA describes something other than what was actually
+# built and tested.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+ROOT="$PWD"
+TEST_DOMAIN="test.stamboom.xyz"
+
+bold() { printf '\033[1m%s\033[0m\n' "$*"; }
+fail() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
+
+# ── 1. The tree must describe what we are about to build ────────────────
+
+if [ -n "$(git status --porcelain)" ]; then
+  git status --short
+  fail "Working tree is not clean. Commit or stash first — the deployment is
+tagged with HEAD, and promote-prod.sh trusts that tag."
+fi
+
+SHA="$(git rev-parse HEAD)"
+SHORT="$(git rev-parse --short HEAD)"
+SUBJECT="$(git log -1 --pretty=%s)"
+
+bold "→ Deploying ${SHORT} to ${TEST_DOMAIN}"
+echo "  ${SUBJECT}"
+echo
+
+# ── 2. Gates that are cheaper here than on the far side of a deploy ─────
+
+cd "$ROOT/apps/web"
+bold "→ Typecheck"
+npx tsc --noEmit
+bold "→ Lint"
+npx eslint components lib app
+bold "→ Tests"
+npx vitest run --reporter=dot
+cd "$ROOT"
+echo
+
+# ── 3. Build and publish ────────────────────────────────────────────────
+#
+# A preview deployment, which means it is built with the PREVIEW
+# environment — its own NEXT_PUBLIC_SITE_URL, and (once the staging
+# database exists) its own Supabase project. Production env vars are never
+# read here, which is exactly why this is safe to break.
+
+bold "→ Building"
+URL="$(npx vercel deploy --yes | tail -1 | tr -d '[:space:]')"
+[ -n "$URL" ] || fail "vercel deploy returned no URL"
+
+bold "→ Aliasing to ${TEST_DOMAIN}"
+npx vercel alias set "$URL" "$TEST_DOMAIN" >/dev/null
+
+echo
+bold "✓ https://${TEST_DOMAIN} is now running ${SHORT}"
+echo "  build:   ${URL}"
+echo "  commit:  ${SHA}"
+echo
+echo "Try it. When you are confident, promote the SAME commit:"
+echo "  ./scripts/promote-prod.sh"

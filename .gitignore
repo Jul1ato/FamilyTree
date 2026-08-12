@@ -41,3 +41,8 @@ coverage/
 apps/web/lib/tree/pedigree-v3/__tests__/fixtures/julian-payload.json
 # Vercel CLI link metadata (project/org ids)
 .vercel
+
+# Supabase CLI scratch state: version stamps and the linked-project ref,
+# rewritten on every CLI invocation. Tracking it made "is the working tree
+# clean" permanently false, which is the one check a deploy gate rests on.
+supabase/.temp/
