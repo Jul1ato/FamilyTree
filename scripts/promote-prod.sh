@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Send the commit you tested on test.stamboom.xyz to app.stamboom.xyz —
+# Send the commit you tested on staging to app.stamboom.xyz —
 # where the family is.
 #
 # WHY THIS REBUILDS RATHER THAN PROMOTING THE ARTIFACT
@@ -14,7 +14,7 @@
 #
 # So the unit that gets promoted is the COMMIT, not the bundle. This
 # script refuses to run unless the commit currently serving
-# test.stamboom.xyz is exactly HEAD, then rebuilds it against production
+# staging is exactly HEAD, then rebuilds it against production
 # configuration. `vercel promote` still has a job here: rolling
 # production BACK to a previous production build, which is safe precisely
 # because that build was already compiled with production config.
@@ -22,7 +22,10 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-TEST_DOMAIN="test.stamboom.xyz"
+# The name promote-prod.sh reads the tested commit from. Must match the
+# FIRST entry of TEST_DOMAINS in deploy-test.sh — that is the one
+# guaranteed to have been aliased, because it needs no external DNS.
+TEST_DOMAIN="familytree-test.vercel.app"
 PROD_DOMAIN="app.stamboom.xyz"
 TEAM="team_rp035OvokIFb0NNHEv4cImfB"
 AUTH_JSON="$HOME/Library/Application Support/com.vercel.cli/auth.json"
@@ -49,7 +52,7 @@ SHORT="$(git rev-parse --short HEAD)"
 
 # ── 2. …and it must be the thing you actually tried ─────────────────────
 #
-# Asks Vercel which deployment test.stamboom.xyz currently serves, and
+# Asks Vercel which deployment staging currently serves, and
 # which commit that deployment was built from. This is the whole gate.
 
 bold "→ Checking what is on ${TEST_DOMAIN}"
