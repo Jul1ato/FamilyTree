@@ -18,18 +18,25 @@ import type { AvatarStream } from "./useAvatarStream";
 
 export function StreamStage({ stream }: { stream: AvatarStream }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const fail = stream.fail;
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
     el.srcObject = stream.mediaStream;
-    // A rejected play() is not an error worth showing: the portrait
-    // underneath is still there and the browser voice still speaks.
-    void el.play().catch(() => {});
+    // A rejected play() is not an error worth SHOWING — but it is very
+    // much one worth acting on. Safari's "Stop Media with Sound", or any
+    // browser that no longer counts the "Step in" click as a fresh
+    // gesture, rejects here; the track keeps arriving and nothing throws,
+    // so `live` would stay true and every reply would be sent to a video
+    // nobody is playing. That is the one failure that ends in silence
+    // rather than in a still portrait, so it is reported and the layer is
+    // dropped like any other.
+    void el.play().catch(() => fail());
     return () => {
       el.srcObject = null;
     };
-  }, [stream.mediaStream]);
+  }, [stream.mediaStream, fail]);
 
   if (!stream.mediaStream) return null;
 

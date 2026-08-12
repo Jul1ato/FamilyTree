@@ -1569,7 +1569,10 @@ const en = {
   // Voice (Phase B)
   reunionMute: "Silence the voice",
   reunionUnmute: "Let them speak",
-  reunionVoiceUnavailable: "Using the browser's own voice.",
+  // No key for the premium-voice downgrade, deliberately: it is specified
+  // as SILENT. A visitor cannot act on an ElevenLabs outage, and the
+  // difference between two synthetic voices is not worth a line of text
+  // in the middle of a conversation with a grandmother.
   // Streaming face (Phase C)
   reunionStreamStarting: "Waking the portrait…",
   reunionStreamEnded: "The portrait rests now.",
@@ -1581,6 +1584,7 @@ const en = {
   photoColorize: "Colourise",
   photoColorizing: "Colourising…",
   photoColorizeFailed: "Could not colourise that photo. Try again later.",
+  photoColorizeTimeout: "Colourising is taking unusually long. Nothing was changed — try again.",
   photoColorizeDisabled: "Colourising is switched off for this tree.",
   // Weerzien settings — the admin section of the mode popup
   recReunionGroup: "Weerzien",
@@ -3132,7 +3136,6 @@ const nl: TranslationDict = {
   // Stem (fase B)
   reunionMute: "Stem uitzetten",
   reunionUnmute: "Laat ze spreken",
-  reunionVoiceUnavailable: "De eigen stem van de browser wordt gebruikt.",
   // Bewegend portret (fase C)
   reunionStreamStarting: "Het portret wordt gewekt…",
   reunionStreamEnded: "Het portret rust nu.",
@@ -3144,6 +3147,8 @@ const nl: TranslationDict = {
   photoColorize: "Inkleuren",
   photoColorizing: "Bezig met inkleuren…",
   photoColorizeFailed: "Deze foto kon niet worden ingekleurd. Probeer het later opnieuw.",
+  photoColorizeTimeout:
+    "Het inkleuren duurt ongewoon lang. Er is niets gewijzigd — probeer het opnieuw.",
   photoColorizeDisabled: "Inkleuren staat uit voor deze stamboom.",
   // Weerzien-instellingen — het beheerdersdeel van het moduspopup
   recReunionGroup: "Weerzien",

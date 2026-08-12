@@ -40,16 +40,37 @@ export interface ReunionPhotoRef {
   dateTaken: string | null;
   /** Already a /api/photos/... path — never a signed storage URL. */
   url: string;
+  /**
+   * True when `url` points at the colourised derivative rather than the
+   * photograph as it was taken.
+   *
+   * Carried on the wire rather than inferred, because the badge that
+   * depends on it is a promise: inferred colour is imagination, not
+   * record, and every view of it says so. The scene is the one place a
+   * family sees a colourised photograph without having asked for it, so
+   * it is the last place the badge may be missing.
+   */
+  colorized: boolean;
 }
 
+/**
+ * One turn's wire shape, both branches.
+ *
+ * Shared rather than redeclared on each side: the client's error map and
+ * the route's error codes have to agree, and two structurally-similar
+ * interfaces in two files is exactly how they stop agreeing without
+ * anything failing to compile.
+ */
 export interface ReunionChatResponse {
-  ok: true;
+  ok: boolean;
   /** Set when there isn't enough recorded to portray this person at all. */
   thin?: boolean;
   /** Set when the model declined. The client shows its own neutral line. */
   refusal?: boolean;
   text?: string;
   photos?: ReunionPhotoRef[];
+  /** Only on `ok: false` — one of the route's documented codes. */
+  error?: string;
 }
 
 /** How many photos one reply may bring with it. */

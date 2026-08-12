@@ -72,17 +72,27 @@ export async function spendGuardAvailable(): Promise<boolean> {
 // ── Budgets ──────────────────────────────────────────────────────────
 
 /**
- * Spend `units` against a rolling 24-hour budget held under `key`.
+ * Spend `units` against a 24-hour budget held under `key`.
  *
  * A plain INCRBY, not a sliding window: this is an accountant's counter,
  * and the honest failure mode of a fixed daily bucket (a family that
  * starts at 23:55 gets two budgets) is one we can live with, where a
  * fail-open sliding window's honest failure mode is an unbounded bill.
  *
- * The EXPIRE is issued unconditionally alongside the INCRBY rather than
- * only on first write. Setting it once and trusting that is how a key
- * ends up immortal after a crash between the two commands — and an
- * immortal budget key means the feature is permanently exhausted.
+ * Two properties this has to get exactly right, and both were wrong when
+ * the EXPIRE was simply issued after every INCRBY:
+ *
+ *  1. THE DAY MUST ACTUALLY END. Re-issuing the TTL on every call slides
+ *     the window forward, so a tree that reaches its ceiling and keeps
+ *     trying pushes the reset another 24 hours out with each attempt —
+ *     the budget stops being daily and becomes permanent. The TTL is set
+ *     when this call created the key, and otherwise only repaired if it
+ *     is missing (a crash between the two commands would otherwise leave
+ *     an immortal key, which is the same bug from the other direction).
+ *  2. A REFUSAL MUST COST NOTHING. The increment happens before the
+ *     ceiling is known, so a rejected request has to hand its units back
+ *     — otherwise failed attempts accumulate against a counter that is
+ *     already over, and the tree can never come back under it.
  *
  * @returns false when the budget is spent, or when Redis failed.
  */
@@ -93,14 +103,40 @@ export async function spendDailyBudget(
 ): Promise<boolean> {
   const redis = getRedis();
   if (!redis) return false;
+  let total: number;
   try {
-    const total = await withTimeout(redis.incrby(key, units), PROBE_TIMEOUT_MS);
-    await withTimeout(redis.expire(key, 86_400), PROBE_TIMEOUT_MS);
-    return total <= ceiling;
+    total = await withTimeout(redis.incrby(key, units), PROBE_TIMEOUT_MS);
   } catch (err) {
+    // The increment itself failed, so nothing was charged and there is
+    // nothing to give back. Refuse, and let the caller degrade.
     logger.warn({ err, key }, "spend-guard: budget write failed; refusing spend");
     return false;
   }
+
+  // TTL housekeeping is bookkeeping, not the spend decision, and gets its
+  // own try/catch for exactly that reason: sharing one with the INCRBY
+  // meant a three-second Redis blip on the TTL call jumped past the
+  // refund below, so units already charged were kept AND the caller was
+  // told the budget was spent. A handful of those and a tree has lost its
+  // whole day to a network hiccup.
+  try {
+    if (total <= units) {
+      // This call created the key: start the day.
+      await withTimeout(redis.expire(key, 86_400), PROBE_TIMEOUT_MS);
+    } else {
+      // -1 (no expiry) or -2 (gone) both mean the day never started.
+      const ttl = await withTimeout(redis.ttl(key), PROBE_TIMEOUT_MS);
+      if (ttl < 0) await withTimeout(redis.expire(key, 86_400), PROBE_TIMEOUT_MS);
+    }
+  } catch (err) {
+    logger.warn({ err, key }, "spend-guard: budget TTL housekeeping failed");
+  }
+
+  if (total > ceiling) {
+    await refundDailyBudget(key, units);
+    return false;
+  }
+  return true;
 }
 
 /**

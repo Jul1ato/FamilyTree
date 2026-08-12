@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "@/lib/i18n/context";
 import type { TranslationFn, TranslationKey } from "@/lib/i18n/translations";
-import type { ReunionPhotoRef } from "@/lib/ai/reunion";
+import type { ReunionChatResponse, ReunionPhotoRef } from "@/lib/ai/reunion";
 import type { AiChatTurn } from "@/lib/ai/proposals";
 
 // One conversation with one ancestor.
@@ -33,6 +33,10 @@ const ERROR_KEYS: Record<string, TranslationKey> = {
   disabled: "reunionDisabled",
   not_eligible: "reunionNotEligible",
   not_found: "reunionNotFound",
+  // The route answers 400 bad_person for a personId it cannot even parse.
+  // Our own client never sends one, but the map has to be total or an
+  // unmapped code silently becomes the generic "something went wrong".
+  bad_person: "reunionNotFound",
   unauthorized: "reunionSignedOut",
   forbidden: "reunionSignedOut",
   not_configured: "reunionNotConfigured",
@@ -42,15 +46,6 @@ export function reunionErrorText(code: string | null, t: TranslationFn): string 
   if (!code) return t("reunionFailed");
   const key = ERROR_KEYS[code];
   return key ? t(key) : t("reunionFailed");
-}
-
-interface Reply {
-  ok?: boolean;
-  thin?: boolean;
-  refusal?: boolean;
-  text?: string;
-  photos?: ReunionPhotoRef[];
-  error?: string;
 }
 
 let nextId = 1;
@@ -79,15 +74,15 @@ export function useReunionChat(treeId: string, personId: string) {
   }, [entries]);
 
   const post = useCallback(
-    async (body: Record<string, unknown>): Promise<Reply | null> => {
+    async (body: Record<string, unknown>): Promise<ReunionChatResponse | null> => {
       const res = await fetch(`/api/trees/${treeId}/ai/reunion/chat`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ personId, locale, ...body }),
       });
-      let data: Reply | null = null;
+      let data: ReunionChatResponse | null = null;
       try {
-        data = (await res.json()) as Reply;
+        data = (await res.json()) as ReunionChatResponse;
       } catch {
         data = null;
       }
@@ -101,7 +96,14 @@ export function useReunionChat(treeId: string, personId: string) {
     [treeId, personId, locale]
   );
 
-  const absorb = useCallback((data: Reply) => {
+  /** Everything a new turn must forget before it starts. */
+  const clearLastTurn = useCallback(() => {
+    setFailed(false);
+    setRefused(false);
+    setErrorCode(null);
+  }, []);
+
+  const absorb = useCallback((data: ReunionChatResponse) => {
     if (data.thin) {
       setThin(true);
       return;
@@ -127,21 +129,17 @@ export function useReunionChat(treeId: string, personId: string) {
     if (greetedRef.current) return;
     greetedRef.current = true;
     setBusy(true);
-    setFailed(false);
-    setRefused(false);
-    setErrorCode(null);
+    clearLastTurn();
     const data = await post({ intent: "greeting" });
     if (data) absorb(data);
     setBusy(false);
-  }, [post, absorb]);
+  }, [post, absorb, clearLastTurn]);
 
   const send = useCallback(
     async (raw: string) => {
       const text = raw.trim();
       if (!text || busy) return;
-      setFailed(false);
-      setRefused(false);
-      setErrorCode(null);
+      clearLastTurn();
       // The history sent to the server is what was on screen BEFORE this
       // message — the route appends the new one itself, so including it
       // here would send it twice.
@@ -158,7 +156,7 @@ export function useReunionChat(treeId: string, personId: string) {
       if (data) absorb(data);
       setBusy(false);
     },
-    [busy, post, absorb]
+    [busy, post, absorb, clearLastTurn]
   );
 
   /** Re-send the last thing the visitor said, transcript intact. */
@@ -169,8 +167,11 @@ export function useReunionChat(treeId: string, personId: string) {
       await greet();
       return;
     }
-    setFailed(false);
-    setErrorCode(null);
+    // `refused` too, not just `failed`: the retry button is rendered by
+    // the same errorText that a refusal drives, so leaving it set meant
+    // the neutral decline line stayed on screen underneath the reply the
+    // retry had just succeeded in fetching.
+    clearLastTurn();
     const history: AiChatTurn[] = entriesRef.current
       .slice(0, entriesRef.current.lastIndexOf(lastUser))
       .map((e) => ({ role: e.role, text: e.text }));
@@ -178,7 +179,7 @@ export function useReunionChat(treeId: string, personId: string) {
     const data = await post({ message: lastUser.text, history });
     if (data) absorb(data);
     setBusy(false);
-  }, [post, absorb, greet]);
+  }, [post, absorb, greet, clearLastTurn]);
 
   return { entries, busy, thin, failed, refused, errorCode, greet, send, retry };
 }

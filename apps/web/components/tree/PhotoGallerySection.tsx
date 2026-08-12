@@ -56,15 +56,78 @@ function photoUrl(storagePath: string): string {
 }
 
 /**
- * Which of a photo's two files to show.
+ * The two variants of one photograph, stacked, with the colour one fading
+ * over the original.
  *
- * There is exactly one tile per photo, always — the colourisation is a
+ * There is exactly one TILE per photo, always — the colourisation is a
  * column on the row, not a row of its own, precisely so a gallery does
  * not silently double in length the day somebody turns the feature on.
- * This chooses which variant that one tile renders.
+ * This is what that one tile renders.
+ *
+ * `transition-opacity` on a single <img> whose `src` is swapped does
+ * nothing at all — the browser has no old frame to interpolate from, so
+ * the change lands as a hard pop the instant the new file decodes. The
+ * reveal IS the product moment here, so both files are mounted and only
+ * the top layer's opacity moves. It also means the colour variant is
+ * already decoded by the time somebody presses the toggle, so the fade
+ * starts immediately instead of after a network round trip.
+ *
+ * Falls back to a single image when there is no derivative, which is the
+ * overwhelmingly common case and must not pay for any of this.
  */
-function variantUrl(p: DrawerPhoto, showColor: boolean): string {
-  return photoUrl(showColor && p.colorPath ? p.colorPath : p.storagePath);
+function PhotoVariants({
+  photo,
+  showColor,
+  alt,
+  className,
+  loading,
+  onError,
+}: {
+  photo: DrawerPhoto;
+  showColor: boolean;
+  alt: string;
+  className: string;
+  loading?: "lazy" | "eager";
+  onError?: () => void;
+}) {
+  /* eslint-disable @next/next/no-img-element */
+  if (!photo.colorPath) {
+    return (
+      <img
+        src={photoUrl(photo.storagePath)}
+        alt={alt}
+        loading={loading}
+        className={className}
+        onError={onError}
+      />
+    );
+  }
+  return (
+    <>
+      <img
+        src={photoUrl(photo.storagePath)}
+        alt={alt}
+        loading={loading}
+        className={className}
+        onError={onError}
+      />
+      {/* No onError on this one, deliberately. It is mounted whether or
+          not the toggle is on, so wiring it to the tile's broken-image
+          state would mean a missing derivative object blanks the
+          photograph that IS there. A colourisation that cannot load is
+          worth nothing; the original is worth everything. */}
+      <img
+        src={photoUrl(photo.colorPath)}
+        alt=""
+        aria-hidden="true"
+        loading={loading}
+        className={`${className} absolute inset-0 transition-opacity duration-500 ${
+          showColor ? "opacity-100" : "opacity-0"
+        }`}
+      />
+    </>
+  );
+  /* eslint-enable @next/next/no-img-element */
 }
 
 /** Inferred colour is imagination, not record. It is labelled everywhere. */
@@ -205,6 +268,12 @@ export function PhotoGallerySection({
               setActionError(
                 body?.error === "colorize_disabled"
                   ? t("photoColorizeDisabled")
+                  : // A deadline is not a failure: the prediction was
+                    // dropped, nothing was written, and pressing again is
+                    // the right next move. Saying "something went wrong"
+                    // for it invites people to stop trying.
+                  body?.error === "colorize_timeout"
+                  ? t("photoColorizeTimeout")
                   : t("photoColorizeFailed")
               );
             }
@@ -642,22 +711,22 @@ function PhotoTile({
         disabled={confirming}
         title={p.caption ?? t("photoOpen")}
         aria-label={p.caption ?? t("photoOpen")}
-        className="block aspect-square w-full overflow-hidden rounded-md border border-neutral-200 bg-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-300"
+        className="relative block aspect-square w-full overflow-hidden rounded-md border border-neutral-200 bg-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-300"
       >
         {broken ? (
           <span className="flex h-full w-full items-center justify-center text-lg text-neutral-300">
             ?
           </span>
         ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={variantUrl(p, showColor)}
+          // A slow crossfade rather than a swap: the reveal IS the
+          // product moment, and at thumbnail size it is the only place
+          // the change is legible at all.
+          <PhotoVariants
+            photo={p}
+            showColor={showColor}
             alt={p.caption ?? ""}
             loading="lazy"
-            // A slow crossfade rather than a swap: the reveal IS the
-            // product moment, and at thumbnail size it is the only place
-            // the change is legible at all.
-            className="h-full w-full object-cover transition-opacity duration-500"
+            className="h-full w-full object-cover"
             onError={onBroken}
           />
         )}
@@ -961,15 +1030,20 @@ function Lightbox({
         ×
       </button>
 
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={variantUrl(p, showColor)}
-        alt={p.caption ?? ""}
-        // The backdrop closes on click; the image itself must not, or
-        // every attempt to look closely dismisses what you're looking at.
-        onClick={(e) => e.stopPropagation()}
-        className="max-h-[80vh] max-w-full rounded object-contain transition-opacity duration-500"
-      />
+      {/* The wrapper shrinks to the rendered box of the original, which
+          is what lets the colour layer sit exactly on top of it — the two
+          files have identical dimensions, so inset-0 + object-contain
+          lines them up to the pixel at any viewport size.
+          The backdrop closes on click; the image itself must not, or
+          every attempt to look closely dismisses what you're looking at. */}
+      <div className="relative" onClick={(e) => e.stopPropagation()}>
+        <PhotoVariants
+          photo={p}
+          showColor={showColor}
+          alt={p.caption ?? ""}
+          className="block max-h-[80vh] max-w-full rounded object-contain"
+        />
+      </div>
 
       {p.colorPath ? (
         <button

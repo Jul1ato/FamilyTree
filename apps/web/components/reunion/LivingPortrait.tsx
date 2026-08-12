@@ -39,6 +39,7 @@ export function LivingPortrait({
   colorSrc,
   alt,
   speaking = false,
+  bloom = false,
   children,
 }: {
   src: string | null;
@@ -47,6 +48,17 @@ export function LivingPortrait({
   alt: string;
   /** Bound to the speech engine — lights the portrait while a reply plays. */
   speaking?: boolean;
+  /**
+   * Release the colour bloom.
+   *
+   * Held by the caller rather than started on mount, because the bloom is
+   * timed to a thing that happens on the network: the greeting landing.
+   * A fixed CSS delay looks right on a fast reply and finishes into an
+   * empty room on a slow one — the portrait comes back to life several
+   * seconds before anyone speaks, which is precisely the beat the whole
+   * entrance exists to hit.
+   */
+  bloom?: boolean;
   /** Rendered inside the frame: the moving portrait or the 3D head. */
   children?: React.ReactNode;
 }) {
@@ -121,18 +133,37 @@ export function LivingPortrait({
                   ].join(" ")}
                 />
                 {/* The bloom. The colourised layer sits on top and fades
-                    in during the entrance — the literal image of coming
-                    back to life. Under reduced motion it is simply
-                    already there (globals.css). */}
-                {colorSrc && !hasLiveFace ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={colorSrc}
-                    alt=""
+                    in as the greeting arrives — the literal image of
+                    coming back to life. Mounted only once the caller
+                    releases it, so the fade begins on the reply rather
+                    than on a stopwatch. Under reduced motion it is simply
+                    already there (globals.css).
+
+                    The wrapper is what hides it while a moving face is
+                    up, rather than unmounting the image: an animation
+                    plays from the start every time its element mounts, so
+                    unmounting here meant that every stream drop — a
+                    provider failure, the five-minute stop, an idle close —
+                    replayed the whole resurrection beat over the face,
+                    mid-conversation. Opacity on the wrapper and not on the
+                    image itself, because the image's own opacity belongs
+                    to the animation and its `both` fill would win. */}
+                {colorSrc && bloom ? (
+                  <div
                     aria-hidden="true"
-                    draggable={false}
-                    className="ft-reunion-bloom absolute inset-0 h-full w-full select-none object-contain"
-                  />
+                    className={[
+                      "absolute inset-0 transition-opacity duration-700",
+                      hasLiveFace ? "opacity-0" : "opacity-100",
+                    ].join(" ")}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={colorSrc}
+                      alt=""
+                      draggable={false}
+                      className="ft-reunion-bloom absolute inset-0 h-full w-full select-none object-contain"
+                    />
+                  </div>
                 ) : null}
               </>
             ) : (
@@ -271,10 +302,20 @@ export function usePortraitSource(
     probe.onload = () => {
       if (!cancelled && probe.naturalWidth < 800) setSource(galleryUrl);
     };
+    // An avatar_path can outlive the object it names — a storage file
+    // deleted out from under the row, or a 403. Without this the probe
+    // simply never resolves, the source stays pinned to a URL that will
+    // render a broken-image box across the whole stage, and the gallery
+    // photograph AND its colourisation are both thrown away for a file
+    // that does not exist.
+    probe.onerror = () => {
+      if (!cancelled) setSource(galleryUrl);
+    };
     probe.src = avatarUrl;
     return () => {
       cancelled = true;
       probe.onload = null;
+      probe.onerror = null;
     };
   }, [avatarUrl, galleryUrl]);
 

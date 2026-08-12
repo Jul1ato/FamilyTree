@@ -9,6 +9,7 @@ import { fetchTreeAiSettings } from "@/lib/records/ai-settings";
 import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { reunionEligible } from "@/lib/ai/reunion";
+import { voiceIdFor } from "@/lib/ai/reunion-server";
 import {
   acquireLock,
   forget,
@@ -80,6 +81,22 @@ interface Binding {
   personId: string;
   didStreamId: string;
   didSessionId: string;
+  /**
+   * Recorded at create time so `speak` can pick the SAME voice Layer 1
+   * would have picked. Both are resolved from the person and the reply
+   * language, and neither is available on a later action — a `speak`
+   * call carries only a session key and a sentence — so they are stored
+   * with the binding rather than re-derived from nothing.
+   */
+  locale: "nl" | "en";
+  gender: string;
+  /**
+   * Epoch ms at create. The whole five minutes are charged up front (an
+   * unbounded last session of the day is exactly what the budget exists
+   * to prevent), and this is what lets a clean close hand back the part
+   * that was never used.
+   */
+  createdAt: number;
 }
 
 const bindingKey = (sessionKey: string) => `reunion-stream:${sessionKey}`;
@@ -95,6 +112,7 @@ interface Body {
   sdpMid?: unknown;
   sdpMLineIndex?: unknown;
   text?: unknown;
+  locale?: unknown;
 }
 
 async function didFetch(
@@ -216,7 +234,11 @@ export async function POST(
       return relay(
         `/talks/streams/${binding.didStreamId}`,
         {
-          script: { type: "text", input: text, provider: didVoiceProvider(settings.reunionVoice) },
+          script: {
+            type: "text",
+            input: text,
+            provider: didVoiceProvider(settings.reunionVoice, binding),
+          },
           session_id: binding.didSessionId,
         },
         treeId
@@ -230,8 +252,29 @@ export async function POST(
         // The TTL closes it at the provider anyway. A failed delete
         // costs the tail of one session, not an open-ended stream.
       });
-      await Promise.all([forget(bindingKey(sessionKey)), releaseLock(lockKey(user.id))]);
-      logger.info({ treeId }, "reunion stream stop");
+      // Hand back the minutes that were charged and never used.
+      //
+      // Without this the budget measures SESSIONS, not minutes, and the
+      // client reopens a stream after ninety seconds of silence — so a
+      // thoughtful conversation with six pauses in it would spend a
+      // tree's entire thirty-minute day on about ten minutes of actual
+      // streaming. Whole minutes only, always rounding the charge UP, and
+      // only on a clean close: a tab that simply dies keeps the full five,
+      // which is the conservative direction and the one we want.
+      const ranMs = binding.createdAt > 0 ? Date.now() - binding.createdAt : 0;
+      const usedMinutes = Math.min(
+        MINUTES_PER_SESSION,
+        Math.max(1, Math.ceil(ranMs / 60_000))
+      );
+      const unused = MINUTES_PER_SESSION - usedMinutes;
+      await Promise.all([
+        forget(bindingKey(sessionKey)),
+        releaseLock(lockKey(user.id)),
+        unused > 0
+          ? refundDailyBudget(budgetKey(treeId), unused)
+          : Promise.resolve(),
+      ]);
+      logger.info({ treeId, usedMinutes, refunded: unused }, "reunion stream stop");
       return NextResponse.json({ ok: true });
     }
   }
@@ -245,9 +288,15 @@ export async function POST(
  * ElevenLabs here too, and everyone else gets D-ID's bundled Microsoft
  * voices, which cost nothing extra.
  */
-function didVoiceProvider(voice: string): Record<string, string> {
-  if (voice === "elevenlabs" && process.env.REUNION_VOICE_DEFAULT) {
-    return { type: "elevenlabs", voice_id: process.env.REUNION_VOICE_DEFAULT };
+function didVoiceProvider(voice: string, binding: Binding): Record<string, string> {
+  if (voice === "elevenlabs") {
+    // The same (locale, recorded gender) lookup Layer 1 uses, with
+    // REUNION_VOICE_DEFAULT as its own last fallback. A single
+    // deployment-wide voice here meant a grandmother's moving portrait
+    // could speak in her brother's voice the moment the face layer came
+    // up — the two layers have to be the same person or neither is.
+    const voiceId = voiceIdFor(binding.locale, binding.gender);
+    if (voiceId) return { type: "elevenlabs", voice_id: voiceId };
   }
   return { type: "microsoft" };
 }
@@ -288,6 +337,8 @@ async function handleCreate(
   if (!personId) {
     return NextResponse.json({ ok: false, error: "bad_person" }, { status: 400 });
   }
+  // Same defaulting as every other route that takes a locale in the body.
+  const locale: "nl" | "en" = body.locale === "en" ? "en" : "nl";
 
   const settings = await fetchTreeAiSettings(db, treeId);
   if (!settings.reunionEnabled || settings.reunionFace !== "stream") {
@@ -370,6 +421,16 @@ async function handleCreate(
       ice_servers?: unknown;
     };
     if (!created.id || !created.session_id || !created.offer) {
+      // A 200 we cannot use is still a stream that exists and bills by
+      // the minute at the provider. Kill it before giving up, or its id
+      // dies with this request and nothing can ever close it — the same
+      // reasoning as the !stored branch below.
+      if (created.id && created.session_id) {
+        await didFetch(`/talks/streams/${created.id}`, {
+          method: "DELETE",
+          body: { session_id: created.session_id },
+        }).catch(() => {});
+      }
       return fail(502, "stream_failed");
     }
 
@@ -382,6 +443,9 @@ async function handleCreate(
         personId,
         didStreamId: created.id,
         didSessionId: created.session_id,
+        locale,
+        gender: person.gender,
+        createdAt: Date.now(),
       },
       // No renewal, anywhere. This is the hard stop.
       SESSION_TTL_S

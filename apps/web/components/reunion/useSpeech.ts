@@ -27,6 +27,16 @@ import type { ReunionVoice } from "@/lib/records/ai-settings";
 
 /** Chrome truncates long utterances and stalls after ~15s. Chunk under both. */
 const MAX_CHUNK_CHARS = 200;
+/**
+ * The premium route's own cap, mirrored here.
+ *
+ * Not to save a round trip — to keep the failure PROPORTIONATE. The route
+ * answers 400 for anything longer, and a 400 is indistinguishable from an
+ * outage at the fetch, so one unusually long anecdote used to switch the
+ * paid voice off for the rest of the visit. A reply the route would refuse
+ * is spoken locally and nothing is latched.
+ */
+const MAX_REMOTE_CHARS = 1200;
 /** Chrome stops speaking after ~15s unless nudged. Nudge every 10. */
 const KEEPALIVE_MS = 10_000;
 const MUTE_KEY = "ft-reunion-muted";
@@ -110,8 +120,17 @@ export function pickVoice(
   const pool = matching.length > 0 ? matching : voices;
   if (pool.length === 0) return null;
 
-  const female = /(female|vrouw|woman|samantha|fenna|lotte|ellen|karen|serena|zira|xander|^ava|emma|nora|claire)/i;
-  const male = /(male|man|xander|daniel|alex|fred|thomas|george|mark|ruben|bram)/i;
+  // Two corrections worth stating, because both were silently wrong:
+  //
+  //  * "xander" belongs to the male alternation ONLY. It is the standard
+  //    nl-NL male system voice on macOS and Windows and is usually first
+  //    in getVoices(), so listing it under `female` handed every Dutch
+  //    woman in the archive a man's voice on the very first match.
+  //  * Word boundaries, not bare substrings. Unanchored, "male" matches
+  //    inside "Female" and "man" inside "Woman" — so the male branch
+  //    happily picked a voice literally named for the other gender.
+  const female = /\b(female|vrouw|woman|samantha|fenna|lotte|ellen|karen|serena|zira|ava|emma|nora|claire)\b/i;
+  const male = /\b(male|man|xander|daniel|alex|fred|thomas|george|mark|ruben|bram)\b/i;
   const wanted = gender === "V" ? female : gender === "M" ? male : null;
   if (wanted) {
     const hit = pool.find((v) => wanted.test(v.name));
@@ -236,7 +255,13 @@ export function useSpeech({
         utterance.onend = next;
         utterance.onerror = () => {
           window.clearInterval(keepalive);
-          setSpeaking(false);
+          // Generation-guarded, exactly like next() above. cancel() fires
+          // an "interrupted" error on the utterance it stopped, and it
+          // fires it in a LATER task — so an unguarded handler belonging
+          // to the reply we just interrupted lands after its replacement
+          // has started and switches the speaking glow off for the whole
+          // of it. The portrait then sits inert while a voice talks.
+          if (generationRef.current === generation) setSpeaking(false);
         };
         synth.speak(utterance);
       };
@@ -291,18 +316,20 @@ export function useSpeech({
       if (!available || muted) return;
       const clean = text.trim();
       if (!clean) return;
-      generationRef.current += 1;
+      // stop(), not a bare speechSynthesis.cancel(): the premium engine
+      // plays through an <audio> element that cancel() knows nothing
+      // about, so a new reply used to start while the previous one was
+      // still talking — two voices, half a sentence apart, in a scene
+      // whose entire premise is that one person is speaking.
+      stop();
       const generation = generationRef.current;
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-      if (mode === "elevenlabs" && !degraded) {
+      if (mode === "elevenlabs" && !degraded && clean.length <= MAX_REMOTE_CHARS) {
         void speakRemotely(clean, generation);
       } else {
         speakLocally(clean, generation);
       }
     },
-    [available, muted, mode, degraded, speakRemotely, speakLocally]
+    [available, muted, mode, degraded, stop, speakRemotely, speakLocally]
   );
 
   const toggleMuted = useCallback(() => {

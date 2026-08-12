@@ -38,11 +38,21 @@ export function PhotoDrift({
           draggable={false}
           className="block w-full select-none rounded-[1px] object-contain"
         />
-        {photo.caption || photo.dateTaken ? (
+        {photo.caption || photo.dateTaken || photo.colorized ? (
           <figcaption className="mt-1.5 px-0.5 text-[10px] leading-snug text-neutral-700">
             {photo.caption ? <span className="break-words">{photo.caption}</span> : null}
             {photo.dateTaken ? (
               <span className="mt-0.5 block text-neutral-500">{photo.dateTaken}</span>
+            ) : null}
+            {/* The scene is the one place a family is shown a colourised
+                photograph without having asked for it, which makes it the
+                last place the badge may be missing. Same words as the
+                gallery's, so it reads as the same claim and not as a
+                different one. */}
+            {photo.colorized ? (
+              <span className="mt-1 inline-block rounded-sm bg-neutral-900/[0.07] px-1.5 py-px text-[9px] uppercase tracking-[0.08em] text-neutral-500">
+                {t("photoAiColorBadge")}
+              </span>
             ) : null}
           </figcaption>
         ) : null}
