@@ -38,7 +38,8 @@ export function StreamStage({ stream }: { stream: AvatarStream }) {
       ref={videoRef}
       autoPlay
       playsInline
-      className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+      style={{ objectPosition: "center 30%" }}
+      className="pointer-events-none absolute inset-0 h-full w-full object-cover"
     />
   );
 }
