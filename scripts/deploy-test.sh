@@ -69,7 +69,21 @@ URL="$(grep -oE 'https://[a-zA-Z0-9.-]+\.vercel\.app' "$LOG" | tail -1)"
 [ -n "$URL" ] || fail "Could not find a deployment URL in the vercel output."
 
 bold "→ Aliasing to ${TEST_DOMAIN}"
-npx vercel alias set "$URL" "$TEST_DOMAIN" >/dev/null
+if ! npx vercel alias set "$URL" "$TEST_DOMAIN"; then
+  echo
+  fail "The build succeeded but could not be aliased.
+
+Almost always this means ${TEST_DOMAIN} has no DNS record yet, so Vercel
+cannot issue it a certificate. Add this in Cloudflare, then re-run:
+
+  Type:   CNAME
+  Name:   test
+  Target: 4c7f80d36e30b673.vercel-dns-017.com
+  Proxy:  DNS only (grey cloud — an orange cloud breaks certificate issuance)
+
+The build itself is fine and is reachable meanwhile at:
+  ${URL}"
+fi
 
 echo
 bold "✓ https://${TEST_DOMAIN} is now running ${SHORT}"
