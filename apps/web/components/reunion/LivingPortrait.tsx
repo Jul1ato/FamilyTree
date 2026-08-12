@@ -114,14 +114,8 @@ export function LivingPortrait({
                   src={src}
                   alt={alt}
                   draggable={false}
-                  // Cover, not contain, and biased upward: the stage is
-                  // a wide band inside the card, and a portrait letter-
-                  // boxed into it becomes a stamp with two black wings.
-                  // The whole photograph is always one click away in the
-                  // gallery — this frame's job is the face.
-                  style={{ objectPosition: "center 30%" }}
                   className={[
-                    "absolute inset-0 h-full w-full select-none object-cover",
+                    "absolute inset-0 h-full w-full select-none object-contain",
                     hasLiveFace ? "opacity-0" : "opacity-100",
                     "transition-opacity duration-700",
                   ].join(" ")}
@@ -137,8 +131,7 @@ export function LivingPortrait({
                     alt=""
                     aria-hidden="true"
                     draggable={false}
-                    style={{ objectPosition: "center 30%" }}
-                    className="ft-reunion-bloom absolute inset-0 h-full w-full select-none object-cover"
+                    className="ft-reunion-bloom absolute inset-0 h-full w-full select-none object-contain"
                   />
                 ) : null}
               </>
@@ -205,20 +198,24 @@ export function initialsOf(name: string): string {
  * This is not the edge case it looks like: most people in most archives
  * left no picture, so for the great majority of ancestors THIS is the
  * scene. It therefore has to be composed rather than merely handled, and
- * it has to hold the stage at any size — which the original fixed 160px
- * circle did not, reading as a dot marooned in a void.
+ * it has to hold a full-screen stage — which the original fixed 160px
+ * circle did not, reading as a dot marooned in a void on any display
+ * bigger than a laptop.
  *
- * Sized as a fraction of the stage it hangs in rather than in fixed
- * pixels, two rings rather than one (a single hairline circle reads as a
- * missing image; concentric rings read as a frame), and the initials at
- * the threshold of visibility inside — enough to say whose absence this
- * is, not enough to become a monogram logo.
+ * Sized in viewport units so it scales with the room it hangs in, two
+ * rings rather than one (a single hairline circle reads as a missing
+ * image; concentric rings read as a frame), and the initials at the
+ * threshold of visibility inside — enough to say whose absence this is,
+ * not enough to become a monogram logo.
  */
 function NoPortrait({ name }: { name: string }) {
   const initials = initialsOf(name);
   return (
     <div className="absolute inset-0 flex items-center justify-center">
-      <div className="relative flex aspect-square h-[62%] max-h-[210px] items-center justify-center rounded-full">
+      <div
+        className="relative flex items-center justify-center rounded-full"
+        style={{ width: "min(34vh, 300px)", height: "min(34vh, 300px)" }}
+      >
         <div
           aria-hidden="true"
           className="ft-reunion-halo absolute inset-0 rounded-full border border-amber-200/20"
@@ -235,9 +232,9 @@ function NoPortrait({ name }: { name: string }) {
         {initials ? (
           <span
             aria-hidden="true"
-            className="select-none font-serif text-amber-100/[0.15]"
+            className="select-none font-serif text-amber-100/[0.13]"
             style={{
-              fontSize: "clamp(18px, 5.5vh, 56px)",
+              fontSize: "min(12vh, 104px)",
               lineHeight: 1,
               letterSpacing: "0.08em",
             }}

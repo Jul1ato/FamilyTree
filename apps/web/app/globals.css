@@ -113,6 +113,11 @@
   100% { opacity: 1; transform: scale(1); }
 }
 
+@keyframes ft-reunion-title {
+  0%   { opacity: 0; transform: translateY(6px); letter-spacing: 0.24em; }
+  100% { opacity: 1; transform: translateY(0);   letter-spacing: 0.14em; }
+}
+
 /* Bound to the speech engine's `speaking` flag: a warmth that rises
  * around the face while a reply is being spoken, and nothing else. No
  * mouth simulation — a still photograph pretending to talk is the
@@ -128,6 +133,14 @@
 @keyframes ft-reunion-halo {
   0%, 100% { opacity: 0.72; }
   50%      { opacity: 1; }
+}
+
+/* Waiting for a reply. Three lamps rather than a spinner: a spinner is
+ * something a machine does while you wait, and this is meant to be
+ * someone thinking before they answer. */
+@keyframes ft-reunion-think {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50%      { opacity: 0.85; transform: translateY(-2px); }
 }
 
 .ft-reunion-drift {
@@ -148,12 +161,20 @@
   animation: ft-reunion-enter 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.ft-reunion-title {
+  animation: ft-reunion-title 2.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .ft-reunion-speaking {
   animation: ft-reunion-speaking 2.4s ease-in-out infinite;
 }
 
 .ft-reunion-halo {
   animation: ft-reunion-halo 9s ease-in-out infinite;
+}
+
+.ft-reunion-think {
+  animation: ft-reunion-think 1.3s ease-in-out infinite;
 }
 
 /* The colour bloom (Phase D). The colourised layer sits on top of the
@@ -168,10 +189,17 @@
   .ft-reunion-breathe,
   .ft-reunion-grain,
   .ft-reunion-enter,
+  .ft-reunion-title,
   .ft-reunion-speaking,
   .ft-reunion-halo,
+  .ft-reunion-think,
   .ft-reunion-bloom {
     animation: none !important;
+  }
+  /* Same rule as the bloom: switching the animation off must not switch
+   * the element off. The waiting lamps stay visible, they just hold. */
+  .ft-reunion-think {
+    opacity: 0.6 !important;
   }
   /* Reduced motion must not mean "the colourised photo never appears" —
    * it means it is simply already there. */

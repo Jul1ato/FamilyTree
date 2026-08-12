@@ -1535,9 +1535,6 @@ const en = {
   reunionMeetShort: "Meet",
   reunionRibbon:
     "AI portrayal — blends the family's records with imagination of the period",
-  /** The header chip. Amber, like every other "this is AI" mark in the app. */
-  reunionBadge: "AI portrayal",
-  reunionThinking: "{name} is thinking…",
   // No {name} in the eyebrow on purpose — the name is set large directly
   // underneath it, and saying it twice in four words reads as a form.
   reunionInterstitialEyebrow: "Before you step in",
@@ -3103,8 +3100,6 @@ const nl: TranslationDict = {
   reunionMeetShort: "Weerzien",
   reunionRibbon:
     "AI-vertolking — mengt de vastgelegde familiegegevens met verbeelding van die tijd",
-  reunionBadge: "AI-vertolking",
-  reunionThinking: "{name} denkt na…",
   reunionInterstitialEyebrow: "Voordat u binnenstapt",
   reunionInterstitialBody:
     "Dit is een AI-vertolking, niet {name} zelf. Alles wat de familie over hen heeft vastgelegd geldt als feit en wordt onveranderd herhaald. De kleine alledaagse details ertussen — een geur, een wandeling, het weer — zijn verbeeld vanuit hun tijd en plaats. Niets van dit gesprek wordt bewaard.",
