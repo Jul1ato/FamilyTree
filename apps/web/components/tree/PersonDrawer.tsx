@@ -59,6 +59,7 @@ import {
 import { useT } from "@/lib/i18n/context";
 import { compressImageForUpload } from "@/lib/image";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
+import { reunionEligible } from "@/lib/ai/reunion";
 import { Spinner } from "@/components/ui/Spinner";
 
 export function PencilIcon({ className }: { className?: string }) {
@@ -256,6 +257,18 @@ interface Props {
   // than a general search. Same availability as onOpenRecords — the V6
   // viewer only, for the same reason.
   onReviewHint?: (hintId: string, personId: string) => void;
+  // Opens Weerzien on this person. Presence of the callback is the whole
+  // gate, same convention as onOpenRecords: the viewer decides (share
+  // mode off, AI configured, the tree has it enabled) and the drawer only
+  // adds the eligibility check that depends on the person in front of it.
+  // Unlike onOpenRecords this is offered to every role, viewers included
+  // — the portrayal has no tools and writes nothing.
+  onOpenReunion?: (personId: string) => void;
+  // The tree has photo colourising switched on, the deployment holds a
+  // Replicate key, and this member may write. Passed down rather than
+  // read here: the drawer has no view of tree_ai_settings, and giving it
+  // one would mean a settings fetch on every person switch.
+  canColorize?: boolean;
 }
 
 function PersonDrawerImpl({
@@ -275,6 +288,8 @@ function PersonDrawerImpl({
   onBulkHide,
   onOpenRecords,
   onReviewHint,
+  onOpenReunion,
+  canColorize = false,
 }: Props) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -413,6 +428,19 @@ function PersonDrawerImpl({
               {t("saved")}
             </span>
           ) : null}
+          {/* Before Edit, because it is what someone came to this page
+              for on an ancestor. Amber is already the app's "this is
+              something else" colour (AI proposals wear it), so the button
+              reads as a different kind of action without a new palette. */}
+          {onOpenReunion && !restricted && reunionEligible(person) ? (
+            <button
+              type="button"
+              onClick={() => onOpenReunion(person.id)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            >
+              {t("reunionMeetShort")}
+            </button>
+          ) : null}
           {restricted ? null : (
             <button
               type="button"
@@ -543,6 +571,7 @@ function PersonDrawerImpl({
               treeId={treeId}
               personId={person.id}
               editing={editing}
+              canColorize={canColorize}
               onSaved={() => setJustSaved(true)}
             />
             {/* Deceased only — the same gate the search panel and the

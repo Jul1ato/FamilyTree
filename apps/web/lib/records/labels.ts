@@ -129,3 +129,25 @@ export function providerLabel(provider: string, t: TranslationFn): string {
     default: return t("recProviderScan");
   }
 }
+
+// ─── Weerzien ──────────────────────────────────────────────────────────
+//
+// Same switch-on-a-string shape as providerLabel above rather than a
+// lookup object: the compiler cannot check that an object's keys cover a
+// union imported from another module, and a missing rung would render as
+// `undefined` in a settings popup nobody looks at twice.
+
+export function reunionVoiceLabel(voice: string, t: TranslationFn): string {
+  switch (voice) {
+    case "off": return t("recReunionVoiceOff");
+    case "elevenlabs": return t("recReunionVoiceElevenlabs");
+    default: return t("recReunionVoiceBrowser");
+  }
+}
+
+export function reunionFaceLabel(face: string, t: TranslationFn): string {
+  switch (face) {
+    case "stream": return t("recReunionFaceStream");
+    default: return t("recReunionFacePortrait");
+  }
+}

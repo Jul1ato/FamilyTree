@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { aiConfigured } from "@/lib/ai/client";
 import { fetchTreeAiSettings } from "@/lib/records/ai-settings";
 import { configuredProviderIds } from "@/lib/records/providers";
+import { reunionProviders } from "@/lib/ai/reunion-server";
 
 // Parallel V6 tree page. Mirrors /t/[treeId]/tree/[personId] in shell
 // shape (auth, payload preload, fixed-height container) but renders the
@@ -73,6 +74,7 @@ export default async function TreeCanvasV6({
         aiSettings={aiSettings}
         aiConfigured={aiConfigured()}
         aiConfiguredProviders={configuredProviderIds()}
+        reunionProviders={reunionProviders()}
       />
     </div>
   );

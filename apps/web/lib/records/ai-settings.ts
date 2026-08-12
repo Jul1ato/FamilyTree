@@ -78,6 +78,32 @@ export function normalizeProviders(v: unknown): ProviderId[] {
   return PROVIDER_IDS.filter((id) => present.has(id));
 }
 
+// ── Weerzien / Reunion ───────────────────────────────────────────────
+//
+// Two enums rather than four booleans, because the options are a ladder
+// and only one rung can be active: a tree is on browser speech OR on
+// ElevenLabs, showing the living portrait OR a D-ID stream. Booleans
+// would make "both" representable, and "both" has no meaning.
+//
+// Order matters below: the FIRST entry of each list is the free, local
+// option, and aiSettingsFromRow falls back to it when it meets a value it
+// doesn't understand. A future build that adds a rung must add it to the
+// end, so an old build reading a new row degrades to something cheap
+// rather than to something billable.
+
+export const REUNION_VOICES = ["browser", "off", "elevenlabs"] as const;
+export type ReunionVoice = (typeof REUNION_VOICES)[number];
+
+export const REUNION_FACES = ["portrait", "stream"] as const;
+export type ReunionFace = (typeof REUNION_FACES)[number];
+
+function asReunionVoice(v: unknown): ReunionVoice | null {
+  return REUNION_VOICES.includes(v as ReunionVoice) ? (v as ReunionVoice) : null;
+}
+function asReunionFace(v: unknown): ReunionFace | null {
+  return REUNION_FACES.includes(v as ReunionFace) ? (v as ReunionFace) : null;
+}
+
 // ── The row ──────────────────────────────────────────────────────────
 
 export interface TreeAiSettings {
@@ -88,12 +114,26 @@ export interface TreeAiSettings {
    *  the same name+birthyear-only, deceased-only privacy story the
    *  on-demand search already has, just running in the background. */
   hintsEnabled: boolean;
+  /** Weerzien: may members open a portrayal of someone who has died?
+   *  Defaults on — the same cost class as the chat, which is also on,
+   *  and the per-user daily limiter is the money guard, not this flag. */
+  reunionEnabled: boolean;
+  /** 'browser' is free and local; 'elevenlabs' bills per character. */
+  reunionVoice: ReunionVoice;
+  /** 'portrait' is free and local; 'stream' sends the photo to D-ID. */
+  reunionFace: ReunionFace;
+  /** Sends a photo to Replicate to be colorized. Opt-in. */
+  colorizeEnabled: boolean;
 }
 
 export const TREE_AI_DEFAULTS: TreeAiSettings = {
   applyMode: "review",
   enabledProviders: [...DEFAULT_PROVIDERS],
   hintsEnabled: true,
+  reunionEnabled: true,
+  reunionVoice: "browser",
+  reunionFace: "portrait",
+  colorizeEnabled: false,
 };
 
 export interface TreeAiSettingsRow {
@@ -101,6 +141,10 @@ export interface TreeAiSettingsRow {
   apply_mode?: unknown;
   enabled_providers?: unknown;
   hints_enabled?: unknown;
+  reunion_enabled?: unknown;
+  reunion_voice?: unknown;
+  reunion_face?: unknown;
+  colorize_enabled?: unknown;
 }
 
 /**
@@ -113,6 +157,13 @@ export interface TreeAiSettingsRow {
  * An apply_mode this build cannot read falls back to 'review', not to the
  * stored value: an unrecognised permission level must never be treated as
  * the permissive one.
+ *
+ * The two reunion enums follow the same doctrine one step further. An
+ * unreadable value there doesn't fall back to the column default, it
+ * falls back to the FREE, LOCAL option — 'browser', 'portrait'. The
+ * difference matters: a value this build can't read means a newer build
+ * wrote a rung we don't know about, and guessing wrong in the direction
+ * of "call the paid provider" is the guess that shows up on an invoice.
  */
 export function aiSettingsFromRow(
   row: TreeAiSettingsRow | null | undefined
@@ -126,6 +177,14 @@ export function aiSettingsFromRow(
     hintsEnabled: typeof row.hints_enabled === "boolean"
       ? row.hints_enabled
       : TREE_AI_DEFAULTS.hintsEnabled,
+    reunionEnabled: typeof row.reunion_enabled === "boolean"
+      ? row.reunion_enabled
+      : TREE_AI_DEFAULTS.reunionEnabled,
+    reunionVoice: asReunionVoice(row.reunion_voice) ?? TREE_AI_DEFAULTS.reunionVoice,
+    reunionFace: asReunionFace(row.reunion_face) ?? TREE_AI_DEFAULTS.reunionFace,
+    colorizeEnabled: typeof row.colorize_enabled === "boolean"
+      ? row.colorize_enabled
+      : TREE_AI_DEFAULTS.colorizeEnabled,
   };
 }
 
@@ -145,7 +204,9 @@ export async function fetchTreeAiSettings(
 ): Promise<TreeAiSettings> {
   const { data, error } = await db
     .from("tree_ai_settings")
-    .select("apply_mode, enabled_providers, hints_enabled")
+    .select(
+      "apply_mode, enabled_providers, hints_enabled, reunion_enabled, reunion_voice, reunion_face, colorize_enabled"
+    )
     .eq("tree_id", treeId)
     .maybeSingle();
   if (error) return aiSettingsFromRow(null);

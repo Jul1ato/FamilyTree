@@ -1150,40 +1150,71 @@ async function dropLivePaths(
 ): Promise<string[]> {
   if (paths.length === 0) return paths;
   const live = new Set<string>();
+  // person_photos gained a second path column in 0068. A colourised
+  // derivative is referenced by color_path and never by storage_path, so
+  // checking one column would let a purge delete an object a restored
+  // person is still using.
+  //
+  // One query per column rather than an `.or()` filter string: these
+  // values are bucket paths full of slashes and dots, and hand-building
+  // PostgREST filter syntax around user-influenced strings is how an
+  // escaping bug becomes a data-loss bug. `.in()` does its own quoting.
+  const pathColumns: Array<"storage_path" | "color_path"> =
+    table === "person_photos" ? ["storage_path", "color_path"] : ["storage_path"];
   for (let i = 0; i < paths.length; i += 100) {
     const chunk = paths.slice(i, i + 100);
-    const { data, error } = await svc
-      .from(table)
-      .select("storage_path")
-      .eq("tree_id", treeId)
-      .in("storage_path", chunk);
-    if (error) {
-      // Fail safe, not open: if we can't prove a path is dead, don't
-      // delete it. An orphaned object costs pennies; a deleted live one
-      // is gone.
-      logger.error(
-        { err: error, treeId, table },
-        "emptyTrash could not verify which objects are still referenced"
-      );
-      return [];
-    }
-    for (const row of data ?? []) {
-      const p = (row as { storage_path?: unknown }).storage_path;
-      if (typeof p === "string") live.add(p);
+    for (const column of pathColumns) {
+      const { data, error } = await svc
+        .from(table)
+        .select(column)
+        .eq("tree_id", treeId)
+        .in(column, chunk);
+      if (error) {
+        // Fail safe, not open: if we can't prove a path is dead, don't
+        // delete it. An orphaned object costs pennies; a deleted live one
+        // is gone.
+        logger.error(
+          { err: error, treeId, table, column },
+          "emptyTrash could not verify which objects are still referenced"
+        );
+        return [];
+      }
+      for (const row of data ?? []) {
+        const p = (row as Record<string, unknown>)[column];
+        if (typeof p === "string") live.add(p);
+      }
     }
   }
   return paths.filter((p) => !live.has(p));
 }
 
+/**
+ * Every object one snapshot's rows own — the originals AND their
+ * colourised derivatives (0068).
+ *
+ * The snapshot is written with `select("*")`, so `color_path` rides along
+ * for free; reading it here is what stops a permanently-forgotten person
+ * from leaving a colourised copy of their face in the bucket, billable
+ * and unreachable, after the original has gone.
+ *
+ * Rows snapshotted before 0068 simply have no such key, which is correct
+ * rather than lucky: the column did not exist, so no derivative did
+ * either.
+ */
 function collectStoragePaths(snapshot: unknown): string[] {
   if (!Array.isArray(snapshot)) return [];
-  return snapshot
-    .map((row) =>
-      row && typeof row === "object"
-        ? (row as { storage_path?: unknown }).storage_path
-        : null
-    )
-    .filter((p): p is string => typeof p === "string" && p.length > 0);
+  const out: string[] = [];
+  for (const row of snapshot) {
+    if (!row || typeof row !== "object") continue;
+    const r = row as { storage_path?: unknown; color_path?: unknown };
+    if (typeof r.storage_path === "string" && r.storage_path.length > 0) {
+      out.push(r.storage_path);
+    }
+    if (typeof r.color_path === "string" && r.color_path.length > 0) {
+      out.push(r.color_path);
+    }
+  }
+  return out;
 }
 
 // Wipe every unrestored trash entry for a tree in a single round-trip.
@@ -2679,6 +2710,8 @@ export interface PersonPhotoEdits {
 export interface PersonPhotoRow {
   id: string;
   storagePath: string;
+  /** The colourised derivative (0068), or null. Never replaces the original. */
+  colorPath: string | null;
   mimeType: string;
   caption: string | null;
   dateTaken: string | null;
@@ -2698,7 +2731,9 @@ async function readPersonPhotoRow(
 ): Promise<PersonPhotoRow | null> {
   const { data } = await db
     .from("person_photos")
-    .select("id, storage_path, mime_type, caption, date_taken, sort_order, created_at, updated_at")
+    .select(
+      "id, storage_path, color_path, mime_type, caption, date_taken, sort_order, created_at, updated_at"
+    )
     .eq("id", id)
     .maybeSingle();
   if (!data) return null;
@@ -2710,6 +2745,7 @@ async function readPersonPhotoRow(
   return {
     id: row.id as string,
     storagePath: row.storage_path as string,
+    colorPath: nullIfEmpty(row.color_path),
     mimeType: row.mime_type as string,
     caption: nullIfEmpty(row.caption),
     dateTaken: nullIfEmpty(row.date_taken),
@@ -2962,15 +2998,22 @@ export async function deletePersonPhoto(
 ): Promise<DeletePersonPhotoResult> {
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
 
-  // Read the path before the row is gone — it's the only record of which
-  // object belongs to this photo.
+  // Read the paths before the row is gone — it's the only record of which
+  // objects belong to this photo. Both of them: a colourised derivative
+  // (0068) has no row of its own, so the moment this one goes there is
+  // nothing left that knows the second object exists.
   const { data: existing } = await db
     .from("person_photos")
-    .select("storage_path")
+    .select("storage_path, color_path")
     .eq("id", photoId)
     .eq("tree_id", treeId)
     .maybeSingle();
-  const storagePath = (existing as { storage_path?: string } | null)?.storage_path ?? null;
+  const existingRow = existing as
+    | { storage_path?: string; color_path?: string | null }
+    | null;
+  const doomedPaths = [existingRow?.storage_path, existingRow?.color_path].filter(
+    (p): p is string => typeof p === "string" && p.length > 0
+  );
 
   const { error, count } = await db
     .from("person_photos")
@@ -3017,8 +3060,8 @@ export async function deletePersonPhoto(
   // unreferenced object (invisible, costs a little storage), while a
   // failed row delete after a successful remove would leave a gallery
   // entry pointing at nothing — a permanent broken tile.
-  if (storagePath) {
-    const { error: removeErr } = await db.storage.from(PHOTO_BUCKET).remove([storagePath]);
+  if (doomedPaths.length > 0) {
+    const { error: removeErr } = await db.storage.from(PHOTO_BUCKET).remove(doomedPaths);
     if (removeErr) {
       logger.error({ err: removeErr, treeId, photoId }, "deletePersonPhoto storage remove failed");
     }

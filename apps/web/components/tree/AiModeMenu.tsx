@@ -5,9 +5,13 @@ import { useT } from "@/lib/i18n/context";
 import {
   APPLY_MODES,
   PROVIDER_IDS,
+  REUNION_FACES,
+  REUNION_VOICES,
   allowedModes,
   type ApplyMode,
   type ProviderId,
+  type ReunionFace,
+  type ReunionVoice,
   type TreeAiSettings,
 } from "@/lib/records/ai-settings";
 import {
@@ -15,6 +19,8 @@ import {
   applyModeDescription,
   applyModeLabel,
   providerLabel,
+  reunionFaceLabel,
+  reunionVoiceLabel,
 } from "@/lib/records/labels";
 import { saveAiSettings } from "@/app/t/[treeId]/records/actions";
 
@@ -33,6 +39,13 @@ import { saveAiSettings } from "@/app/t/[treeId]/records/actions";
 // note under the mode list says that explicitly rather than letting the
 // popup imply otherwise.
 
+/** Which paid Weerzien layers this deployment holds a key for. */
+export interface ReunionProviderAvailability {
+  elevenlabs: boolean;
+  did: boolean;
+  replicate: boolean;
+}
+
 interface Props {
   treeId: string;
   sessionMode: ApplyMode;
@@ -41,6 +54,7 @@ interface Props {
   onTreeAiSaved: (next: TreeAiSettings) => void;
   isAdmin: boolean;
   configuredProviders: ProviderId[];
+  reunionProviders: ReunionProviderAvailability;
 }
 
 export function AiModeMenu({
@@ -51,6 +65,7 @@ export function AiModeMenu({
   onTreeAiSaved,
   isAdmin,
   configuredProviders,
+  reunionProviders,
 }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -147,6 +162,7 @@ export function AiModeMenu({
               treeAi={treeAi}
               onTreeAiSaved={onTreeAiSaved}
               configuredProviders={configuredProviders}
+              reunionProviders={reunionProviders}
             />
           ) : null}
         </div>
@@ -160,11 +176,13 @@ function AdminSection({
   treeAi,
   onTreeAiSaved,
   configuredProviders,
+  reunionProviders,
 }: {
   treeId: string;
   treeAi: TreeAiSettings;
   onTreeAiSaved: (next: TreeAiSettings) => void;
   configuredProviders: ProviderId[];
+  reunionProviders: ReunionProviderAvailability;
 }) {
   const t = useT();
   const [pending, setPending] = useState(false);
@@ -179,6 +197,10 @@ function AdminSection({
       applyMode: next.applyMode,
       enabledProviders: next.enabledProviders,
       hintsEnabled: next.hintsEnabled,
+      reunionEnabled: next.reunionEnabled,
+      reunionVoice: next.reunionVoice,
+      reunionFace: next.reunionFace,
+      colorizeEnabled: next.colorizeEnabled,
     });
     setPending(false);
     if (!result.ok) {
@@ -289,6 +311,147 @@ function AdminSection({
             </span>
           </span>
         </label>
+      </div>
+
+      <div className="mt-3 border-t border-neutral-100 px-3 pt-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+          {t("recReunionGroup")}
+        </p>
+
+        <label className="mt-1.5 flex cursor-pointer items-start gap-2 py-0.5">
+          <input
+            type="checkbox"
+            checked={treeAi.reunionEnabled}
+            disabled={pending}
+            onChange={(e) => void save({ ...treeAi, reunionEnabled: e.target.checked })}
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-neutral-300 accent-neutral-900"
+          />
+          <span className="min-w-0 text-[12px] text-neutral-800">
+            {t("recReunionEnable")}
+            <span className="block text-[11px] leading-snug text-neutral-500">
+              {t("recReunionEnableHelp")}
+            </span>
+          </span>
+        </label>
+
+        {/* The three rows below all spend money at somebody else's
+            service, so they are hidden entirely while the feature is off
+            — an owner who has not turned Weerzien on has no decision to
+            make about which voice it uses. */}
+        {treeAi.reunionEnabled ? (
+          <>
+            <fieldset className="mt-2">
+              <legend className="text-[11px] text-neutral-500">
+                {t("recReunionVoiceTitle")}
+              </legend>
+              <div className="mt-1 space-y-0.5">
+                {REUNION_VOICES.map((voice) => {
+                  const external = voice === "elevenlabs";
+                  const available = !external || reunionProviders.elevenlabs;
+                  return (
+                    <label
+                      key={voice}
+                      className={[
+                        "flex items-start gap-2 py-0.5",
+                        available ? "cursor-pointer" : "cursor-not-allowed opacity-50",
+                      ].join(" ")}
+                    >
+                      <input
+                        type="radio"
+                        name="reunion-voice"
+                        checked={treeAi.reunionVoice === voice}
+                        disabled={!available || pending}
+                        onChange={() =>
+                          void save({ ...treeAi, reunionVoice: voice as ReunionVoice })
+                        }
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-neutral-900"
+                      />
+                      <span className="min-w-0 text-[12px] text-neutral-800">
+                        {reunionVoiceLabel(voice, t)}
+                        {!available ? (
+                          <span className="ml-1 text-[11px] text-neutral-400">
+                            ({t("recProviderNoKey")})
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <fieldset className="mt-2">
+              <legend className="text-[11px] text-neutral-500">
+                {t("recReunionFaceTitle")}
+              </legend>
+              <div className="mt-1 space-y-0.5">
+                {REUNION_FACES.map((face) => {
+                  const available = face !== "stream" || reunionProviders.did;
+                  return (
+                    <label
+                      key={face}
+                      className={[
+                        "flex items-start gap-2 py-0.5",
+                        available ? "cursor-pointer" : "cursor-not-allowed opacity-50",
+                      ].join(" ")}
+                    >
+                      <input
+                        type="radio"
+                        name="reunion-face"
+                        checked={treeAi.reunionFace === face}
+                        disabled={!available || pending}
+                        onChange={() =>
+                          void save({ ...treeAi, reunionFace: face as ReunionFace })
+                        }
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-neutral-900"
+                      />
+                      <span className="min-w-0 text-[12px] text-neutral-800">
+                        {reunionFaceLabel(face, t)}
+                        {!available ? (
+                          <span className="ml-1 text-[11px] text-neutral-400">
+                            ({t("recProviderNoKey")})
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          </>
+        ) : null}
+
+        <label
+          className={[
+            "mt-2 flex items-start gap-2 py-0.5",
+            reunionProviders.replicate
+              ? "cursor-pointer"
+              : "cursor-not-allowed opacity-50",
+          ].join(" ")}
+        >
+          <input
+            type="checkbox"
+            checked={treeAi.colorizeEnabled}
+            disabled={!reunionProviders.replicate || pending}
+            onChange={(e) => void save({ ...treeAi, colorizeEnabled: e.target.checked })}
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-neutral-300 accent-neutral-900"
+          />
+          <span className="min-w-0 text-[12px] text-neutral-800">
+            {t("recColorizeLabel")}
+            {!reunionProviders.replicate ? (
+              <span className="ml-1 text-[11px] text-neutral-400">
+                ({t("recProviderNoKey")})
+              </span>
+            ) : null}
+            <span className="block text-[11px] leading-snug text-neutral-500">
+              {t("recColorizeHelp")}
+            </span>
+          </span>
+        </label>
+
+        <p className="mt-2 text-[11px] leading-snug text-neutral-400">
+          {t("recReunionExternalNote")}
+        </p>
       </div>
 
       {failed ? (

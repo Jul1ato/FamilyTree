@@ -385,6 +385,10 @@ export async function saveAiSettings(
       apply_mode: parsed.data.applyMode,
       enabled_providers: providers,
       hints_enabled: parsed.data.hintsEnabled,
+      reunion_enabled: parsed.data.reunionEnabled,
+      reunion_voice: parsed.data.reunionVoice,
+      reunion_face: parsed.data.reunionFace,
+      colorize_enabled: parsed.data.colorizeEnabled,
     },
     { onConflict: "tree_id" }
   );

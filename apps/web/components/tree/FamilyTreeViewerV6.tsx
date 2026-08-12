@@ -96,6 +96,17 @@ import {
   type ProviderId,
   type TreeAiSettings,
 } from "@/lib/records/ai-settings";
+import { reunionEligible } from "@/lib/ai/reunion";
+import type { ReunionProviderAvailability } from "./AiModeMenu";
+
+// Hoisted, not an inline literal at the default: a fresh object per
+// render would be a new prop identity every time and defeat the memo on
+// everything downstream of it.
+const NO_REUNION_PROVIDERS: ReunionProviderAvailability = {
+  elevenlabs: false,
+  did: false,
+  replicate: false,
+};
 
 // Drawer is dynamically imported so its ~70KB chunk doesn't block the
 // initial canvas paint. The side-effected import below kicks the chunk
@@ -135,6 +146,19 @@ const RecordsOverlay = dynamic(
   () =>
     import("@/components/records/RecordsOverlay").then((m) => ({
       default: m.RecordsOverlay,
+    })),
+  { ssr: false }
+);
+
+// Weerzien. Same lazy treatment and the strongest case for it in the
+// app: the overlay pulls in the whole scene — portrait animation, the
+// transcript, the speech engine — and most sessions never open it.
+// ssr:false because it reads window on mount (portal target, focus
+// restore, matchMedia) and there is nothing to pre-render anyway.
+const ReunionOverlay = dynamic(
+  () =>
+    import("@/components/reunion/ReunionOverlay").then((m) => ({
+      default: m.ReunionOverlay,
     })),
   { ssr: false }
 );
@@ -493,6 +517,11 @@ interface FamilyTreeViewerV6Props {
   aiSettings?: TreeAiSettings;
   aiConfigured?: boolean;
   aiConfiguredProviders?: ProviderId[];
+  // Which of Weerzien's paid layers this deployment holds a key for.
+  // Same reasoning as aiConfiguredProviders: the tree's stored choice is
+  // remembered even on a deployment that cannot honour it, and the
+  // setting is shown greyed rather than silently rewritten.
+  reunionProviders?: ReunionProviderAvailability;
 }
 
 // Hoisted so React doesn't see a fresh object reference per render
@@ -633,6 +662,7 @@ export function FamilyTreeViewerV6({
   aiSettings = TREE_AI_DEFAULTS,
   aiConfigured = false,
   aiConfiguredProviders = [],
+  reunionProviders = NO_REUNION_PROVIDERS,
 }: FamilyTreeViewerV6Props) {
   // Focus is URL-driven: clicking a card mutates the URL via
   // `history.pushState` (cheap — no Next.js re-route, no RSC fetch) and
@@ -822,6 +852,15 @@ export function FamilyTreeViewerV6({
     setRecordsFocusId(personId);
     setRecordsOpen(true);
   }, []);
+  // Weerzien. A separate full-screen overlay, opened from the drawer's
+  // header for anyone the record says has died. Held by id rather than by
+  // person object so a payload refresh underneath doesn't strand the
+  // scene on a stale copy.
+  const [reunionPersonId, setReunionPersonId] = useState<string | null>(null);
+  const openReunionForPerson = useCallback((personId: string) => {
+    setReunionPersonId(personId);
+  }, []);
+  const closeReunion = useCallback(() => setReunionPersonId(null), []);
   const openRecordsForHint = useCallback((hintId: string, personId: string) => {
     setRecordsFocusId(personId);
     setRecordsHintId(hintId);
@@ -3296,6 +3335,14 @@ export function FamilyTreeViewerV6({
   const recordsFocusPerson = recordsFocusId
     ? base.indexes.personById.get(recordsFocusId)
     : undefined;
+  // Re-read from the live index every render, so a person edited or
+  // deleted while the scene is open is noticed here rather than inside
+  // the overlay. Eligibility is re-checked too: the drawer only offers
+  // the button for someone recorded as deceased, but the payload can
+  // change under an open overlay.
+  const reunionPerson = reunionPersonId
+    ? base.indexes.personById.get(reunionPersonId)
+    : undefined;
   const recordsFocus =
     recordsFocusPerson && !recordsFocusPerson.hidden
       ? {
@@ -4041,6 +4088,19 @@ export function FamilyTreeViewerV6({
           onBulkHide={onBulkHide}
           onOpenRecords={canEdit && !share ? openRecordsForPerson : undefined}
           onReviewHint={canEdit && !share ? openRecordsForHint : undefined}
+          onOpenReunion={
+            // Every role, unlike records' canEdit gate: the portrayal has
+            // no tools and writes nothing, so a viewer has as much right
+            // to it as an owner. Share links are excluded here, at the
+            // mount below, and again at the route — three barriers,
+            // because this is the one surface that speaks as a person.
+            !share && aiConfigured && treeAi.reunionEnabled
+              ? openReunionForPerson
+              : undefined
+          }
+          canColorize={
+            !share && canEdit && treeAi.colorizeEnabled && reunionProviders.replicate
+          }
         />
       ) : null}
 
@@ -4059,6 +4119,7 @@ export function FamilyTreeViewerV6({
           onTreeAiSaved={handleTreeAiSaved}
           isAdmin={canManagePrivacy}
           configuredProviders={aiConfiguredProviders}
+          reunionProviders={reunionProviders}
           onOpenRecords={openRecordsForFocus}
         />
       ) : null}
@@ -4074,6 +4135,16 @@ export function FamilyTreeViewerV6({
           initialHintId={recordsHintId}
           onClose={closeRecords}
           onTreeChanged={reloadTree}
+        />
+      ) : null}
+
+      {!share && reunionPerson && reunionEligible(reunionPerson) ? (
+        <ReunionOverlay
+          treeId={treeId}
+          person={reunionPerson}
+          voice={treeAi.reunionVoice}
+          face={treeAi.reunionFace}
+          onClose={closeReunion}
         />
       ) : null}
     </div>
