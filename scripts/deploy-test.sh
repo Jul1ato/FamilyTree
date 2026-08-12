@@ -16,7 +16,21 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-TEST_DOMAIN="test.stamboom.xyz"
+
+# Staging answers on two names, and the order matters: the first one that
+# aliases successfully is the one promote-prod.sh will read the tested
+# commit from.
+#
+# familytree-test.vercel.app is first because it always works — Vercel
+# owns that zone, so there is no DNS to get wrong and no certificate to
+# wait for. test.stamboom.xyz is the nicer name and is tried too, but its
+# zone is served by Cloudflare (the domain is registered at Namecheap and
+# its nameservers point at Cloudflare, so Namecheap's DNS panel has no
+# effect on it) and it needs a CNAME record adding before Vercel can
+# issue it a certificate. Until then this script says so and carries on
+# rather than failing a build that is perfectly good.
+TEST_DOMAINS=(familytree-test.vercel.app test.stamboom.xyz)
+TEST_DOMAIN="${TEST_DOMAINS[0]}"
 
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
@@ -68,27 +82,41 @@ npx vercel deploy --yes 2>&1 | tee "$LOG"
 URL="$(grep -oE 'https://[a-zA-Z0-9.-]+\.vercel\.app' "$LOG" | tail -1)"
 [ -n "$URL" ] || fail "Could not find a deployment URL in the vercel output."
 
-bold "→ Aliasing to ${TEST_DOMAIN}"
-if ! npx vercel alias set "$URL" "$TEST_DOMAIN"; then
-  echo
-  fail "The build succeeded but could not be aliased.
+LIVE=()
+for DOMAIN in "${TEST_DOMAINS[@]}"; do
+  bold "→ Aliasing to ${DOMAIN}"
+  if npx vercel alias set "$URL" "$DOMAIN" >/dev/null 2>&1; then
+    LIVE+=("$DOMAIN")
+  else
+    echo "  skipped — ${DOMAIN} is not ready (see below)"
+    UNREADY=1
+  fi
+done
 
-Almost always this means ${TEST_DOMAIN} has no DNS record yet, so Vercel
-cannot issue it a certificate. Add this in Cloudflare, then re-run:
-
-  Type:   CNAME
-  Name:   test
-  Target: 4c7f80d36e30b673.vercel-dns-017.com
-  Proxy:  DNS only (grey cloud — an orange cloud breaks certificate issuance)
-
-The build itself is fine and is reachable meanwhile at:
-  ${URL}"
-fi
+[ ${#LIVE[@]} -gt 0 ] || fail "No staging domain could be aliased. The build is fine and is
+reachable at ${URL}, but something is wrong with the project's domains."
 
 echo
-bold "✓ https://${TEST_DOMAIN} is now running ${SHORT}"
+bold "✓ ${SHORT} is on staging"
+for DOMAIN in "${LIVE[@]}"; do echo "  https://${DOMAIN}"; done
 echo "  build:   ${URL}"
 echo "  commit:  ${SHA}"
+
+if [ -n "${UNREADY:-}" ]; then
+  cat <<EOF
+
+  Note: test.stamboom.xyz could not be aliased. Vercel cannot issue it a
+  certificate until the zone has this record. The zone is served by
+  CLOUDFLARE — the domain is registered at Namecheap, but its nameservers
+  point at Cloudflare, so records added in Namecheap's panel do nothing.
+
+    Type:   CNAME
+    Name:   test
+    Target: 4c7f80d36e30b673.vercel-dns-017.com
+    Proxy:  DNS only (grey cloud — orange breaks certificate issuance)
+EOF
+fi
+
 echo
 echo "Try it. When you are confident, promote the SAME commit:"
 echo "  ./scripts/promote-prod.sh"
