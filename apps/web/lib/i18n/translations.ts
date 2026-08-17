@@ -1516,7 +1516,27 @@ const en = {
   findsSectionTitle: "Finds",
   findsInboxTitle: "New finds",
   findsInboxIntro:
-    "Records Vondsten found overnight in the Dutch archives. Review turns one into the same checklist a search would.",
+    "Found overnight by matching each person's name and birth year against Dutch archive indexes on Open Archieven. Nothing is added to your tree until you review a record and approve it yourself.",
+  findsHowToReadTitle: "How to read these matches",
+  findsConfidenceStrong: "Strong match",
+  findsConfidenceGood: "Good match",
+  findsConfidencePossible: "Possible match",
+  findsConfidenceWeak: "Weak match",
+  findsConfidenceStrongHint:
+    "Name, birth year and a place already in your tree all line up.",
+  findsConfidenceGoodHint:
+    "Name and birth year match in a civil or church register.",
+  findsConfidencePossibleHint:
+    "Only the name and birth year match — check the record itself.",
+  findsConfidenceWeakHint:
+    "A common name with many hits and no place to tell them apart. Treat with care.",
+  findsViewOriginal: "View original record",
+  findsBornYear: "b. {year}",
+  findsGroupCount: "{count} finds",
+  findsGroupCountOne: "1 find",
+  findsWeakGroup: "{count} weak matches (common name)",
+  findsSameRecordAs: "The same archive record also matched {name}",
+  findsEmpty: "No new finds right now. The archives are checked again every night.",
   findsReview: "Review",
   findsDismiss: "Dismiss",
   findsResolveFailed: "Could not open that record just now. Try again in a moment.",
@@ -3090,7 +3110,27 @@ const nl: TranslationDict = {
   findsSectionTitle: "Vondsten",
   findsInboxTitle: "Nieuwe vondsten",
   findsInboxIntro:
-    "Akten die Vondsten vannacht vond in de Nederlandse archieven. Beoordelen opent dezelfde checklist als bij een zoekopdracht.",
+    "'s Nachts gevonden door naam en geboortejaar van iedere persoon te vergelijken met de Nederlandse archiefindexen op Open Archieven. Er wordt niets aan je stamboom toegevoegd totdat je een akte zelf beoordeelt en goedkeurt.",
+  findsHowToReadTitle: "Zo lees je deze matches",
+  findsConfidenceStrong: "Sterke match",
+  findsConfidenceGood: "Goede match",
+  findsConfidencePossible: "Mogelijke match",
+  findsConfidenceWeak: "Zwakke match",
+  findsConfidenceStrongHint:
+    "Naam, geboortejaar én een plaats die al in je stamboom staat komen overeen.",
+  findsConfidenceGoodHint:
+    "Naam en geboortejaar komen overeen in een akte van de burgerlijke stand of een kerkregister.",
+  findsConfidencePossibleHint:
+    "Alleen naam en geboortejaar komen overeen — controleer de akte zelf.",
+  findsConfidenceWeakHint:
+    "Een veelvoorkomende naam met veel treffers en geen plaats om ze uit elkaar te houden. Wees voorzichtig.",
+  findsViewOriginal: "Bekijk de originele akte",
+  findsBornYear: "geb. {year}",
+  findsGroupCount: "{count} vondsten",
+  findsGroupCountOne: "1 vondst",
+  findsWeakGroup: "{count} zwakke matches (veelvoorkomende naam)",
+  findsSameRecordAs: "Dezelfde archiefakte kwam ook overeen met {name}",
+  findsEmpty: "Geen nieuwe vondsten op dit moment. De archieven worden elke nacht opnieuw doorzocht.",
   findsReview: "Beoordeel",
   findsDismiss: "Negeer",
   findsResolveFailed: "Kon deze akte nu niet openen. Probeer het zo weer.",

@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import {
+  annotateDuplicates,
+  confidenceBucket,
+  groupHintsByPerson,
+  type HintListItem,
+} from "../hint-display";
+import type { HintSummary } from "../hints";
+
+function summary(over: Partial<HintSummary> = {}): HintSummary {
+  return {
+    matched_name: "Willem de Groot",
+    birth_year: 1880,
+    eventtype: "Geboorte",
+    eventplace: "Achtkarspelen",
+    sourcetype: "BS Geboorte",
+    archive: "AlleFriezen",
+    ...over,
+  };
+}
+
+function hint(over: Partial<Omit<HintListItem, "alsoFor">> = {}): Omit<HintListItem, "alsoFor"> {
+  return {
+    id: "hint-1",
+    personId: "person-1",
+    personName: "Willem de Groot",
+    score: 65,
+    summary: summary(),
+    url: "https://www.openarchieven.nl/frl:abc",
+    foundAt: "2026-08-10T05:30:00Z",
+    externalId: "openarch:frl:abc",
+    ...over,
+  };
+}
+
+describe("confidenceBucket", () => {
+  it("is weak below the bare 40-point floor — 26-39 is unreachable in practice, only floodGuard's 25 cap is", () => {
+    expect(confidenceBucket(0)).toBe("weak");
+    expect(confidenceBucket(25)).toBe("weak");
+    expect(confidenceBucket(39)).toBe("weak");
+  });
+
+  it("possible starts exactly at the bare 40-point floor", () => {
+    expect(confidenceBucket(40)).toBe("possible");
+    expect(confidenceBucket(59)).toBe("possible");
+  });
+
+  it("good covers one source-tier or place bonus", () => {
+    expect(confidenceBucket(60)).toBe("good");
+    expect(confidenceBucket(84)).toBe("good");
+  });
+
+  it("strong is source tier and place stacked", () => {
+    expect(confidenceBucket(85)).toBe("strong");
+    expect(confidenceBucket(100)).toBe("strong");
+  });
+});
+
+describe("annotateDuplicates", () => {
+  it("flags the other person when two rows share an archive record", () => {
+    const rows = [
+      hint({ id: "a", personId: "p1", personName: "Willem de Groot", externalId: "x:1" }),
+      hint({ id: "b", personId: "p2", personName: "Willem de Groot Jr.", externalId: "x:1" }),
+    ];
+    const out = annotateDuplicates(rows);
+    expect(out.find((h) => h.id === "a")?.alsoFor).toEqual(["Willem de Groot Jr."]);
+    expect(out.find((h) => h.id === "b")?.alsoFor).toEqual(["Willem de Groot"]);
+  });
+
+  it("does not self-flag a person's own two hints on different records", () => {
+    const rows = [
+      hint({ id: "a", personId: "p1", externalId: "x:1" }),
+      hint({ id: "b", personId: "p1", externalId: "x:2" }),
+    ];
+    const out = annotateDuplicates(rows);
+    expect(out.find((h) => h.id === "a")?.alsoFor).toEqual([]);
+    expect(out.find((h) => h.id === "b")?.alsoFor).toEqual([]);
+  });
+
+  it("leaves alsoFor empty when no record is shared", () => {
+    const rows = [hint({ id: "a", externalId: "x:1" })];
+    expect(annotateDuplicates(rows)[0].alsoFor).toEqual([]);
+  });
+});
+
+describe("groupHintsByPerson", () => {
+  function item(over: Partial<HintListItem> = {}): HintListItem {
+    return { ...hint(over), alsoFor: over.alsoFor ?? [] };
+  }
+
+  it("splits weak from the rest within a person's group", () => {
+    const groups = groupHintsByPerson([
+      item({ id: "strong", personId: "p1", score: 90 }),
+      item({ id: "weak", personId: "p1", score: 20 }),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].rows.map((r) => r.id)).toEqual(["strong"]);
+    expect(groups[0].weakRows.map((r) => r.id)).toEqual(["weak"]);
+  });
+
+  it("sorts rows within a group by score desc, then foundAt desc, then id", () => {
+    const groups = groupHintsByPerson([
+      item({ id: "b", personId: "p1", score: 60, foundAt: "2026-08-01T00:00:00Z" }),
+      item({ id: "a", personId: "p1", score: 60, foundAt: "2026-08-02T00:00:00Z" }),
+      item({ id: "c", personId: "p1", score: 85 }),
+    ]);
+    expect(groups[0].rows.map((r) => r.id)).toEqual(["c", "a", "b"]);
+  });
+
+  it("orders groups by max score desc, then name, then id", () => {
+    const groups = groupHintsByPerson([
+      item({ id: "1", personId: "p-low", personName: "Zebra", score: 40 }),
+      item({ id: "2", personId: "p-high", personName: "Aaron", score: 90 }),
+    ]);
+    expect(groups.map((g) => g.personId)).toEqual(["p-high", "p-low"]);
+  });
+
+  it("breaks a tied max score by person name", () => {
+    const groups = groupHintsByPerson([
+      item({ id: "1", personId: "p-z", personName: "Zebra", score: 60 }),
+      item({ id: "2", personId: "p-a", personName: "Aaron", score: 60 }),
+    ]);
+    expect(groups.map((g) => g.personId)).toEqual(["p-a", "p-z"]);
+  });
+
+  it("carries the person's birth year from the first row's summary", () => {
+    const groups = groupHintsByPerson([
+      item({ id: "1", personId: "p1", summary: summary({ birth_year: 1899 }) }),
+    ]);
+    expect(groups[0].birthYear).toBe(1899);
+  });
+});

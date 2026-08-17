@@ -63,12 +63,25 @@ export async function POST(
     );
   }
 
-  const { data: membership, error: memberErr } = await db
-    .from("memberships")
-    .select("role")
-    .eq("tree_id", treeId)
-    .eq("user_id", user.id)
-    .maybeSingle();
+  // Membership and the hint row share no inputs — read together instead
+  // of one after the other.
+  const [
+    { data: membership, error: memberErr },
+    { data: hint, error: hintErr },
+  ] = await Promise.all([
+    db
+      .from("memberships")
+      .select("role")
+      .eq("tree_id", treeId)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    db
+      .from("record_hints")
+      .select("id, person_id, provider, external_id, url")
+      .eq("id", hintId)
+      .eq("tree_id", treeId)
+      .maybeSingle(),
+  ]);
   if (memberErr) {
     logger.error({ err: memberErr, treeId }, "hints/resolve: membership lookup failed");
     return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
@@ -77,13 +90,6 @@ export async function POST(
   if (role !== "owner" && role !== "admin" && role !== "editor") {
     return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   }
-
-  const { data: hint, error: hintErr } = await db
-    .from("record_hints")
-    .select("id, person_id, provider, external_id, url")
-    .eq("id", hintId)
-    .eq("tree_id", treeId)
-    .maybeSingle();
   if (hintErr) {
     logger.error({ err: hintErr, treeId, hintId }, "hints/resolve: hint lookup failed");
     return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
@@ -92,9 +98,32 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
   }
 
+  // The full-tree payload and the external show.json call share no
+  // inputs either — the hint row above already has everything hydrate()
+  // needs. Running them together is the difference between this route's
+  // latency being "the slower of two multi-second legs" instead of
+  // their sum. hydrate() now fires slightly before the visibility/
+  // deceased re-check below, which only matters for a hint whose person
+  // has since been hidden or un-recorded-as-deceased — a rare race, and
+  // the only thing that leaves this function on that path is the
+  // archive's own external_id, nothing about the tree.
   let payload;
+  let hydrated;
   try {
-    payload = await fetchRawPayload(db as unknown as SupabaseClient, treeId, false);
+    [payload, hydrated] = await Promise.all([
+      fetchRawPayload(db as unknown as SupabaseClient, treeId, false),
+      openarchProvider.hydrate!({
+        provider: "openarch",
+        externalId: hint.external_id,
+        title: "",
+        eventType: "",
+        dateRaw: "",
+        place: "",
+        url: hint.url,
+        snippet: "",
+        record: null,
+      }),
+    ]);
   } catch (err) {
     logger.error({ err, treeId }, "hints/resolve: payload fetch failed");
     return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
@@ -111,17 +140,6 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "living_person" }, { status: 400 });
   }
 
-  const hydrated = await openarchProvider.hydrate!({
-    provider: "openarch",
-    externalId: hint.external_id,
-    title: "",
-    eventType: "",
-    dateRaw: "",
-    place: "",
-    url: hint.url,
-    snippet: "",
-    record: null,
-  });
   if (!hydrated) {
     return NextResponse.json({ ok: false, error: "provider_unavailable" }, { status: 502 });
   }

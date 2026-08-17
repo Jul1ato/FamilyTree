@@ -398,6 +398,7 @@ export async function saveAiSettings(
   }
 
   revalidatePath(`/t/${treeId}/records`);
+  revalidateTag(`ai-settings:${treeId}`);
   return { ok: true };
 }
 

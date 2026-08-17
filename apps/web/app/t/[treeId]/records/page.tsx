@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { aiConfigured } from "@/lib/ai/client";
-import { fetchTreeAiSettings } from "@/lib/records/ai-settings";
+import { cachedTreeAiSettings } from "@/lib/records/ai-settings-server";
+import { getMembershipRole } from "@/lib/auth/membership-role";
+import { listNewHints } from "@/lib/records/hints-query";
+import type { HintListItem } from "@/lib/records/hint-display";
 import { RecordsWorkspace } from "@/components/records/RecordsWorkspace";
 
 // Where records come into the tree.
@@ -20,36 +22,21 @@ import { RecordsWorkspace } from "@/components/records/RecordsWorkspace";
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
-export default async function RecordsPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ treeId: string }>;
-  searchParams: Promise<{ personId?: string; hintId?: string }>;
-}) {
-  const { treeId } = await params;
-  const { personId, hintId } = await searchParams;
-  const t = await getT();
+interface FocusPerson {
+  id: string;
+  name: string;
+  deceased: boolean;
+}
 
-  const db = await createSupabaseServerClient();
-  const {
-    data: { session },
-  } = await db.auth.getSession();
-  const user = session?.user;
-  if (!user) notFound();
-
-  const { data: membership } = await db
-    .from("memberships")
-    .select("role")
-    .eq("tree_id", treeId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const role = (membership as { role?: string } | null)?.role;
-  if (role !== "owner" && role !== "admin" && role !== "editor") notFound();
-
-  const settings = await fetchTreeAiSettings(db as unknown as SupabaseClient, treeId);
-
-  let focus: { id: string; name: string; deceased: boolean } | null = null;
+/** The focus lookup and the finds list are read in one branch of the
+ *  page's Promise.all: the list's scope depends on the focus person, but
+ *  neither depends on the role or settings reads running alongside it. */
+async function resolveFocusAndHints(
+  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  treeId: string,
+  personId: string | undefined
+): Promise<{ focus: FocusPerson | null; initialHints: HintListItem[] | null }> {
+  let focus: FocusPerson | null = null;
   if (personId && UUID_RE.test(personId)) {
     // hidden is excluded explicitly as well as by RLS: an owner CAN read
     // a hidden person, and this page must not become the one surface
@@ -72,6 +59,41 @@ export default async function RecordsPage({
     }
   }
 
+  const scopedPersonId = focus?.deceased ? focus.id : null;
+  const result = await listNewHints(db, treeId, { personId: scopedPersonId, limit: 50 });
+  return { focus, initialHints: result.ok ? result.hints : null };
+}
+
+export default async function RecordsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ treeId: string }>;
+  searchParams: Promise<{ personId?: string; hintId?: string }>;
+}) {
+  const { treeId } = await params;
+  const { personId, hintId } = await searchParams;
+  const t = await getT();
+
+  const db = await createSupabaseServerClient();
+  const {
+    data: { session },
+  } = await db.auth.getSession();
+  const user = session?.user;
+  if (!user) notFound();
+
+  // Role, AI settings, and the focus/finds lookup share nothing with
+  // each other — three sequential round trips collapsed into one wait.
+  // The role check still gates the render below; running it alongside
+  // reads that a non-editor's response will just discard costs nothing,
+  // since RLS (not this check) is what actually protects the data.
+  const [role, settings, { focus, initialHints }] = await Promise.all([
+    getMembershipRole(treeId, user.id),
+    cachedTreeAiSettings(treeId, user.id),
+    resolveFocusAndHints(db, treeId, personId),
+  ]);
+  if (role !== "owner" && role !== "admin" && role !== "editor") notFound();
+
   return (
     <main className="mx-auto max-w-3xl p-6">
       <div className="mb-6 flex items-baseline justify-between gap-3">
@@ -93,6 +115,7 @@ export default async function RecordsPage({
         aiConfigured={aiConfigured()}
         focus={focus}
         initialHintId={hintId && UUID_RE.test(hintId) ? hintId : null}
+        initialHints={initialHints}
       />
     </main>
   );

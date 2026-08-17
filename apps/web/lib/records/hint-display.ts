@@ -1,0 +1,115 @@
+// Pure display logic for Vondsten finds — confidence buckets, per-person
+// grouping, and cross-person duplicate detection. No network, no React:
+// shared by the server-side list query (hints-query.ts) and the client
+// panels that render it (FindsPanel, FindsSection), and unit-tested the
+// same way lib/records/hints.ts's own scoring is.
+//
+// Buckets mirror hints.ts's arithmetic (base 40, +25/+10/+5 source tier,
+// +20 place, floodGuard caps an uncorroborated flooded hit at 25): a
+// score below 40 is unreachable except through that cap, so "possible"
+// starts exactly at the bare 40-point floor and "weak" is exactly the
+// flooded, place-uncorroborated band.
+
+import type { HintSummary } from "./hints";
+
+export type HintConfidence = "strong" | "good" | "possible" | "weak";
+
+export function confidenceBucket(score: number): HintConfidence {
+  if (score >= 85) return "strong";
+  if (score >= 60) return "good";
+  if (score >= 40) return "possible";
+  return "weak";
+}
+
+export interface HintListItem {
+  id: string;
+  personId: string;
+  personName: string;
+  score: number;
+  summary: HintSummary;
+  url: string;
+  foundAt: string;
+  /** `${provider}:${external_id}` — the record's identity, for duplicate
+   *  detection across persons. Not itself a citation key. */
+  externalId: string;
+  /** Other tree persons this same archive record also matched, by name.
+   *  Empty for the common case of one record, one person. */
+  alsoFor: string[];
+}
+
+export interface PersonHintGroup {
+  personId: string;
+  personName: string;
+  birthYear: number | null;
+  /** Possible/good/strong finds, sorted score desc. */
+  rows: HintListItem[];
+  /** Weak (flood-capped, common-name) finds — collapsed by default in the UI. */
+  weakRows: HintListItem[];
+}
+
+/**
+ * The DB's unique key is (person_id, provider, external_id): the *same*
+ * archive record legitimately gets one row per tree person it matches.
+ * That is most often two same-named persons left over from an import,
+ * and it is what actually produced the "duplicate" rows this exists to
+ * explain — flagging it, rather than hiding it, is what lets a reviewer
+ * resolve the real duplicate instead of just the visual one.
+ */
+export function annotateDuplicates(
+  hints: Array<Omit<HintListItem, "alsoFor">>
+): HintListItem[] {
+  const namesByRecord = new Map<string, Set<string>>();
+  for (const h of hints) {
+    if (!namesByRecord.has(h.externalId)) namesByRecord.set(h.externalId, new Set());
+    namesByRecord.get(h.externalId)!.add(h.personName);
+  }
+  return hints.map((h) => {
+    const names = namesByRecord.get(h.externalId);
+    const alsoFor = names ? [...names].filter((n) => n !== h.personName) : [];
+    return { ...h, alsoFor };
+  });
+}
+
+function compareHints(a: HintListItem, b: HintListItem): number {
+  if (b.score !== a.score) return b.score - a.score;
+  if (a.foundAt !== b.foundAt) return b.foundAt.localeCompare(a.foundAt);
+  return a.id.localeCompare(b.id);
+}
+
+/**
+ * Groups the tree-wide inbox by person. The flat list read as duplicates
+ * mainly because every row rendered identically regardless of person or
+ * record; grouping keeps one person's finds visibly together while the
+ * row itself (sourcetype, archive, confidence) carries the rest of the
+ * fix.
+ */
+export function groupHintsByPerson(hints: HintListItem[]): PersonHintGroup[] {
+  const byPerson = new Map<string, HintListItem[]>();
+  for (const h of hints) {
+    if (!byPerson.has(h.personId)) byPerson.set(h.personId, []);
+    byPerson.get(h.personId)!.push(h);
+  }
+
+  const groups: PersonHintGroup[] = [];
+  for (const [personId, rows] of byPerson) {
+    const sorted = [...rows].sort(compareHints);
+    groups.push({
+      personId,
+      personName: rows[0].personName,
+      birthYear: rows[0].summary.birth_year || null,
+      rows: sorted.filter((h) => confidenceBucket(h.score) !== "weak"),
+      weakRows: sorted.filter((h) => confidenceBucket(h.score) === "weak"),
+    });
+  }
+
+  const maxScore = (g: PersonHintGroup) =>
+    Math.max(0, ...g.rows.map((r) => r.score), ...g.weakRows.map((r) => r.score));
+
+  return groups.sort((a, b) => {
+    const diff = maxScore(b) - maxScore(a);
+    if (diff !== 0) return diff;
+    const nameDiff = a.personName.localeCompare(b.personName);
+    if (nameDiff !== 0) return nameDiff;
+    return a.personId.localeCompare(b.personId);
+  });
+}
