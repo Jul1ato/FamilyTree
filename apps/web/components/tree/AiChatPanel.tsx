@@ -561,11 +561,15 @@ async function applyProposal(args: {
     }
 
     case "add_relation": {
+      // A proposal persisted before 0069 can still carry the retired
+      // "lives_with" kind — coerce it rather than let the action reject it.
+      const relationKind =
+        proposal.relationKind === "lives_with" ? "partner" : proposal.relationKind;
       const result = await addRelation(
         treeId,
         proposal.person1Id,
         proposal.person2Id,
-        proposal.relationKind
+        relationKind
       );
       if (!result.ok) return result.message;
       onTreeChanged();

@@ -2927,15 +2927,6 @@ function isMarriageType(type: PartnerRelationshipType | null): boolean {
   return type === null || type === "married" || type === "church_married";
 }
 
-// lives_with (DB relation kind 9) stores its type in `kind`, and both
-// server actions filter on kind='partner' — so an edit from here would
-// match zero rows. Key off the kind, NOT off relationshipType: a real
-// partner row can legitimately be typed "living_together" (HZB
-// RELATIE=9) and those must stay editable.
-function isReadOnlyRelation(info: PartnerEdgeInfo | null): boolean {
-  return info?.isLivesWithKind === true;
-}
-
 function RelationList({
   title,
   people,
@@ -2992,7 +2983,6 @@ function RelationList({
             const endedLabel = isMarriageType(type)
               ? t("relStatusDivorced")
               : t("relStatusEnded");
-            const readOnlyType = isReadOnlyRelation(marriage);
             const isEditing = openEditId === p.id;
             // A typed relation is worth showing even with no date, so
             // the reader can tell a partnership from a marriage.
@@ -3102,7 +3092,7 @@ function RelationList({
                     onUpdateDetails(p.id, details, dirtyFields);
                   }}
                 />
-              ) : onUpdateDetails && !readOnlyType ? (
+              ) : onUpdateDetails ? (
                 // One button. Marking a divorce used to be a second
                 // button with its own cut-down form beside it; the
                 // editor's Status dropdown now covers that, and at 360 px

@@ -35,11 +35,28 @@ function aliveFor(p: Person): boolean | null {
   return null;
 }
 
-function relationKindFor(t: RelationType): "partner" | "parent_child" | "lives_with" | "other" {
-  if (t === 1 || t === 2) return "partner";
+function relationKindFor(t: RelationType): "partner" | "parent_child" | "other" {
+  // RELATIE=9 ("woont samen met") used to map to its own DB kind
+  // (lives_with), which the app then rendered as a read-only partner —
+  // it could never be edited into a marriage. It is now a normal partner
+  // row typed 'living_together' via partnerRelationshipTypeFor below.
+  if (t === 1 || t === 2 || t === 9) return "partner";
   if (t === 3) return "parent_child";
-  if (t === 9) return "lives_with";
   return "other";
+}
+
+// A couple recorded under both RELATIE=1 (married) and RELATIE=9
+// (samenwonend) — e.g. cohabiting before the wedding — collapses to one
+// partner row per (p1, p2) below. Prefer whichever row carries marriage
+// evidence so a real marriage never loses to an earlier cohabitation
+// record.
+function hasMarriageEvidence(row: Record<string, unknown>): boolean {
+  return (
+    row.marriage_flag === true ||
+    row.relationship_type === "married" ||
+    row.relationship_type === "church_married" ||
+    Boolean(row.marriage_date_raw)
+  );
 }
 
 // ─── Tree lookup/create ───────────────────────────────────────────────
@@ -318,7 +335,7 @@ export async function upsertRelations(
     // UNIQUE index.
     let person1_id = p1;
     let person2_id = p2;
-    if (kind === "partner" || kind === "lives_with") {
+    if (kind === "partner") {
       if (person1_id > person2_id) {
         [person1_id, person2_id] = [person2_id, person1_id];
       }
@@ -356,11 +373,17 @@ export async function upsertRelations(
   }
 
   // Dedupe within the batch by (tree_id, p1, p2, kind) — canonicalizing
-  // symmetric kinds above can cause two source rows to collapse to one.
+  // partner rows above can cause two source rows (e.g. RELATIE=9 then
+  // RELATIE=1 for the same couple) to collapse to one. Prefer the row
+  // with marriage evidence over first-wins so a marriage never loses to
+  // an earlier cohabitation record.
   const deduped = new Map<string, Record<string, unknown>>();
   for (const row of rows) {
     const k = `${row.person1_id}|${row.person2_id}|${row.kind}`;
-    if (!deduped.has(k)) deduped.set(k, row);
+    const existing = deduped.get(k);
+    if (!existing || (!hasMarriageEvidence(existing) && hasMarriageEvidence(row))) {
+      deduped.set(k, row);
+    }
   }
   const finalRows = Array.from(deduped.values());
 

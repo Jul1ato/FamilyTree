@@ -15,13 +15,6 @@ export interface PartnerEdgeInfo {
   endDate: string | null;
   endPlace: string | null;
   relationshipType: PartnerRelationshipType | null;
-  // True only for DB relation kind 9 (lives_with). Those rows store
-  // their type in `kind`, so the drawer's editor — which updates
-  // `relations` filtered on kind='partner' — cannot touch them.
-  // Distinct from `relationshipType === "living_together"`, which a
-  // real partner row legitimately carries when the HZB import read
-  // RELATIE=9; those ARE editable and must keep their buttons.
-  isLivesWithKind: boolean;
 }
 
 export interface TreeIndexes {
@@ -31,10 +24,10 @@ export interface TreeIndexes {
   partnersOf: Map<string, string[]>;
   // Marriage metadata per partner edge, keyed by the sorted id pair
   // "<minId>|<maxId>" so lookup from either side hits the same entry.
-  // Populated for partner (kind=1) edges that carry any metadata, and
-  // for every lives_with (kind=9) edge — those get a synthetic
-  // "living_together" entry so the drawer can label them, even though
-  // the DB stores their type in `kind` rather than relationship_type.
+  // Populated for partner (kind=1) edges that carry any metadata. kind=9
+  // (lives_with) tuples only appear in a payload cached before migration
+  // 0069 converted every such row to a partner row — see the kind===9
+  // branch below.
   partnerMarriage: Map<string, PartnerEdgeInfo>;
 }
 
@@ -71,8 +64,12 @@ export function buildIndexes(payload: TreePayload): TreeIndexes {
       push(partnersOf, p1, p2);
       push(partnersOf, p2, p1);
       if (kind === 9) {
-        // lives_with is its own relation kind in the DB and can't be
-        // retyped from the drawer, so the type is implied by the kind.
+        // Only reachable from a payload cached in IndexedDB before this
+        // tree's relations were converted (migration 0069) — a fresh
+        // fetch never returns kind=9 anymore. Synthesize the same shape
+        // the converted row now has server-side, so the drawer renders
+        // it identically (editable, typed living_together) until the
+        // cache refreshes.
         partnerMarriage.set(partnerEdgeKey(p1, p2), {
           date: null,
           place: null,
@@ -80,7 +77,6 @@ export function buildIndexes(payload: TreePayload): TreeIndexes {
           endDate: null,
           endPlace: null,
           relationshipType: "living_together",
-          isLivesWithKind: true,
         });
       } else if (
         marriageDate ||
@@ -95,7 +91,6 @@ export function buildIndexes(payload: TreePayload): TreeIndexes {
           endDate: endDate || null,
           endPlace: endPlace ?? null,
           relationshipType: relationshipType ?? null,
-          isLivesWithKind: false,
         });
       }
     }

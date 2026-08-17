@@ -211,6 +211,38 @@ test("ENGA with no MARR is a betrothal", () => {
   assert.equal(d.edges[0].relationshipType, "betrothed");
 });
 
+test("an old export's structural lives_with marker imports as a typed partner edge", () => {
+  // Migration 0069 collapsed kind=lives_with into partner +
+  // relationship_type='living_together'; a FAM from a pre-0069 export
+  // still carries the old "EVEN TYPE lives_with" marker and must import
+  // to the same shape a fresh export now produces.
+  const d = ged(`${COUPLE}0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 EVEN\n2 TYPE lives_with\n`);
+  const partners = d.edges.filter((e) => e.kind === "partner");
+  assert.equal(partners.length, 1);
+  assert.equal(partners[0].relationshipType, "living_together");
+});
+
+test("a real MARR on the same FAM is never downgraded by the lives_with marker", () => {
+  const d = ged(
+    `${COUPLE}0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 MARR\n2 DATE 1910\n1 EVEN\n2 TYPE lives_with\n`
+  );
+  assert.equal(d.edges[0].relationshipType, "married");
+});
+
+test("EVEN TYPE living_together restores both the type and the date/place it carried", () => {
+  // The date/place for a relationship type with no native GEDCOM tag
+  // travels inside its own EVEN block (writeFamilyFacts in the
+  // serializer) — losing it here silently drops a cohabitation's start
+  // date on every export/import cycle.
+  const d = ged(
+    `${COUPLE}0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 EVEN\n2 TYPE living_together\n2 DATE 2010\n2 PLAC Delft\n`
+  );
+  const partners = d.edges.filter((e) => e.kind === "partner");
+  assert.equal(partners[0].relationshipType, "living_together");
+  assert.equal(partners[0].marriage?.decoded, "2010");
+  assert.equal(partners[0].marriagePlace, "Delft");
+});
+
 test("CHIL makes one parent_child edge per parent, child first", () => {
   const d = ged(
     `${COUPLE}${INDI("@I3@", "Kees /Rozen/")}0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 CHIL @I3@\n`

@@ -458,9 +458,18 @@ function writeFamilyFacts(w: Writer, edge: GedcomEdge, events: GedcomEvent[]): n
     writeDateAndPlace(w, 2, edge.marriage, edge.marriagePlace);
   }
 
-  if (edge.kind === "lives_with") {
+  // kind='lives_with' rows are converted to kind='partner' with
+  // relationship_type='living_together' by migration 0069; every current
+  // DB row already has the type, so the `else if (type)` branch above
+  // already wrote `EVEN TYPE living_together` with date/place and no
+  // second marker is needed. This only covers an un-migrated install
+  // whose lives_with row somehow has no type at all — write the type
+  // directly rather than the old structural "lives_with" marker, so a
+  // fresh export never reintroduces the retired vocabulary.
+  if (edge.kind === "lives_with" && !type) {
     w.raw(1, "EVEN");
-    w.text(2, "TYPE", "lives_with");
+    w.text(2, "TYPE", "living_together");
+    writeDateAndPlace(w, 2, edge.marriage, edge.marriagePlace);
   }
 
   // ── endings, step 1 + 2: from events ──
