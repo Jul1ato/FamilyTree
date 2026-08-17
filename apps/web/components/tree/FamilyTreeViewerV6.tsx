@@ -75,6 +75,12 @@ import {
 import { PersonCard } from "@/components/tree/PersonCard";
 import { ShareDialog } from "@/components/tree/ShareDialog";
 import {
+  TOOLBAR_ACTION_ICON,
+  TOOLBAR_GHOST_ACTION,
+  TOOLBAR_PRIMARY_ACTION,
+  TOOLBAR_PRIMARY_ACTIVE,
+} from "@/components/tree/toolbar-action-styles";
+import {
   TreeCanvas,
   FAR_EDGE_POINT_BUDGET,
   FAR_SCALE,
@@ -3621,7 +3627,13 @@ export function FamilyTreeViewerV6({
                 server-rendered document, and the tree the user spent time
                 arranging should still be there when they come back from
                 the print dialog. It carries the current view so the paper
-                matches the screen. */}
+                matches the screen — which is also why it stays in this
+                toolbar rather than moving to the header: the header has
+                no idea what the canvas is showing.
+
+                Quiet alongside Share here, but filled on the share page,
+                where Share and Ask AI are both gone and this is the only
+                action a visitor has. */}
             <a
               href={
                 share
@@ -3630,8 +3642,22 @@ export function FamilyTreeViewerV6({
               }
               target="_blank"
               rel="noopener"
-              className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-[13px] text-neutral-700 transition-colors hover:border-neutral-400 hover:bg-neutral-50"
+              className={share ? TOOLBAR_PRIMARY_ACTION : TOOLBAR_GHOST_ACTION}
             >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.6}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={TOOLBAR_ACTION_ICON}
+              >
+                <path d="M4.6 6V2.6h6.8V6" />
+                <path d="M4.6 11.4H3.4A1.4 1.4 0 0 1 2 10V7.6a1.4 1.4 0 0 1 1.4-1.4h9.2A1.4 1.4 0 0 1 14 7.6V10a1.4 1.4 0 0 1-1.4 1.4h-1.2" />
+                <path d="M4.6 9.6h6.8v3.8H4.6z" />
+              </svg>
               {t("toolbarPrint")}
             </a>
 
@@ -3649,12 +3675,19 @@ export function FamilyTreeViewerV6({
                 }}
                 aria-pressed={aiOpen}
                 className={[
-                  "rounded-md border px-2.5 py-1 text-[13px] transition-colors",
-                  aiOpen
-                    ? "border-neutral-900 bg-neutral-900 text-white"
-                    : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400 hover:bg-neutral-50",
+                  TOOLBAR_PRIMARY_ACTION,
+                  aiOpen ? TOOLBAR_PRIMARY_ACTIVE : "",
                 ].join(" ")}
               >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  className={TOOLBAR_ACTION_ICON}
+                >
+                  <path d="M8 1.8 9.35 5.4 12.95 6.75 9.35 8.1 8 11.7 6.65 8.1 3.05 6.75 6.65 5.4z" />
+                  <path d="M12.6 10.1l.62 1.65 1.65.62-1.65.62-.62 1.65-.62-1.65-1.65-.62 1.65-.62z" />
+                </svg>
                 {t("aiPanelTitle")}
               </button>
             )}

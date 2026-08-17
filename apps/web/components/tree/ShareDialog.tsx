@@ -8,6 +8,10 @@ import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import type { Member } from "@/app/t/[treeId]/members/actions";
 import { BranchShareForm } from "@/components/share/BranchShareForm";
 import { ShareAccessCard } from "@/components/share/ShareAccessCard";
+import {
+  TOOLBAR_ACTION_ICON,
+  TOOLBAR_GHOST_ACTION,
+} from "@/components/tree/toolbar-action-styles";
 
 // The single "Share" entry point: a view link (no account needed) and a
 // member invite (with account), one decision instead of two unrelated
@@ -53,8 +57,23 @@ export function ShareDialog({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-[13px] text-neutral-700 transition-colors hover:border-neutral-400 hover:bg-neutral-50"
+        className={TOOLBAR_GHOST_ACTION}
       >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={TOOLBAR_ACTION_ICON}
+        >
+          <circle cx="12.1" cy="3.6" r="1.9" />
+          <circle cx="3.9" cy="8" r="1.9" />
+          <circle cx="12.1" cy="12.4" r="1.9" />
+          <path d="M5.6 7.1 10.4 4.5M5.6 8.9l4.8 2.6" />
+        </svg>
         {t("toolbarShare")}
       </button>
 
