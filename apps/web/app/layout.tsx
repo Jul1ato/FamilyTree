@@ -28,7 +28,7 @@ export default async function RootLayout({
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   return (
     <html lang={locale}>
-      <body className="min-h-screen bg-neutral-50 text-neutral-900 antialiased">
+      <body className="min-h-dvh bg-neutral-50 text-neutral-900 antialiased">
         {supabaseUrl ? (
           <>
             <link rel="preconnect" href={supabaseUrl} crossOrigin="anonymous" />

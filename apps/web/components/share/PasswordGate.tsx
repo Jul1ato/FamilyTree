@@ -41,7 +41,7 @@ export function PasswordGate({ code }: { code: string }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
       <form
         onSubmit={submit}
         className="rounded border border-neutral-200 bg-white p-4"
