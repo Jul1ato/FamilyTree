@@ -21,6 +21,9 @@
  */
 export type DeletedPersonState = "trash" | "restored" | "gone" | "unknown";
 
+/** Rows per page for both the initial server render and each load-more. */
+export const CHANGES_PAGE_SIZE = 50;
+
 /** One row of list_tree_changes (0047) / list_tree_changes_for_digest (0049). */
 export interface ChangeRow {
   id: string;

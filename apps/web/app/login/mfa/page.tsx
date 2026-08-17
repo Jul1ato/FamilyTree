@@ -112,7 +112,7 @@ export default async function MfaChallengePage({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6">
       <h1 className="mb-4 text-2xl font-semibold">{t("twoFactor")}</h1>
 
       {canChallenge ? (

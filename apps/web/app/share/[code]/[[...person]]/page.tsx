@@ -50,7 +50,7 @@ function GonePanel({
   reason: "revoked" | "unknown" | "expired";
 }) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
       <div className="rounded border border-neutral-200 bg-white p-4">
         <h1 className="text-lg font-semibold text-neutral-900">{t("shareGoneTitle")}</h1>
         <p className="mt-2 text-sm text-neutral-600">

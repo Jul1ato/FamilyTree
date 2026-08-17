@@ -33,7 +33,7 @@ export default async function ResetPasswordPage({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
       <h1 className="mb-1 text-2xl font-semibold">{t("resetPasswordTitle")}</h1>
       <p className="mb-6 text-sm text-neutral-600">
         {t("resetPasswordHelp", { email: user.email ?? "" })}

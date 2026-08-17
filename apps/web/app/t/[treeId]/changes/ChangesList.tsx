@@ -10,7 +10,6 @@ import {
 } from "@/lib/changes/field-labels";
 import { actorName, sentenceLabel, sentenceTemplate } from "@/lib/changes/sentence";
 import { revertibleKeys } from "@/lib/changes/revert";
-import { feedHref } from "@/lib/changes/href";
 import type { ChangeRow, DeletedPersonState } from "@/lib/changes/types";
 import { RevertButton } from "./RevertButton";
 
@@ -18,7 +17,6 @@ export function ChangesList({
   treeId,
   rows,
   personId,
-  isFirstPage,
   canWrite,
   deletedState,
 }: {
@@ -26,7 +24,6 @@ export function ChangesList({
   rows: ChangeRow[];
   /** Set when the feed is filtered to one person's history. */
   personId: string | null;
-  isFirstPage: boolean;
   /** Owner/admin/editor — decides whether rows offer a Revert button. */
   canWrite: boolean;
   /**
@@ -41,26 +38,9 @@ export function ChangesList({
   const local = useLocalTime();
 
   if (rows.length === 0) {
-    // Landing on an empty page via "Older changes" is not the same as
-    // an empty history — it means the previous page ended exactly on
-    // the page boundary, and the reader needs a way back.
     return (
       <div className="rounded-md border border-neutral-200 bg-white p-6 text-sm text-neutral-600">
-        {!isFirstPage ? (
-          <>
-            {t("changesNoOlder")}{" "}
-            <Link
-              href={feedHref(treeId, personId)}
-              className="underline underline-offset-2 hover:text-neutral-900"
-            >
-              {t("changesBackToLatest")}
-            </Link>
-          </>
-        ) : personId ? (
-          t("changesEmptyPerson")
-        ) : (
-          t("changesEmpty")
-        )}
+        {personId ? t("changesEmptyPerson") : t("changesEmpty")}
       </div>
     );
   }

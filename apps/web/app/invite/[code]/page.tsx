@@ -66,7 +66,7 @@ export default async function InviteLandingPage({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-semibold">{t("familyTreeInvite")}</h1>
         <LanguageSwitcher />

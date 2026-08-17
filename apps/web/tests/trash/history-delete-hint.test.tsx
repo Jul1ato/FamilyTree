@@ -50,7 +50,6 @@ async function renderFeed(state: DeletedPersonState | undefined) {
       treeId={TREE}
       rows={[deleteRow]}
       personId={null}
-      isFirstPage
       canWrite
       deletedState={state ? { [PERSON]: state } : {}}
     />

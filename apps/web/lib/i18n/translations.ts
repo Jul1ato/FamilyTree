@@ -1129,7 +1129,6 @@ const en = {
   changesForPerson: "History of {name}",
   changesShowAll: "← All changes",
   changesOlder: "Older changes",
-  changesBackToLatest: "Back to the latest",
   changesLoadFailed:
     "Couldn't load the change history. Reload the page to try again.",
   changesYou: "You",
@@ -2744,7 +2743,6 @@ const nl: TranslationDict = {
   changesForPerson: "Geschiedenis van {name}",
   changesShowAll: "← Alle wijzigingen",
   changesOlder: "Oudere wijzigingen",
-  changesBackToLatest: "Terug naar de nieuwste",
   changesLoadFailed:
     "Kon de wijzigingsgeschiedenis niet laden. Herlaad de pagina om het opnieuw te proberen.",
   changesYou: "Jij",

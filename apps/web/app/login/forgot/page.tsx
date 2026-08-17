@@ -97,7 +97,7 @@ export default async function ForgotPasswordPage({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
       <Link
         href={`/login?next=${encodeURIComponent(next)}`}
         className="mb-6 text-sm text-neutral-500 hover:text-neutral-900"

@@ -204,7 +204,7 @@ export default async function TreeLayout({
           print:overflow-visible — paper has no scrollbar. A chart taller
           than the window would otherwise print as its first screenful
           and nothing else, which looks like a complete page. */}
-      <div className="min-h-0 flex-1 overflow-y-auto print:overflow-visible">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible">
         {children}
       </div>
     </div>
