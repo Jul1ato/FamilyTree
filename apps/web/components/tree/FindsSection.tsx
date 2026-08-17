@@ -3,6 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/context";
 import type { HintSummary } from "@/lib/records/hints";
+import { confidenceBucket } from "@/lib/records/hint-display";
+import {
+  hintConfidenceClasses,
+  hintConfidenceLabel,
+  hintConfidenceTitle,
+} from "@/lib/records/labels";
 import { SectionHeader } from "./PersonDrawer";
 
 // One person's Vondsten finds, in the drawer. Only ever mounted for
@@ -15,6 +21,7 @@ import { SectionHeader } from "./PersonDrawer";
 
 interface DrawerHint {
   id: string;
+  score: number;
   summary: HintSummary;
 }
 
@@ -75,24 +82,34 @@ export function FindsSection({
     <section className="border-t border-neutral-100 px-4 pt-3 pb-4">
       <SectionHeader>{t("findsSectionTitle")}</SectionHeader>
       <ul className="space-y-1.5">
-        {hints.map((h) => (
-          <li
-            key={h.id}
-            className="flex items-center justify-between gap-2 rounded-md border border-neutral-200 px-2 py-1.5"
-          >
-            <p className="min-w-0 truncate text-xs text-neutral-800">
-              {[h.summary.eventtype, h.summary.eventplace].filter(Boolean).join(" — ")}
-              {h.summary.birth_year ? `, ${h.summary.birth_year}` : ""}
-            </p>
-            <button
-              type="button"
-              onClick={() => onReviewHint(h.id, personId)}
-              className="shrink-0 rounded-md bg-neutral-900 px-2 py-1 text-[11px] font-medium text-white transition-opacity hover:opacity-90"
+        {hints.map((h) => {
+          const bucket = confidenceBucket(h.score);
+          return (
+            <li
+              key={h.id}
+              className="flex items-center justify-between gap-2 rounded-md border border-neutral-200 px-2 py-1.5"
             >
-              {t("findsReview")}
-            </button>
-          </li>
-        ))}
+              <p className="flex min-w-0 items-center gap-1.5 text-xs text-neutral-800">
+                <span className="min-w-0 truncate">
+                  {[h.summary.eventtype, h.summary.eventplace].filter(Boolean).join(" — ")}
+                </span>
+                <span
+                  title={hintConfidenceTitle(bucket, t)}
+                  className={`shrink-0 rounded px-1 py-0.5 text-[10px] ${hintConfidenceClasses(bucket)}`}
+                >
+                  {hintConfidenceLabel(bucket, t)}
+                </span>
+              </p>
+              <button
+                type="button"
+                onClick={() => onReviewHint(h.id, personId)}
+                className="shrink-0 rounded-md bg-neutral-900 px-2 py-1 text-[11px] font-medium text-white transition-opacity hover:opacity-90"
+              >
+                {t("findsReview")}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

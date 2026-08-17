@@ -2,41 +2,26 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
-import type { HintSummary } from "@/lib/records/hints";
-import logger from "@/lib/logger";
+import { listNewHints } from "@/lib/records/hints-query";
 
 // Reads for Vondsten's finds: the canvas badge counts, one person's
 // drawer section, and the tree-wide inbox — three views over the same
-// query, picked by `?view=`/`?personId=`.
+// listNewHints query (lib/records/hints-query.ts), picked by
+// `?view=`/`?personId=`. The Records page's server render calls the same
+// function for its first paint, so this route only has to serve the
+// client-side refresh (scope changes, post-decide re-fetch).
 //
-// record_hints' RLS (is_tree_member) has no idea a person is hidden —
-// unlike persons_select, it was never going to duplicate that logic in a
-// second policy. So every view here re-joins the hint rows against
-// persons THROUGH THE CALLER'S OWN CLIENT, the same "not in the payload
-// means no" stance the enrich route takes: a hint whose person didn't
-// come back from that second query — hidden, a placeholder, or simply
-// gone — never reaches the response, badge count included.
+// RLS (is_tree_member) is the actual gate here; a non-member's query
+// simply returns no rows rather than an error, matching the medical
+// route's posture for the same reason — so unlike most routes this one
+// only needs the LOCAL session check (no auth.getUser() round trip) to
+// answer 401 for a signed-out caller, which is why it is listed in
+// middleware's AUTH_REFRESH_SKIP in the first place.
 
 export const dynamic = "force-dynamic";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-interface HintRow {
-  id: string;
-  person_id: string;
-  score: number;
-  summary: HintSummary;
-  url: string;
-  found_at: string;
-}
-
-interface PersonRow {
-  id: string;
-  name: string;
-  hidden: boolean;
-  is_placeholder: boolean;
-}
 
 export async function GET(
   req: NextRequest,
@@ -50,9 +35,9 @@ export async function GET(
   const db = await createSupabaseServerClient();
   await ensureFreshSession(db as unknown as SupabaseClient);
   const {
-    data: { user },
-  } = await db.auth.getUser();
-  if (!user) {
+    data: { session },
+  } = await db.auth.getSession();
+  if (!session) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
 
@@ -62,60 +47,19 @@ export async function GET(
     return NextResponse.json({ ok: false, error: "bad_person" }, { status: 400 });
   }
 
-  // RLS (is_tree_member) is the actual gate here; a non-member's query
-  // simply returns no rows rather than an error, matching the medical
-  // route's posture for the same reason.
-  let query = db
-    .from("record_hints")
-    .select("id, person_id, score, summary, url, found_at")
-    .eq("tree_id", treeId)
-    .eq("status", "new")
-    .order("score", { ascending: false })
-    .limit(view === "counts" ? 2000 : 50);
-  if (personId) query = query.eq("person_id", personId);
-
-  const { data, error } = await query;
-  if (error) {
-    logger.error({ err: error, treeId }, "hints: query failed");
-    return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
+  const result = await listNewHints(db, treeId, {
+    personId,
+    limit: view === "counts" ? 2000 : 50,
+  });
+  if (!result.ok) {
+    return NextResponse.json({ ok: false, error: result.error }, { status: 500 });
   }
-  const rows = (data ?? []) as HintRow[];
-
-  const personIds = [...new Set(rows.map((r) => r.person_id))];
-  const visible = new Set<string>();
-  const nameOf = new Map<string, string>();
-  if (personIds.length > 0) {
-    const { data: personRows, error: personErr } = await db
-      .from("persons")
-      .select("id, name, hidden, is_placeholder")
-      .eq("tree_id", treeId)
-      .in("id", personIds);
-    if (personErr) {
-      logger.error({ err: personErr, treeId }, "hints: person re-join failed");
-      return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
-    }
-    for (const p of (personRows ?? []) as PersonRow[]) {
-      if (p.hidden || p.is_placeholder) continue;
-      visible.add(p.id);
-      nameOf.set(p.id, p.name || "N.N.");
-    }
-  }
-  const filtered = rows.filter((r) => visible.has(r.person_id));
 
   if (view === "counts") {
     const counts: Record<string, number> = {};
-    for (const r of filtered) counts[r.person_id] = (counts[r.person_id] ?? 0) + 1;
+    for (const h of result.hints) counts[h.personId] = (counts[h.personId] ?? 0) + 1;
     return NextResponse.json({ ok: true, counts });
   }
 
-  const hints = filtered.map((r) => ({
-    id: r.id,
-    personId: r.person_id,
-    personName: nameOf.get(r.person_id) ?? "N.N.",
-    score: r.score,
-    summary: r.summary,
-    url: r.url,
-    foundAt: r.found_at,
-  }));
-  return NextResponse.json({ ok: true, hints });
+  return NextResponse.json({ ok: true, hints: result.hints });
 }

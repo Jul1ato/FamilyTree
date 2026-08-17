@@ -17,6 +17,7 @@ import type { ProposedPersonFields } from "@/lib/ai/proposals";
 import type { ApplyMode } from "./ai-settings";
 import type { Confidence, PersonRole, RecordType } from "./extraction";
 import type { MatchReason } from "./plan";
+import type { HintConfidence } from "./hint-display";
 
 /** ProposedPersonFields key → the column the change feed knows it by. */
 const FIELD_COLUMNS: Record<keyof ProposedPersonFields, string> = {
@@ -118,6 +119,43 @@ export function applyModeAnalogy(mode: ApplyMode, t: TranslationFn): string {
     case "confirm_each": return t("recModeConfirmEachLike");
     case "auto": return t("recModeAutoLike");
     default: return t("recModeReviewLike");
+  }
+}
+
+// ─── Vondsten confidence ────────────────────────────────────────────────
+//
+// Worded, not the raw 0-100 score: "65" tells a reviewer nothing about
+// whether to trust it, "Good match" does. Kept as three functions rather
+// than one lookup object for the same reason matchReasonLabel is — a
+// switch surfaces a missing case at the call site, an object silently
+// returns undefined.
+
+export function hintConfidenceLabel(c: HintConfidence, t: TranslationFn): string {
+  switch (c) {
+    case "strong": return t("findsConfidenceStrong");
+    case "good": return t("findsConfidenceGood");
+    case "possible": return t("findsConfidencePossible");
+    default: return t("findsConfidenceWeak");
+  }
+}
+
+export function hintConfidenceTitle(c: HintConfidence, t: TranslationFn): string {
+  switch (c) {
+    case "strong": return t("findsConfidenceStrongHint");
+    case "good": return t("findsConfidenceGoodHint");
+    case "possible": return t("findsConfidencePossibleHint");
+    default: return t("findsConfidenceWeakHint");
+  }
+}
+
+/** Emerald here is earned, not decorative: "strong" means the record's
+ *  own place lines up with what the tree already has on file, not an AI
+ *  guess — the one hint badge allowed to borrow the app's success color. */
+export function hintConfidenceClasses(c: HintConfidence): string {
+  switch (c) {
+    case "strong": return "bg-emerald-100 text-emerald-900";
+    case "weak": return "bg-amber-100 text-amber-900";
+    default: return "bg-neutral-100 text-neutral-600";
   }
 }
 

@@ -2,15 +2,29 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/context";
 import type { ApplyMode, ProviderId } from "@/lib/records/ai-settings";
 import type { ReviewPlan } from "@/lib/records/plan";
 import type { ApplySummary } from "@/lib/records/apply";
+import type { HintListItem } from "@/lib/records/hint-display";
 import { decideHint } from "@/app/t/[treeId]/records/actions";
 import { RecordScanUploader } from "./RecordScanUploader";
-import { RecordReviewPanel } from "./RecordReviewPanel";
-import { EnrichPanel } from "./EnrichPanel";
 import { FindsPanel } from "./FindsPanel";
+
+// RecordReviewPanel and EnrichPanel are dynamic: the review queue starts
+// empty on every visit (nothing to render until a scan, a search or a
+// find review pushes a plan into it), and EnrichPanel only ever mounts
+// for a deceased focus person. Loading both eagerly meant every Records
+// visit paid for the review machinery (RecordReviewPanel + apply.ts,
+// ~50KB) before it could possibly be used — the same lazy pattern
+// FamilyTreeViewerV6 already uses for this exact component tree.
+const RecordReviewPanel = dynamic(() =>
+  import("./RecordReviewPanel").then((m) => ({ default: m.RecordReviewPanel }))
+);
+const EnrichPanel = dynamic(() =>
+  import("./EnrichPanel").then((m) => ({ default: m.EnrichPanel }))
+);
 
 // The records page, minus the server's half.
 //
@@ -35,6 +49,11 @@ interface Props {
   initialMode?: ApplyMode;
   /** Opened on a specific Vondsten find — auto-resolves it into the queue. */
   initialHintId?: string | null;
+  /** Server-rendered first page of finds, so FindsPanel has something to
+   *  show at first paint instead of a blank card until its own fetch
+   *  lands. Null means the server read failed; FindsPanel falls back to
+   *  fetching client-side exactly as it always has. */
+  initialHints?: HintListItem[] | null;
   /** Set when hosted inside RecordsOverlay: hides the standalone page's
    *  back-to-person link, which would otherwise navigate away from a
    *  dialog that is already sitting on top of the tree. */
@@ -63,6 +82,7 @@ export function RecordsWorkspace({
   focus,
   initialMode,
   initialHintId,
+  initialHints,
   embedded = false,
   onApplied,
 }: Props) {
@@ -125,6 +145,7 @@ export function RecordsWorkspace({
         treeId={treeId}
         focus={focus}
         initialHintId={initialHintId}
+        initialHints={initialHints}
         onReview={(plan, hintId) => enqueue([plan], null, hintId)}
       />
 
