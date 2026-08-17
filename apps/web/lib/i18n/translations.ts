@@ -11,8 +11,8 @@ const en = {
 
   // Header / nav
   navBackToTrees: "← trees",
-  navMembers: "Members",
   navMembersInvite: "Members & invites",
+  navManage: "Manage",
   navTrash: "Trash",
   navPrivacy: "Privacy",
   navExport: "Export",
@@ -1617,8 +1617,8 @@ const nl: TranslationDict = {
 
   // Header / nav
   navBackToTrees: "← bomen",
-  navMembers: "Leden",
   navMembersInvite: "Leden & uitnodigen",
+  navManage: "Beheer",
   navTrash: "Prullenbak",
   navPrivacy: "Privacy",
   navExport: "Export",

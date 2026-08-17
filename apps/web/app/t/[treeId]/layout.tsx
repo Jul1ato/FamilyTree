@@ -10,7 +10,7 @@ import { isTreeMember } from "@/lib/auth/member-gate";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { canManageMembers } from "@/lib/auth/member-perms";
-import { AccountMenu } from "@/components/AccountMenu";
+import { TreeNav } from "@/components/nav/TreeNav";
 import { RequestAccessButton } from "./RequestAccessButton";
 
 // Tree row + trash count rarely change per tab click but were re-queried
@@ -182,83 +182,18 @@ export default async function TreeLayout({
             />
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 sm:gap-3">
-          {canManageMembers(displayRole) ? (
-            <Link
-              href={`/t/${treeId}/members`}
-              className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 font-medium text-neutral-800 hover:border-neutral-400 hover:bg-neutral-50"
-              prefetch={true}
-            >
-              {t("navMembersInvite")}
-            </Link>
-          ) : null}
-          {membership.role === "owner" || membership.role === "admin" || isTreeOwner ? (
-            <Link
-              href={`/t/${treeId}/settings/privacy`}
-              className="hover:text-neutral-900"
-              prefetch={true}
-            >
-              {t("navPrivacy")}
-            </Link>
-          ) : null}
-          {membership.role === "owner" || membership.role === "admin" || isTreeOwner ? (
-            <Link
-              href={`/t/${treeId}/settings/export`}
-              className="hover:text-neutral-900"
-              prefetch={true}
-            >
-              {t("navExport")}
-            </Link>
-          ) : null}
-          {membership.role === "owner" || membership.role === "admin" || isTreeOwner ? (
-            <Link
-              href={`/t/${treeId}/settings/emails`}
-              className="hover:text-neutral-900"
-              prefetch={true}
-            >
-              {t("navEmails")}
-            </Link>
-          ) : null}
-          {/* Editors and up only — the page 404s for a viewer, and a link
-              that leads to a 404 is a worse answer than no link. */}
-          {membership.role !== "viewer" ? (
-            <Link
-              href={`/t/${treeId}/records`}
-              className="hover:text-neutral-900"
-              prefetch={true}
-            >
-              {t("navRecords")}
-            </Link>
-          ) : null}
-          <Link
-            href={`/t/${treeId}/health`}
-            className="hover:text-neutral-900"
-            prefetch={true}
-          >
-            {t("navHealth")}
-          </Link>
-          {/* No prefetch={true} here, unlike its neighbours: this page
-              is deliberately uncached and runs list_tree_changes per
-              request, and the link sits in the viewport on every page
-              in the tree — a full RSC prefetch would fire that query on
-              essentially every page view. The default still prefetches
-              as far as loading.tsx. */}
-          <Link href={`/t/${treeId}/changes`} className="hover:text-neutral-900">
-            {t("navChanges")}
-          </Link>
-          <Link
-            href={`/t/${treeId}/trash`}
-            className="hover:text-neutral-900"
-            prefetch={true}
-          >
-            {t("navTrash")}{trashCount ? ` (${trashCount})` : ""}
-          </Link>
-          <AccountMenu
-            email={user.email ?? ""}
-            role={roleLabel}
-            treeName={tree.name}
-          />
-        </div>
+        <TreeNav
+          treeId={treeId}
+          email={user.email ?? ""}
+          canManageMembers={canManageMembers(displayRole)}
+          canAdmin={
+            membership.role === "owner" ||
+            membership.role === "admin" ||
+            isTreeOwner
+          }
+          canViewRecords={membership.role !== "viewer"}
+          trashCount={trashCount}
+        />
       </header>
       {/* min-h-0 so a tall child can't stretch the flex item past the
           viewport; overflow-y-auto so ordinary pages (settings, members,
