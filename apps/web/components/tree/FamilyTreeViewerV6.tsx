@@ -77,8 +77,8 @@ import { ShareDialog } from "@/components/tree/ShareDialog";
 import {
   TOOLBAR_ACTION_ICON,
   TOOLBAR_GHOST_ACTION,
+  TOOLBAR_GHOST_ACTIVE,
   TOOLBAR_PRIMARY_ACTION,
-  TOOLBAR_PRIMARY_ACTIVE,
 } from "@/components/tree/toolbar-action-styles";
 import {
   TreeCanvas,
@@ -3675,8 +3675,8 @@ export function FamilyTreeViewerV6({
                 }}
                 aria-pressed={aiOpen}
                 className={[
-                  TOOLBAR_PRIMARY_ACTION,
-                  aiOpen ? TOOLBAR_PRIMARY_ACTIVE : "",
+                  TOOLBAR_GHOST_ACTION,
+                  aiOpen ? TOOLBAR_GHOST_ACTIVE : "",
                 ].join(" ")}
               >
                 <svg

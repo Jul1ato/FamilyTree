@@ -429,15 +429,31 @@ function PersonDrawerImpl({
             </span>
           ) : null}
           {/* Before Edit, because it is what someone came to this page
-              for on an ancestor. Amber is already the app's "this is
-              something else" colour (AI proposals wear it), so the button
-              reads as a different kind of action without a new palette. */}
+              for on an ancestor. Amber stays deliberate — Weerzien is a
+              doorway out of the app's normal surface, and amber is that
+              surface's house colour — but the button now matches its
+              siblings' height, padding and elevation instead of sitting
+              short and unbordered like a status badge. */}
           {onOpenReunion && !restricted && reunionEligible(person) ? (
             <button
               type="button"
               onClick={() => onOpenReunion(person.id)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-medium text-amber-900 shadow-sm transition-colors hover:border-amber-300 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-1"
             >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.6}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-3.5 w-3.5 shrink-0"
+              >
+                <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.6" />
+                <circle cx="8" cy="6.6" r="1.7" />
+                <path d="M4.4 12.4c.5-1.9 2-2.9 3.6-2.9s3.1 1 3.6 2.9" />
+              </svg>
               {t("reunionMeetShort")}
             </button>
           ) : null}
