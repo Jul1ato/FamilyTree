@@ -18,6 +18,7 @@ import {
 import { decideHint } from "@/app/t/[treeId]/records/actions";
 import { errorText } from "./RecordScanUploader";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { DecidedFinds } from "./DecidedFinds";
 
 // The inbox door: what Vondsten's nightly scan already found, waiting on
 // a human. Focus-scoped when a deceased person is on screen (their finds
@@ -44,10 +45,27 @@ interface Props {
    *  instead of behind a client fetch. Undefined/null falls back to the
    *  original fetch-on-mount behaviour. */
   initialHints?: HintListItem[] | null;
+  /** Hint ids with a live queue entry in RecordsWorkspace — rendered
+   *  dimmed with a "Go to review" button instead of Review/Dismiss. */
+  inReviewHintIds: Set<string>;
+  /** Hint ids decideHint has actually confirmed 'accepted' for — dropped
+   *  from the list entirely. Never optimistic: a failed decideHint or an
+   *  apply of zero facts leaves a hint's id out of this set. */
+  acceptedHintIds: Set<string>;
   onReview: (plan: ReviewPlan, hintId: string) => void;
+  onJumpToReview: (hintId: string) => void;
 }
 
-export function FindsPanel({ treeId, focus, initialHintId, initialHints, onReview }: Props) {
+export function FindsPanel({
+  treeId,
+  focus,
+  initialHintId,
+  initialHints,
+  inReviewHintIds,
+  acceptedHintIds,
+  onReview,
+  onJumpToReview,
+}: Props) {
   const t = useT();
   const scoped = focus && focus.deceased ? focus.id : null;
 
@@ -88,6 +106,23 @@ export function FindsPanel({ treeId, focus, initialHintId, initialHints, onRevie
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [treeId, scoped]);
 
+  // A manual re-fetch — currently only DecidedFinds' Restore calls this,
+  // once a hint moves back to 'new' and belongs in this list again. No
+  // cancellation guard: unlike the mount effect above, nothing here races
+  // an unmount or a scope change the way an initial load can.
+  function refetch() {
+    setLoaded(false);
+    setError(null);
+    const qs = scoped ? `?personId=${scoped}` : "";
+    fetch(`/api/trees/${treeId}/hints${qs}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((body: { ok?: boolean; hints?: HintListItem[] }) => {
+        setHints(body.ok ? (body.hints ?? []) : []);
+        setLoaded(true);
+      })
+      .catch(() => setLoaded(true));
+  }
+
   async function review(hintId: string) {
     setBusyId(hintId);
     setError(null);
@@ -102,7 +137,10 @@ export function FindsPanel({ treeId, focus, initialHintId, initialHints, onRevie
         setError(errorText(t, body?.error, res.status));
         return;
       }
-      setHints((prev) => prev.filter((h) => h.id !== hintId));
+      // The hint stays in the list — dimmed, via inReviewHintIds — until
+      // it is actually decided. Removing it here (the old behaviour) is
+      // exactly what made Review feel like it silently discarded the
+      // find: the row vanished with no record of where it went.
       onReview(body.plan, hintId);
     } catch {
       setError(t("findsResolveFailed"));
@@ -136,53 +174,69 @@ export function FindsPanel({ treeId, focus, initialHintId, initialHints, onRevie
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialHintId, loaded, hints]);
 
+  // Accepted hints are dropped from the list entirely — same "decided,
+  // done" treatment dismiss already gets, just confirmed instead of
+  // optimistic. Everything still 'new', including whatever is currently
+  // in review, stays visible: that is the whole point of no longer
+  // filtering on click in review() above.
+  const visible = hints.filter((h) => !acceptedHintIds.has(h.id));
+
   // A person-scoped visit (from someone's drawer) stays invisible both
   // while loading and once loaded empty — the same "most people have
-  // nothing here" stance FindsSection takes. Only the tree-wide inbox
-  // gets a loading skeleton and an empty state: it is the page's own
-  // section rather than a narrow addition to somebody's drawer, and a
-  // flash of an empty box there is a worse look than a brief skeleton.
-  if (scoped && (!loaded || hints.length === 0)) return null;
+  // nothing here" stance FindsSection takes. Checked against `visible`,
+  // not `hints`, so a scoped view whose only hint just got accepted
+  // disappears, while one whose only hint is still mid-review stays put.
+  // Only the tree-wide inbox gets a loading skeleton and an empty state:
+  // it is the page's own section rather than a narrow addition to
+  // somebody's drawer, and a flash of an empty box there is a worse look
+  // than a brief skeleton.
+  if (scoped && (!loaded || visible.length === 0)) return null;
 
   const title = scoped ? t("findsSectionTitle") : t("findsInboxTitle");
 
   return (
-    <section className="rounded-lg border border-neutral-200 bg-white p-4">
-      <h3 className="text-sm font-semibold text-neutral-900">{title}</h3>
-      <p className="mt-1 text-xs text-neutral-500">{t("findsInboxIntro")}</p>
-      {!scoped ? <HowToRead /> : null}
+    <div className="space-y-4">
+      <section className="rounded-lg border border-neutral-200 bg-white p-4">
+        <h3 className="text-sm font-semibold text-neutral-900">{title}</h3>
+        <p className="mt-1 text-xs text-neutral-500">{t("findsInboxIntro")}</p>
+        {!scoped ? <HowToRead /> : null}
 
-      {!loaded ? (
-        <div className="mt-3 space-y-2">
-          <Skeleton className="h-14" />
-          <Skeleton className="h-14" />
-          <Skeleton className="h-14" />
-        </div>
-      ) : hints.length === 0 ? (
-        <p className="mt-3 rounded-md border border-dashed border-neutral-200 px-3 py-4 text-[13px] text-neutral-500">
-          {t("findsEmpty")}
-        </p>
-      ) : (
-        <div className="mt-3 space-y-4">
-          {groupHintsByPerson(hints).map((group) => (
-            <PersonGroup
-              key={group.personId}
-              treeId={treeId}
-              group={group}
-              busyId={busyId}
-              onReview={(id) => void review(id)}
-              onDismiss={(id) => void dismiss(id)}
-            />
-          ))}
-        </div>
-      )}
+        {!loaded ? (
+          <div className="mt-3 space-y-2">
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+          </div>
+        ) : visible.length === 0 ? (
+          <p className="mt-3 rounded-md border border-dashed border-neutral-200 px-3 py-4 text-[13px] text-neutral-500">
+            {t("findsEmpty")}
+          </p>
+        ) : (
+          <div className="mt-3 space-y-4">
+            {groupHintsByPerson(visible).map((group) => (
+              <PersonGroup
+                key={group.personId}
+                treeId={treeId}
+                group={group}
+                busyId={busyId}
+                inReviewHintIds={inReviewHintIds}
+                onReview={(id) => void review(id)}
+                onDismiss={(id) => void dismiss(id)}
+                onJumpToReview={onJumpToReview}
+              />
+            ))}
+          </div>
+        )}
 
-      {error ? (
-        <p role="status" className="mt-3 text-[13px] text-red-700">
-          {error}
-        </p>
-      ) : null}
-    </section>
+        {error ? (
+          <p role="status" className="mt-3 text-[13px] text-red-700">
+            {error}
+          </p>
+        ) : null}
+      </section>
+
+      {!scoped ? <DecidedFinds treeId={treeId} onRestored={refetch} /> : null}
+    </div>
   );
 }
 
@@ -214,14 +268,18 @@ function PersonGroup({
   treeId,
   group,
   busyId,
+  inReviewHintIds,
   onReview,
   onDismiss,
+  onJumpToReview,
 }: {
   treeId: string;
   group: PersonHintGroup;
   busyId: string | null;
+  inReviewHintIds: Set<string>;
   onReview: (hintId: string) => void;
   onDismiss: (hintId: string) => void;
+  onJumpToReview: (hintId: string) => void;
 }) {
   const t = useT();
   const count = group.rows.length + group.weakRows.length;
@@ -254,8 +312,10 @@ function PersonGroup({
               key={hint.id}
               hint={hint}
               busy={busyId === hint.id}
+              inReview={inReviewHintIds.has(hint.id)}
               onReview={() => onReview(hint.id)}
               onDismiss={() => onDismiss(hint.id)}
+              onJumpToReview={() => onJumpToReview(hint.id)}
             />
           ))}
         </ul>
@@ -272,8 +332,10 @@ function PersonGroup({
                 key={hint.id}
                 hint={hint}
                 busy={busyId === hint.id}
+                inReview={inReviewHintIds.has(hint.id)}
                 onReview={() => onReview(hint.id)}
                 onDismiss={() => onDismiss(hint.id)}
+                onJumpToReview={() => onJumpToReview(hint.id)}
               />
             ))}
           </ul>
@@ -286,20 +348,33 @@ function PersonGroup({
 function FindRow({
   hint,
   busy,
+  inReview,
   onReview,
   onDismiss,
+  onJumpToReview,
 }: {
   hint: HintListItem;
   busy: boolean;
+  /** Has a live queue entry in RecordsWorkspace — rendered dimmed with a
+   *  single "Go to review" button instead of Review/Dismiss, so the row
+   *  keeps telling the truth about where the find actually is instead of
+   *  vanishing the moment Review is clicked. */
+  inReview: boolean;
   onReview: () => void;
   onDismiss: () => void;
+  onJumpToReview: () => void;
 }) {
   const t = useT();
   const bucket = confidenceBucket(hint.score);
   const { summary } = hint;
 
   return (
-    <li className="rounded-md border border-neutral-200 px-3 py-2 text-[13px]">
+    <li
+      className={[
+        "rounded-md border border-neutral-200 px-3 py-2 text-[13px]",
+        inReview ? "opacity-60" : "",
+      ].join(" ")}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -312,6 +387,11 @@ function FindRow({
             >
               {hintConfidenceLabel(bucket, t)}
             </span>
+            {inReview ? (
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                {t("findsInReview")}
+              </span>
+            ) : null}
             {hint.alsoFor.length > 0 ? (
               <span
                 title={t("findsSameRecordAs", { name: hint.alsoFor.join(", ") })}
@@ -338,22 +418,34 @@ function FindRow({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={onReview}
-            disabled={busy}
-            className="rounded-md bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {t("findsReview")}
-          </button>
-          <button
-            type="button"
-            onClick={onDismiss}
-            disabled={busy}
-            className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {t("findsDismiss")}
-          </button>
+          {inReview ? (
+            <button
+              type="button"
+              onClick={onJumpToReview}
+              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs text-neutral-700 hover:bg-neutral-50"
+            >
+              {t("findsJumpToReview")} <span aria-hidden>↓</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onReview}
+                disabled={busy}
+                className="rounded-md bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {t("findsReview")}
+              </button>
+              <button
+                type="button"
+                onClick={onDismiss}
+                disabled={busy}
+                className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {t("findsDismiss")}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </li>

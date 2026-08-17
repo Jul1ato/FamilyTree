@@ -13,6 +13,8 @@ import { normalizeProviders } from "@/lib/records/ai-settings";
 import { requireVerifiedUser } from "@/lib/supabase/session-user";
 import type { CreatedPerson } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { insertStandalonePerson } from "@/lib/db/standalone-person";
+import { serviceSupabase } from "@/lib/supabase/service";
+import type { HintSummary } from "@/lib/records/hints";
 import logger from "@/lib/logger";
 
 // The three writes the record features need that the app didn't already
@@ -409,10 +411,12 @@ export async function saveAiSettings(
 // CALLER'S client for the same reason every other write in this file
 // does: RLS (can_write_tree) and the column grant (status, decided_at,
 // decided_by, source_id — 0067) are the actual boundary, not this
-// function. `.select("id")` after the update is what tells the two apart
-// from a hint that simply doesn't exist for this tree: either way
-// Postgres returns zero rows rather than an error, and both read as
-// "you may not decide this" from here.
+// function. The `.select(...)` after the update is what tells "forbidden"
+// apart from a hint that simply doesn't exist for this tree: either way
+// Postgres returns zero rows rather than an error, and both read as "you
+// may not decide this" from here — the wider column list (added for
+// round 2) is what recordHintDecisionInChangeLog below needs to write a
+// history row without a second round trip.
 
 export type DecideHintResult =
   | { ok: true }
@@ -449,7 +453,7 @@ export async function decideHint(
     })
     .eq("id", hintId)
     .eq("tree_id", treeId)
-    .select("id");
+    .select("id, person_id, summary, url");
 
   if (error) {
     logger.error({ err: error, treeId, hintId }, "decideHint: update failed");
@@ -463,6 +467,131 @@ export async function decideHint(
     };
   }
 
+  const hintRow = data[0] as { person_id: string; summary: HintSummary; url: string };
+  await recordHintDecisionInChangeLog(treeId, user.id, hintId, decision, hintRow);
+
   revalidatePath(`/t/${treeId}/records`);
   return { ok: true };
+}
+
+// ─── 6. Restore a dismissed find ─────────────────────────────────────────
+//
+// The missing undo from the first round: Dismiss was a one-way door with
+// no way back short of waiting for the archive to resurface the same
+// record, which the unique-key tombstone (0067) specifically prevents.
+//
+// The status guard in the update itself — not just the caller's
+// decision — is what makes an accepted hint non-restorable through this
+// action: reversing an accept would mean silently detaching the source
+// citation and the applied tree facts it already produced, which is a
+// bigger and different operation than "put this back in my inbox".
+// decided_at/decided_by are nulled so the row reads as a fresh 'new' hint
+// again; source_id is untouched (there is none to touch — accept is the
+// only path that sets it) and found_at is untouched, so the nightly
+// cron's dedup upsert still can't resurrect it a second time.
+
+export async function restoreHint(
+  treeId: string,
+  hintId: string
+): Promise<DecideHintResult> {
+  if (!UUID_RE.test(treeId) || !UUID_RE.test(hintId)) {
+    return { ok: false, error: "validation", message: "Invalid id." };
+  }
+
+  const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return { ok: false, error: "forbidden", message: "You must be signed in." };
+  }
+
+  const { data, error } = await db
+    .from("record_hints")
+    .update({ status: "new", decided_at: null, decided_by: null })
+    .eq("id", hintId)
+    .eq("tree_id", treeId)
+    .eq("status", "dismissed")
+    .select("id, person_id, summary, url");
+
+  if (error) {
+    logger.error({ err: error, treeId, hintId }, "restoreHint: update failed");
+    return { ok: false, error: "unknown", message: "Could not save. Try again." };
+  }
+  if (!data || data.length === 0) {
+    return {
+      ok: false,
+      error: "forbidden",
+      message: "That find can no longer be restored.",
+    };
+  }
+
+  const hintRow = data[0] as { person_id: string; summary: HintSummary; url: string };
+  await recordHintDecisionInChangeLog(treeId, user.id, hintId, "restored", hintRow);
+
+  revalidatePath(`/t/${treeId}/records`);
+  return { ok: true };
+}
+
+// ─── Best-effort history row for a hint decision ─────────────────────────
+//
+// change_log (0047) has RLS enabled with zero policies and every grant
+// revoked from authenticated/anon — the trigger that fills it runs as
+// the table owner, and every other write into it from application code
+// goes through the service role for the same reason
+// (recordImportInChangeLog, trees/import/actions.ts). decideHint and
+// restoreHint above already made the real decision under the caller's
+// own RLS by the time this runs; this only writes the sentence that
+// describes it, and a failure here must never undo or fail the decision
+// itself — hence try/catch and a warn, not a thrown error.
+async function recordHintDecisionInChangeLog(
+  treeId: string,
+  userId: string,
+  hintId: string,
+  decision: "accepted" | "dismissed" | "restored",
+  hint: { person_id: string; summary: HintSummary; url: string }
+): Promise<void> {
+  try {
+    const svc = serviceSupabase();
+    const [{ data: profile }, { data: person }] = await Promise.all([
+      svc.from("profiles").select("display_name").eq("id", userId).maybeSingle(),
+      svc.from("persons").select("name, hidden").eq("id", hint.person_id).maybeSingle(),
+    ]);
+
+    const personRow = person as { name?: string; hidden?: boolean } | null;
+    // Fails closed, same as the 0047 trigger: a person this read
+    // couldn't resolve (deleted between the decision and this write) is
+    // treated as hidden rather than shown to everyone's feed.
+    const personHidden = personRow ? !!personRow.hidden : true;
+
+    const { eventtype, eventplace, sourcetype, archive } = hint.summary ?? {};
+    const changes: Record<string, unknown> = { decision };
+    if (eventtype) changes.eventtype = eventtype;
+    if (eventplace) changes.eventplace = eventplace;
+    if (sourcetype) changes.sourcetype = sourcetype;
+    if (archive) changes.archive = archive;
+    if (hint.url) changes.url = hint.url;
+
+    const { error } = await svc.from("change_log").insert({
+      tree_id: treeId,
+      actor_id: userId,
+      actor_name: profile?.display_name || null,
+      entity_type: "record_hint",
+      entity_id: hintId,
+      person_id: hint.person_id,
+      person_name: personRow?.name || null,
+      person_hidden: personHidden,
+      entity_label: eventtype || sourcetype || null,
+      action: "update",
+      changes,
+    });
+    if (error) {
+      logger.warn(
+        { err: error, treeId, hintId },
+        "change_log record_hint row insert failed"
+      );
+    }
+  } catch (err) {
+    logger.warn({ err, treeId, hintId }, "change_log record_hint row write threw");
+  }
 }

@@ -405,3 +405,56 @@ describe("coalesceChanges passthrough and safety", () => {
     expect(week.churned).toBe(3);
   });
 });
+
+describe("coalesceChanges — record_hint decisions", () => {
+  function hintRow(overrides: Partial<ChangeRow> = {}): ChangeRow {
+    return row({
+      entity_type: "record_hint",
+      action: "update",
+      entity_label: "Geboorte",
+      changes: {
+        decision: "accepted",
+        eventplace: "'s-Gravenhage",
+        archive: "AlleFriezen",
+      },
+      ...overrides,
+    });
+  }
+
+  test("a dismissal never reaches the mail — it's not family news", () => {
+    const week = coalesceChanges([hintRow({ changes: { decision: "dismissed" } })]);
+    expect(week.groups).toHaveLength(0);
+    // rawTotal counts what the caller handed in, same as every other
+    // filter this function applies — the row was real, just not mailed.
+    expect(week.rawTotal).toBe(1);
+  });
+
+  test("a restore (a dismissal reversed) is filtered the same way", () => {
+    const week = coalesceChanges([hintRow({ changes: { decision: "restored" } })]);
+    expect(week.groups).toHaveLength(0);
+  });
+
+  test("an acceptance survives with its flat changes shape intact", () => {
+    const week = coalesceChanges([hintRow()]);
+    expect(week.groups).toHaveLength(1);
+    expect(week.groups[0].net).toBe("edited");
+    // The point of this test: mergeDiffs is built for {o,n} pairs and
+    // would otherwise silently discard every field here, since none of
+    // decision/eventplace/archive look like a before/after diff entry.
+    expect(week.groups[0].representative.changes).toEqual({
+      decision: "accepted",
+      eventplace: "'s-Gravenhage",
+      archive: "AlleFriezen",
+    });
+  });
+
+  test("a mixed window keeps only the accepted rows, one group each", () => {
+    const week = coalesceChanges([
+      hintRow({ entity_id: "h-1", changes: { decision: "accepted" } }),
+      hintRow({ entity_id: "h-2", changes: { decision: "dismissed" } }),
+      hintRow({ entity_id: "h-3", changes: { decision: "accepted" } }),
+    ]);
+    expect(week.groups).toHaveLength(2);
+    expect(week.rawTotal).toBe(3);
+  });
+});

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
-import { listNewHints } from "@/lib/records/hints-query";
+import { listDecidedHints, listNewHints } from "@/lib/records/hints-query";
 
 // Reads for Vondsten's finds: the canvas badge counts, one person's
 // drawer section, and the tree-wide inbox — three views over the same
@@ -45,6 +45,14 @@ export async function GET(
   const personId = req.nextUrl.searchParams.get("personId");
   if (personId && !UUID_RE.test(personId)) {
     return NextResponse.json({ ok: false, error: "bad_person" }, { status: 400 });
+  }
+
+  if (view === "decided") {
+    const decided = await listDecidedHints(db, treeId, { viewerId: session.user.id });
+    if (!decided.ok) {
+      return NextResponse.json({ ok: false, error: decided.error }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, hints: decided.hints });
   }
 
   const result = await listNewHints(db, treeId, {

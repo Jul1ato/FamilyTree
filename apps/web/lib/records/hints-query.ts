@@ -1,13 +1,22 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { HintSummary } from "./hints";
-import { annotateDuplicates, type HintListItem } from "./hint-display";
+import {
+  annotateDuplicates,
+  toDecidedItem,
+  type DecidedHintItem,
+  type HintListItem,
+} from "./hint-display";
+import { serviceSupabase } from "@/lib/supabase/service";
 import logger from "@/lib/logger";
 
-// The one query behind all three finds views — the canvas badge counts,
-// one person's drawer section, and the tree-wide inbox. Shared by the
-// API route (client refresh/scope-change) and the Records page's server
-// render (first paint), so neither can drift from what "new" means.
+// The two queries behind every finds view. listNewHints backs the canvas
+// badge counts, one person's drawer section and the tree-wide inbox;
+// listDecidedHints backs the "Previously decided" section (records
+// round 2) — same table, same person-visibility join, a different status
+// filter and sort column. Shared by the API route (client refresh/scope
+// change) and the Records page's server render (first paint), so neither
+// can drift from what "new" or "decided" means.
 //
 // record_hints' RLS (is_tree_member) has no idea a person is hidden —
 // unlike persons_select, it was never going to duplicate that logic in a
@@ -28,11 +37,45 @@ interface HintRow {
   found_at: string;
 }
 
+interface DecidedHintRow extends HintRow {
+  status: string;
+  decided_at: string;
+  decided_by: string | null;
+}
+
 interface PersonRow {
   id: string;
   name: string;
   hidden: boolean;
   is_placeholder: boolean;
+}
+
+type VisibleNamesResult =
+  | { ok: true; nameOf: Map<string, string> }
+  | { ok: false; error: "query_failed" };
+
+async function resolveVisiblePersonNames(
+  db: SupabaseClient,
+  treeId: string,
+  personIds: string[]
+): Promise<VisibleNamesResult> {
+  const nameOf = new Map<string, string>();
+  if (personIds.length === 0) return { ok: true, nameOf };
+
+  const { data, error } = await db
+    .from("persons")
+    .select("id, name, hidden, is_placeholder")
+    .eq("tree_id", treeId)
+    .in("id", personIds);
+  if (error) {
+    logger.error({ err: error, treeId }, "hints-query: person re-join failed");
+    return { ok: false, error: "query_failed" };
+  }
+  for (const p of (data ?? []) as PersonRow[]) {
+    if (p.hidden || p.is_placeholder) continue;
+    nameOf.set(p.id, p.name || "N.N.");
+  }
+  return { ok: true, nameOf };
 }
 
 export type ListNewHintsResult =
@@ -61,30 +104,14 @@ export async function listNewHints(
   const rows = (data ?? []) as HintRow[];
 
   const personIds = [...new Set(rows.map((r) => r.person_id))];
-  const visible = new Set<string>();
-  const nameOf = new Map<string, string>();
-  if (personIds.length > 0) {
-    const { data: personRows, error: personErr } = await db
-      .from("persons")
-      .select("id, name, hidden, is_placeholder")
-      .eq("tree_id", treeId)
-      .in("id", personIds);
-    if (personErr) {
-      logger.error({ err: personErr, treeId }, "listNewHints: person re-join failed");
-      return { ok: false, error: "query_failed" };
-    }
-    for (const p of (personRows ?? []) as PersonRow[]) {
-      if (p.hidden || p.is_placeholder) continue;
-      visible.add(p.id);
-      nameOf.set(p.id, p.name || "N.N.");
-    }
-  }
+  const names = await resolveVisiblePersonNames(db, treeId, personIds);
+  if (!names.ok) return names;
 
-  const filtered = rows.filter((r) => visible.has(r.person_id));
+  const filtered = rows.filter((r) => names.nameOf.has(r.person_id));
   const withoutDup = filtered.map((r) => ({
     id: r.id,
     personId: r.person_id,
-    personName: nameOf.get(r.person_id) ?? "N.N.",
+    personName: names.nameOf.get(r.person_id) ?? "N.N.",
     score: r.score,
     summary: r.summary,
     url: r.url,
@@ -93,4 +120,88 @@ export async function listNewHints(
   }));
 
   return { ok: true, hints: annotateDuplicates(withoutDup) };
+}
+
+export type ListDecidedHintsResult =
+  | { ok: true; hints: DecidedHintItem[] }
+  | { ok: false; error: "query_failed" };
+
+/**
+ * The "Previously decided" section's read. Newest decision first, same
+ * visibility join as listNewHints — a hint about a person who has since
+ * been hidden must disappear from this list exactly as it would from the
+ * inbox.
+ *
+ * Decider names come from a SEPARATE service-role read, run only after
+ * the caller's-own-client hint read above has already proven the caller
+ * may see these rows — the same order list_tree_changes' actor_name
+ * disclosure follows (0047): membership is what gates the row, the name
+ * is what makes the row readable.
+ */
+export async function listDecidedHints(
+  db: SupabaseClient,
+  treeId: string,
+  opts: { viewerId?: string | null; limit?: number } = {}
+): Promise<ListDecidedHintsResult> {
+  const { data, error } = await db
+    .from("record_hints")
+    .select(
+      "id, person_id, provider, external_id, score, summary, url, found_at, status, decided_at, decided_by"
+    )
+    .eq("tree_id", treeId)
+    .in("status", ["accepted", "dismissed"])
+    .order("decided_at", { ascending: false })
+    .limit(opts.limit ?? 20);
+  if (error) {
+    logger.error({ err: error, treeId }, "listDecidedHints: query failed");
+    return { ok: false, error: "query_failed" };
+  }
+  const rows = (data ?? []) as DecidedHintRow[];
+
+  const personIds = [...new Set(rows.map((r) => r.person_id))];
+  const names = await resolveVisiblePersonNames(db, treeId, personIds);
+  if (!names.ok) return names;
+  const filtered = rows.filter((r) => names.nameOf.has(r.person_id));
+
+  const deciderIds = [
+    ...new Set(filtered.map((r) => r.decided_by).filter((id): id is string => !!id)),
+  ];
+  const deciderNames = new Map<string, string>();
+  if (deciderIds.length > 0) {
+    const svc = serviceSupabase();
+    const { data: profileRows, error: profileErr } = await svc
+      .from("profiles")
+      .select("id, display_name")
+      .in("id", deciderIds);
+    if (profileErr) {
+      // A name we couldn't resolve renders as "a member" rather than
+      // failing the whole section — the decision itself is the point.
+      logger.warn({ err: profileErr, treeId }, "listDecidedHints: decider names failed");
+    } else {
+      for (const p of (profileRows ?? []) as { id: string; display_name: string | null }[]) {
+        if (p.display_name) deciderNames.set(p.id, p.display_name);
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    hints: filtered.map((r) =>
+      toDecidedItem(
+        {
+          id: r.id,
+          personId: r.person_id,
+          score: r.score,
+          summary: r.summary,
+          url: r.url,
+          status: r.status,
+          decidedAt: r.decided_at,
+          decidedBy: r.decided_by,
+        },
+        names.nameOf.get(r.person_id) ?? "N.N.",
+        r.decided_by ? (deciderNames.get(r.decided_by) ?? null) : null,
+        opts.viewerId ?? null
+      )
+    ),
+  };
 }

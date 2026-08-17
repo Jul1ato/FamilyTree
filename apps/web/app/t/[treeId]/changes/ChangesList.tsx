@@ -256,6 +256,25 @@ function Details({
     );
   }
 
+  if (row.entity_type === "record_hint") {
+    // The diff shape here ({decision, eventtype, ...}) is a decision
+    // snapshot, not a before/after pair — readableDiff would render it
+    // as junk rows ("decision: — → accepted"). The one useful thing in
+    // it is the link back to the record itself.
+    const c = row.changes as { url?: string } | null;
+    if (!c?.url) return null;
+    return (
+      <a
+        href={c.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-1 inline-block text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-800"
+      >
+        {t("changesHintViewRecord")} <span aria-hidden>↗</span>
+      </a>
+    );
+  }
+
   const kindChip =
     row.entity_type === "relation" ? relationKindLabel(row.entity_label, t) : null;
 

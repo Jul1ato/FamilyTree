@@ -201,6 +201,18 @@ function netEntity(bucket: ChangeRow[]): CoalescedGroup | null {
     return { representative: { ...imported }, net: "added", occurrences: 1 };
   }
 
+  // A record_hint row's `changes` is a decision snapshot
+  // ({decision, eventtype, eventplace, ...}), not a before/after diff —
+  // mergeDiffs below is built for {o,n} pairs and would silently discard
+  // every flat field in it, which would make sentenceTemplate fall back
+  // to "made a change" in the mail. Only 'accepted' rows ever reach this
+  // function (coalesceChanges filters dismissed/restored out before
+  // grouping), so passing the latest one through untouched — the same
+  // move the 'imported' branch above makes — is enough.
+  if (last.entity_type === "record_hint") {
+    return { representative: { ...last }, net: "edited", occurrences: 1 };
+  }
+
   const inserted = ordered.find((r) => r.action === "insert");
   const removed = last.action === "delete";
 
@@ -259,12 +271,24 @@ function netEntity(bucket: ChangeRow[]): CoalescedGroup | null {
  * caller's array is also the one the actor tally is counted over.
  */
 export function coalesceChanges(rows: ChangeRow[]): CoalescedWeek {
+  // A dismissed (or restored-then-still-pending) Vondsten find is not
+  // family news the way an accepted one is — it's a reviewer saying "not
+  // this one", which nobody's inbox needs to hear about. Filtered here,
+  // ahead of the entity grouping below, rather than given its own
+  // NetAction: an accepted find nets like any other update from this
+  // point on, which is exactly what it is.
+  const relevant = rows.filter(
+    (r) =>
+      r.entity_type !== "record_hint" ||
+      (r.changes as { decision?: string } | null)?.decision === "accepted"
+  );
+
   // Pass 1 — everything about one entity, together. Rows with no
   // entity_id (imports, and anything else written without one) key on
   // their own id, which makes each its own group: passing through is
   // the safe reading when there is nothing to group by.
   const byEntity = new Map<string, ChangeRow[]>();
-  for (const row of rows) {
+  for (const row of relevant) {
     const key = `${row.entity_type}:${row.entity_id ?? `row:${row.id}`}`;
     const bucket = byEntity.get(key);
     if (bucket) bucket.push(row);

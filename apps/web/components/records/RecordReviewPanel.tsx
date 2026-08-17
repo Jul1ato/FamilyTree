@@ -64,6 +64,10 @@ interface Props {
   initialMode?: ApplyMode;
   /** Set for a scan: the proxied image URL to show beside the review. */
   scanUrl?: string | null;
+  /** Set when this plan came from a Vondsten find — names the implicit
+   *  accept-on-apply in the header, since there is no separate
+   *  confirmation step for it. */
+  fromHint?: boolean;
   onDone?: (summary: ApplySummary) => void;
 }
 
@@ -75,6 +79,7 @@ export function RecordReviewPanel({
   modeCeiling,
   initialMode,
   scanUrl,
+  fromHint,
   onDone,
 }: Props) {
   const t = useT();
@@ -277,6 +282,12 @@ export function RecordReviewPanel({
           </div>
           <ModeSwitcher modes={modes} mode={mode} onChange={switchMode} />
         </div>
+
+        {fromHint ? (
+          <p className="mt-3 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs leading-snug text-neutral-600">
+            {t("recHintApplyNote")}
+          </p>
+        ) : null}
 
         {plan.record.confidenceNote ? (
           <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-900">

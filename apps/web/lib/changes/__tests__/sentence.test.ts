@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import { translate, type Locale } from "@/lib/i18n/translations";
-import { actorName, changeSentence, sentenceTemplate } from "../sentence";
+import { actorName, changeSentence, sentenceLabel, sentenceTemplate } from "../sentence";
 import type { ChangeRow } from "../types";
 
 const t = (locale: Locale = "en") =>
@@ -112,6 +112,86 @@ describe("sentenceTemplate", () => {
       "{actor} voegde {person} toe"
     );
   });
+
+  // decideHint/restoreHint (records/actions.ts) always write action
+  // 'update' for a record_hint row — the decision itself, not insert or
+  // delete, is what changes the sentence, via changes.decision.
+  function hintRow(overrides: Partial<ChangeRow> = {}): ChangeRow {
+    return row({
+      entity_type: "record_hint",
+      action: "update",
+      entity_label: "Geboorte",
+      changes: { decision: "accepted", eventplace: "'s-Gravenhage", archive: "AlleFriezen" },
+      ...overrides,
+    });
+  }
+
+  test("record_hint: accepted, dismissed and restored each get their own sentence", () => {
+    expect(
+      sentenceTemplate(hintRow({ changes: { decision: "accepted" } }), en)
+    ).toBe("{actor} accepted an archive find for {person} — {label}");
+    expect(
+      sentenceTemplate(hintRow({ changes: { decision: "dismissed" } }), en)
+    ).toBe("{actor} dismissed an archive find for {person} — {label}");
+    expect(
+      sentenceTemplate(hintRow({ changes: { decision: "restored" } }), en)
+    ).toBe("{actor} restored an archive find for {person} — {label}");
+  });
+
+  test("record_hint: drops the label when nothing in the summary is quotable", () => {
+    expect(
+      sentenceTemplate(
+        hintRow({ entity_label: null, changes: { decision: "accepted" } }),
+        en
+      )
+    ).toBe("{actor} accepted an archive find for {person}");
+  });
+
+  test("record_hint: an unrecognised or missing decision still says something", () => {
+    expect(sentenceTemplate(hintRow({ changes: { decision: "unknown" } }), en)).toBe(
+      "{actor} made a change"
+    );
+    expect(sentenceTemplate(hintRow({ changes: null }), en)).toBe("{actor} made a change");
+  });
+
+  test("record_hint sentences are translated too", () => {
+    expect(
+      sentenceTemplate(hintRow({ changes: { decision: "accepted" } }), nl)
+    ).toBe("{actor} accepteerde een archiefvondst voor {person} — {label}");
+  });
+});
+
+describe("sentenceLabel — record_hint", () => {
+  test("composes eventtype, eventplace and archive", () => {
+    const r = row({
+      entity_type: "record_hint",
+      entity_label: "Geboorte",
+      changes: { decision: "accepted", eventplace: "'s-Gravenhage", archive: "AlleFriezen" },
+    });
+    expect(sentenceLabel(r, en)).toBe("Geboorte, 's-Gravenhage (AlleFriezen)");
+  });
+
+  test("falls back to whichever pieces exist", () => {
+    expect(
+      sentenceLabel(
+        row({ entity_type: "record_hint", entity_label: "Geboorte", changes: {} }),
+        en
+      )
+    ).toBe("Geboorte");
+    expect(
+      sentenceLabel(
+        row({
+          entity_type: "record_hint",
+          entity_label: null,
+          changes: { archive: "AlleFriezen" },
+        }),
+        en
+      )
+    ).toBe("AlleFriezen");
+    expect(
+      sentenceLabel(row({ entity_type: "record_hint", entity_label: null, changes: {} }), en)
+    ).toBe("");
+  });
 });
 
 describe("actorName", () => {
@@ -179,6 +259,22 @@ describe("changeSentence", () => {
 
   test("word order follows the language, not the code", () => {
     expect(changeSentence(row({ action: "insert" }), nl)).toBe("Anna voegde Jan toe");
+  });
+
+  test("record_hint decision, end to end", () => {
+    const r = row({
+      entity_type: "record_hint",
+      action: "update",
+      entity_label: "Geboorte",
+      changes: {
+        decision: "accepted",
+        eventplace: "'s-Gravenhage",
+        archive: "AlleFriezen",
+      },
+    });
+    expect(changeSentence(r, en)).toBe(
+      "Anna accepted an archive find for Jan — Geboorte, 's-Gravenhage (AlleFriezen)"
+    );
   });
 
   test("leaves an unknown token alone rather than printing undefined", () => {

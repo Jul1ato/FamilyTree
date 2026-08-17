@@ -3,6 +3,7 @@ import {
   annotateDuplicates,
   confidenceBucket,
   groupHintsByPerson,
+  toDecidedItem,
   type HintListItem,
 } from "../hint-display";
 import type { HintSummary } from "../hints";
@@ -128,5 +129,52 @@ describe("groupHintsByPerson", () => {
       item({ id: "1", personId: "p1", summary: summary({ birth_year: 1899 }) }),
     ]);
     expect(groups[0].birthYear).toBe(1899);
+  });
+});
+
+describe("toDecidedItem", () => {
+  function decidedRow(over: Partial<Parameters<typeof toDecidedItem>[0]> = {}) {
+    return {
+      id: "hint-1",
+      personId: "person-1",
+      score: 65,
+      summary: summary(),
+      url: "https://www.openarchieven.nl/frl:abc",
+      status: "accepted",
+      decidedAt: "2026-08-10T05:30:00Z",
+      decidedBy: "user-a",
+      ...over,
+    };
+  }
+
+  it("marks decidedByMe when the viewer made the decision", () => {
+    const out = toDecidedItem(decidedRow(), "Willem de Groot", "Anna", "user-a");
+    expect(out.decidedByMe).toBe(true);
+    expect(out.decidedByName).toBe("Anna");
+  });
+
+  it("is false when a different member decided", () => {
+    const out = toDecidedItem(
+      decidedRow({ decidedBy: "user-b" }),
+      "Willem de Groot",
+      null,
+      "user-a"
+    );
+    expect(out.decidedByMe).toBe(false);
+    expect(out.decidedByName).toBeNull();
+  });
+
+  it("is false with no viewer at all — the digest's background reads have none", () => {
+    const out = toDecidedItem(decidedRow(), "Willem de Groot", "Anna", null);
+    expect(out.decidedByMe).toBe(false);
+  });
+
+  it("passes accepted status through and normalizes anything else to dismissed", () => {
+    expect(toDecidedItem(decidedRow({ status: "accepted" }), "x", null, null).status).toBe(
+      "accepted"
+    );
+    expect(toDecidedItem(decidedRow({ status: "dismissed" }), "x", null, null).status).toBe(
+      "dismissed"
+    );
   });
 });

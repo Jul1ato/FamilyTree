@@ -42,7 +42,8 @@ export interface ChangeRow {
     | "medical_condition"
     | "medical_document"
     | "photo"
-    | "tree";
+    | "tree"
+    | "record_hint";
   entity_id: string | null;
   person_id: string | null;
   person_name: string | null;
