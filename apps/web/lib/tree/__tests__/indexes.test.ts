@@ -40,7 +40,6 @@ describe("buildIndexes: legacy tuple widths", () => {
       endDate: null,
       endPlace: null,
       relationshipType: null,
-      isLivesWithKind: false,
     });
   });
 
@@ -84,7 +83,6 @@ describe("buildIndexes: legacy tuple widths", () => {
       endDate: "1975-03-12",
       endPlace: "Rotterdam",
       relationshipType: "married",
-      isLivesWithKind: false,
     });
   });
 
@@ -99,24 +97,22 @@ describe("buildIndexes: legacy tuple widths", () => {
     );
   });
 
-  test('a partner row typed "living_together" is still an editable partner', () => {
+  test('a partner row typed "living_together" is an editable partner', () => {
     // HZB RELATIE=9 maps to relationship_type='living_together' on a
-    // kind=1 partner row. That is NOT the same as DB kind 9, and the
-    // drawer must not confuse the two — keying "can I edit this?" off
-    // the type string would strip the buttons from a real partner edge.
+    // kind=1 partner row (migration 0069 converted every legacy kind=9
+    // row to exactly this shape).
     const idx = buildIndexes(
       payload([["a", "b", 1, null, null, null, null, "living_together"]])
     );
     const edge = idx.partnerMarriage.get(partnerEdgeKey("a", "b"))!;
     expect(edge.relationshipType).toBe("living_together");
-    expect(edge.isLivesWithKind).toBe(false);
   });
 });
 
-describe("buildIndexes: lives_with", () => {
-  test("gets a synthetic living_together entry", () => {
-    // kind 9 is its own DB relation kind, so its type is implied rather
-    // than stored in relationship_type.
+describe("buildIndexes: legacy kind=9 tuple from a stale cache", () => {
+  test("gets a synthetic living_together entry, same as the converted server row", () => {
+    // A fresh fetch never returns kind=9 after migration 0069 — this only
+    // covers a payload cached in IndexedDB from before the conversion ran.
     const idx = buildIndexes(payload([["a", "b", 9, null, null, null, null, null]]));
     expect(idx.partnersOf.get("a")).toEqual(["b"]);
     expect(idx.partnerMarriage.get(partnerEdgeKey("a", "b"))).toEqual({
@@ -126,7 +122,6 @@ describe("buildIndexes: lives_with", () => {
       endDate: null,
       endPlace: null,
       relationshipType: "living_together",
-      isLivesWithKind: true,
     });
   });
 });

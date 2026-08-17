@@ -88,7 +88,6 @@ function builder(): Builder {
         endDate: opts.endDate ?? null,
         endPlace: null,
         relationshipType: opts.relationshipType ?? null,
-        isLivesWithKind: false,
       });
       return this;
     },

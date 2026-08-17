@@ -159,10 +159,28 @@ test("both divorces of a remarried couple are emitted", () => {
   assert.equal(text.match(/^1 DIV$/gm)?.length, 2, "repeated DIV is legal 5.5.1 and lossless");
 });
 
-test("lives_with is marked so the importer can restore the kind", () => {
+test("a typeless legacy lives_with edge exports as living_together, not the retired marker", () => {
+  // Migration 0069 converts every DB lives_with row to a typed partner
+  // row, so this only covers an un-migrated install's edge that somehow
+  // has no relationshipType at all.
   const d = parse(`${COUPLE}0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n`);
   d.edges[0].kind = "lives_with";
-  assert.ok(out(d).includes("2 TYPE lives_with"));
+  const text = out(d);
+  assert.ok(text.includes("2 TYPE living_together"));
+  assert.equal(text.includes("TYPE lives_with"), false);
+});
+
+test("a typed lives_with edge does not get a second marker", () => {
+  const d = parse(`${COUPLE}0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n`);
+  d.edges[0].kind = "lives_with";
+  d.edges[0].relationshipType = "living_together";
+  const text = out(d);
+  assert.equal(text.match(/2 TYPE living_together/g)?.length, 1);
+});
+
+test("no export ever writes the retired lives_with marker", () => {
+  const text = out(parse(`${COUPLE}0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 MARR\n2 DATE 1910\n`));
+  assert.equal(text.includes("lives_with"), false);
 });
 
 test("an association exports as ASSO + RELA on the record that owns it", () => {

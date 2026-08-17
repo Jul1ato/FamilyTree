@@ -646,7 +646,11 @@ function readFam(
     // deliberate: it makes the in-memory dedupe stable and matches what
     // the DB will store.
     const [a, b] = [spouseXrefs[0], spouseXrefs[1]].sort();
-    const partnerKind = livesWithMarker ? "lives_with" : "partner";
+    // lives_with is no longer produced on import — it is a partner edge
+    // typed 'living_together' (0069 collapsed the DB's dual
+    // representation). The marker is still recognized so an OLD export
+    // file continues to import correctly.
+    const partnerKind = "partner";
     const key = edgeKey(partnerKind, a, b);
 
     const { type, raw } = marriageTypeFor(marr);
@@ -698,6 +702,14 @@ function readFam(
         notes: collectNotes(rec, ctx, rec),
         order: edgeOrder.n++,
       };
+
+      // An OLD export file's structural lives_with marker, on a couple
+      // with no MARR/ENGA at all — restore the type it stood for. Guarded
+      // on null so a real MARR/ENGA on the same FAM is never downgraded.
+      if (livesWithMarker && partnerEdge.relationshipType === null) {
+        partnerEdge.relationshipType = "living_together";
+        partnerEdge.relationshipTypeRaw ??= "lives_with";
+      }
 
       // ── endings ──
       //
@@ -781,6 +793,15 @@ function readFam(
             if (partnerEdge.relationshipType === null) {
               partnerEdge.relationshipType = type as PartnerRelationshipType;
               partnerEdge.relationshipTypeRaw ??= type;
+            }
+            // This EVEN is where the serializer put the start date/place
+            // for a type with no native GEDCOM tag (writeFamilyFacts,
+            // serializer.ts) — restore them the same way MARR/ENGA do,
+            // or a living_together/partnership/etc. edge loses its date
+            // on every export → import cycle.
+            if (partnerEdge.marriage === null) {
+              partnerEdge.marriage = readDate(c, ctx);
+              partnerEdge.marriagePlace = readPlace(c);
             }
             continue;
           }

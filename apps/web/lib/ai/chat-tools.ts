@@ -641,7 +641,7 @@ export function buildChatTools(ctx: ChatToolContext) {
         },
         relationKind: {
           type: "string",
-          enum: ["partner", "parent_child", "lives_with"],
+          enum: ["partner", "parent_child"],
         },
         eventKind: {
           type: "string",
@@ -742,11 +742,7 @@ export function buildChatTools(ctx: ChatToolContext) {
             return json({ error: "a person cannot relate to themselves" });
           }
           const relationKind = input.relationKind;
-          if (
-            relationKind !== "partner" &&
-            relationKind !== "parent_child" &&
-            relationKind !== "lives_with"
-          ) {
+          if (relationKind !== "partner" && relationKind !== "parent_child") {
             return json({ error: "relationKind is missing or unrecognised" });
           }
           proposal = {

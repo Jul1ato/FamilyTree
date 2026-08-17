@@ -521,7 +521,6 @@ test("trunk-riser: an ended (divorced) marriage still gets a riser — geometry 
     endDate: "2000-01-01",
     endPlace: null,
     relationshipType: "married",
-    isLivesWithKind: false,
   });
   const positions = new Map<string, { x: number; y: number }>([
     ["PA", { x: 0, y: 0 }],

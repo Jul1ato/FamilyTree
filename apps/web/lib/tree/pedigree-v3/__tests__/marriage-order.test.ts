@@ -50,14 +50,14 @@ function stubIndexes(opts: {
 describe("marriageSortKey", () => {
   test("uses the marriage date when present", () => {
     const ix = stubIndexes({
-      partnerMarriage: new Map([["blood|spouse", { date: "1973-10-23", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null, isLivesWithKind: false }]]),
+      partnerMarriage: new Map([["blood|spouse", { date: "1973-10-23", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null }]]),
     });
     expect(marriageSortKey("blood", "spouse", ix)).toBe("1973-10-23");
   });
 
   test("normalizes a DD-MM-YYYY marriage date to YYYY-MM-DD for correct sorting", () => {
     const ix = stubIndexes({
-      partnerMarriage: new Map([["blood|spouse", { date: "23-10-1973", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null, isLivesWithKind: false }]]),
+      partnerMarriage: new Map([["blood|spouse", { date: "23-10-1973", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null }]]),
     });
     expect(marriageSortKey("blood", "spouse", ix)).toBe("1973-10-23");
   });
@@ -108,7 +108,7 @@ describe("marriageSortKey", () => {
     // by its start date like any other — not be treated as "less first"
     // than a marriage that was formally ended.
     const ix = stubIndexes({
-      partnerMarriage: new Map([["blood|spouse", { date: "1973-10-23", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null, isLivesWithKind: false }]]),
+      partnerMarriage: new Map([["blood|spouse", { date: "1973-10-23", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null }]]),
     });
     expect(marriageSortKey("blood", "spouse", ix)).toBe("1973-10-23");
   });
@@ -118,8 +118,8 @@ describe("compareSpousesChronological", () => {
   test("descending: later marriage sorts first", () => {
     const ix = stubIndexes({
       partnerMarriage: new Map([
-        ["blood|early", { date: "1973-10-23", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null, isLivesWithKind: false }],
-        ["blood|late", { date: "2004-06-12", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null, isLivesWithKind: false }],
+        ["blood|early", { date: "1973-10-23", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null }],
+        ["blood|late", { date: "2004-06-12", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null }],
       ]),
     });
     const arr = ["early", "late"];
@@ -130,7 +130,7 @@ describe("compareSpousesChronological", () => {
   test("unknown keys sort last even under descending order", () => {
     const ix = stubIndexes({
       partnerMarriage: new Map([
-        ["blood|dated", { date: "1973-10-23", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null, isLivesWithKind: false }],
+        ["blood|dated", { date: "1973-10-23", place: null, isEnded: false, endDate: null, endPlace: null, relationshipType: null }],
       ]),
     });
     const arr = ["undated", "dated"];

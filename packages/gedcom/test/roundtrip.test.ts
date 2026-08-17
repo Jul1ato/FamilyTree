@@ -247,6 +247,30 @@ const FIXTURES: Array<[string, string]> = [
 `,
   ],
   [
+    // Migration 0069 collapsed kind=lives_with into a typed partner row;
+    // this pins that the type AND its start date/place — which travel in
+    // EVEN.TYPE rather than a native GEDCOM tag — both survive the round
+    // trip (a bug in the importer once dropped the date silently).
+    "a cohabiting couple with a start date and place",
+    `0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Jeroen /van Beek/
+1 SEX M
+0 @I2@ INDI
+1 NAME Meike /van Esch/
+1 SEX F
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 EVEN
+2 TYPE living_together
+2 DATE 2010
+2 PLAC Utrecht
+0 TRLR
+`,
+  ],
+  [
     "unicode names and an @ in a note",
     `0 HEAD
 1 CHAR UTF-8
