@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/context";
@@ -11,6 +11,7 @@ import type { HintListItem } from "@/lib/records/hint-display";
 import { decideHint } from "@/app/t/[treeId]/records/actions";
 import { RecordScanUploader } from "./RecordScanUploader";
 import { FindsPanel } from "./FindsPanel";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 // RecordReviewPanel and EnrichPanel are dynamic: the review queue starts
 // empty on every visit (nothing to render until a scan, a search or a
@@ -19,11 +20,24 @@ import { FindsPanel } from "./FindsPanel";
 // visit paid for the review machinery (RecordReviewPanel + apply.ts,
 // ~50KB) before it could possibly be used — the same lazy pattern
 // FamilyTreeViewerV6 already uses for this exact component tree.
-const RecordReviewPanel = dynamic(() =>
-  import("./RecordReviewPanel").then((m) => ({ default: m.RecordReviewPanel }))
+//
+// Both carry a `loading` fallback: without one, a reviewer's first
+// click on Review rendered nothing at all while the chunk fetched — the
+// literal cause of "it just disappears, I don't know what happened".
+const RecordReviewPanel = dynamic(
+  () => import("./RecordReviewPanel").then((m) => ({ default: m.RecordReviewPanel })),
+  {
+    loading: () => (
+      <div className="space-y-4">
+        <Skeleton className="h-40" />
+        <Skeleton className="h-64" />
+      </div>
+    ),
+  }
 );
-const EnrichPanel = dynamic(() =>
-  import("./EnrichPanel").then((m) => ({ default: m.EnrichPanel }))
+const EnrichPanel = dynamic(
+  () => import("./EnrichPanel").then((m) => ({ default: m.EnrichPanel })),
+  { loading: () => <Skeleton className="h-32" /> }
 );
 
 // The records page, minus the server's half.
@@ -89,6 +103,46 @@ export function RecordsWorkspace({
   const t = useT();
   const [queue, setQueue] = useState<QueuedPlan[]>([]);
   const [active, setActive] = useState(0);
+  // Which hints an accept has actually landed for — set only once
+  // decideHint resolves ok, never optimistically. FindsPanel reads this
+  // to drop a row from the inbox; nothing applied, or a decideHint
+  // failure, leaves a hint's id out of this set and its row visible,
+  // which is the truth.
+  const [acceptedHintIds, setAcceptedHintIds] = useState<Set<string>>(new Set());
+  const reviewAnchorRef = useRef<HTMLElement | null>(null);
+
+  // Derived, not stored: a hint is "in review" exactly when some queue
+  // entry still points at it, so this can never drift from the queue
+  // the way a second piece of state could.
+  const inReviewHintIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const entry of queue) if (entry.hintId) ids.add(entry.hintId);
+    return ids;
+  }, [queue]);
+
+  const current = queue[active] ?? null;
+
+  function scrollToReview() {
+    const el = reviewAnchorRef.current;
+    if (!el) return;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    el.focus({ preventScroll: true });
+  }
+
+  // Fires when a new plan becomes active — first enqueue, a tab switch,
+  // or advancing after a drop — because current.key changes in all three
+  // cases. It does NOT fire when a plan finishes applying (same entry,
+  // same key) or on the empty initial mount (current is null), which is
+  // the point: this scrolls a reviewer TO something new, never away from
+  // what they're already looking at.
+  useEffect(() => {
+    if (!current) return;
+    scrollToReview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.key]);
 
   if (!aiConfigured) {
     return (
@@ -115,7 +169,19 @@ export function RecordsWorkspace({
     setActive(Math.min(active, Math.max(0, next.length - 1)));
   }
 
-  const current = queue[active] ?? null;
+  // FindsPanel's "Go to review" button on an already-queued hint. A
+  // switch to a different queue entry scrolls via the effect above; the
+  // already-active case needs its own scroll because current.key won't
+  // change to trigger it.
+  function jumpToReview(hintId: string) {
+    const idx = queue.findIndex((entry) => entry.hintId === hintId);
+    if (idx === -1) return;
+    if (idx === active) {
+      scrollToReview();
+      return;
+    }
+    setActive(idx);
+  }
 
   return (
     <div className="space-y-5">
@@ -146,65 +212,88 @@ export function RecordsWorkspace({
         focus={focus}
         initialHintId={initialHintId}
         initialHints={initialHints}
+        inReviewHintIds={inReviewHintIds}
+        acceptedHintIds={acceptedHintIds}
         onReview={(plan, hintId) => enqueue([plan], null, hintId)}
+        onJumpToReview={jumpToReview}
       />
 
-      {queue.length > 1 ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs uppercase tracking-wide text-neutral-500">
-            {t("recQueue")}
-          </span>
-          {queue.map((entry, i) => (
-            <button
-              key={entry.key}
-              type="button"
-              onClick={() => setActive(i)}
-              className={[
-                "rounded-md border px-2.5 py-1 text-xs",
-                i === active
-                  ? "border-neutral-900 bg-neutral-900 text-white"
-                  : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50",
-              ].join(" ")}
-            >
-              {i + 1}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
       {current ? (
-        <RecordReviewPanel
-          // Remounts on a new plan, so no ticked box survives from the
-          // record before it.
-          key={current.key}
-          treeId={treeId}
-          plan={current.plan}
-          modeCeiling={modeCeiling}
-          initialMode={initialMode}
-          scanUrl={current.scanUrl}
-          onDone={(summary) => {
-            /* The panel stays on its summary; the queue entry goes when
-               the reviewer moves on. */
-            onApplied?.(summary);
-            // A hint-sourced plan that was actually applied is the
-            // acceptance — there is no separate confirm step. Nothing
-            // applied (everything skipped) leaves the hint 'new', same
-            // as if the reviewer had put it aside without opening it.
-            if (current.hintId && summary.applied > 0) {
-              void decideHint(treeId, current.hintId, "accepted", summary.sourceId);
-            }
-          }}
-        />
-      ) : null}
-
-      {current ? (
-        <button
-          type="button"
-          onClick={dropActive}
-          className="text-xs text-neutral-500 underline"
+        <section
+          ref={reviewAnchorRef}
+          tabIndex={-1}
+          className="space-y-5 outline-none"
         >
-          {t("recDismissPlan")}
-        </button>
+          <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            {t("recNowReviewing")}
+          </p>
+
+          {queue.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs uppercase tracking-wide text-neutral-500">
+                {t("recQueue")}
+              </span>
+              {queue.map((entry, i) => (
+                <button
+                  key={entry.key}
+                  type="button"
+                  onClick={() => setActive(i)}
+                  className={[
+                    "rounded-md border px-2.5 py-1 text-xs",
+                    i === active
+                      ? "border-neutral-900 bg-neutral-900 text-white"
+                      : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50",
+                  ].join(" ")}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <RecordReviewPanel
+            // Remounts on a new plan, so no ticked box survives from the
+            // record before it.
+            key={current.key}
+            treeId={treeId}
+            plan={current.plan}
+            modeCeiling={modeCeiling}
+            initialMode={initialMode}
+            scanUrl={current.scanUrl}
+            fromHint={!!current.hintId}
+            onDone={(summary) => {
+              /* The panel stays on its summary; the queue entry goes when
+                 the reviewer moves on. */
+              onApplied?.(summary);
+              // A hint-sourced plan that was actually applied is the
+              // acceptance — there is no separate confirm step. Nothing
+              // applied (everything skipped) leaves the hint 'new', same
+              // as if the reviewer had put it aside without opening it.
+              // Only recorded as accepted once decideHint actually
+              // resolves ok — never optimistically, so a failure here
+              // leaves the row visible and in-review rather than quietly
+              // dropping it while the hint is still 'new' in the database.
+              const hintId = current.hintId;
+              if (hintId && summary.applied > 0) {
+                void decideHint(treeId, hintId, "accepted", summary.sourceId).then(
+                  (result) => {
+                    if (result.ok) {
+                      setAcceptedHintIds((prev) => new Set(prev).add(hintId));
+                    }
+                  }
+                );
+              }
+            }}
+          />
+
+          <button
+            type="button"
+            onClick={dropActive}
+            className="text-xs text-neutral-500 underline"
+          >
+            {t("recDismissPlan")}
+          </button>
+        </section>
       ) : null}
 
       {focus && !embedded ? (

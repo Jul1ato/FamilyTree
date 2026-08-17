@@ -77,7 +77,39 @@ export function sentenceTemplate(row: ChangeRow, t: TranslationFn): string {
     if (action === "delete") return t("changesPhotoDelete");
     return t("changesPhotoUpdate");
   }
+  if (type === "record_hint") {
+    const decision = (row.changes as { decision?: string } | null)?.decision;
+    // A record with no eventtype/eventplace/archive worth quoting drops
+    // the parenthetical, same "vague" call life_event makes above.
+    const vague = !hintFindLabel(row);
+    if (decision === "accepted") {
+      return vague ? t("changesHintAcceptedPlain") : t("changesHintAccepted");
+    }
+    if (decision === "dismissed") {
+      return vague ? t("changesHintDismissedPlain") : t("changesHintDismissed");
+    }
+    if (decision === "restored") {
+      return vague ? t("changesHintRestoredPlain") : t("changesHintRestored");
+    }
+    return t("changesGeneric");
+  }
   return t("changesGeneric");
+}
+
+/**
+ * "Geboorte, 's-Gravenhage (AlleFriezen)" — the {label} slot for a
+ * record_hint row, built entirely from the write-time snapshot in
+ * `changes` (decideHint/restoreHint's own copy of the hint's summary at
+ * the moment of decision) rather than a live join back to record_hints,
+ * so the sentence still reads correctly after the hint moves on or is
+ * decided again.
+ */
+function hintFindLabel(row: ChangeRow): string {
+  const c = row.changes as { eventplace?: string; archive?: string } | null;
+  const head = [row.entity_label, c?.eventplace].filter(Boolean).join(", ");
+  const archive = c?.archive || "";
+  if (head && archive) return `${head} (${archive})`;
+  return head || archive;
 }
 
 /**
@@ -92,11 +124,12 @@ export function actorName(row: ChangeRow, t: TranslationFn): string {
   return row.actor_id ? t("changesSomeone") : t("changesFormerMember");
 }
 
-/** The label spliced into the {label} slot — only life events have one. */
+/** The label spliced into the {label} slot — life events and record_hint
+ *  decisions are the only rows that have one. */
 export function sentenceLabel(row: ChangeRow, t: TranslationFn): string {
-  return row.entity_type === "life_event"
-    ? eventKindLabel(row.entity_label, t)
-    : "";
+  if (row.entity_type === "life_event") return eventKindLabel(row.entity_label, t);
+  if (row.entity_type === "record_hint") return hintFindLabel(row);
+  return "";
 }
 
 /**

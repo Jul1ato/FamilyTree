@@ -113,3 +113,60 @@ export function groupHintsByPerson(hints: HintListItem[]): PersonHintGroup[] {
     return a.personId.localeCompare(b.personId);
   });
 }
+
+// ─── "Previously decided" ────────────────────────────────────────────
+//
+// Round 2 of the finds redesign: Review used to leave no trace anywhere
+// a reviewer could find it again. This is the display shape for that
+// trace — what listDecidedHints (hints-query.ts) reads and DecidedFinds
+// renders. The mapper is pure on purpose, same reasoning as
+// annotateDuplicates above: the query layer does the two round trips
+// (the hint read, the service-role decider-name read) and hands this
+// function already-resolved values to shape.
+
+export type DecidedHintStatus = "accepted" | "dismissed";
+
+export interface DecidedHintItem {
+  id: string;
+  personId: string;
+  personName: string;
+  score: number;
+  summary: HintSummary;
+  url: string;
+  status: DecidedHintStatus;
+  decidedAt: string;
+  /** Null when the decider's account is gone or has no display name —
+   *  the caller falls back to a generic "a member" label, same as
+   *  changes/sentence.ts's actorName does for change_log rows. */
+  decidedByName: string | null;
+  decidedByMe: boolean;
+}
+
+export function toDecidedItem(
+  row: {
+    id: string;
+    personId: string;
+    score: number;
+    summary: HintSummary;
+    url: string;
+    status: string;
+    decidedAt: string;
+    decidedBy: string | null;
+  },
+  personName: string,
+  decidedByName: string | null,
+  viewerId: string | null
+): DecidedHintItem {
+  return {
+    id: row.id,
+    personId: row.personId,
+    personName,
+    score: row.score,
+    summary: row.summary,
+    url: row.url,
+    status: row.status === "accepted" ? "accepted" : "dismissed",
+    decidedAt: row.decidedAt,
+    decidedByName,
+    decidedByMe: !!viewerId && row.decidedBy === viewerId,
+  };
+}
