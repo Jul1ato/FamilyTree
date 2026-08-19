@@ -612,6 +612,7 @@ function PersonDrawerImpl({
           onPatchRelations={onPatchRelations}
           onPersonCreated={onPersonCreated}
           editing={editing}
+          restricted={restricted}
           onSaved={() => setJustSaved(true)}
         />
 
@@ -2539,6 +2540,57 @@ interface SecondParentPrompt {
   focusOnResolve: boolean;
 }
 
+// An asked-but-unanswered second-parent question, parked in
+// sessionStorage for as long as it stays unanswered. The modal itself
+// never auto-dismisses, but it lives in RelationsSection state — so
+// anything that remounts the drawer mid-question (a crash higher up,
+// Escape, a stray navigation) used to eat it, and a question nobody got
+// to answer silently became "this child has one parent". Parking the
+// question outside React means the next mount re-asks it instead.
+// Candidates are re-derived from the payload on restore, never trusted
+// from storage.
+interface PendingSecondParent {
+  parentId: string;
+  childId: string;
+}
+
+function pendingSecondParentKey(treeId: string): string {
+  return `ft-second-parent:${treeId}`;
+}
+
+function readPendingSecondParent(treeId: string): PendingSecondParent | null {
+  try {
+    const raw = window.sessionStorage.getItem(pendingSecondParentKey(treeId));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as PendingSecondParent;
+    return typeof v?.parentId === "string" && typeof v?.childId === "string"
+      ? v
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePendingSecondParent(treeId: string, v: PendingSecondParent) {
+  try {
+    window.sessionStorage.setItem(
+      pendingSecondParentKey(treeId),
+      JSON.stringify(v)
+    );
+  } catch {
+    // Storage unavailable (private mode) — the modal still works, it
+    // just can't survive a remount.
+  }
+}
+
+function clearPendingSecondParent(treeId: string) {
+  try {
+    window.sessionStorage.removeItem(pendingSecondParentKey(treeId));
+  } catch {
+    // ignore
+  }
+}
+
 function RelationsSection({
   treeId,
   person,
@@ -2549,6 +2601,7 @@ function RelationsSection({
   onPatchRelations,
   onPersonCreated,
   editing,
+  restricted,
   onSaved,
 }: {
   treeId: string;
@@ -2562,12 +2615,64 @@ function RelationsSection({
   // Drawer-wide edit mode, replacing this section's own Edit/Done
   // toggle — one switch for the whole panel.
   editing: boolean;
+  // Share-link visitor — read-only, no session. Suppresses the parked
+  // second-parent question: they could never have asked it, and offering
+  // a write to someone whose writes 401 is just a broken button.
+  restricted: boolean;
   onSaved: () => void;
 }) {
   const t = useT();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [secondParentPrompt, setSecondParentPrompt] = useState<SecondParentPrompt | null>(null);
+
+  // Revive a question that was wiped before anyone answered it
+  // (grandpa's report: the modal vanished under him mid-read, and the
+  // child stayed linked to one parent). Runs whenever the drawer shows
+  // either side of the parked question — the parent it was asked from,
+  // or the child it is about. Everything is validated against the
+  // current payload: if the answer was recorded some other way in the
+  // meantime, the parked question is moot and gets cleared instead.
+  useEffect(() => {
+    if (restricted || secondParentPrompt) return;
+    const stored = readPendingSecondParent(treeId);
+    if (!stored) return;
+    if (stored.parentId !== person.id && stored.childId !== person.id) {
+      // Drawer is on someone unrelated — leave the question parked; it
+      // revives when the user is back at either end of it.
+      return;
+    }
+    const child = indexes.personById.get(stored.childId);
+    if (!child) return; // possibly a payload still catching up — retry later
+    const parentIds = new Set(indexes.parentsOf.get(stored.childId) ?? []);
+    if (!parentIds.has(stored.parentId)) {
+      // The first parent link is gone — the question no longer makes sense.
+      clearPendingSecondParent(treeId);
+      return;
+    }
+    const candidates = (indexes.partnersOf.get(stored.parentId) ?? [])
+      .filter((id) => !parentIds.has(id))
+      .map((id) => indexes.personById.get(id))
+      .filter((p): p is TreePerson => Boolean(p));
+    if (candidates.length === 0) {
+      // Every partner is already a parent (or gone) — answered elsewhere.
+      clearPendingSecondParent(treeId);
+      return;
+    }
+    // Synchronizing React state from an external store (sessionStorage)
+    // — the one thing this rule's docs carve out as a legitimate reason
+    // to set state in an effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSecondParentPrompt({
+      childId: stored.childId,
+      childName: child.name || t("unnamed"),
+      candidates,
+      // Never replay the deferred focus jump from a revived question —
+      // the create flow it belonged to is long over.
+      focusOnResolve: false,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restricted, secondParentPrompt, person.id, indexes, treeId]);
 
   // Collect the ids we must NOT offer in any picker: the person
   // themselves + already-related people (by kind). Cuts confusion and
@@ -2590,6 +2695,8 @@ function RelationsSection({
     const prompt = secondParentPrompt;
     if (!prompt) return;
     setSecondParentPrompt(null);
+    // Answered — either way, stop re-asking on remount.
+    clearPendingSecondParent(treeId);
     const finish = () => {
       if (prompt.focusOnResolve) onFocus(prompt.childId);
     };
@@ -2601,10 +2708,18 @@ function RelationsSection({
       const result = await addRelation(treeId, prompt.childId, partnerId, "parent_child");
       if (result.ok) {
         onPatchRelations([[prompt.childId, partnerId, 3, null, null, null, null, null]], []);
+        finish();
       } else {
+        // The user said YES and the write failed — dropping the question
+        // here would quietly leave the child with one parent, which is
+        // the exact outcome the prompt exists to prevent. Re-ask.
         setError(result.message);
+        writePendingSecondParent(treeId, {
+          parentId: person.id,
+          childId: prompt.childId,
+        });
+        setSecondParentPrompt(prompt);
       }
-      finish();
     });
   }
 
@@ -2641,6 +2756,10 @@ function RelationsSection({
       const candidates = candidatePartnersFor(otherId);
       if (candidates.length > 0) {
         const child = allPersons.find((p) => p.id === otherId);
+        writePendingSecondParent(treeId, {
+          parentId: person.id,
+          childId: otherId,
+        });
         setSecondParentPrompt({
           childId: otherId,
           childName: child?.name || t("unnamed"),
@@ -2674,6 +2793,10 @@ function RelationsSection({
         // `person` is a candidate. Delay the focus jump until the
         // prompt resolves so grandpa sees the question before the
         // drawer switches to the new child.
+        writePendingSecondParent(treeId, {
+          parentId: person.id,
+          childId: result.newPersonId,
+        });
         setSecondParentPrompt({
           childId: result.newPersonId,
           childName: name,
@@ -2835,6 +2958,27 @@ function SecondParentPromptModal({
 }) {
   const t = useT();
   const single = prompt.candidates.length === 1 ? prompt.candidates[0] : null;
+  const cardRef = useRef<HTMLDivElement>(null);
+  const yesRef = useRef<HTMLButtonElement>(null);
+
+  // The question must be answered with its own buttons — nothing else
+  // may take it down. The drawer's window-level Escape handler closes
+  // the whole drawer (unmounting this modal with it), so a capture-phase
+  // listener swallows Escape first. Focus moves into the dialog on open:
+  // onto YES when there is a single candidate (Enter answers the common
+  // case without hunting for the button), onto the card otherwise.
+  useEffect(() => {
+    (yesRef.current ?? cardRef.current)?.focus();
+    const shield = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener("keydown", shield, true);
+    return () => window.removeEventListener("keydown", shield, true);
+  }, []);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
@@ -2842,7 +2986,7 @@ function SecondParentPromptModal({
       aria-modal="true"
       aria-labelledby="second-parent-title"
     >
-      <div className="w-full max-w-md rounded bg-white p-4 shadow-xl">
+      <div ref={cardRef} tabIndex={-1} className="w-full max-w-md rounded bg-white p-4 shadow-xl outline-none">
         <div id="second-parent-title" className="mb-3 text-base font-semibold text-neutral-900">
           {single
             ? t("secondParentQuestion", { name: single.name || t("unnamed"), child: prompt.childName })
@@ -2859,10 +3003,11 @@ function SecondParentPromptModal({
               {t("no")}
             </button>
             <button
+              ref={yesRef}
               type="button"
               onClick={() => onPick(single.id)}
               disabled={pending}
-              className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed"
+              className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1"
             >
               {t("yes")}
             </button>
