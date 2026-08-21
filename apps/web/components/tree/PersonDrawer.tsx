@@ -22,6 +22,7 @@ import {
   type TreeIndexes,
 } from "@/lib/tree/indexes";
 import { computeFamilyToHide } from "@/lib/tree/hide-family";
+import { composeFullName, nameMatchesParts, splitFullName } from "@/lib/names";
 import { createdRelationTuple, createdTreePerson } from "@/lib/tree/created-person";
 import { formatDateEuropean, yearOf } from "@/lib/date";
 import {
@@ -1789,11 +1790,29 @@ function EditForm({
       <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
         <SectionHeader>{t("nameSection")}</SectionHeader>
         <div className="space-y-3">
+          {/* The four name fields sync both ways, but only while the
+              full name and the parts say the same thing (or the parts
+              are still empty). Editing a part used to recompose the
+              full name unconditionally — which silently deleted every
+              voornaam that existed only in the full name (grandpa's
+              "Dirk Jacobus van der Laan" report). A row whose full
+              name deliberately differs — HZB imports keep aliases like
+              "van Boetbergen (Boet)" in the surname — is never
+              auto-rewritten from either side. */}
           <Field label={t("fullName")}>
             <input
               required={!form.isPlaceholder}
               value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              onChange={(e) => {
+                const name = e.target.value;
+                const partsEmpty =
+                  !form.firstName.trim() && !form.middleName.trim() && !form.surname.trim();
+                if (partsEmpty || nameMatchesParts(form.name, form)) {
+                  setForm({ ...form, name, ...splitFullName(name) });
+                } else {
+                  setForm({ ...form, name });
+                }
+              }}
               className={inputCls}
             />
           </Field>
@@ -1801,12 +1820,9 @@ function EditForm({
             <input
               value={form.firstName}
               onChange={(e) => {
-                const firstName = e.target.value;
-                setForm({
-                  ...form,
-                  firstName,
-                  name: [firstName, form.middleName, form.surname].filter(Boolean).join(" "),
-                });
+                const next = { ...form, firstName: e.target.value };
+                if (nameMatchesParts(form.name, form)) next.name = composeFullName(next);
+                setForm(next);
               }}
               className={inputCls}
             />
@@ -1819,12 +1835,9 @@ function EditForm({
               <input
                 value={form.middleName}
                 onChange={(e) => {
-                  const middleName = e.target.value;
-                  setForm({
-                    ...form,
-                    middleName,
-                    name: [form.firstName, middleName, form.surname].filter(Boolean).join(" "),
-                  });
+                  const next = { ...form, middleName: e.target.value };
+                  if (nameMatchesParts(form.name, form)) next.name = composeFullName(next);
+                  setForm(next);
                 }}
                 className={inputCls}
               />
@@ -1833,17 +1846,24 @@ function EditForm({
               <input
                 value={form.surname}
                 onChange={(e) => {
-                  const surname = e.target.value;
-                  setForm({
-                    ...form,
-                    surname,
-                    name: [form.firstName, form.middleName, surname].filter(Boolean).join(" "),
-                  });
+                  const next = { ...form, surname: e.target.value };
+                  if (nameMatchesParts(form.name, form)) next.name = composeFullName(next);
+                  setForm(next);
                 }}
                 className={inputCls}
               />
             </Field>
           </div>
+          {/* Out-of-sync is a legitimate long-lived state (aliases,
+              roepnamen, source spellings) — say so instead of leaving
+              the editor to wonder why the fields stopped following
+              each other. */}
+          {!nameMatchesParts(form.name, form) &&
+          (form.firstName.trim() || form.middleName.trim() || form.surname.trim()) ? (
+            <p className="text-[11px] leading-snug text-neutral-500">
+              {t("nameSyncHint")}
+            </p>
+          ) : null}
           <div className="grid grid-cols-2 gap-2">
             <Field label={t("nickname")}>
               <input

@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import logger from "@/lib/logger";
+import { splitFullName } from "@/lib/names";
 import type { CreatedPerson } from "@/app/t/[treeId]/tree/[personId]/actions";
 
 // Shared by every caller that creates a person with no anchor to link
@@ -34,25 +35,24 @@ export async function insertStandalonePerson(
 ): Promise<InsertStandalonePersonResult> {
   const name = newPerson.name.trim();
 
-  // The same naive split createPersonAndLink uses. Not clever on
-  // purpose: it makes the person findable by surname straight away,
-  // and the drawer is where anybody who cares will fix "van der Meer"
-  // into its parts. Callers that already know the parts (the /start
+  // The same Dutch-aware split createPersonAndLink uses (lib/names),
+  // so "van der Meer" lands with its tussenvoegsel in the right field
+  // straight away. Callers that already know the parts (the /start
   // forms ask for first name and surname separately) pass them
   // through extras instead of round-tripping through the split.
-  const parts = name.split(/\s+/).filter(Boolean);
-  const firstName = extras?.firstName?.trim() || (parts.length > 0 ? parts[0] : "");
-  const surname =
-    extras?.surname !== undefined
-      ? extras.surname.trim()
-      : parts.length > 1
-        ? parts.slice(1).join(" ")
-        : "";
+  const split = splitFullName(name);
+  const firstName = extras?.firstName?.trim() || split.firstName;
+  // An explicit surname from the caller carries its own particle
+  // convention ("van der Meer" stays whole), so middle_name stays
+  // empty; otherwise both come from the split.
+  const middleName = extras?.surname !== undefined ? "" : split.middleName;
+  const surname = extras?.surname !== undefined ? extras.surname.trim() : split.surname;
 
   const insertPayload: Record<string, unknown> = {
     tree_id: treeId,
     name,
     first_name: firstName,
+    middle_name: middleName,
     surname,
     gender: newPerson.gender,
     is_placeholder: false,

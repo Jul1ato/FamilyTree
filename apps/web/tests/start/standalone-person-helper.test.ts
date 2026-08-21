@@ -7,7 +7,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 describe("insertStandalonePerson", () => {
-  it("falls back to the naive name split when no extras are given", async () => {
+  it("falls back to the Dutch-aware name split when no extras are given", async () => {
     const db = fakeSupabase();
     const result = await insertStandalonePerson(db as never, "tree-1", {
       name: "Jan van der Berg",
@@ -15,8 +15,11 @@ describe("insertStandalonePerson", () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
+    // The particle lands in middle_name (lib/names splitFullName), so
+    // the drawer's part fields are right from the start; the composed
+    // display name is unchanged.
     expect(result.person.firstName).toBe("Jan");
-    expect(result.person.surname).toBe("van der Berg");
+    expect(result.person.surname).toBe("Berg");
   });
 
   it("prefers explicit firstName/surname extras over the split", async () => {

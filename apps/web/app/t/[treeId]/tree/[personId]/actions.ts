@@ -2,6 +2,7 @@
 
 import { revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { splitFullName } from "@/lib/names";
 import {
   PersonEditsSchema,
   CreatePersonSchema,
@@ -1804,13 +1805,11 @@ export async function createPersonAndLink(
 
   const db = await createSupabaseServerClient();
 
-  // Split the name once. We don't try to be clever — users will typically
-  // clean it up via the edit form — but splitting into first + surname is
-  // the most useful default for the name_parts fields so the search still
-  // finds the person by surname.
-  const parts = name.split(/\s+/).filter(Boolean);
-  const firstName = parts.length > 0 ? parts[0] : "";
-  const surname = parts.length > 1 ? parts.slice(1).join(" ") : "";
+  // Split the name once, Dutch-aware (voornamen / tussenvoegsel /
+  // achternaam), so the parts are right from the start and the editor
+  // never needs the fix-it-up-by-hand ritual that used to lose
+  // voornamen in the drawer.
+  const { firstName, middleName, surname } = splitFullName(name);
 
   // Create the person.
   const { data: created, error: insertErr } = await db
@@ -1819,6 +1818,7 @@ export async function createPersonAndLink(
       tree_id: treeId,
       name,
       first_name: firstName,
+      middle_name: middleName,
       surname,
       gender: newPerson.gender,
       is_placeholder: false,

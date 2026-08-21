@@ -621,6 +621,8 @@ const en = {
   firstName: "First",
   middleName: "Middle",
   surname: "Surname",
+  nameSyncHint:
+    "The full name differs from the name fields below, so they are not kept in sync automatically.",
   nickname: "Nickname",
   birth: "Birth",
   birthPlace: "Birth place",
@@ -2277,6 +2279,8 @@ const nl: TranslationDict = {
   firstName: "Voornaam",
   middleName: "Tussenvoegsel",
   surname: "Achternaam",
+  nameSyncHint:
+    "De volledige naam wijkt af van de losse naamvelden; ze worden daarom niet automatisch gelijk gehouden.",
   nickname: "Roepnaam",
   birth: "Geboorte",
   birthPlace: "Geboorteplaats",
