@@ -66,3 +66,11 @@ export interface ChangeRow {
   is_sensitive: boolean;
   created_at: string;
 }
+
+/** One row of list_tree_change_actors (0073) — the actor filter + header stats. */
+export interface ChangeActorRow {
+  actor_id: string | null;
+  actor_name: string | null;
+  change_count: number;
+  last_at: string;
+}

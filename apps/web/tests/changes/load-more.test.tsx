@@ -5,12 +5,16 @@
 // top, and Next's prefetch cache could alias the cursor URL onto the
 // plain `/changes` entry — so the click both jumped to the top AND
 // re-rendered page 1's rows. This pins the fix: clicking now fetches in
-// place and appends, with no navigation involved at all.
+// place and appends, with no navigation involved at all — and, since
+// 0073, that the current filter (including the period preset already
+// resolved to a fixed `since` instant) travels with every load-more
+// call unchanged.
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { CHANGES_PAGE_SIZE } from "@/lib/changes/types";
 import type { ChangeRow } from "@/lib/changes/types";
+import { EMPTY_FILTER } from "@/lib/changes/filters";
 
 // Real copy (not just keys) for the two sentence templates these rows hit
 // — Sentence splices the actor/person nodes into `{actor}`/`{person}`
@@ -26,6 +30,14 @@ vi.mock("@/lib/i18n/context", () => ({
     return REAL_TEMPLATES[key] ?? key;
   },
   useLocale: () => ({ locale: "en" }),
+}));
+
+// ChangesFeed always renders ChangesToolbar now, which reads the router
+// to build filter URLs — none of these tests click into it, but jsdom
+// has no App Router context to resolve the hooks against otherwise.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => {}, replace: () => {} }),
+  usePathname: () => "/t/11111111-1111-1111-1111-111111111111/changes",
 }));
 
 const loadOlderChanges = vi.fn();
@@ -64,10 +76,14 @@ async function renderFeed(rows: ChangeRow[]) {
   render(
     <ChangesFeed
       treeId={TREE}
-      personId={null}
+      filter={EMPTY_FILTER}
+      since={null}
       canWrite={false}
+      canSeeMedical={false}
       initialRows={rows}
       initialDeletedState={{}}
+      initialAvatarUrls={{}}
+      actors={[]}
     />
   );
 }
@@ -80,6 +96,7 @@ describe("ChangesFeed load-more", () => {
       ok: true,
       rows: [row("older-0", "Older Person", "2026-08-09T00:00:00Z")],
       deletedState: {},
+      avatarUrls: {},
     });
 
     await renderFeed(fullFirstPage());
@@ -96,7 +113,7 @@ describe("ChangesFeed load-more", () => {
 
     expect(loadOlderChanges).toHaveBeenCalledWith(
       TREE,
-      null,
+      { person: null, actor: null, category: null, q: null, since: null },
       "2026-08-10T00:00:49Z",
       "initial-49"
     );
@@ -107,6 +124,7 @@ describe("ChangesFeed load-more", () => {
       ok: true,
       rows: [row("older-0", "Last One", "2026-08-01T00:00:00Z")],
       deletedState: {},
+      avatarUrls: {},
     });
 
     await renderFeed(fullFirstPage());
@@ -137,8 +155,42 @@ describe("ChangesFeed load-more", () => {
       ok: true,
       rows: [row("older-0", "Recovered", "2026-08-09T00:00:00Z")],
       deletedState: {},
+      avatarUrls: {},
     });
     fireEvent.click(button);
     await waitFor(() => expect(screen.getByText("Recovered")).toBeTruthy());
+  });
+
+  it("forwards a resolved period window (`since`) unchanged on every load-more click", async () => {
+    loadOlderChanges.mockResolvedValue({
+      ok: true,
+      rows: [row("older-0", "Older Person", "2026-08-09T00:00:00Z")],
+      deletedState: {},
+      avatarUrls: {},
+    });
+    const { ChangesFeed } = await import("@/app/t/[treeId]/changes/ChangesFeed");
+    render(
+      <ChangesFeed
+        treeId={TREE}
+        filter={{ ...EMPTY_FILTER, range: "7d" }}
+        since="2026-08-03T00:00:00.000Z"
+        canWrite={false}
+        canSeeMedical={false}
+        initialRows={fullFirstPage()}
+        initialDeletedState={{}}
+        initialAvatarUrls={{}}
+        actors={[]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /changesOlder/ }));
+    await waitFor(() => expect(loadOlderChanges).toHaveBeenCalled());
+
+    expect(loadOlderChanges).toHaveBeenCalledWith(
+      TREE,
+      expect.objectContaining({ since: "2026-08-03T00:00:00.000Z" }),
+      expect.any(String),
+      expect.any(String)
+    );
   });
 });

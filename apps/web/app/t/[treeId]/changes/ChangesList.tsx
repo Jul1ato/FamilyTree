@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useLocale, useT } from "@/lib/i18n/context";
 import {
@@ -10,6 +10,9 @@ import {
 } from "@/lib/changes/field-labels";
 import { actorName, sentenceLabel, sentenceTemplate } from "@/lib/changes/sentence";
 import { revertibleKeys } from "@/lib/changes/revert";
+import { groupBursts } from "@/lib/changes/bursts";
+import type { ChangeBurst, ChangeFeedItem } from "@/lib/changes/bursts";
+import { dayHeading, groupByDay, relativeTime, useLocalTime } from "@/lib/changes/time";
 import type { ChangeRow, DeletedPersonState } from "@/lib/changes/types";
 import { RevertButton } from "./RevertButton";
 
@@ -17,13 +20,18 @@ export function ChangesList({
   treeId,
   rows,
   personId,
+  activeActor,
   canWrite,
   deletedState,
+  avatarUrls,
+  hasActiveFilters,
 }: {
   treeId: string;
   rows: ChangeRow[];
   /** Set when the feed is filtered to one person's history. */
   personId: string | null;
+  /** Set when the feed is filtered to one member's edits. */
+  activeActor: string | null;
   /** Owner/admin/editor — decides whether rows offer a Revert button. */
   canWrite: boolean;
   /**
@@ -32,12 +40,29 @@ export function ChangesList({
    * the looking.
    */
   deletedState: Record<string, DeletedPersonState>;
+  /** Avatar image URL per person id, where one exists. */
+  avatarUrls: Record<string, string | null>;
+  /** Any filter besides the plain unfiltered feed is active. */
+  hasActiveFilters: boolean;
 }) {
   const t = useT();
   const { locale } = useLocale();
   const local = useLocalTime();
 
   if (rows.length === 0) {
+    if (hasActiveFilters) {
+      return (
+        <div className="rounded-md border border-dashed border-neutral-300 bg-white p-6 text-center text-[13px] text-neutral-500">
+          <p>{t("changesNoResults")}</p>
+          <Link
+            href={`/t/${treeId}/changes`}
+            className="mt-2 inline-block underline underline-offset-2 hover:text-neutral-800"
+          >
+            {t("changesClearFilters")}
+          </Link>
+        </div>
+      );
+    }
     return (
       <div className="rounded-md border border-neutral-200 bg-white p-6 text-sm text-neutral-600">
         {personId ? t("changesEmptyPerson") : t("changesEmpty")}
@@ -45,7 +70,12 @@ export function ChangesList({
     );
   }
 
-  const groups = groupByDay(rows, local);
+  const items = groupBursts(rows);
+  const groups = groupByDay(
+    items,
+    (item) => (item.kind === "single" ? item.row.created_at : item.leader.created_at),
+    local
+  );
 
   return (
     <div className="space-y-6">
@@ -63,29 +93,17 @@ export function ChangesList({
           </h3>
 
           <ul className="overflow-hidden rounded-md border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            {group.rows.map((row) => (
-              <li
-                key={row.id}
-                className="flex gap-3 border-b border-neutral-100 px-4 py-3 last:border-b-0"
-              >
-                <ActorAvatar row={row} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <p className="min-w-0 break-words text-sm text-neutral-800">
-                      <Sentence row={row} treeId={treeId} />
-                    </p>
-                    <Timestamp iso={row.created_at} />
-                  </div>
-                  <Details
-                    row={row}
-                    treeId={treeId}
-                    deletedState={
-                      row.person_id ? deletedState[row.person_id] : undefined
-                    }
-                  />
-                  <RowActions row={row} treeId={treeId} canWrite={canWrite} />
-                </div>
-              </li>
+            {group.rows.map((item) => (
+              <Item
+                key={item.kind === "single" ? item.row.id : item.leader.id}
+                item={item}
+                treeId={treeId}
+                personId={personId}
+                activeActor={activeActor}
+                canWrite={canWrite}
+                deletedState={deletedState}
+                avatarUrls={avatarUrls}
+              />
             ))}
           </ul>
         </section>
@@ -94,38 +112,194 @@ export function ChangesList({
   );
 }
 
-const neverChanges = () => () => {};
+function Item({
+  item,
+  treeId,
+  personId,
+  activeActor,
+  canWrite,
+  deletedState,
+  avatarUrls,
+}: {
+  item: ChangeFeedItem;
+  treeId: string;
+  personId: string | null;
+  activeActor: string | null;
+  canWrite: boolean;
+  deletedState: Record<string, DeletedPersonState>;
+  avatarUrls: Record<string, string | null>;
+}) {
+  if (item.kind === "single") {
+    return (
+      <Row
+        row={item.row}
+        treeId={treeId}
+        canWrite={canWrite}
+        deletedState={item.row.person_id ? deletedState[item.row.person_id] : undefined}
+        avatarUrl={item.row.person_id ? (avatarUrls[item.row.person_id] ?? null) : null}
+        personId={personId}
+        activeActor={activeActor}
+      />
+    );
+  }
+  return (
+    <BurstRow
+      burst={item}
+      treeId={treeId}
+      canWrite={canWrite}
+      deletedState={deletedState}
+      avatarUrls={avatarUrls}
+      personId={personId}
+      activeActor={activeActor}
+    />
+  );
+}
+
+// ─── One row ────────────────────────────────────────────────────────
+
+function Row({
+  row,
+  treeId,
+  canWrite,
+  deletedState,
+  avatarUrl,
+  personId,
+  activeActor,
+  indent,
+}: {
+  row: ChangeRow;
+  treeId: string;
+  canWrite: boolean;
+  deletedState?: DeletedPersonState;
+  avatarUrl: string | null;
+  personId: string | null;
+  activeActor: string | null;
+  indent?: boolean;
+}) {
+  return (
+    <li
+      className={`flex gap-3 border-b border-neutral-100 px-4 py-3 last:border-b-0 ${
+        indent ? "bg-neutral-50/60 pl-8" : ""
+      }`}
+    >
+      <ActorAvatar row={row} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <p className="min-w-0 break-words text-sm text-neutral-800">
+            <Sentence row={row} treeId={treeId} avatarUrl={avatarUrl} />
+          </p>
+          <Timestamp iso={row.created_at} />
+        </div>
+        <Details row={row} treeId={treeId} deletedState={deletedState} />
+        <RowActions row={row} treeId={treeId} canWrite={canWrite} />
+        <QuickFilters row={row} treeId={treeId} personId={personId} activeActor={activeActor} />
+      </div>
+    </li>
+  );
+}
+
+// ─── A collapsed burst ────────────────────────────────────────────────
 
 /**
- * False while rendering on the server and through hydration, true once
- * the browser has taken over. Everything that depends on the reader's
- * clock or timezone — day grouping, "2 hours ago" — waits for this, so
- * both passes agree and the relative times are computed against the
- * browser's now rather than whenever the server rendered the page.
- *
- * useSyncExternalStore rather than a useState/useEffect flag: it's the
- * one hook that takes a separate server snapshot, so React flips the
- * value as part of hydration instead of scheduling a second render.
+ * A run of small edits, folded to one line. Expanding never replaces
+ * the collapsed line with a partial view — it lists every row in the
+ * burst, leader included, each fully functional (its own Revert, its
+ * own quick filters). The redundancy of seeing the leader's sentence
+ * twice is the price of never making an edit unreachable.
  */
-function useLocalTime(): boolean {
-  return useSyncExternalStore(
-    neverChanges,
-    () => true,
-    () => false
+function BurstRow({
+  burst,
+  treeId,
+  canWrite,
+  deletedState,
+  avatarUrls,
+  personId,
+  activeActor,
+}: {
+  burst: ChangeBurst;
+  treeId: string;
+  canWrite: boolean;
+  deletedState: Record<string, DeletedPersonState>;
+  avatarUrls: Record<string, string | null>;
+  personId: string | null;
+  activeActor: string | null;
+}) {
+  const t = useT();
+  const [expanded, setExpanded] = useState(false);
+  const earlierCount = burst.rows.length - 1;
+  // Same shape as a real row, so Details/readableDiff need not know a
+  // burst exists — only `changes` differs, folded across the run.
+  const displayRow: ChangeRow = { ...burst.leader, changes: burst.changes };
+  const leaderAvatar = burst.leader.person_id
+    ? (avatarUrls[burst.leader.person_id] ?? null)
+    : null;
+
+  return (
+    <>
+      <li className="flex gap-3 border-b border-neutral-100 px-4 py-3 last:border-b-0">
+        <ActorAvatar row={burst.leader} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <p className="min-w-0 break-words text-sm text-neutral-800">
+              <Sentence row={burst.leader} treeId={treeId} avatarUrl={leaderAvatar} />
+            </p>
+            <Timestamp iso={burst.leader.created_at} />
+          </div>
+          <Details
+            row={displayRow}
+            treeId={treeId}
+            deletedState={
+              burst.leader.person_id ? deletedState[burst.leader.person_id] : undefined
+            }
+          />
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="mt-1.5 text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-800"
+          >
+            {expanded ? t("changesBurstHide") : t("changesBurstShow", { count: earlierCount })}
+          </button>
+        </div>
+      </li>
+      {expanded
+        ? [...burst.rows].reverse().map((row) => (
+            <Row
+              key={row.id}
+              row={row}
+              treeId={treeId}
+              canWrite={canWrite}
+              deletedState={row.person_id ? deletedState[row.person_id] : undefined}
+              avatarUrl={row.person_id ? (avatarUrls[row.person_id] ?? null) : null}
+              personId={personId}
+              activeActor={activeActor}
+              indent
+            />
+          ))
+        : null}
+    </>
   );
 }
 
 // ─── Sentence ─────────────────────────────────────────────────────────
 
-function Sentence({ row, treeId }: { row: ChangeRow; treeId: string }) {
+function Sentence({
+  row,
+  treeId,
+  avatarUrl,
+}: {
+  row: ChangeRow;
+  treeId: string;
+  avatarUrl: string | null;
+}) {
   const t = useT();
 
   const actor = (
     <span className="font-medium text-neutral-900">{actorName(row, t)}</span>
   );
 
-  const person = <PersonRef row={row} treeId={treeId} which="person" />;
-  const related = <PersonRef row={row} treeId={treeId} which="related" />;
+  const person = <PersonRef row={row} treeId={treeId} which="person" avatarUrl={avatarUrl} />;
+  const related = <PersonRef row={row} treeId={treeId} which="related" avatarUrl={null} />;
   // Kept capitalised: it lands inside parentheses ("a life event
   // (Baptism)"), which sidesteps the article problem entirely — "a
   // alias event" and "a event event" were both reachable before.
@@ -155,12 +329,16 @@ function PersonRef({
   row,
   treeId,
   which,
+  avatarUrl,
 }: {
   row: ChangeRow;
   treeId: string;
   which: "person" | "related";
+  /** Only ever shown for `which === "person"` — the sentence's subject. */
+  avatarUrl: string | null;
 }) {
   const t = useT();
+  const [broken, setBroken] = useState(false);
   const id = which === "person" ? row.person_id : row.related_person_id;
   const name = which === "person" ? row.person_name : row.related_person_name;
   const text = name || t("unnamed");
@@ -169,14 +347,32 @@ function PersonRef({
   const deleted =
     which === "person" && row.entity_type === "person" && row.action === "delete";
 
+  const avatar =
+    which === "person" && avatarUrl && !broken ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={avatarUrl}
+        alt=""
+        aria-hidden
+        onError={() => setBroken(true)}
+        className="mr-1 inline-block h-4 w-4 shrink-0 rounded-full object-cover align-[-3px]"
+      />
+    ) : null;
+
   if (!id || deleted) {
-    return <span className="font-medium text-neutral-900">{text}</span>;
+    return (
+      <span className="font-medium text-neutral-900">
+        {avatar}
+        {text}
+      </span>
+    );
   }
   return (
     <Link
       href={`/t/${treeId}/tree-v6/${id}`}
       className="font-medium text-neutral-900 underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-800"
     >
+      {avatar}
       {text}
     </Link>
   );
@@ -373,6 +569,52 @@ function RowActions({
   );
 }
 
+/**
+ * "Alleen {person}" / "Alleen {actor}" — a quiet way to narrow the feed
+ * from a row that caught the reader's eye, without a permalink (which
+ * the load-more architecture deliberately has no URL scheme for). Each
+ * link is a clean-slate navigation to that one filter, matching the
+ * PersonDrawer's existing "view history" link rather than trying to
+ * combine with whatever else is currently active.
+ */
+function QuickFilters({
+  row,
+  treeId,
+  personId,
+  activeActor,
+}: {
+  row: ChangeRow;
+  treeId: string;
+  personId: string | null;
+  activeActor: string | null;
+}) {
+  const t = useT();
+  const showPerson = Boolean(row.person_id && row.person_id !== personId);
+  const showActor = Boolean(row.actor_id && row.actor_id !== activeActor);
+  if (!showPerson && !showActor) return null;
+
+  return (
+    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+      {showPerson ? (
+        <Link
+          href={`/t/${treeId}/changes?person=${row.person_id}`}
+          className="text-[11px] text-neutral-400 underline underline-offset-2 hover:text-neutral-700"
+        >
+          {t("changesOnlyPerson", { name: row.person_name || t("unnamed") })}
+        </Link>
+      ) : null}
+      {showActor ? (
+        <Link
+          href={`/t/${treeId}/changes?actor=${row.actor_id}`}
+          className="text-[11px] text-neutral-400 underline underline-offset-2 hover:text-neutral-700"
+        >
+          {t("changesOnlyActor", { name: actorName(row, t) })}
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
 // ─── Actor avatar ─────────────────────────────────────────────────────
 
 // Fixed palette rather than a random hue: two members' initials should
@@ -396,6 +638,11 @@ function ActorAvatar({ row }: { row: ChangeRow }) {
   const color = row.actor_id
     ? AVATAR_COLORS[hashToIndex(row.actor_id, AVATAR_COLORS.length)]
     : "bg-neutral-500";
+  // Decoration only — the sentence beside it already says "added" or
+  // "removed" in words, so the dot is a glance-level reinforcement, not
+  // a second source of truth a screen reader needs to announce.
+  const actionDot =
+    row.action === "insert" ? "bg-emerald-500" : row.action === "delete" ? "bg-red-500" : null;
 
   return (
     <span
@@ -403,9 +650,14 @@ function ActorAvatar({ row }: { row: ChangeRow }) {
       // Decorative: the sentence beside it already names the actor, so
       // a screen reader reading "A" first is pure noise.
       aria-hidden
-      className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold uppercase text-white ${color}`}
+      className={`relative mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold uppercase text-white ${color}`}
     >
       {initial}
+      {actionDot ? (
+        <span
+          className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ${actionDot}`}
+        />
+      ) : null}
     </span>
   );
 }
@@ -438,77 +690,4 @@ function Timestamp({ iso }: { iso: string }) {
       {relativeTime(date, locale)}
     </time>
   );
-}
-
-function relativeTime(date: Date, locale: string): string {
-  const mins = Math.round((Date.now() - date.getTime()) / 60000);
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-
-  if (Math.abs(mins) < 60) return rtf.format(-mins, "minute");
-  const hours = Math.round(mins / 60);
-  if (Math.abs(hours) < 24) return rtf.format(-hours, "hour");
-  const days = Math.round(hours / 24);
-  if (Math.abs(days) < 30) return rtf.format(-days, "day");
-  return date.toLocaleDateString(locale);
-}
-
-// ─── Day grouping ─────────────────────────────────────────────────────
-
-interface DayGroup {
-  key: string;
-  rows: ChangeRow[];
-}
-
-/**
- * Days are the reader's days, not UTC's. Amsterdam runs an hour or two
- * ahead, so anything edited before 02:00 local falls on the previous UTC
- * date — grouping on the raw timestamp prefix would file a 01:30 edit
- * under "Yesterday" while the row right below it says "9 hours ago".
- *
- * Local time isn't available during SSR, hence the `local` flag: the
- * server pass and the first client pass both group by the UTC slice and
- * therefore hydrate identically, and the effect below re-groups once the
- * browser's timezone is known.
- */
-function groupByDay(rows: ChangeRow[], local: boolean): DayGroup[] {
-  const groups: DayGroup[] = [];
-  for (const row of rows) {
-    const key = local ? localDayKey(row.created_at) : row.created_at.slice(0, 10);
-    const last = groups[groups.length - 1];
-    if (last && last.key === key) last.rows.push(row);
-    else groups.push({ key, rows: [row] });
-  }
-  return groups;
-}
-
-function localDayKey(iso: string): string {
-  const d = new Date(iso);
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${month}-${day}`;
-}
-
-function dayHeading(
-  key: string,
-  local: boolean,
-  locale: string,
-  t: ReturnType<typeof useT>
-): string {
-  const now = new Date();
-  const today = local ? localDayKey(now.toISOString()) : now.toISOString().slice(0, 10);
-  const yesterdayDate = new Date(Date.now() - 86_400_000);
-  const yesterday = local
-    ? localDayKey(yesterdayDate.toISOString())
-    : yesterdayDate.toISOString().slice(0, 10);
-  if (key === today) return t("changesToday");
-  if (key === yesterday) return t("changesYesterday");
-
-  // Midday UTC keeps the formatted date on the intended day regardless
-  // of which side of UTC the reader sits on.
-  return new Date(`${key}T12:00:00Z`).toLocaleDateString(locale, {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
 }

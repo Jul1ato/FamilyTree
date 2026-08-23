@@ -2,6 +2,9 @@
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { deletedPersonStates } from "@/lib/changes/deleted-state";
+import { entityKindsFor, validateResolvedFilter } from "@/lib/changes/filters";
+import type { ResolvedChangesFilter } from "@/lib/changes/filters";
+import { personAvatarUrls } from "@/lib/changes/person-avatars";
 import { CHANGES_PAGE_SIZE } from "@/lib/changes/types";
 import type { ChangeRow, DeletedPersonState } from "@/lib/changes/types";
 import logger from "@/lib/logger";
@@ -10,7 +13,12 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type LoadOlderChangesResult =
-  | { ok: true; rows: ChangeRow[]; deletedState: Record<string, DeletedPersonState> }
+  | {
+      ok: true;
+      rows: ChangeRow[];
+      deletedState: Record<string, DeletedPersonState>;
+      avatarUrls: Record<string, string | null>;
+    }
   | { ok: false; error: "validation" | "forbidden" | "unknown" };
 
 /**
@@ -22,17 +30,24 @@ export type LoadOlderChangesResult =
  *
  * The RPC gates on membership itself (raising 42501 for outsiders), so
  * there is no service-role client here — same as the initial page load.
+ *
+ * `filter` is re-validated here even though the browser's own toolbar
+ * only ever produces well-formed values — a server action is a boundary
+ * the toolbar's JavaScript doesn't have to have run to reach, so a
+ * malformed field is rejected outright rather than silently dropped
+ * (which would widen the query the reader thinks they're paging
+ * through). `filter.since` is the fixed instant the page resolved a
+ * period preset to on first render, forwarded verbatim — recomputing
+ * "last 24 hours" from `range` on every click would let the window
+ * creep forward a few seconds each page.
  */
 export async function loadOlderChanges(
   treeId: string,
-  personId: string | null,
+  filter: ResolvedChangesFilter,
   beforeCreated: string,
   beforeId: string
 ): Promise<LoadOlderChangesResult> {
   if (!UUID_RE.test(treeId) || !UUID_RE.test(beforeId)) {
-    return { ok: false, error: "validation" };
-  }
-  if (personId !== null && !UUID_RE.test(personId)) {
     return { ok: false, error: "validation" };
   }
   // Postgres timestamps carry microseconds; beforeCreated must be the raw
@@ -42,14 +57,22 @@ export async function loadOlderChanges(
   if (Number.isNaN(Date.parse(beforeCreated))) {
     return { ok: false, error: "validation" };
   }
+  const resolved = validateResolvedFilter(filter);
+  if (!resolved) {
+    return { ok: false, error: "validation" };
+  }
 
   const db = await createSupabaseServerClient();
   const { data, error } = await db.rpc("list_tree_changes", {
     p_tree_id: treeId,
-    p_person_id: personId,
+    p_person_id: resolved.person,
     p_before_created: beforeCreated,
     p_before_id: beforeId,
     p_limit: CHANGES_PAGE_SIZE,
+    p_actor: resolved.actor,
+    p_kinds: entityKindsFor(resolved.category),
+    p_from: resolved.since,
+    p_q: resolved.q,
   });
 
   if (error) {
@@ -61,6 +84,9 @@ export async function loadOlderChanges(
   }
 
   const rows = (data ?? []) as ChangeRow[];
-  const deletedState = await deletedPersonStates(db, treeId, rows);
-  return { ok: true, rows, deletedState };
+  const [deletedState, avatarUrls] = await Promise.all([
+    deletedPersonStates(db, treeId, rows),
+    personAvatarUrls(db, treeId, rows),
+  ]);
+  return { ok: true, rows, deletedState, avatarUrls };
 }
