@@ -5,7 +5,8 @@ import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { rejectCrossSite, readJsonCapped } from "@/lib/api/csrf";
 import { aiExtractRateLimit, aiExtractDailyRateLimit } from "@/lib/ratelimit";
 import { fetchRawPayload } from "@/lib/tree/fetch";
-import { getAnthropic, AI_MODEL, AI_BETAS } from "@/lib/ai/client";
+import { aiConfigured } from "@/lib/ai/client";
+import { complete } from "@/lib/ai/complete";
 import {
   EXTRACTED_RECORD_SCHEMA,
   normalizeExtractedRecord,
@@ -143,11 +144,8 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   }
 
-  let anthropic: ReturnType<typeof getAnthropic>;
-  try {
-    anthropic = getAnthropic();
-  } catch (err) {
-    logger.error({ err }, "ai extract: ANTHROPIC_API_KEY is not configured");
+  if (!aiConfigured()) {
+    logger.error("ai extract: ANTHROPIC_API_KEY is not configured");
     return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
   }
 
@@ -188,57 +186,45 @@ export async function POST(
   }
   const base64 = Buffer.from(await blob.arrayBuffer()).toString("base64");
 
-  let message;
+  let result;
   try {
-    message = await anthropic.beta.messages.create({
-      model: AI_MODEL,
-      max_tokens: MAX_TOKENS,
-      betas: [...AI_BETAS],
-      fallbacks: "default",
-      // Transcription is careful reading, not deep reasoning. Opus 5
-      // thinks by default and at 'high' by default; medium keeps the
-      // thinking budget proportionate to the job.
-      output_config: {
+    result = await complete(
+      {
+        system: systemPrompt(),
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "image", mediaType, base64 },
+              {
+                type: "text",
+                text: "Transcribe this record and report everyone named on it.",
+              },
+            ],
+          },
+        ],
+        maxTokens: MAX_TOKENS,
+        // Transcription is careful reading, not deep reasoning. Opus 5
+        // thinks by default and at 'high' by default; medium keeps the
+        // thinking budget proportionate to the job.
         effort: "medium",
-        format: { type: "json_schema", schema: EXTRACTED_RECORD_SCHEMA },
+        jsonSchema: EXTRACTED_RECORD_SCHEMA,
       },
-      system: systemPrompt(),
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: { type: "base64", media_type: mediaType, data: base64 },
-            },
-            {
-              type: "text",
-              text: "Transcribe this record and report everyone named on it.",
-            },
-          ],
-        },
-      ],
-    });
+      "records-extract"
+    );
   } catch (err) {
     logger.error({ err, treeId, scanId }, "ai extract: model call failed");
     return NextResponse.json({ ok: false, error: "ai_failed" }, { status: 502 });
   }
 
-  if (message.stop_reason === "refusal") {
-    logger.warn(
-      { treeId, scanId, category: message.stop_details?.category ?? null },
-      "ai extract: model declined"
-    );
+  if (result.refusal) {
+    logger.warn({ treeId, scanId }, "ai extract: model declined");
     return NextResponse.json({ ok: true, refusal: true });
   }
 
-  const text = message.content
-    .filter((b): b is { type: "text"; text: string } & typeof b => b.type === "text")
-    .map((b) => b.text)
-    .join("");
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(result.text);
   } catch {
     logger.warn({ treeId, scanId }, "ai extract: answer was not JSON");
     return NextResponse.json({ ok: false, error: "ai_failed" }, { status: 502 });
@@ -281,16 +267,18 @@ export async function POST(
     );
   }
 
-  const usage = {
-    input: message.usage.input_tokens ?? 0,
-    output: message.usage.output_tokens ?? 0,
-  };
   logger.info(
-    { treeId, scanId, usage, persons: plan.persons.length },
+    {
+      treeId,
+      scanId,
+      provider: result.provider,
+      usage: result.usage,
+      persons: plan.persons.length,
+    },
     "ai extract"
   );
 
-  return NextResponse.json({ ok: true, plan, usage });
+  return NextResponse.json({ ok: true, plan, usage: result.usage });
 }
 
 /**

@@ -483,6 +483,12 @@ export async function POST(
   }
 
   // ── The run ───────────────────────────────────────────────────────
+  //
+  // No OpenAI fallback here, unlike chat (lib/ai/tool-fallback.ts). This
+  // route can hand the model Anthropic's server-side web_search_20260209
+  // tool (below, when allowWebSearch), which has no chat.completions
+  // equivalent — a fallback would silently run a differently-capable
+  // research loop mid-request, which is worse than a clean 502.
 
   const system = buildSystemPrompt(providers.map((p) => p.id), allowWebSearch);
 

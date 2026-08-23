@@ -23,6 +23,7 @@ interface DrawerHint {
   id: string;
   score: number;
   summary: HintSummary;
+  explanation: string | null;
 }
 
 export function FindsSection({
@@ -87,19 +88,29 @@ export function FindsSection({
           return (
             <li
               key={h.id}
-              className="flex items-center justify-between gap-2 rounded-md border border-neutral-200 px-2 py-1.5"
+              className="flex items-start justify-between gap-2 rounded-md border border-neutral-200 px-2 py-1.5"
             >
-              <p className="flex min-w-0 items-center gap-1.5 text-xs text-neutral-800">
-                <span className="min-w-0 truncate">
-                  {[h.summary.eventtype, h.summary.eventplace].filter(Boolean).join(" — ")}
-                </span>
-                <span
-                  title={hintConfidenceTitle(bucket, t)}
-                  className={`shrink-0 rounded px-1 py-0.5 text-[10px] ${hintConfidenceClasses(bucket)}`}
-                >
-                  {hintConfidenceLabel(bucket, t)}
-                </span>
-              </p>
+              <div className="min-w-0">
+                <p className="flex min-w-0 items-center gap-1.5 text-xs text-neutral-800">
+                  <span className="min-w-0 truncate">
+                    {[h.summary.eventtype, h.summary.eventplace].filter(Boolean).join(" — ")}
+                  </span>
+                  <span
+                    title={hintConfidenceTitle(bucket, t)}
+                    className={`shrink-0 rounded px-1 py-0.5 text-[10px] ${hintConfidenceClasses(bucket)}`}
+                  >
+                    {hintConfidenceLabel(bucket, t)}
+                  </span>
+                </p>
+                {h.explanation ? (
+                  <p
+                    className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-neutral-500"
+                    title={h.explanation}
+                  >
+                    {h.explanation}
+                  </p>
+                ) : null}
+              </div>
               <button
                 type="button"
                 onClick={() => onReviewHint(h.id, personId)}

@@ -6,7 +6,8 @@ import { rejectCrossSite, readJsonCapped } from "@/lib/api/csrf";
 import { reunionChatRateLimit, reunionChatDailyRateLimit } from "@/lib/ratelimit";
 import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
-import { getAnthropic, AI_MODEL, AI_BETAS } from "@/lib/ai/client";
+import { aiConfigured } from "@/lib/ai/client";
+import { complete } from "@/lib/ai/complete";
 import { fetchTreeAiSettings } from "@/lib/records/ai-settings";
 import {
   buildReunionMessages,
@@ -150,11 +151,8 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   }
 
-  let anthropic: ReturnType<typeof getAnthropic>;
-  try {
-    anthropic = getAnthropic();
-  } catch (err) {
-    logger.error({ err }, "reunion: ANTHROPIC_API_KEY is not configured");
+  if (!aiConfigured()) {
+    logger.error("reunion: ANTHROPIC_API_KEY is not configured");
     return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
   }
 
@@ -233,46 +231,32 @@ export async function POST(
   const messages = buildReunionMessages(history, isGreeting ? null : message);
 
   try {
-    const reply = await anthropic.beta.messages.create({
-      model: AI_MODEL,
-      max_tokens: MAX_TOKENS,
-      betas: [...AI_BETAS],
-      fallbacks: "default",
-      // Low, not medium: this is a spoken persona, not a reasoning task.
-      // The dossier is right there and the answer is two to five
-      // sentences; what latency buys here is nothing a visitor would
-      // notice in the writing and everything they would notice in the
-      // pause. Thinking is NOT disabled — turning it off on this model
-      // family has known failure modes (leaked tags, plain-text tool
-      // calls), and a small budget is not the same as no budget.
-      output_config: { effort: "low" },
-      system: [
-        { type: "text", text: system, cache_control: { type: "ephemeral" } },
-      ],
-      messages,
-    });
+    // Low, not medium: this is a spoken persona, not a reasoning task.
+    // The dossier is right there and the answer is two to five
+    // sentences; what latency buys here is nothing a visitor would
+    // notice in the writing and everything they would notice in the
+    // pause. Thinking is NOT disabled — turning it off on this model
+    // family has known failure modes (leaked tags, plain-text tool
+    // calls), and a small budget is not the same as no budget.
+    const reply = await complete(
+      { system, messages, maxTokens: MAX_TOKENS, effort: "low", cacheSystem: true },
+      "reunion-chat"
+    );
 
-    if (reply.stop_reason === "refusal") {
-      logger.warn(
-        { treeId, category: reply.stop_details?.category ?? null },
-        "reunion: model declined"
-      );
+    if (reply.refusal) {
+      logger.warn({ treeId }, "reunion: model declined");
       // 200, and no text. The client shows its own neutral line — a
       // refusal rendered in persona would be the portrayal refusing its
       // own family, which is a much worse thing to read.
       return NextResponse.json({ ok: true, refusal: true });
     }
 
-    const raw = reply.content
-      .filter((b): b is { type: "text"; text: string } & typeof b => b.type === "text")
-      .map((b) => b.text)
-      .join("\n")
-      .trim();
+    const raw = reply.text;
 
     if (!raw) {
       // Almost always thinking eating the whole budget. Nothing to say
       // and nothing to salvage, so it is an error rather than a silence.
-      logger.warn({ treeId, stop: reply.stop_reason }, "reunion: empty reply");
+      logger.warn({ treeId }, "reunion: empty reply");
       return NextResponse.json({ ok: false, error: "ai_failed" }, { status: 502 });
     }
 
@@ -301,17 +285,20 @@ export async function POST(
       ];
     });
 
-    const usage = {
-      input: reply.usage.input_tokens ?? 0,
-      output: reply.usage.output_tokens ?? 0,
-      cacheRead: reply.usage.cache_read_input_tokens ?? 0,
-      cacheWrite: reply.usage.cache_creation_input_tokens ?? 0,
-    };
     // cacheRead stuck at 0 across a session means something volatile got
     // into buildReunionSystemPrompt and every turn is paying full price
-    // for a 5 000-token prefix. That is the number to watch.
+    // for a 5 000-token prefix (only meaningful on the Anthropic path —
+    // reply.provider says which one answered). That is the number to
+    // watch.
     logger.info(
-      { treeId, role, usage, photos: photos.length, greeting: isGreeting },
+      {
+        treeId,
+        role,
+        provider: reply.provider,
+        usage: reply.usage,
+        photos: photos.length,
+        greeting: isGreeting,
+      },
       "reunion chat turn"
     );
 

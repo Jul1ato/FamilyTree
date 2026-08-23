@@ -6,7 +6,8 @@ import { rejectCrossSite, readJsonCapped } from "@/lib/api/csrf";
 import { aiChatRateLimit, aiChatDailyRateLimit } from "@/lib/ratelimit";
 import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
-import { getAnthropic, AI_MODEL, AI_BETAS } from "@/lib/ai/client";
+import { aiConfigured } from "@/lib/ai/client";
+import { completeWithTools } from "@/lib/ai/tool-fallback";
 import {
   buildChatTools,
   buildSystemPrompt,
@@ -140,13 +141,10 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   }
 
-  let anthropic: ReturnType<typeof getAnthropic>;
-  try {
-    anthropic = getAnthropic();
-  } catch (err) {
+  if (!aiConfigured()) {
     // A missing key is an operator problem, not a user problem — say so
     // loudly in the log and give the panel something it can explain.
-    logger.error({ err }, "ai chat: ANTHROPIC_API_KEY is not configured");
+    logger.error("ai chat: ANTHROPIC_API_KEY is not configured");
     return NextResponse.json(
       { ok: false, error: "not_configured" },
       { status: 503 }
@@ -225,27 +223,22 @@ export async function POST(
     : "";
 
   try {
-    const message_ = await anthropic.beta.messages.toolRunner({
-      model: AI_MODEL,
-      max_tokens: MAX_TOKENS,
-      // Interactive surface: medium keeps a simple lookup snappy while
-      // still leaving room to think through a relationship path.
-      output_config: { effort: "medium" },
-      betas: [...AI_BETAS],
-      fallbacks: "default",
-      system: [
-        { type: "text", text: system, cache_control: { type: "ephemeral" } },
-      ],
-      tools,
-      messages: [...turns, { role: "user", content: `${context}${message}` }],
-      max_iterations: MAX_ITERATIONS,
-    });
+    const result = await completeWithTools(
+      {
+        system,
+        messages: [...turns, { role: "user", content: `${context}${message}` }],
+        maxTokens: MAX_TOKENS,
+        // Interactive surface: medium keeps a simple lookup snappy while
+        // still leaving room to think through a relationship path.
+        effort: "medium",
+        maxIterations: MAX_ITERATIONS,
+        tools,
+      },
+      "ai-chat"
+    );
 
-    if (message_.stop_reason === "refusal") {
-      logger.warn(
-        { treeId, category: message_.stop_details?.category ?? null },
-        "ai chat: model declined"
-      );
+    if (result.refusal) {
+      logger.warn({ treeId }, "ai chat: model declined");
       return NextResponse.json({
         ok: true,
         refusal: true,
@@ -254,24 +247,16 @@ export async function POST(
       });
     }
 
-    const text = message_.content
-      .filter((b): b is { type: "text"; text: string } & typeof b => b.type === "text")
-      .map((b) => b.text)
-      .join("\n")
-      .trim();
-
-    const usage = {
-      input: message_.usage.input_tokens ?? 0,
-      output: message_.usage.output_tokens ?? 0,
-      cacheRead: message_.usage.cache_read_input_tokens ?? 0,
-      cacheWrite: message_.usage.cache_creation_input_tokens ?? 0,
-    };
     // Cost lives in the logs, not in a dashboard nobody built. A run of
-    // turns with cacheRead stuck at 0 is the signal that something
-    // volatile crept into the cached prefix.
-    logger.info({ treeId, role, usage, proposals: proposals.length }, "ai chat turn");
+    // turns with cacheRead stuck at 0 (Anthropic path only — see
+    // result.provider) is the signal that something volatile crept into
+    // the cached prefix.
+    logger.info(
+      { treeId, role, provider: result.provider, usage: result.usage, proposals: proposals.length },
+      "ai chat turn"
+    );
 
-    return NextResponse.json({ ok: true, text, proposals, usage });
+    return NextResponse.json({ ok: true, text: result.text, proposals, usage: result.usage });
   } catch (err) {
     logger.error({ err, treeId }, "ai chat: model call failed");
     return NextResponse.json({ ok: false, error: "ai_failed" }, { status: 502 });

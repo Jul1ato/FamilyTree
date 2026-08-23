@@ -229,6 +229,13 @@ export const aiEnrichDailyRateLimit = makeLimiter("api-ai-enrich-day", 20, 86_40
 // bounded, since it's an authenticated write path.
 export const hintResolveRateLimit = makeLimiter("api-hint-resolve", 10, 60);
 
+// Explaining Vondsten finds ("why this may fit"). One request is up to
+// four small model calls (one per person-group — see the explain
+// route), each on the cheaper light model, so the numbers sit well
+// below the extract/enrich budgets above.
+export const hintExplainRateLimit = makeLimiter("api-hint-explain", 8, 60);
+export const hintExplainDailyRateLimit = makeLimiter("api-hint-explain-day", 120, 86_400);
+
 // Undo from the change feed. Half the person-update budget: every revert
 // is a full person write plus two log reads, and there is no legitimate
 // reason to undo more than a handful of edits a minute by hand.

@@ -166,6 +166,11 @@ function DecidedRow({
           {summary.eventplace ? (
             <p className="mt-0.5 text-xs text-neutral-600">{summary.eventplace}</p>
           ) : null}
+          {item.explanation ? (
+            <p className="mt-0.5 text-xs leading-relaxed text-neutral-500">
+              {item.explanation}
+            </p>
+          ) : null}
           <p className="mt-0.5 text-xs text-neutral-500">
             {[summary.sourcetype, summary.archive].filter(Boolean).join(" · ")}
             {summary.sourcetype || summary.archive ? " · " : ""}

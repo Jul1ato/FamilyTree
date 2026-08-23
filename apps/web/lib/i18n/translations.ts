@@ -1605,7 +1605,6 @@ const en = {
   findsExplainLabel: "Why this may fit",
   findsExplainHint:
     "Written by AI from this tree and the archive's index entry. Always verify against the original record.",
-  findsExplainLoading: "Reading this find…",
   aiHintsToggleLabel: "Vondsten — nightly background search",
   aiHintsToggleHelp:
     "Every night, Vondsten looks for archive records about people recorded as deceased. Only their name and birth year are sent.",
@@ -3259,7 +3258,6 @@ const nl: TranslationDict = {
   findsExplainLabel: "Waarom dit zou kunnen passen",
   findsExplainHint:
     "Door AI geschreven op basis van deze stamboom en de indexvermelding van het archief. Controleer het altijd in het originele document.",
-  findsExplainLoading: "Deze vondst wordt gelezen…",
   aiHintsToggleLabel: "Vondsten — nachtelijke achtergrondzoektocht",
   aiHintsToggleHelp:
     "Elke nacht zoekt Vondsten naar archiefakten over mensen die als overleden zijn vastgelegd. Alleen hun naam en geboortejaar worden verstuurd.",

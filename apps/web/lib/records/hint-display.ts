@@ -35,6 +35,11 @@ export interface HintListItem {
   /** Other tree persons this same archive record also matched, by name.
    *  Empty for the common case of one record, one person. */
   alsoFor: string[];
+  /** AI-written "why this may fit", generated lazily on first view and
+   *  stored on the row (migration 0074). Null until a viewer has seen
+   *  this hint at least once — FindsPanel requests it, never this
+   *  query. Display-only: never an input to score or status. */
+  explanation: string | null;
 }
 
 export interface PersonHintGroup {
@@ -140,6 +145,11 @@ export interface DecidedHintItem {
    *  changes/sentence.ts's actorName does for change_log rows. */
   decidedByName: string | null;
   decidedByMe: boolean;
+  /** Same field as HintListItem's, carried over from before the
+   *  decision — a decided hint can't be re-explained, so this is
+   *  whatever was stored (often null: most hints are decided without
+   *  ever being explained). */
+  explanation: string | null;
 }
 
 export function toDecidedItem(
@@ -152,6 +162,7 @@ export function toDecidedItem(
     status: string;
     decidedAt: string;
     decidedBy: string | null;
+    explanation: string | null;
   },
   personName: string,
   decidedByName: string | null,
@@ -168,5 +179,6 @@ export function toDecidedItem(
     decidedAt: row.decidedAt,
     decidedByName,
     decidedByMe: !!viewerId && row.decidedBy === viewerId,
+    explanation: row.explanation,
   };
 }
