@@ -125,6 +125,7 @@ function SearchBox({
   // The URL is the source of truth — a filter chip clearing `q`, or the
   // person-filter's "show all" link, must clear the box too.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setValue(filter.q ?? "");
   }, [filter.q]);
 
