@@ -58,6 +58,7 @@ export async function GET(
   const result = await listNewHints(db, treeId, {
     personId,
     limit: view === "counts" ? 2000 : 50,
+    withExplanations: view !== "counts",
   });
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.error }, { status: 500 });

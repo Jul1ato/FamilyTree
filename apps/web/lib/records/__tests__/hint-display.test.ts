@@ -30,6 +30,7 @@ function hint(over: Partial<Omit<HintListItem, "alsoFor">> = {}): Omit<HintListI
     url: "https://www.openarchieven.nl/frl:abc",
     foundAt: "2026-08-10T05:30:00Z",
     externalId: "openarch:frl:abc",
+    explanation: null,
     ...over,
   };
 }
@@ -143,6 +144,7 @@ describe("toDecidedItem", () => {
       status: "accepted",
       decidedAt: "2026-08-10T05:30:00Z",
       decidedBy: "user-a",
+      explanation: null,
       ...over,
     };
   }
@@ -176,5 +178,15 @@ describe("toDecidedItem", () => {
     expect(toDecidedItem(decidedRow({ status: "dismissed" }), "x", null, null).status).toBe(
       "dismissed"
     );
+  });
+
+  it("carries a stored explanation through untouched", () => {
+    const out = toDecidedItem(
+      decidedRow({ explanation: "Place and source line up." }),
+      "x",
+      null,
+      null
+    );
+    expect(out.explanation).toBe("Place and source line up.");
   });
 });

@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TreePayload, TreePerson } from "@/lib/tree/types";
 import type { TreeIndexes } from "@/lib/tree/indexes";
 import type { Locale } from "@/lib/i18n/translations";
-import { getAnthropic, AI_MODEL, AI_BETAS } from "./client";
+import { complete } from "./complete";
 
 // The weekly story: one ancestor, 250-400 words, warm rather than
 // reverent, sent to everyone in the tree who hasn't turned it off.
@@ -343,43 +343,30 @@ export async function generateStory(
   locale: Locale,
   treeName: string
 ): Promise<GeneratedStory | null> {
-  const anthropic = getAnthropic();
-
-  const message = await anthropic.beta.messages.create({
-    model: AI_MODEL,
-    max_tokens: MAX_TOKENS,
-    betas: [...AI_BETAS],
-    fallbacks: "default",
-    system: systemPrompt(locale, treeName),
-    output_config: {
-      format: {
-        type: "json_schema",
-        schema: STORY_SCHEMA,
-      },
+  const result = await complete(
+    {
+      system: systemPrompt(locale, treeName),
+      messages: [
+        {
+          role: "user",
+          content: `Here is this week's dossier. Write the story.\n\n${JSON.stringify(
+            dossier,
+            null,
+            2
+          )}`,
+        },
+      ],
+      maxTokens: MAX_TOKENS,
+      jsonSchema: STORY_SCHEMA,
     },
-    messages: [
-      {
-        role: "user",
-        content: `Here is this week's dossier. Write the story.\n\n${JSON.stringify(
-          dossier,
-          null,
-          2
-        )}`,
-      },
-    ],
-  });
+    "story"
+  );
 
-  if (message.stop_reason === "refusal") return null;
-
-  const text = message.content
-    .filter((b): b is typeof b & { type: "text"; text: string } => b.type === "text")
-    .map((b) => b.text)
-    .join("");
-  if (!text.trim()) return null;
+  if (result.refusal || !result.text) return null;
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(result.text);
   } catch {
     return null;
   }

@@ -35,6 +35,7 @@ interface HintRow {
   summary: HintSummary;
   url: string;
   found_at: string;
+  explanation?: string | null;
 }
 
 interface DecidedHintRow extends HintRow {
@@ -85,11 +86,21 @@ export type ListNewHintsResult =
 export async function listNewHints(
   db: SupabaseClient,
   treeId: string,
-  opts: { personId?: string | null; limit?: number } = {}
+  opts: {
+    personId?: string | null;
+    limit?: number;
+    /** False for the counts view (up to 2000 rows) — that read only
+     *  ever counts hints per person and has no business hauling every
+     *  explanation string along with it. Defaults true. */
+    withExplanations?: boolean;
+  } = {}
 ): Promise<ListNewHintsResult> {
+  const columns = opts.withExplanations === false
+    ? "id, person_id, provider, external_id, score, summary, url, found_at"
+    : "id, person_id, provider, external_id, score, summary, url, found_at, explanation";
   let query = db
     .from("record_hints")
-    .select("id, person_id, provider, external_id, score, summary, url, found_at")
+    .select(columns)
     .eq("tree_id", treeId)
     .eq("status", "new")
     .order("score", { ascending: false })
@@ -101,7 +112,10 @@ export async function listNewHints(
     logger.error({ err: error, treeId }, "listNewHints: query failed");
     return { ok: false, error: "query_failed" };
   }
-  const rows = (data ?? []) as HintRow[];
+  // `columns` is a runtime string, not a literal, so the query builder's
+  // compile-time column parser can't type this select — it falls back to
+  // a ParserError type that has to be cast through `unknown` first.
+  const rows = ((data ?? []) as unknown) as HintRow[];
 
   const personIds = [...new Set(rows.map((r) => r.person_id))];
   const names = await resolveVisiblePersonNames(db, treeId, personIds);
@@ -117,6 +131,7 @@ export async function listNewHints(
     url: r.url,
     foundAt: r.found_at,
     externalId: `${r.provider}:${r.external_id}`,
+    explanation: r.explanation ?? null,
   }));
 
   return { ok: true, hints: annotateDuplicates(withoutDup) };
@@ -146,7 +161,7 @@ export async function listDecidedHints(
   const { data, error } = await db
     .from("record_hints")
     .select(
-      "id, person_id, provider, external_id, score, summary, url, found_at, status, decided_at, decided_by"
+      "id, person_id, provider, external_id, score, summary, url, found_at, status, decided_at, decided_by, explanation"
     )
     .eq("tree_id", treeId)
     .in("status", ["accepted", "dismissed"])
@@ -197,6 +212,7 @@ export async function listDecidedHints(
           status: r.status,
           decidedAt: r.decided_at,
           decidedBy: r.decided_by,
+          explanation: r.explanation ?? null,
         },
         names.nameOf.get(r.person_id) ?? "N.N.",
         r.decided_by ? (deciderNames.get(r.decided_by) ?? null) : null,

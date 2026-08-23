@@ -17,6 +17,17 @@ import Anthropic from "@anthropic-ai/sdk";
 export const AI_MODEL = "claude-opus-5";
 
 /**
+ * A cheaper model for small, low-stakes generations (currently: the
+ * "why this may fit" note on a Vondsten find). Sonnet 5 shares Opus 5's
+ * request surface — `output_config.effort`, json_schema structured
+ * output, the same refusal `stop_reason` — so lib/ai/complete.ts needs
+ * no model-specific branching. Haiku 4.5 was rejected for this: its
+ * thinking/refusal semantics differ enough from the 5-family that using
+ * it would fork complete()'s request shape.
+ */
+export const AI_MODEL_LIGHT = "claude-sonnet-5";
+
+/**
  * The refusal-fallback opt-in. Without it a policy decline simply stops
  * the request; with it the API re-runs the same call on a fallback model
  * inside the same round trip. The scalar `fallbacks: "default"` form is

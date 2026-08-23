@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/context";
@@ -11,6 +11,7 @@ import type { HintListItem } from "@/lib/records/hint-display";
 import { decideHint } from "@/app/t/[treeId]/records/actions";
 import { RecordScanUploader } from "./RecordScanUploader";
 import { FindsPanel } from "./FindsPanel";
+import { ReviewDialog } from "./ReviewDialog";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 // RecordReviewPanel and EnrichPanel are dynamic: the review queue starts
@@ -24,6 +25,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 // Both carry a `loading` fallback: without one, a reviewer's first
 // click on Review rendered nothing at all while the chunk fetched — the
 // literal cause of "it just disappears, I don't know what happened".
+// RecordReviewPanel's fallback now renders INSIDE the review dialog, so
+// the first open is never an empty shell either.
 const RecordReviewPanel = dynamic(
   () => import("./RecordReviewPanel").then((m) => ({ default: m.RecordReviewPanel })),
   {
@@ -43,10 +46,17 @@ const EnrichPanel = dynamic(
 // The records page, minus the server's half.
 //
 // One queue, two doors into it. A scan produces one plan; a search
-// produces up to five. They are reviewed one at a time, in the same
-// panel, because a family reviewing a marriage certificate and a family
-// reviewing an index hit are answering the same question and should not
-// have to learn two screens to do it.
+// produces up to five. They are reviewed one at a time, in a dialog over
+// the rest of the page, because a family reviewing a marriage
+// certificate and a family reviewing an index hit are answering the
+// same question and should not have to learn two screens to do it.
+//
+// Closing the dialog does NOT drop the queue — a plan stays queued
+// ("In review" on its FindsPanel row) until it is applied or explicitly
+// put aside, and a "Resume review" bar keeps that state visible on the
+// page rather than invisible behind a closed dialog. That is the whole
+// lesson of round 2: state a reviewer can't see reads as state that
+// doesn't exist.
 //
 // Applied plans leave the queue rather than staying as ticked-off
 // history: the tree itself is the record of what happened, and the
@@ -103,13 +113,13 @@ export function RecordsWorkspace({
   const t = useT();
   const [queue, setQueue] = useState<QueuedPlan[]>([]);
   const [active, setActive] = useState(0);
+  const [reviewOpen, setReviewOpen] = useState(false);
   // Which hints an accept has actually landed for — set only once
   // decideHint resolves ok, never optimistically. FindsPanel reads this
   // to drop a row from the inbox; nothing applied, or a decideHint
   // failure, leaves a hint's id out of this set and its row visible,
   // which is the truth.
   const [acceptedHintIds, setAcceptedHintIds] = useState<Set<string>>(new Set());
-  const reviewAnchorRef = useRef<HTMLElement | null>(null);
 
   // Derived, not stored: a hint is "in review" exactly when some queue
   // entry still points at it, so this can never drift from the queue
@@ -121,28 +131,6 @@ export function RecordsWorkspace({
   }, [queue]);
 
   const current = queue[active] ?? null;
-
-  function scrollToReview() {
-    const el = reviewAnchorRef.current;
-    if (!el) return;
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-    el.focus({ preventScroll: true });
-  }
-
-  // Fires when a new plan becomes active — first enqueue, a tab switch,
-  // or advancing after a drop — because current.key changes in all three
-  // cases. It does NOT fire when a plan finishes applying (same entry,
-  // same key) or on the empty initial mount (current is null), which is
-  // the point: this scrolls a reviewer TO something new, never away from
-  // what they're already looking at.
-  useEffect(() => {
-    if (!current) return;
-    scrollToReview();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.key]);
 
   if (!aiConfigured) {
     return (
@@ -161,30 +149,44 @@ export function RecordsWorkspace({
     const added = plans.map((plan) => ({ plan, scanUrl, key: nextKey++, hintId }));
     setQueue([...queue, ...added]);
     setActive(queue.length);
+    setReviewOpen(true);
   }
 
   function dropActive() {
     const next = queue.filter((_, i) => i !== active);
     setQueue(next);
     setActive(Math.min(active, Math.max(0, next.length - 1)));
+    if (next.length === 0) setReviewOpen(false);
   }
 
-  // FindsPanel's "Go to review" button on an already-queued hint. A
-  // switch to a different queue entry scrolls via the effect above; the
-  // already-active case needs its own scroll because current.key won't
-  // change to trigger it.
+  // FindsPanel's "Go to review" button on an already-queued hint, and
+  // the resume bar below for the whole queue.
   function jumpToReview(hintId: string) {
     const idx = queue.findIndex((entry) => entry.hintId === hintId);
     if (idx === -1) return;
-    if (idx === active) {
-      scrollToReview();
-      return;
-    }
     setActive(idx);
+    setReviewOpen(true);
   }
 
   return (
     <div className="space-y-5">
+      {queue.length > 0 && !reviewOpen ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
+          <span>
+            {queue.length === 1
+              ? t("recReviewResumeOne")
+              : t("recReviewResumeMany", { count: queue.length })}
+          </span>
+          <button
+            type="button"
+            onClick={() => setReviewOpen(true)}
+            className="shrink-0 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+          >
+            {t("recReviewResume")}
+          </button>
+        </div>
+      ) : null}
+
       <RecordScanUploader
         treeId={treeId}
         hintPersonId={focus?.id ?? null}
@@ -218,16 +220,8 @@ export function RecordsWorkspace({
         onJumpToReview={jumpToReview}
       />
 
-      {current ? (
-        <section
-          ref={reviewAnchorRef}
-          tabIndex={-1}
-          className="space-y-5 outline-none"
-        >
-          <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">
-            {t("recNowReviewing")}
-          </p>
-
+      {current && reviewOpen ? (
+        <ReviewDialog title={t("recReviewDialogTitle")} onClose={() => setReviewOpen(false)}>
           {queue.length > 1 ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs uppercase tracking-wide text-neutral-500">
@@ -293,7 +287,7 @@ export function RecordsWorkspace({
           >
             {t("recDismissPlan")}
           </button>
-        </section>
+        </ReviewDialog>
       ) : null}
 
       {focus && !embedded ? (

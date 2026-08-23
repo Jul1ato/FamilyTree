@@ -5,7 +5,7 @@ import type { ChangeRow } from "@/lib/changes/types";
 import { coalesceChanges } from "@/lib/digest/coalesce";
 import { actorLabels } from "@/lib/digest/render";
 import { translate, type Locale, type TranslationFn } from "@/lib/i18n/translations";
-import { getAnthropic, AI_MODEL, AI_BETAS } from "./client";
+import { complete } from "./complete";
 
 // Two or three sentences at the top of the change digest: what actually
 // happened this week, in the words a relative would use.
@@ -204,43 +204,30 @@ export async function generateDigestSummary(
   input: DigestSummaryInput,
   locale: Locale
 ): Promise<string[] | null> {
-  const anthropic = getAnthropic();
-
-  const message = await anthropic.beta.messages.create({
-    model: AI_MODEL,
-    max_tokens: MAX_TOKENS,
-    betas: [...AI_BETAS],
-    fallbacks: "default",
-    system: systemPrompt(locale),
-    output_config: {
-      format: {
-        type: "json_schema",
-        schema: DIGEST_SUMMARY_SCHEMA,
-      },
+  const result = await complete(
+    {
+      system: systemPrompt(locale),
+      messages: [
+        {
+          role: "user",
+          content: `Here is what changed. Write the opening.\n\n${JSON.stringify(
+            input,
+            null,
+            2
+          )}`,
+        },
+      ],
+      maxTokens: MAX_TOKENS,
+      jsonSchema: DIGEST_SUMMARY_SCHEMA,
     },
-    messages: [
-      {
-        role: "user",
-        content: `Here is what changed. Write the opening.\n\n${JSON.stringify(
-          input,
-          null,
-          2
-        )}`,
-      },
-    ],
-  });
+    "digest-summary"
+  );
 
-  if (message.stop_reason === "refusal") return null;
-
-  const text = message.content
-    .filter((b): b is typeof b & { type: "text"; text: string } => b.type === "text")
-    .map((b) => b.text)
-    .join("");
-  if (!text.trim()) return null;
+  if (result.refusal || !result.text) return null;
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(result.text);
   } catch {
     return null;
   }

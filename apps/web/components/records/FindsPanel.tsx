@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useT } from "@/lib/i18n/context";
+import { useLocale, useT } from "@/lib/i18n/context";
 import type { ReviewPlan } from "@/lib/records/plan";
 import {
   confidenceBucket,
@@ -67,6 +67,7 @@ export function FindsPanel({
   onJumpToReview,
 }: Props) {
   const t = useT();
+  const { locale } = useLocale();
   const scoped = focus && focus.deceased ? focus.id : null;
 
   // The first render's scope decides whether initialHints still applies:
@@ -78,6 +79,17 @@ export function FindsPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const autoResolved = useRef<string | null>(null);
+
+  // "Why this may fit" — requested lazily once the list is loaded, never
+  // for a hint that already has one or one already in flight. hintsRef
+  // lets the trigger effect below read the current list without taking
+  // a `hints` dependency, which would re-fire on every merged answer.
+  const hintsRef = useRef<HintListItem[]>(hints);
+  useEffect(() => {
+    hintsRef.current = hints;
+  }, [hints]);
+  const explainRequested = useRef<Set<string>>(new Set());
+  const [pendingExplain, setPendingExplain] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (initialHints != null && initialScope.current === scoped) {
@@ -161,6 +173,100 @@ export function FindsPanel({
     }
   }
 
+  // Explaining finds: fetched lazily, batched by person (the explain
+  // route wants full per-person context, not one hint at a time), and
+  // silently — a background nicety failing is not something the
+  // reviewer asked for and should never produce an error line.
+  async function explainBatch(ids: string[]): Promise<boolean> {
+    try {
+      const res = await fetch(`/api/trees/${treeId}/hints/explain`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hintIds: ids, locale }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | { ok?: boolean; explanations?: Record<string, string> }
+        | null;
+      if (!body || body.ok !== true) return false;
+      const explanations = body.explanations ?? {};
+      if (Object.keys(explanations).length > 0) {
+        setHints((prev) =>
+          prev.map((h) => (explanations[h.id] ? { ...h, explanation: explanations[h.id] } : h))
+        );
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // The explain route caps at 4 person-groups / 24 hint ids per request
+  // (app/api/trees/[treeId]/hints/explain/route.ts) — batching client-
+  // side to the same shape means a big inbox costs a few sequential
+  // requests instead of silently losing the overflow.
+  async function runExplainBatches(need: HintListItem[]) {
+    const byPerson = new Map<string, string[]>();
+    for (const h of need) {
+      if (!byPerson.has(h.personId)) byPerson.set(h.personId, []);
+      byPerson.get(h.personId)!.push(h.id);
+    }
+    const batches: string[][] = [];
+    let current: string[] = [];
+    let currentGroups = 0;
+    for (const ids of byPerson.values()) {
+      if (currentGroups >= 4 || current.length + ids.length > 24) {
+        if (current.length > 0) batches.push(current);
+        current = [];
+        currentGroups = 0;
+      }
+      current.push(...ids);
+      currentGroups += 1;
+    }
+    if (current.length > 0) batches.push(current);
+
+    const allIds = batches.flat();
+    for (const id of allIds) explainRequested.current.add(id);
+    setPendingExplain((prev) => new Set([...prev, ...allIds]));
+
+    for (const ids of batches) {
+      const ok = await explainBatch(ids);
+      setPendingExplain((prev) => {
+        const next = new Set(prev);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+      // Stopping here means the reviewer sees SOME explanations rather
+      // than none, and nothing about this loop retries on its own — a
+      // failed batch's ids stay marked requested, so a re-render never
+      // hammers the route again for the same hints.
+      if (!ok) break;
+    }
+  }
+
+  // Fired once the list has loaded, for every visible non-weak hint that
+  // has no explanation yet. Weak (collapsed-by-default) rows are
+  // deliberately excluded — see onExplainRequest below, fired only when
+  // a reviewer actually expands that group.
+  useEffect(() => {
+    if (!loaded) return;
+    const need = hintsRef.current.filter(
+      (h) =>
+        !acceptedHintIds.has(h.id) &&
+        h.explanation === null &&
+        confidenceBucket(h.score) !== "weak" &&
+        !explainRequested.current.has(h.id)
+    );
+    if (need.length > 0) void runExplainBatches(need);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
+
+  function onExplainRequest(hintIds: string[]) {
+    const need = hintsRef.current.filter(
+      (h) => hintIds.includes(h.id) && h.explanation === null && !explainRequested.current.has(h.id)
+    );
+    if (need.length > 0) void runExplainBatches(need);
+  }
+
   // Fires once the list has loaded and only for the id it was asked for
   // — a stale initialHintId (already reviewed elsewhere, or gone from a
   // re-render) must never re-trigger.
@@ -220,9 +326,11 @@ export function FindsPanel({
                 group={group}
                 busyId={busyId}
                 inReviewHintIds={inReviewHintIds}
+                pendingExplain={pendingExplain}
                 onReview={(id) => void review(id)}
                 onDismiss={(id) => void dismiss(id)}
                 onJumpToReview={onJumpToReview}
+                onExplainRequest={onExplainRequest}
               />
             ))}
           </div>
@@ -269,17 +377,24 @@ function PersonGroup({
   group,
   busyId,
   inReviewHintIds,
+  pendingExplain,
   onReview,
   onDismiss,
   onJumpToReview,
+  onExplainRequest,
 }: {
   treeId: string;
   group: PersonHintGroup;
   busyId: string | null;
   inReviewHintIds: Set<string>;
+  pendingExplain: Set<string>;
   onReview: (hintId: string) => void;
   onDismiss: (hintId: string) => void;
   onJumpToReview: (hintId: string) => void;
+  /** Weak matches are collapsed by default and deliberately excluded
+   *  from the panel's own load-triggered explain batch — this fires
+   *  only once a reviewer actually opens that group. */
+  onExplainRequest: (hintIds: string[]) => void;
 }) {
   const t = useT();
   const count = group.rows.length + group.weakRows.length;
@@ -313,6 +428,7 @@ function PersonGroup({
               hint={hint}
               busy={busyId === hint.id}
               inReview={inReviewHintIds.has(hint.id)}
+              pending={pendingExplain.has(hint.id)}
               onReview={() => onReview(hint.id)}
               onDismiss={() => onDismiss(hint.id)}
               onJumpToReview={() => onJumpToReview(hint.id)}
@@ -322,7 +438,14 @@ function PersonGroup({
       ) : null}
 
       {group.weakRows.length > 0 ? (
-        <details className="mt-1.5">
+        <details
+          className="mt-1.5"
+          onToggle={(e) => {
+            if (e.currentTarget.open) {
+              onExplainRequest(group.weakRows.map((h) => h.id));
+            }
+          }}
+        >
           <summary className="cursor-pointer text-xs text-neutral-500 underline underline-offset-2">
             {t("findsWeakGroup", { count: group.weakRows.length })}
           </summary>
@@ -333,6 +456,7 @@ function PersonGroup({
                 hint={hint}
                 busy={busyId === hint.id}
                 inReview={inReviewHintIds.has(hint.id)}
+                pending={pendingExplain.has(hint.id)}
                 onReview={() => onReview(hint.id)}
                 onDismiss={() => onDismiss(hint.id)}
                 onJumpToReview={() => onJumpToReview(hint.id)}
@@ -349,6 +473,7 @@ function FindRow({
   hint,
   busy,
   inReview,
+  pending,
   onReview,
   onDismiss,
   onJumpToReview,
@@ -360,6 +485,9 @@ function FindRow({
    *  keeps telling the truth about where the find actually is instead of
    *  vanishing the moment Review is clicked. */
   inReview: boolean;
+  /** An explanation request for this hint is in flight — renders a
+   *  shimmer where the text will land. */
+  pending: boolean;
   onReview: () => void;
   onDismiss: () => void;
   onJumpToReview: () => void;
@@ -403,6 +531,17 @@ function FindRow({
           </div>
           {summary.eventplace ? (
             <p className="mt-0.5 text-xs text-neutral-600">{summary.eventplace}</p>
+          ) : null}
+          {hint.explanation ? (
+            <p
+              className="mt-1 text-xs leading-relaxed text-neutral-600"
+              title={t("findsExplainHint")}
+            >
+              <span className="font-medium text-neutral-700">{t("findsExplainLabel")}:</span>{" "}
+              {hint.explanation}
+            </p>
+          ) : pending ? (
+            <Skeleton className="mt-1 h-8" />
           ) : null}
           <p className="mt-0.5 text-xs text-neutral-500">
             {[summary.sourcetype, summary.archive].filter(Boolean).join(" · ")}

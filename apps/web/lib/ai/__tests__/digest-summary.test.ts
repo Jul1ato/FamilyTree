@@ -6,13 +6,9 @@ import type { ChangeRow } from "@/lib/changes/types";
 // a filter that stops filtering, an answer nobody validated — and
 // neither needs an API key to check.
 
-const { create } = vi.hoisted(() => ({ create: vi.fn() }));
+const { complete } = vi.hoisted(() => ({ complete: vi.fn() }));
 
-vi.mock("../client", () => ({
-  AI_MODEL: "test-model",
-  AI_BETAS: ["test-beta"],
-  getAnthropic: () => ({ beta: { messages: { create } } }),
-}));
+vi.mock("../complete", () => ({ complete }));
 
 const { buildDigestSummaryInput, generateDigestSummary } = await import(
   "../digest-summary"
@@ -159,8 +155,8 @@ describe("buildDigestSummaryInput", () => {
   });
 });
 
-function reply(text: string, stop: string = "end_turn") {
-  return { stop_reason: stop, content: [{ type: "text", text }] };
+function reply(text: string, refusal = false) {
+  return { provider: "anthropic", refusal, text, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
 }
 
 describe("generateDigestSummary", () => {
@@ -172,11 +168,11 @@ describe("generateDigestSummary", () => {
   };
 
   beforeEach(() => {
-    create.mockReset();
+    complete.mockReset();
   });
 
   test("returns the paragraphs", async () => {
-    create.mockResolvedValue(
+    complete.mockResolvedValue(
       reply(JSON.stringify({ paragraphs: ["Meike joined the tree.", "  "] }))
     );
     expect(await generateDigestSummary(input, "en")).toEqual([
@@ -185,33 +181,34 @@ describe("generateDigestSummary", () => {
   });
 
   test("asks the model in the reader's language", async () => {
-    create.mockResolvedValue(reply(JSON.stringify({ paragraphs: ["Zo."] })));
+    complete.mockResolvedValue(reply(JSON.stringify({ paragraphs: ["Zo."] })));
     await generateDigestSummary(input, "nl");
-    expect(create.mock.calls[0][0].system).toContain("Nederlands");
+    expect(complete.mock.calls[0][0].system).toContain("Nederlands");
+    expect(complete.mock.calls[0][1]).toBe("digest-summary");
   });
 
   test("a refusal is a null, not an exception", async () => {
-    create.mockResolvedValue(reply("{}", "refusal"));
+    complete.mockResolvedValue(reply("", true));
     expect(await generateDigestSummary(input, "en")).toBeNull();
   });
 
   test("an empty answer is a null", async () => {
-    create.mockResolvedValue(reply("   "));
+    complete.mockResolvedValue(reply("   "));
     expect(await generateDigestSummary(input, "en")).toBeNull();
   });
 
   test("an unparseable answer is a null", async () => {
-    create.mockResolvedValue(reply("Sure! Here you go:"));
+    complete.mockResolvedValue(reply("Sure! Here you go:"));
     expect(await generateDigestSummary(input, "en")).toBeNull();
   });
 
   test("a well-formed answer with nothing in it is a null", async () => {
-    create.mockResolvedValue(reply(JSON.stringify({ paragraphs: [] })));
+    complete.mockResolvedValue(reply(JSON.stringify({ paragraphs: [] })));
     expect(await generateDigestSummary(input, "en")).toBeNull();
   });
 
   test("more than two paragraphs is not a summary", async () => {
-    create.mockResolvedValue(
+    complete.mockResolvedValue(
       reply(JSON.stringify({ paragraphs: ["one", "two", "three"] }))
     );
     expect(await generateDigestSummary(input, "en")).toEqual(["one", "two"]);
