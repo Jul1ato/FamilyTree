@@ -94,6 +94,12 @@ const AUTH_REFRESH_SKIP = [
   /^\/api\/trees\/[0-9a-f-]{36}\/hints\b/,
   // Avatar proxy — authenticates in-route (ensureFreshSession + membership).
   /^\/api\/avatars\//,
+  // History's actor list + header stats — fetched once per page mount by
+  // the client, independent of the URL's filter state. Same reasoning as
+  // /ai/ and /hints above: authenticates in-route via ensureFreshSession
+  // and answers 401 directly rather than a redirect fetch() would read
+  // as success.
+  /^\/api\/trees\/[0-9a-f-]{36}\/changes\/actors\b/,
   // Cross-tree search from the trees overview. Type-ahead, so it fires
   // several times per query; paying for a session round-trip on each one
   // would be the slowest part of the search. It answers 401 in-route for

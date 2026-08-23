@@ -1,18 +1,12 @@
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
-import { ChangesFeed } from "./ChangesFeed";
-import { HeaderStats } from "./HeaderStats";
+import { ChangesOverview } from "./ChangesOverview";
 import { deletedPersonStates } from "@/lib/changes/deleted-state";
 import { personAvatarUrls } from "@/lib/changes/person-avatars";
-import {
-  entityKindsFor,
-  filterKey,
-  parseChangesSearchParams,
-  rangeSince,
-} from "@/lib/changes/filters";
+import { entityKindsFor, parseChangesSearchParams, rangeSince } from "@/lib/changes/filters";
 import { CHANGES_PAGE_SIZE } from "@/lib/changes/types";
-import type { ChangeActorRow, ChangeRow } from "@/lib/changes/types";
+import type { ChangeRow } from "@/lib/changes/types";
 
 /**
  * "git log" for the tree.
@@ -64,7 +58,7 @@ export default async function ChangesPage({
     return (data as { role?: string } | null)?.role ?? null;
   }
 
-  const [{ data, error }, { data: actorData, error: actorError }, role] = await Promise.all([
+  const [{ data, error }, role] = await Promise.all([
     db.rpc("list_tree_changes", {
       p_tree_id: treeId,
       p_person_id: filter.person,
@@ -76,12 +70,10 @@ export default async function ChangesPage({
       p_from: since,
       p_q: filter.q,
     }),
-    db.rpc("list_tree_change_actors", { p_tree_id: treeId }),
     memberRole(),
   ]);
 
   const rows = (data ?? []) as ChangeRow[];
-  const actors = (actorData ?? []) as ChangeActorRow[];
   const canWrite = role === "owner" || role === "admin" || role === "editor";
   const canSeeMedical = role === "owner" || role === "admin";
 
@@ -127,15 +119,12 @@ export default async function ChangesPage({
         )}
       </p>
 
-      {actorError ? null : <HeaderStats actors={actors} />}
-
       {error ? (
         <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {t("changesLoadFailed")}
         </div>
       ) : (
-        <ChangesFeed
-          key={filterKey(filter)}
+        <ChangesOverview
           treeId={treeId}
           filter={filter}
           since={since}
@@ -144,7 +133,6 @@ export default async function ChangesPage({
           initialRows={rows}
           initialDeletedState={deletedState}
           initialAvatarUrls={avatarUrls}
-          actors={actors}
         />
       )}
     </main>

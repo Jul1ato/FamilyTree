@@ -151,6 +151,10 @@ export const invitePeekGlobalRateLimit = makeLimiter(
 
 // Per-user limits for custom API routes.
 export const treePayloadRateLimit = makeLimiter("api-tree-payload", 120, 60);
+// History's actor list + header stats — fetched once per page mount by
+// the client (see lib/changes), not per filter navigation, so this never
+// needs to be as generous as the search limiter above.
+export const changeActorsRateLimit = makeLimiter("api-change-actors", 60, 60);
 export const personReadRateLimit = makeLimiter("api-person-read", 240, 60);
 export const personUpdateRateLimit = makeLimiter("api-person-update", 60, 60);
 export const profileLocaleRateLimit = makeLimiter("api-profile-locale", 10, 60);
