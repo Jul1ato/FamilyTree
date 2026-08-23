@@ -95,7 +95,7 @@ function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 }
 
-interface MergedDiff {
+export interface MergedDiff {
   changes: Record<string, unknown> | null;
   /**
    * There WAS something to merge and it all cancelled out — as opposed
@@ -113,7 +113,12 @@ interface MergedDiff {
  * entirely. Somebody who fixed a typo and then fixed it back did not
  * change anything, and the digest should not claim they did.
  */
-function mergeDiffs(ordered: ChangeRow[]): MergedDiff {
+/**
+ * Exported for `lib/changes/bursts.ts`, which needs the same
+ * earliest-before/latest-after folding for a burst's collapsed diff
+ * chips — no behavior change to the digest that owns this function.
+ */
+export function mergeDiffs(ordered: ChangeRow[]): MergedDiff {
   const merged = new Map<string, DiffEntry>();
 
   for (const row of ordered) {

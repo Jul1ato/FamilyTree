@@ -7,7 +7,23 @@ export default function ChangesLoading() {
         <Skeleton className="h-6 w-48" />
         <Skeleton className="h-4 w-24" />
       </div>
-      <Skeleton className="mb-6 h-4 w-80" />
+      <Skeleton className="mb-4 h-4 w-80" />
+
+      <div className="mb-4 flex gap-6 rounded-md border border-neutral-200 bg-white px-4 py-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex flex-col gap-1.5">
+            <Skeleton className="h-3 w-14" />
+            <Skeleton className="h-4 w-10" />
+          </div>
+        ))}
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-7 w-24" />
+        <Skeleton className="h-7 w-24" />
+      </div>
 
       <Skeleton className="mb-2 h-3 w-20" />
       <div className="overflow-hidden rounded-md border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">

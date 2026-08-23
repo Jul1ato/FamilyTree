@@ -50,8 +50,11 @@ async function renderFeed(state: DeletedPersonState | undefined) {
       treeId={TREE}
       rows={[deleteRow]}
       personId={null}
+      activeActor={null}
       canWrite
       deletedState={state ? { [PERSON]: state } : {}}
+      avatarUrls={{}}
+      hasActiveFilters={false}
     />
   );
 }
