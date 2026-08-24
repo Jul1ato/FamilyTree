@@ -171,8 +171,12 @@ function SearchBox({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // The URL is the source of truth — a filter chip clearing `q`, or the
-  // person-filter's "show all" link, must clear the box too.
+  // person-filter's "show all" link, must clear the box too. This is the
+  // external-state-sync case the rule exempts, same as ChangesFeed's
+  // reconcile effect; the lint gate in deploy-test.sh catches it, which
+  // `npm run build` does not because it skips linting.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setValue(filter.q ?? "");
   }, [filter.q]);
 
