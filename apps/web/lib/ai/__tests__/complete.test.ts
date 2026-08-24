@@ -5,15 +5,18 @@ import { APIConnectionError, APIError } from "@anthropic-ai/sdk";
 // failure, never on a refusal. Both provider clients are mocked so this
 // runs with no API key and no network.
 
-const { anthropicCreate, openaiCreate, openaiConfiguredMock } = vi.hoisted(() => ({
-  anthropicCreate: vi.fn(),
-  openaiCreate: vi.fn(),
-  openaiConfiguredMock: vi.fn(() => true),
-}));
+const { anthropicCreate, openaiCreate, openaiConfiguredMock, anthropicConfiguredMock } =
+  vi.hoisted(() => ({
+    anthropicCreate: vi.fn(),
+    openaiCreate: vi.fn(),
+    openaiConfiguredMock: vi.fn(() => true),
+    anthropicConfiguredMock: vi.fn(() => true),
+  }));
 
 vi.mock("../client", () => ({
   AI_MODEL: "test-model",
   AI_BETAS: ["test-beta"],
+  anthropicConfigured: anthropicConfiguredMock,
   getAnthropic: () => ({ beta: { messages: { create: anthropicCreate } } }),
 }));
 
@@ -23,7 +26,8 @@ vi.mock("../openai", () => ({
   openaiModel: () => "gpt-test",
 }));
 
-const { complete, isAvailabilityError } = await import("../complete");
+const { complete, isAvailabilityError, isAccountRejectedError, fallbackReason } =
+  await import("../complete");
 
 function anthropicReply(text: string, stop: string = "end_turn") {
   return {
@@ -56,6 +60,8 @@ beforeEach(() => {
   openaiCreate.mockReset();
   openaiConfiguredMock.mockReset();
   openaiConfiguredMock.mockReturnValue(true);
+  anthropicConfiguredMock.mockReset();
+  anthropicConfiguredMock.mockReturnValue(true);
 });
 
 describe("isAvailabilityError", () => {
@@ -85,6 +91,59 @@ describe("isAvailabilityError", () => {
 
   test("a plain error is not an availability error", () => {
     expect(isAvailabilityError(new Error("something else"))).toBe(false);
+  });
+});
+
+// The SDK derives `.message` from the response BODY, so an error has to
+// be built with a realistic body to behave like a real one — passing a
+// message string with an empty body just yields "400 {}".
+function apiError(status: number, providerMessage: string) {
+  return new APIError(
+    status,
+    { type: "error", error: { type: "invalid_request_error", message: providerMessage } },
+    undefined,
+    new Headers()
+  );
+}
+
+describe("isAccountRejectedError", () => {
+  // The one that actually took the AI surface down: Anthropic answers a
+  // disabled organization with a 400, not a 401.
+  test("a disabled organization is an account rejection", () => {
+    const err = apiError(400, "This organization has been disabled.");
+    expect(isAccountRejectedError(err)).toBe(true);
+    expect(fallbackReason(err)).toBe("account");
+  });
+
+  test("credit and billing 400s are account rejections", () => {
+    for (const message of [
+      "Your credit balance is too low to access the API",
+      "You exceeded your current quota, please check your plan and billing details",
+    ]) {
+      expect(isAccountRejectedError(apiError(400, message))).toBe(true);
+    }
+  });
+
+  test("401 and 403 are account rejections", () => {
+    expect(
+      isAccountRejectedError(new APIError(401, {}, "invalid x-api-key", new Headers()))
+    ).toBe(true);
+    expect(
+      isAccountRejectedError(new APIError(403, {}, "forbidden", new Headers()))
+    ).toBe(true);
+  });
+
+  // The distinction that keeps this from masking our own bugs.
+  test("a 400 about the request itself is NOT an account rejection", () => {
+    const err = apiError(400, "max_tokens: must be greater than 0");
+    expect(isAccountRejectedError(err)).toBe(false);
+    expect(fallbackReason(err)).toBeNull();
+  });
+
+  test("an availability error is classified as availability, not account", () => {
+    expect(fallbackReason(new APIError(529, {}, "overloaded", new Headers()))).toBe(
+      "availability"
+    );
   });
 });
 
@@ -151,10 +210,21 @@ describe("complete — Anthropic path", () => {
     ]);
   });
 
-  test("a non-availability error propagates without touching OpenAI", async () => {
-    anthropicCreate.mockRejectedValue(new APIError(401, {}, "bad key", new Headers()));
+  // A 400 that is genuinely about the request is our bug, not the
+  // provider's: OpenAI would fail on it too, so falling back would only
+  // hide it behind a second, confusing error.
+  test("a malformed-request error propagates without touching OpenAI", async () => {
+    anthropicCreate.mockRejectedValue(apiError(400, "max_tokens: must be greater than 0"));
     await expect(complete(BASE_REQ, "test-site")).rejects.toThrow();
     expect(openaiCreate).not.toHaveBeenCalled();
+  });
+
+  // A revoked key, by contrast, is exactly what the backup is for.
+  test("a revoked key (401) falls back instead of propagating", async () => {
+    anthropicCreate.mockRejectedValue(apiError(401, "invalid x-api-key"));
+    openaiCreate.mockResolvedValue(openaiReply("still answered"));
+    const result = await complete(BASE_REQ, "test-site");
+    expect(result.provider).toBe("openai");
   });
 });
 
@@ -233,5 +303,38 @@ describe("complete — OpenAI fallback", () => {
     anthropicCreate.mockRejectedValue(new APIConnectionError({ message: "down" }));
     openaiCreate.mockRejectedValue(new Error("openai also down"));
     await expect(complete(BASE_REQ, "test-site")).rejects.toThrow("openai also down");
+  });
+
+  // Julian's actual situation: a dead Anthropic org, an OpenAI key added
+  // so the app runs on that instead.
+  test("a disabled anthropic organization falls back rather than throwing", async () => {
+    anthropicCreate.mockRejectedValue(apiError(400, "This organization has been disabled."));
+    openaiCreate.mockResolvedValue(openaiReply("answered anyway"));
+    const result = await complete(BASE_REQ, "test-site");
+    expect(result.provider).toBe("openai");
+    expect(result.text).toBe("answered anyway");
+  });
+});
+
+describe("complete — OpenAI as the only provider", () => {
+  test("skips anthropic entirely when no anthropic key is set", async () => {
+    anthropicConfiguredMock.mockReturnValue(false);
+    openaiCreate.mockResolvedValue(openaiReply("straight to openai"));
+
+    const result = await complete(BASE_REQ, "test-site");
+
+    expect(result.provider).toBe("openai");
+    expect(result.text).toBe("straight to openai");
+    // The point of the skip: no guaranteed-failing round trip per call.
+    expect(anthropicCreate).not.toHaveBeenCalled();
+  });
+
+  test("with neither provider configured it still tries anthropic, which reports the missing key", async () => {
+    anthropicConfiguredMock.mockReturnValue(false);
+    openaiConfiguredMock.mockReturnValue(false);
+    anthropicCreate.mockRejectedValue(new Error("ANTHROPIC_API_KEY is not set"));
+    await expect(complete(BASE_REQ, "test-site")).rejects.toThrow(
+      "ANTHROPIC_API_KEY is not set"
+    );
   });
 });
