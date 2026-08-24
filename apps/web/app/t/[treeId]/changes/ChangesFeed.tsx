@@ -63,6 +63,19 @@ export function ChangesFeed({
   const [error, setError] = useState<string | null>(null);
   const [loadedMore, setLoadedMore] = useState(false);
 
+  // How far down the day headings have to stick.
+  //
+  // The toolbar and the headings are both sticky inside the tree
+  // layout's scroll pane, and the toolbar wins on z-index — so a heading
+  // pinned at `top: 0` scrolls in behind it and is simply never seen.
+  // The toolbar measures itself (it owns that element, and wrapping a
+  // sticky element in a div sized to it would leave it nowhere to
+  // travel); this only holds the number and hands it down.
+  //
+  // Starts at 0, which is what both the server pass and the first client
+  // pass render, so there is nothing for hydration to disagree about.
+  const [toolbarH, setToolbarH] = useState(0);
+
   // The only way `initialRows` / `initialDeletedState` change identity is
   // a `router.refresh()` (the Revert button) re-rendering the Server
   // Component above with a fresh page 1 — it never remounts this
@@ -119,6 +132,7 @@ export function ChangesFeed({
         canSeeMedical={canSeeMedical}
         resultCount={rows.length}
         hasMore={hasMore}
+        onHeightChange={setToolbarH}
       />
 
       <div className="mt-4">
@@ -131,6 +145,7 @@ export function ChangesFeed({
           deletedState={deletedState}
           avatarUrls={avatarUrls}
           hasActiveFilters={isFilterActive(filter) || Boolean(filter.person)}
+          stickyOffset={toolbarH}
         />
       </div>
 

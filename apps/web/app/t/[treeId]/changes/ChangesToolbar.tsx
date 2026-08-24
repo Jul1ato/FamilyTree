@@ -36,8 +36,14 @@ const RANGE_LABEL_KEYS: Record<RangePreset, TranslationKey> = {
  *  fire a request per keystroke, short enough to still feel live. */
 const SEARCH_DEBOUNCE_MS = 300;
 
-const TRIGGER =
-  "flex items-center gap-1.5 rounded-md border border-neutral-300 px-2.5 py-1 text-xs text-neutral-700 transition-colors hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1";
+// Every control on the bar is exactly this tall. The three of them were
+// each sized by their own padding before, which left the search box, the
+// chip group and the two menus landing on three different heights and
+// no shared baseline — the single biggest reason the bar read as
+// unfinished rather than designed.
+const CONTROL_H = "h-8";
+
+const TRIGGER = `inline-flex ${CONTROL_H} shrink-0 items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 text-xs text-neutral-700 transition-colors hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1`;
 // Width is deliberately not baked in here — ActorMenu and RangeMenu need
 // different ones, and appending a second `w-*` utility at the call site
 // would leave two width classes in one string fighting over Tailwind's
@@ -47,22 +53,54 @@ const PANEL =
 const MENU_ROW =
   "flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:bg-neutral-50 focus:outline-none";
 
+/**
+ * The filter bar.
+ *
+ * Two deliberate rows rather than one wrapping one: a search box, seven
+ * category chips and two menus cannot fit across `max-w-3xl`, so a
+ * single `flex-wrap` row broke wherever it happened to run out of space
+ * and left the menus stranded on a second line looking accidental.
+ * Splitting it on purpose — text input and menus above, the chip group
+ * below — gives the search room to be typed in and makes the wrap a
+ * decision instead of an accident.
+ */
 export function ChangesToolbar({
   filter,
   actors,
   canSeeMedical,
   resultCount,
   hasMore,
+  onHeightChange,
 }: {
   filter: ChangesFilter;
   actors: ChangeActorRow[];
   canSeeMedical: boolean;
   resultCount: number;
   hasMore: boolean;
+  /**
+   * Reports this bar's rendered height so the feed's day headings know
+   * how far down to stick — they share a scroll pane with it and would
+   * otherwise pin themselves underneath it. Measured rather than
+   * hard-coded because the height genuinely moves: the chip row wraps on
+   * a narrow window, and the result/clear line only exists while a
+   * filter is on.
+   */
+  onHeightChange?: (height: number) => void;
 }) {
   const t = useT();
   const router = useRouter();
   const pathname = usePathname();
+  const barRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const node = barRef.current;
+    if (!node || !onHeightChange || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      onHeightChange(Math.round(entry.contentRect.height));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [onHeightChange]);
 
   function navigate(next: Partial<ChangesFilter>, opts?: { replace?: boolean }) {
     const merged: ChangesFilter = { ...filter, ...next };
@@ -75,35 +113,45 @@ export function ChangesToolbar({
   const active = isFilterActive(filter);
 
   return (
-    <div className="sticky top-0 z-20 -mx-6 border-b border-neutral-200 bg-neutral-50 px-6 py-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div
+      ref={barRef}
+      className="sticky top-0 z-20 -mx-6 border-b border-neutral-200 bg-neutral-50 px-6 pb-3 pt-4"
+    >
+      <div className="flex items-center gap-2">
         <SearchBox filter={filter} onSearch={(q) => navigate({ q }, { replace: true })} />
+        <ActorMenu value={filter.actor} actors={actors} onChange={(actor) => navigate({ actor })} />
+        <RangeMenu value={filter.range} onChange={(range) => navigate({ range })} />
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <CategoryControl
           value={filter.category}
           canSeeMedical={canSeeMedical}
           onChange={(category) => navigate({ category })}
         />
-        <ActorMenu value={filter.actor} actors={actors} onChange={(actor) => navigate({ actor })} />
-        <RangeMenu value={filter.range} onChange={(range) => navigate({ range })} />
-      </div>
 
-      {active ? (
-        <div className="mt-2 flex items-center gap-2 text-xs text-neutral-500">
-          <span>
-            {hasMore
-              ? t("changesShownCountMore", { count: resultCount })
-              : t("changesShownCount", { count: resultCount })}
-          </span>
-          <span aria-hidden>·</span>
-          <button
-            type="button"
-            onClick={() => navigate({ actor: null, category: null, range: null, q: null })}
-            className="underline underline-offset-2 hover:text-neutral-800"
-          >
-            {t("changesClearFilters")} <span aria-hidden>✕</span>
-          </button>
-        </div>
-      ) : null}
+        {/* Sits beside the chips rather than on a third row: it appears
+            and disappears with the filter state, and a row that only
+            sometimes exists makes the whole bar jump by its height every
+            time someone clears a filter. */}
+        {active ? (
+          <div className="flex items-center gap-2 text-xs text-neutral-500">
+            <span className="tabular-nums">
+              {hasMore
+                ? t("changesShownCountMore", { count: resultCount })
+                : t("changesShownCount", { count: resultCount })}
+            </span>
+            <span aria-hidden>·</span>
+            <button
+              type="button"
+              onClick={() => navigate({ actor: null, category: null, range: null, q: null })}
+              className="rounded underline underline-offset-2 transition-colors hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1"
+            >
+              {t("changesClearFilters")} <span aria-hidden>✕</span>
+            </button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -125,7 +173,6 @@ function SearchBox({
   // The URL is the source of truth — a filter chip clearing `q`, or the
   // person-filter's "show all" link, must clear the box too.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setValue(filter.q ?? "");
   }, [filter.q]);
 
@@ -158,10 +205,19 @@ function SearchBox({
   }
 
   return (
-    <div className="relative min-w-[12rem] flex-1 sm:flex-none sm:basis-64">
+    <div className="relative min-w-0 flex-1">
       <label htmlFor="changes-search" className="sr-only">
         {t("changesSearchLabel")}
       </label>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor">
+          <circle cx="6" cy="6" r="4.25" strokeWidth="1.4" />
+          <path d="M9.3 9.3 L12.5 12.5" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      </span>
       <input
         id="changes-search"
         type="search"
@@ -172,7 +228,11 @@ function SearchBox({
         }}
         onCompositionEnd={handleCompositionEnd}
         placeholder={t("changesSearchPlaceholder")}
-        className="w-full rounded-md border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1"
+        // The webkit cancel button is suppressed because there is already
+        // a clear button below: WebKit draws its own ✕ inside a
+        // type=search input the moment it has a value, so on this app's
+        // own machines the box was rendering two of them side by side.
+        className={`${CONTROL_H} w-full rounded-md border border-neutral-300 bg-white pl-8 pr-8 text-sm text-neutral-800 transition-colors placeholder:text-neutral-400 focus:outline-none focus-visible:border-neutral-400 focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1 [&::-webkit-search-cancel-button]:appearance-none`}
       />
       {value ? (
         <button
@@ -183,7 +243,7 @@ function SearchBox({
             onSearch(null);
           }}
           aria-label={t("changesSearchClear")}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+          className="absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
         >
           <span aria-hidden>✕</span>
         </button>
@@ -210,7 +270,7 @@ function CategoryControl({
     <div
       role="radiogroup"
       aria-label={t("changesCategoryLabel")}
-      className="flex flex-wrap gap-0.5 rounded-md border border-neutral-300 p-0.5"
+      className={`inline-flex ${CONTROL_H} items-center gap-0.5 rounded-md border border-neutral-300 bg-white p-0.5`}
     >
       <Option active={value === null} label={t("changesCatAll")} onClick={() => onChange(null)} />
       {categories.map((c) => (
@@ -241,8 +301,10 @@ function Option({
       aria-checked={active}
       onClick={onClick}
       className={[
-        "rounded px-2 py-1 text-xs transition-colors",
-        active ? "bg-neutral-900 font-medium text-white" : "text-neutral-600 hover:bg-neutral-100",
+        "inline-flex h-7 items-center rounded px-2.5 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400",
+        active
+          ? "bg-neutral-900 font-medium text-white"
+          : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900",
       ].join(" ")}
     >
       {label}
@@ -288,7 +350,7 @@ function ActorMenu({
   const selected = named.find((a) => a.actor_id === value);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative shrink-0">
       <button
         ref={triggerRef}
         type="button"
@@ -296,7 +358,7 @@ function ActorMenu({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onTriggerKeyDown}
-        className={TRIGGER}
+        className={`${TRIGGER} ${selected ? "border-neutral-400 font-medium text-neutral-900" : ""}`}
       >
         <span className="max-w-[8rem] truncate">
           {selected ? selected.actor_name || t("changesSomeone") : t("changesActorLabel")}
@@ -304,7 +366,7 @@ function ActorMenu({
         <Chevron open={open} />
       </button>
       {open ? (
-        <div role="menu" className={`${PANEL} w-64`}>
+        <div role="menu" className={`${PANEL} right-0 left-auto w-64`}>
           <button
             type="button"
             role="menuitem"
@@ -348,7 +410,7 @@ function RangeMenu({
   const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } = useHeaderMenu();
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative shrink-0">
       <button
         ref={triggerRef}
         type="button"
@@ -356,13 +418,13 @@ function RangeMenu({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onTriggerKeyDown}
-        className={TRIGGER}
+        className={`${TRIGGER} ${value ? "border-neutral-400 font-medium text-neutral-900" : ""}`}
       >
         <span>{value ? t(RANGE_LABEL_KEYS[value]) : t("changesRangeLabel")}</span>
         <Chevron open={open} />
       </button>
       {open ? (
-        <div role="menu" className={`${PANEL} w-48`}>
+        <div role="menu" className={`${PANEL} right-0 left-auto w-48`}>
           <button
             type="button"
             role="menuitem"
