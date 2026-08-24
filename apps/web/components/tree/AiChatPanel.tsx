@@ -18,6 +18,7 @@ import {
   type UpdatePersonResult,
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { AiModeMenu, type ReunionProviderAvailability } from "./AiModeMenu";
+import { renderChatMarkdown } from "@/lib/markdown/chat-markdown";
 import type { ApplyMode, ProviderId, TreeAiSettings } from "@/lib/records/ai-settings";
 
 // The "Ask AI" side panel.
@@ -318,9 +319,13 @@ function AiChatPanelImpl({
             return (
               <div key={entry.id} className="space-y-2">
                 {entry.text ? (
-                  <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-800">
-                    {entry.text}
-                  </p>
+                  // Rendered, not printed raw: model answers legitimately
+                  // come back with bold and bullets (much more so from
+                  // the OpenAI fallback than from Claude), and showing
+                  // the asterisks is worse than showing the structure.
+                  <div className="space-y-2 text-[13px] leading-relaxed text-neutral-800">
+                    {renderChatMarkdown(entry.text)}
+                  </div>
                 ) : null}
                 {entry.proposals.map((state, i) => (
                   <ProposalCard
