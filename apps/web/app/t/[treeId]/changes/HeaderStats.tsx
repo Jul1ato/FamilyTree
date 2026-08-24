@@ -1,15 +1,22 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
 import { relativeTime } from "@/lib/changes/time";
 import type { ChangeActorRow } from "@/lib/changes/types";
 
 /**
- * A compact "what has this tree seen" strip above the toolbar — the
- * thing a reader lands on before they've typed anything into the search
- * box. Derived entirely from `list_tree_change_actors` (0073), which is
- * gated exactly like the feed itself, so these numbers never say more
- * than the rows below them are allowed to show.
+ * A "what has this tree seen" bar above the toolbar — the thing a reader
+ * lands on before they've typed anything into the search box. Derived
+ * entirely from `list_tree_change_actors` (0073), which is gated exactly
+ * like the feed itself, so these numbers never say more than the rows
+ * below them are allowed to show.
+ *
+ * Laid out as equal columns with hairline dividers rather than a row of
+ * left-clustered pairs: three short values inside a full-width card
+ * leave two thirds of it empty, which reads as an unfinished box rather
+ * than a considered one. The number is also the thing being looked up,
+ * so it carries the weight and the caption sits above it in small caps.
  */
 export function HeaderStats({ actors }: { actors: ChangeActorRow[] }) {
   const t = useT();
@@ -27,18 +34,20 @@ export function HeaderStats({ actors }: { actors: ChangeActorRow[] }) {
   );
 
   return (
-    <div className="mb-4 flex flex-wrap gap-x-6 gap-y-2 rounded-md border border-neutral-200 bg-white px-4 py-3">
-      <Stat label={t("changesStatTotal")} value={total.toLocaleString(locale)} />
-      <Stat label={t("changesStatContributors")} value={contributors.toLocaleString(locale)} />
+    <dl
+      className={`mb-5 grid divide-x divide-neutral-200 overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
+        lastAt ? "grid-cols-3" : "grid-cols-2"
+      }`}
+    >
+      <Stat label={t("changesStatTotal")}>{total.toLocaleString(locale)}</Stat>
+      <Stat label={t("changesStatContributors")}>
+        {contributors.toLocaleString(locale)}
+      </Stat>
       {lastAt ? (
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-            {t("changesStatLastActivity")}
-          </span>
+        <Stat label={t("changesStatLastActivity")}>
           <time
             dateTime={lastAt}
             title={new Date(lastAt).toLocaleString(locale)}
-            className="text-[13px] font-medium tabular-nums text-neutral-800"
             // Relative wording is computed against "now", which differs
             // between the server render and the browser by design — see
             // the identical note on Timestamp in ChangesList.tsx.
@@ -46,19 +55,21 @@ export function HeaderStats({ actors }: { actors: ChangeActorRow[] }) {
           >
             {relativeTime(new Date(lastAt), locale)}
           </time>
-        </div>
+        </Stat>
       ) : null}
-    </div>
+    </dl>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+    <div className="min-w-0 px-4 py-3">
+      <dt className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
         {label}
-      </span>
-      <span className="text-[13px] font-medium tabular-nums text-neutral-800">{value}</span>
+      </dt>
+      <dd className="mt-1.5 truncate text-lg font-semibold leading-none tabular-nums text-neutral-900">
+        {children}
+      </dd>
     </div>
   );
 }

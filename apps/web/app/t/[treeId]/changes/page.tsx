@@ -106,7 +106,7 @@ export default async function ChangesPage({
         </Link>
       </div>
 
-      <p className="mb-4 text-sm text-neutral-500">
+      <p className="mb-5 text-sm text-neutral-500">
         {filter.person ? (
           <Link
             href={`/t/${treeId}/changes`}

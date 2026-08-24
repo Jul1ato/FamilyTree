@@ -25,6 +25,7 @@ export function ChangesList({
   deletedState,
   avatarUrls,
   hasActiveFilters,
+  stickyOffset = 0,
 }: {
   treeId: string;
   rows: ChangeRow[];
@@ -44,6 +45,12 @@ export function ChangesList({
   avatarUrls: Record<string, string | null>;
   /** Any filter besides the plain unfiltered feed is active. */
   hasActiveFilters: boolean;
+  /**
+   * Height of the sticky filter bar above, so a day heading pins
+   * directly under it instead of behind it — they share the tree
+   * layout's scroll pane and the bar sits on the higher z-index.
+   */
+  stickyOffset?: number;
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -83,7 +90,8 @@ export function ChangesList({
         <section key={group.key} aria-labelledby={`day-${group.key}`}>
           <h3
             id={`day-${group.key}`}
-            className="sticky top-0 z-10 -mx-6 mb-2 bg-neutral-50 px-6 py-2 text-xs font-medium uppercase tracking-wide text-neutral-500"
+            style={{ top: stickyOffset }}
+            className="sticky z-10 -mx-6 mb-2 bg-neutral-50 px-6 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500"
             // "Today" / "Yesterday" are relative to the clock, so the
             // server's wording can differ from the browser's around
             // midnight. The grouping itself matches on both passes.
