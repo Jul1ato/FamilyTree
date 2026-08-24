@@ -114,7 +114,12 @@ export function AiModeMenu({
         <div
           role="menu"
           aria-label={t("aiModeMenuLabel")}
-          className="absolute bottom-full left-0 z-30 mb-1 w-72 rounded-md border border-neutral-200 bg-white py-2 shadow-lg"
+          // Capped and scrollable. Unbounded, an admin's full settings
+          // stack is taller than the viewport, and because this opens
+          // upward (bottom-full) the overflow ran off the TOP of the
+          // screen — the mode picker, the thing the menu exists for,
+          // was the part that got cut.
+          className="absolute bottom-full left-0 z-30 mb-1 max-h-[70vh] w-72 overflow-y-auto overscroll-contain rounded-md border border-neutral-200 bg-white py-2 shadow-lg"
         >
           <div className="px-3 pb-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
@@ -144,27 +149,42 @@ export function AiModeMenu({
                         {applyModeAnalogy(mode, t)}
                       </span>
                     </span>
-                    <span className="block text-[11px] leading-snug text-neutral-500">
-                      {applyModeDescription(mode, t)}
-                    </span>
+                    {/* Only the chosen mode explains itself. Three
+                        descriptions stacked is most of what made this
+                        menu a wall of text, and the two you did not
+                        pick are the two you did not ask about. */}
+                    {mode === sessionMode ? (
+                      <span className="block text-[11px] leading-snug text-neutral-500">
+                        {applyModeDescription(mode, t)}
+                      </span>
+                    ) : null}
                   </span>
                 </button>
               </li>
             ))}
           </ul>
-          <p className="px-3 pt-1 text-[11px] leading-snug text-neutral-400">
-            {t("aiModeSessionNote")}
-          </p>
-
+          {/* Everything below is tree-wide configuration an owner sets
+              once, not the per-session choice this menu is opened for —
+              so it starts closed. `aiModeSessionNote` used to sit here
+              too and said the same thing as recSettingsCeiling inside. */}
           {isAdmin ? (
-            <AdminSection
-              treeId={treeId}
-              treeAi={treeAi}
-              onTreeAiSaved={onTreeAiSaved}
-              configuredProviders={configuredProviders}
-              reunionProviders={reunionProviders}
-            />
-          ) : null}
+            <details className="mt-1 border-t border-neutral-100 pt-1.5">
+              <summary className="cursor-pointer px-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 hover:text-neutral-700">
+                {t("aiTreeSettingsSummary")}
+              </summary>
+              <AdminSection
+                treeId={treeId}
+                treeAi={treeAi}
+                onTreeAiSaved={onTreeAiSaved}
+                configuredProviders={configuredProviders}
+                reunionProviders={reunionProviders}
+              />
+            </details>
+          ) : (
+            <p className="px-3 pt-1 text-[11px] leading-snug text-neutral-400">
+              {t("aiModeSessionNote")}
+            </p>
+          )}
         </div>
       ) : null}
     </div>

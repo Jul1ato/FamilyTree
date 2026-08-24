@@ -1346,6 +1346,7 @@ const en = {
   aiModeMenuLabel: "Working mode",
   aiModeSessionNote:
     "Your working mode for record review — chat suggestions always ask first.",
+  aiTreeSettingsSummary: "Settings for the whole tree",
   aiProposalTitle: "Proposed change",
   aiConfirm: "Confirm",
   aiDismiss: "Not this one",
@@ -2999,6 +3000,7 @@ const nl: TranslationDict = {
   aiModeMenuLabel: "Werkwijze",
   aiModeSessionNote:
     "Je werkwijze voor het beoordelen van akten — suggesties in de chat vragen altijd eerst om bevestiging.",
+  aiTreeSettingsSummary: "Instellingen voor de hele stamboom",
   aiProposalTitle: "Voorgestelde wijziging",
   aiConfirm: "Doorvoeren",
   aiDismiss: "Deze niet",
