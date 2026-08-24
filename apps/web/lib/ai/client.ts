@@ -39,6 +39,13 @@ export const AI_BETAS = ["server-side-fallback-2026-07-01"] as const;
 let cached: Anthropic | null = null;
 let cachedKey: string | null = null;
 
+/** Is the PRIMARY provider set up? Distinct from aiConfigured() below,
+ *  which asks whether ANY provider is. lib/ai/complete.ts uses this to
+ *  decide whether Anthropic is worth attempting at all. */
+export function anthropicConfigured(): boolean {
+  return !!process.env.ANTHROPIC_API_KEY;
+}
+
 /**
  * @throws when ANTHROPIC_API_KEY is unset. Callers turn that into a 503
  * (chat) or a refusal to run (cron) — never into a silent no-op. An AI
@@ -60,7 +67,15 @@ export function getAnthropic(): Anthropic {
   return cached;
 }
 
-/** Cheap probe for the cron's env preflight — no client construction. */
+/**
+ * Cheap probe for the cron's env preflight — no client construction.
+ *
+ * "Can this installation do AI at all", not "is Anthropic set up".
+ * OpenAI counts: lib/ai/complete.ts will run on it alone when
+ * ANTHROPIC_API_KEY is absent, so an installation configured with only a
+ * backup key is a working installation, and answering 503
+ * "not_configured" at it would be a lie.
+ */
 export function aiConfigured(): boolean {
-  return !!process.env.ANTHROPIC_API_KEY;
+  return !!process.env.ANTHROPIC_API_KEY || !!process.env.OPENAI_API_KEY;
 }

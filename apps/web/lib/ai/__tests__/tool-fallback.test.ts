@@ -1,20 +1,23 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { APIConnectionError } from "@anthropic-ai/sdk";
+import { APIConnectionError, APIError } from "@anthropic-ai/sdk";
 
 // The tool-running counterpart to complete.test.ts: Anthropic's
 // toolRunner passthrough, and — only on an availability failure — a
 // hand-rolled OpenAI function-calling loop that dispatches the SAME
 // tool objects chat-tools.ts builds.
 
-const { toolRunner, openaiCreate, openaiConfiguredMock } = vi.hoisted(() => ({
-  toolRunner: vi.fn(),
-  openaiCreate: vi.fn(),
-  openaiConfiguredMock: vi.fn(() => true),
-}));
+const { toolRunner, openaiCreate, openaiConfiguredMock, anthropicConfiguredMock } =
+  vi.hoisted(() => ({
+    toolRunner: vi.fn(),
+    openaiCreate: vi.fn(),
+    openaiConfiguredMock: vi.fn(() => true),
+    anthropicConfiguredMock: vi.fn(() => true),
+  }));
 
 vi.mock("../client", () => ({
   AI_MODEL: "test-model",
   AI_BETAS: ["test-beta"],
+  anthropicConfigured: anthropicConfiguredMock,
   getAnthropic: () => ({ beta: { messages: { toolRunner } } }),
 }));
 
@@ -49,6 +52,8 @@ beforeEach(() => {
   openaiCreate.mockReset();
   openaiConfiguredMock.mockReset();
   openaiConfiguredMock.mockReturnValue(true);
+  anthropicConfiguredMock.mockReset();
+  anthropicConfiguredMock.mockReturnValue(true);
 });
 
 describe("completeWithTools — Anthropic path", () => {
@@ -198,5 +203,41 @@ describe("completeWithTools — OpenAI fallback", () => {
     toolRunner.mockRejectedValue(original);
     await expect(completeWithTools(BASE_REQ, "ai-chat")).rejects.toBe(original);
     expect(openaiCreate).not.toHaveBeenCalled();
+  });
+
+  test("a disabled anthropic organization falls back rather than throwing", async () => {
+    // Built with a realistic body — the SDK derives .message from it.
+    toolRunner.mockRejectedValue(
+      new APIError(
+        400,
+        {
+          type: "error",
+          error: {
+            type: "invalid_request_error",
+            message: "This organization has been disabled.",
+          },
+        },
+        undefined,
+        new Headers()
+      )
+    );
+    openaiCreate.mockResolvedValue({
+      choices: [{ message: { content: "answered anyway", refusal: null, tool_calls: [] } }],
+      usage: {},
+    });
+    const result = await completeWithTools(BASE_REQ, "ai-chat");
+    expect(result.provider).toBe("openai");
+    expect(result.text).toBe("answered anyway");
+  });
+
+  test("with no anthropic key the tool loop runs on openai from the start", async () => {
+    anthropicConfiguredMock.mockReturnValue(false);
+    openaiCreate.mockResolvedValue({
+      choices: [{ message: { content: "openai only", refusal: null, tool_calls: [] } }],
+      usage: {},
+    });
+    const result = await completeWithTools(BASE_REQ, "ai-chat");
+    expect(result.provider).toBe("openai");
+    expect(toolRunner).not.toHaveBeenCalled();
   });
 });

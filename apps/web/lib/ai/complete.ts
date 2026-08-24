@@ -5,7 +5,7 @@ import {
   APIConnectionError as OpenAIAPIConnectionError,
   APIError as OpenAIAPIError,
 } from "openai";
-import { getAnthropic, AI_MODEL, AI_BETAS } from "./client";
+import { getAnthropic, anthropicConfigured, AI_MODEL, AI_BETAS } from "./client";
 import { getOpenAI, openaiConfigured, openaiModel } from "./openai";
 import logger from "@/lib/logger";
 
@@ -73,9 +73,8 @@ export interface CompleteResult {
   usage: AiUsage;
 }
 
-/** Network error, 429, or ≥500 (incl. 529 "overloaded"). Never a refusal,
- *  never a 400/401/403/404 — those are operator/caller problems, not
- *  availability problems, and must propagate rather than be masked. */
+/** Network error, 429, or ≥500 (incl. 529 "overloaded"). Transient: the
+ *  provider is fine, it just couldn't serve this request right now. */
 export function isAvailabilityError(err: unknown): boolean {
   if (err instanceof APIConnectionError || err instanceof OpenAIAPIConnectionError) {
     return true;
@@ -84,6 +83,60 @@ export function isAvailabilityError(err: unknown): boolean {
     return err.status === 429 || (typeof err.status === "number" && err.status >= 500);
   }
   return false;
+}
+
+/** The provider refuses to serve THIS ACCOUNT at all: a revoked key
+ *  (401), a permission problem (403), or a 400 whose message is about
+ *  the organization, billing, credit or quota rather than the request.
+ *
+ *  Not transient, and not a bug in our request — which is exactly the
+ *  case a configured backup provider exists for. A hobby project's
+ *  realistic outage is a disabled org or an empty credit balance, not a
+ *  529. (Verified the hard way: "This organization has been disabled."
+ *  arrives as a 400, took the whole AI surface down, and the fallback
+ *  sat there unused because 400s were classified as operator error.)
+ *
+ *  A 400 that is genuinely about the REQUEST still throws — OpenAI would
+ *  fail on it too, and masking it would hide a real bug. */
+export function isAccountRejectedError(err: unknown): boolean {
+  if (err instanceof APIError || err instanceof OpenAIAPIError) {
+    if (err.status === 401 || err.status === 403) return true;
+    if (err.status === 400) {
+      // Both halves matter. The SDK builds `.message` from the response
+      // body, so it usually already contains the provider's own words —
+      // but reading `.error` as well means this doesn't depend on how
+      // that string happens to be formatted.
+      const haystack = [
+        String((err as { message?: unknown }).message ?? ""),
+        safeStringify((err as { error?: unknown }).error),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return /organization|billing|credit|quota|suspend|disabl|deactivat/.test(haystack);
+    }
+  }
+  return false;
+}
+
+function safeStringify(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!value) return "";
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "";
+  }
+}
+
+export type FallbackReason = "availability" | "account" | null;
+
+/** Why (or whether) a failed primary call should be retried on the
+ *  backup provider. Shared with tool-fallback.ts so the chat loop and
+ *  the plain completion path can never disagree about it. */
+export function fallbackReason(err: unknown): FallbackReason {
+  if (isAvailabilityError(err)) return "availability";
+  if (isAccountRejectedError(err)) return "account";
+  return null;
 }
 
 function anthropicImageSource(img: AiContentImage) {
@@ -215,20 +268,43 @@ async function completeOpenAI(req: CompleteRequest): Promise<CompleteResult> {
 }
 
 export async function complete(req: CompleteRequest, site: string): Promise<CompleteResult> {
+  // No Anthropic key at all: OpenAI is not a fallback here, it is the
+  // provider. Skipping the primary rather than letting it throw avoids a
+  // guaranteed-failing round trip on every single call.
+  if (!anthropicConfigured() && openaiConfigured()) {
+    return completeOpenAI(req);
+  }
+
   try {
     return await completeAnthropic(req);
   } catch (err) {
-    if (!isAvailabilityError(err)) throw err;
+    const reason = fallbackReason(err);
+    if (!reason) throw err;
 
     if (!openaiConfigured()) {
-      logger.warn(
-        { site },
-        "ai: anthropic unavailable and OPENAI_API_KEY unset — no fallback"
+      logger.error(
+        { err, site, reason },
+        "ai: anthropic call failed and OPENAI_API_KEY is unset — no fallback available"
       );
       throw err;
     }
 
-    logger.warn({ err, site }, "ai: anthropic unavailable — falling back to openai");
+    logFallback(err, site, reason);
     return completeOpenAI(req);
+  }
+}
+
+/** An account rejection is logged at ERROR, not warn: it means the
+ *  primary provider is dead for this installation and every call from
+ *  here on is quietly being paid for at the backup. That must be
+ *  findable in the logs, not blend into the noise. */
+export function logFallback(err: unknown, site: string, reason: FallbackReason): void {
+  if (reason === "account") {
+    logger.error(
+      { err, site },
+      "ai: anthropic REJECTED THIS ACCOUNT (disabled org, revoked key, or no credit) — falling back to openai. The primary provider needs attention."
+    );
+  } else {
+    logger.warn({ err, site }, "ai: anthropic unavailable — falling back to openai");
   }
 }

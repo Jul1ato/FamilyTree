@@ -1,9 +1,9 @@
 import "server-only";
 import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableTool";
 import type OpenAI from "openai";
-import { getAnthropic, AI_MODEL, AI_BETAS } from "./client";
+import { getAnthropic, anthropicConfigured, AI_MODEL, AI_BETAS } from "./client";
 import { getOpenAI, openaiModel, openaiConfigured } from "./openai";
-import { isAvailabilityError, type CompleteResult } from "./complete";
+import { fallbackReason, logFallback, type CompleteResult } from "./complete";
 import logger from "@/lib/logger";
 
 // completeWithTools — the tool-running counterpart to complete(), for
@@ -200,20 +200,27 @@ export async function completeWithTools(
   req: ToolLoopRequest,
   site: string
 ): Promise<CompleteResult> {
+  // See complete(): with no Anthropic key at all, OpenAI is the
+  // provider rather than the fallback.
+  if (!anthropicConfigured() && openaiConfigured()) {
+    return completeToolsOpenAI(req);
+  }
+
   try {
     return await completeToolsAnthropic(req);
   } catch (err) {
-    if (!isAvailabilityError(err)) throw err;
+    const reason = fallbackReason(err);
+    if (!reason) throw err;
 
     if (!openaiConfigured()) {
-      logger.warn(
-        { site },
-        "ai: anthropic unavailable and OPENAI_API_KEY unset — no fallback"
+      logger.error(
+        { err, site, reason },
+        "ai: anthropic call failed and OPENAI_API_KEY is unset — no fallback available"
       );
       throw err;
     }
 
-    logger.warn({ err, site }, "ai: anthropic unavailable — falling back to openai");
+    logFallback(err, site, reason);
     return completeToolsOpenAI(req);
   }
 }

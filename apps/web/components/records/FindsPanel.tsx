@@ -224,11 +224,15 @@ export function FindsPanel({
     }
     if (current.length > 0) batches.push(current);
 
-    const allIds = batches.flat();
-    for (const id of allIds) explainRequested.current.add(id);
-    setPendingExplain((prev) => new Set([...prev, ...allIds]));
+    // Claimed upfront so a re-render can't queue the same hints twice,
+    // but marked PENDING one batch at a time: the batches run in
+    // sequence, and marking them all at once shimmered the entire inbox
+    // for as long as the last request took. A row that isn't being
+    // fetched yet just renders without the placeholder.
+    for (const id of batches.flat()) explainRequested.current.add(id);
 
     for (const ids of batches) {
+      setPendingExplain((prev) => new Set([...prev, ...ids]));
       const ok = await explainBatch(ids);
       setPendingExplain((prev) => {
         const next = new Set(prev);
@@ -541,7 +545,13 @@ function FindRow({
               {hint.explanation}
             </p>
           ) : pending ? (
-            <Skeleton className="mt-1 h-8" />
+            // Two thin lines, the second short — the shape of the two or
+            // three sentences that are coming. A single full-height block
+            // here read as a broken image sitting in the middle of a row.
+            <div className="mt-1.5 space-y-1" aria-hidden>
+              <Skeleton className="h-2 w-full rounded-sm" />
+              <Skeleton className="h-2 w-3/5 rounded-sm" />
+            </div>
           ) : null}
           <p className="mt-0.5 text-xs text-neutral-500">
             {[summary.sourcetype, summary.archive].filter(Boolean).join(" · ")}
