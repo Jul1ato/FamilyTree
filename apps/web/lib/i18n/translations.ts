@@ -552,6 +552,8 @@ const en = {
   inviteAlreadyMemberShort: "You're already a member of this tree.",
   joiningInvite: "Joining…",
   acceptInvite: "Accept invite",
+  inviteAutoAcceptFailed:
+    "We couldn't join you automatically. Try the button below.",
 
   // Login page
   createAnAccount: "Create an account",
@@ -2250,6 +2252,8 @@ const nl: TranslationDict = {
   inviteAlreadyMemberShort: "U bent al lid van deze stamboom.",
   joiningInvite: "Aanmelden…",
   acceptInvite: "Uitnodiging accepteren",
+  inviteAutoAcceptFailed:
+    "Automatisch aanmelden is niet gelukt. Gebruik de knop hieronder.",
 
   // Login page
   createAnAccount: "Account aanmaken",

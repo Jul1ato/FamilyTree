@@ -24,7 +24,11 @@ async function cachedInvites(treeId: string, userId: string | null) {
       return data ?? [];
     },
     [`members-invites:${treeId}`],
-    { tags: [`members:${treeId}`] }
+    // Tag-based revalidation is the fast path (see lib/invites/accept.ts);
+    // this TTL is only a backstop, so a future missed revalidateTag call
+    // shows stale status for at most a minute instead of the ~1-year
+    // default unstable_cache falls back to with no revalidate at all.
+    { tags: [`members:${treeId}`], revalidate: 60 }
   )();
 }
 

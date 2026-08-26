@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { acceptInvite, peekInvite } from "@/app/t/[treeId]/members/actions";
+import { peekInvite } from "@/app/t/[treeId]/members/actions";
 import { AcceptInviteButton } from "./AcceptInviteButton";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
@@ -12,10 +12,13 @@ export const dynamic = "force-dynamic";
 
 export default async function InviteLandingPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ code: string }>;
+  searchParams: Promise<{ e?: string }>;
 }) {
   const { code } = await params;
+  const { e: autoAcceptError } = await searchParams;
   const t = await getT();
 
   const db = await createSupabaseServerClient();
@@ -49,20 +52,22 @@ export default async function InviteLandingPage({
   }
 
   // Signed-in invitee with an open invite: join automatically so they
-  // don't need a second click after email confirm / login.
+  // don't need a second click after email confirm / login. The actual
+  // accept happens in a route handler, not here — mutating during render
+  // isn't supported (revalidateTag/revalidatePath throw), and accepting
+  // during render if this page ever gets prerendered or revisited would
+  // needlessly re-attempt a single-use code. `autoAcceptError` guards
+  // against a redirect loop when that route sends us back with `?e=`.
   if (
     user &&
     preview &&
     !preview.accepted &&
     !inviteExpired &&
     !isOwnInvite &&
-    !existingMembershipRole
+    !existingMembershipRole &&
+    !autoAcceptError
   ) {
-    const result = await acceptInvite(code);
-    if (result.ok) {
-      redirect(`/t/${result.treeId}/tree-v6`);
-    }
-    // Fall through and show the manual button + error path.
+    redirect(`/invite/${code}/accept`);
   }
 
   return (
@@ -133,6 +138,11 @@ export default async function InviteLandingPage({
 
           {user ? (
             <>
+              {autoAcceptError ? (
+                <div className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                  {t("inviteAutoAcceptFailed")}
+                </div>
+              ) : null}
               <div className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
                 {t("inviteSignedInWarning", {
                   email: user.email ?? "",

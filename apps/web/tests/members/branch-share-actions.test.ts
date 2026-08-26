@@ -370,6 +370,19 @@ describe("createInvite email dispatch", () => {
       if (table === "trees") return chain({ owner_id: "user-1", name: "De Groot family" });
       if (table === "tree_invites") {
         return {
+          // No prior open invite to this address in these tests, so the
+          // resend-replaces-the-open-link delete finds nothing.
+          delete: () => ({
+            eq: () => ({
+              eq: () => ({
+                eq: () => ({
+                  is: () => ({
+                    select: async () => ({ data: [], error: null }),
+                  }),
+                }),
+              }),
+            }),
+          }),
           insert: () => ({
             select: () => ({
               single: async () => ({

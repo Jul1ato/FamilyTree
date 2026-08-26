@@ -38,10 +38,31 @@ const APP_NAME: Record<Locale, string> = { nl: "Stamboom", en: "Family Tree" };
 
 /**
  * Renders and sends one of the two email flavors this file mints links
- * for. Never throws — sendEmail() itself is best-effort, and a failed
- * send must never fail the mint that triggered it.
+ * for. Never throws — the rendering step below (dynamic imports,
+ * @react-email/render) can, on a cold lambda, so this is enforced with a
+ * try/catch rather than merely assumed: a rejection here used to bubble
+ * out of createInvite AFTER the invite row was already committed, which
+ * an unhandled rejection in the caller's startTransition turned into a
+ * silent page reload (app/t/[treeId]/error.tsx) — exactly the "glitch,
+ * then retry worked" symptom, plus an orphaned pending invite.
  */
 async function dispatchShareEmail(opts: {
+  to: string;
+  treeName: string;
+  url: string;
+  kind: "view-link" | "invite";
+  role?: InviteRole;
+  pinnedEmail?: string;
+}): Promise<boolean> {
+  try {
+    return await dispatchShareEmailUnsafe(opts);
+  } catch (err) {
+    logger.warn({ err, kind: opts.kind }, "dispatchShareEmail failed");
+    return false;
+  }
+}
+
+async function dispatchShareEmailUnsafe(opts: {
   to: string;
   treeName: string;
   url: string;
@@ -274,6 +295,44 @@ export async function createInvite(
   // migration 0030 updates the invite RLS policies.
   const { serviceSupabase } = await import("@/lib/supabase/service");
   const sv = serviceSupabase();
+
+  // Re-sending to the same address replaces the earlier open link rather
+  // than piling up a second "Pending" row next to it — a retry after a
+  // failed send (or just a change of mind on role) should leave exactly
+  // one live link per person, with a fresh 72h expiry. Scoped to invites
+  // this actor created, matching the "only the creator revokes their own
+  // links" rule below. Accepted invites are never touched.
+  if (validated.data.invitedEmail) {
+    const normalizedEmail = validated.data.invitedEmail.toLowerCase();
+    const { data: replaced } = await sv
+      .from("tree_invites")
+      .delete()
+      .eq("tree_id", treeId)
+      .eq("created_by", gate.userId)
+      .eq("invited_email", normalizedEmail)
+      .is("accepted_at", null)
+      .select("id");
+    if (replaced?.length) {
+      const db = await createSupabaseServerClient();
+      await Promise.all(
+        replaced.map((r) =>
+          db
+            .from("membership_audit")
+            .insert({
+              tree_id: treeId,
+              actor_id: gate.userId,
+              invite_id: r.id,
+              event: "invite_revoked",
+              metadata: { reason: "replaced_by_resend" },
+            })
+            .then(({ error: auditErr }) => {
+              if (auditErr) logger.warn({ err: auditErr, treeId }, "membership_audit insert failed");
+            })
+        )
+      );
+    }
+  }
+
   const { data: insertedInvite, error } = await sv
     .from("tree_invites")
     .insert({
@@ -438,121 +497,15 @@ export type AcceptInviteResult =
     };
 
 export async function acceptInvite(code: string): Promise<AcceptInviteResult> {
-  const { getSessionUser } = await import("@/lib/supabase/session-user");
-  const { db, user } = await getSessionUser();
-  if (!user) {
-    return { ok: false, error: "auth", message: "Sign in first." };
+  const { acceptInviteCore, revalidateAfterInviteAccept } = await import(
+    "@/lib/invites/accept"
+  );
+  const result = await acceptInviteCore(code);
+  if (result.ok) {
+    revalidateAfterInviteAccept(result.treeId);
+    return { ok: true, treeId: result.treeId };
   }
-
-  // Block self-invite and already-member before the RPC so we don't burn
-  // the single-use code or upsert the creator's own role.
-  const { serviceSupabase } = await import("@/lib/supabase/service");
-  const sv = serviceSupabase();
-  const { data: invite } = await sv
-    .from("tree_invites")
-    .select("id, tree_id, created_by, accepted_at, expires_at")
-    .eq("code", code)
-    .maybeSingle();
-
-  if (!invite) {
-    return {
-      ok: false,
-      error: "not_found",
-      message: "That invite link isn't valid.",
-    };
-  }
-  if (invite.created_by === user.id) {
-    return {
-      ok: false,
-      error: "self",
-      message: "You can't accept an invite you created yourself.",
-    };
-  }
-  if (invite.accepted_at) {
-    return {
-      ok: false,
-      error: "used",
-      message: "This invite has already been used.",
-    };
-  }
-  if (new Date(invite.expires_at as string) < new Date()) {
-    return {
-      ok: false,
-      error: "expired",
-      message: "This invite has expired. Ask the owner for a new one.",
-    };
-  }
-
-  const { data: existing } = await db
-    .from("memberships")
-    .select("role")
-    .eq("tree_id", invite.tree_id as string)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (existing) {
-    return {
-      ok: false,
-      error: "already_member",
-      message: "You're already a member of this tree.",
-    };
-  }
-
-  // The RPC runs as SECURITY DEFINER — it reads the invite, inserts the
-  // membership, and marks the invite accepted, all in one DB call.
-  const { data, error } = await db.rpc("accept_tree_invite", { code });
-  if (error) {
-    // Our plpgsql function raises with specific SQLSTATEs so the UI can
-    // give precise messages. See 0005_invites.sql / 0031.
-    switch (error.code) {
-      case "42501":
-        return { ok: false, error: "auth", message: "Sign in first." };
-      case "P0001":
-        return {
-          ok: false,
-          error: "not_found",
-          message: "That invite link isn't valid.",
-        };
-      case "P0002":
-        return {
-          ok: false,
-          error: "used",
-          message: "This invite has already been used.",
-        };
-      case "P0003":
-        return {
-          ok: false,
-          error: "expired",
-          message: "This invite has expired. Ask the owner for a new one.",
-        };
-      case "P0004":
-        return {
-          ok: false,
-          error: "self",
-          message: "You can't accept an invite you created yourself.",
-        };
-      case "P0005":
-        return {
-          ok: false,
-          error: "already_member",
-          message: "You're already a member of this tree.",
-        };
-      case "P0006":
-        return {
-          ok: false,
-          error: "auth",
-          message:
-            "This invite is locked to a different email address. Sign in with the invited account.",
-        };
-      default:
-        return { ok: false, error: "unknown", message: error.message };
-    }
-  }
-
-  revalidatePath("/trees");
-  // Also invalidate the members cache for the tree being joined, so the owner
-  // sees the new member appear immediately.
-  revalidateTag(`members:${data as string}`);
-  return { ok: true, treeId: data as string };
+  return { ok: false, error: result.error, message: result.message };
 }
 
 // ─── Member management ───────────────────────────────────────────────────
