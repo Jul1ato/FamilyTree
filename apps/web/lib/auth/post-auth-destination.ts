@@ -1,9 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  extractInviteCodeFromNext,
-  peekInviteByCode,
-} from "@/lib/auth/invite-gate";
+import { extractInviteCodeFromNext } from "@/lib/auth/invite-gate";
 import { sanitizeAppPath } from "@/lib/auth/safe-path";
 
 // Re-exported so the many server-side importers keep their import path;
@@ -28,7 +25,7 @@ export async function resolvePostAuthDestination(
 
   const inviteCode = extractInviteCodeFromNext(next);
   if (inviteCode) {
-    const joined = await tryJoinInvite(db, userId, inviteCode);
+    const joined = await tryJoinInvite(inviteCode);
     if (joined) return `/t/${joined}/tree-v6`;
     // Fall through to the invite landing page so they see why it failed.
     return `/invite/${inviteCode}`;
@@ -47,31 +44,19 @@ export async function resolvePostAuthDestination(
   return next;
 }
 
-async function tryJoinInvite(
-  db: SupabaseClient,
-  userId: string,
-  code: string
-): Promise<string | null> {
-  const preview = await peekInviteByCode(code);
-  if (!preview) return null;
-
-  // Already a member — open the tree regardless of invite state.
-  const { data: existing } = await db
-    .from("memberships")
-    .select("tree_id")
-    .eq("tree_id", preview.treeId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (existing?.tree_id) return existing.tree_id as string;
-
-  if (preview.accepted) {
-    // Someone else used this single-use link.
-    return null;
+async function tryJoinInvite(code: string): Promise<string | null> {
+  const { acceptInviteCore, revalidateAfterInviteAccept } = await import(
+    "@/lib/invites/accept"
+  );
+  // Routed through the same core the accept route and manual button use,
+  // rather than a bespoke peek/pre-check/RPC — this one used to skip
+  // revalidateAfterInviteAccept, which is why the owner's members list
+  // could show "pending" long after the invite was actually accepted.
+  const result = await acceptInviteCore(code);
+  if (result.ok) {
+    revalidateAfterInviteAccept(result.treeId);
+    return result.treeId;
   }
-  if (new Date(preview.expiresAt) < new Date()) return null;
-  if (preview.createdBy === userId) return null;
-
-  const { data: treeId, error } = await db.rpc("accept_tree_invite", { code });
-  if (error || !treeId) return null;
-  return treeId as string;
+  if (result.error === "already_member" && result.treeId) return result.treeId;
+  return null;
 }
