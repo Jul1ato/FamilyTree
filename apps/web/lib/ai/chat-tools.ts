@@ -9,8 +9,9 @@ import type { Locale } from "@/lib/i18n/translations";
 import { fold } from "@/lib/text/fold";
 // Aliased: the tool below is itself called searchPersons, and the two
 // names meeting in one scope is exactly the confusion this import is
-// meant to remove.
-import { searchPersons as rankPersons } from "@/lib/search";
+// meant to remove. (rankSearchHits, not rankPersons, because the
+// rank_persons TOOL below wants that name for its own local const.)
+import { searchPersons as rankSearchHits } from "@/lib/search";
 import {
   LIFE_EVENT_KINDS,
   type LifeEventKind,
@@ -43,6 +44,8 @@ import {
 const MAX_RESULTS = 25;
 const MAX_RELATIVES = 120;
 const MAX_PATH_DEPTH = 15;
+/** Corrupt-data guard for count_lineage's BFS, not a real limit. */
+const MAX_GENERATIONS = 50;
 
 export type TreeRole = "owner" | "admin" | "editor" | "viewer";
 
@@ -109,6 +112,14 @@ function canEdit(role: TreeRole): boolean {
   return role === "owner" || role === "admin" || role === "editor";
 }
 
+/** Same convention as get_tree_stats: first 4 characters, rejecting
+ *  anything that isn't a plausible year. Slim-payload dates are already
+ *  normalized so a date never starts with anything else. */
+function yearOf(date: string | null | undefined): number | null {
+  const year = Number((date ?? "").slice(0, 4));
+  return Number.isFinite(year) && year >= 1000 ? year : null;
+}
+
 // ── The tools ────────────────────────────────────────────────────────
 
 /**
@@ -161,7 +172,7 @@ export function buildChatTools(ctx: ChatToolContext) {
       const year = (input.birthYear ?? "").trim();
       const full = /^\d{4}$/.test(year) ? `${typed} *${year}` : typed;
 
-      const hits = rankPersons(ctx.payload.persons, full, {
+      const hits = rankSearchHits(ctx.payload.persons, full, {
         limit: MAX_RESULTS + 1,
       });
       const truncated = hits.length > MAX_RESULTS;
@@ -545,6 +556,183 @@ export function buildChatTools(ctx: ChatToolContext) {
     },
   });
 
+  const rankPersons = betaTool({
+    name: "rank_persons",
+    description:
+      "Rank everyone in the tree by a computed value: lifespan (longest " +
+      "or shortest lived — deceased people with both a birth and death " +
+      "year only), birth year (oldest/youngest born), death year, number " +
+      "of children, or number of partners/marriages. Use this for any " +
+      "superlative across the whole tree — 'who lived the longest', " +
+      "'who had the most children', 'the oldest person in the tree' — " +
+      "instead of fetching people one at a time, which cannot cover " +
+      "everyone and cannot be trusted to find the true extreme. Reports " +
+      "how many people had no computable value for the chosen metric, " +
+      "so you can say how complete the answer is.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        metric: {
+          type: "string",
+          enum: ["lifespan", "birth_year", "death_year", "child_count", "partner_count"],
+        },
+        direction: {
+          type: "string",
+          enum: ["highest", "lowest"],
+          description:
+            "Default highest. 'highest' lifespan = longest lived; " +
+            "'lowest' birth_year = earliest born.",
+        },
+        limit: {
+          type: "integer",
+          description: "Rows to return, 1-25. Default 10.",
+        },
+        status: {
+          type: "string",
+          enum: ["all", "living", "deceased"],
+          description:
+            "Default all. lifespan only ever has values for deceased " +
+            "people with both dates recorded.",
+        },
+      },
+      required: ["metric"],
+      additionalProperties: false,
+    },
+    run: async (input) => {
+      const metric = input.metric as
+        | "lifespan"
+        | "birth_year"
+        | "death_year"
+        | "child_count"
+        | "partner_count";
+      const direction = input.direction === "lowest" ? "lowest" : "highest";
+      const limit = Math.max(1, Math.min(25, Number(input.limit) || 10));
+      const status = input.status === "living" || input.status === "deceased"
+        ? input.status
+        : "all";
+
+      const valueOf = (p: TreePerson): number | null => {
+        switch (metric) {
+          case "lifespan": {
+            const b = yearOf(p.birth);
+            const d = yearOf(p.death);
+            return b !== null && d !== null && d >= b ? d - b : null;
+          }
+          case "birth_year":
+            return yearOf(p.birth);
+          case "death_year":
+            return yearOf(p.death);
+          case "child_count":
+            return (ctx.indexes.childrenOf.get(p.id) ?? []).length;
+          case "partner_count":
+            return (ctx.indexes.partnersOf.get(p.id) ?? []).length;
+        }
+      };
+
+      const candidates = ctx.payload.persons.filter((p) => {
+        if (status === "living") return p.alive === true;
+        if (status === "deceased") return p.alive === false;
+        return true;
+      });
+
+      const scored: Array<{ person: TreePerson; v: number; b: number | null }> = [];
+      for (const p of candidates) {
+        const v = valueOf(p);
+        if (v === null) continue;
+        scored.push({ person: p, v, b: yearOf(p.birth) });
+      }
+
+      const sign = direction === "highest" ? -1 : 1;
+      scored.sort((x, y) => {
+        if (x.v !== y.v) return sign * (x.v - y.v);
+        const xb = x.b ?? Infinity;
+        const yb = y.b ?? Infinity;
+        if (xb !== yb) return xb - yb;
+        const nameCmp = (x.person.name || "").localeCompare(y.person.name || "");
+        if (nameCmp !== 0) return nameCmp;
+        return x.person.id.localeCompare(y.person.id);
+      });
+
+      return json({
+        metric,
+        direction,
+        totalPersons: candidates.length,
+        considered: scored.length,
+        skipped: candidates.length - scored.length,
+        truncated: scored.length > limit,
+        rows: scored.slice(0, limit).map((s) => ({ ...brief(s.person), v: s.v })),
+      });
+    },
+  });
+
+  const countLineage = betaTool({
+    name: "count_lineage",
+    description:
+      "Exact counts of one person's descendants or ancestors, generation " +
+      "by generation — 'how many descendants does X have', 'how many " +
+      "grandchildren', 'how many great-grandparents are known'. Counts " +
+      "the blood line only (children of children, or parents of " +
+      "parents), with no depth limit. Use this for counting; " +
+      "get_relatives is for describing a branch and truncates, so it " +
+      "cannot be used to count.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        personId: { type: "string", description: "Person uuid." },
+        direction: { type: "string", enum: ["descendants", "ancestors"] },
+      },
+      required: ["personId", "direction"],
+      additionalProperties: false,
+    },
+    run: async (input) => {
+      const person = personOr404(ctx, input.personId);
+      if (isMissing(person)) return json(person);
+      if (input.direction !== "descendants" && input.direction !== "ancestors") {
+        return json({ error: "direction must be descendants or ancestors" });
+      }
+
+      const edgesOf =
+        input.direction === "descendants" ? ctx.indexes.childrenOf : ctx.indexes.parentsOf;
+
+      // BFS by generation. A visited set means a person reached by more
+      // than one line (pedigree collapse) is counted once, at whichever
+      // generation reaches them first.
+      const visited = new Set<string>([person.id]);
+      const generations: Array<{ g: number; count: number; sample: string[] }> = [];
+      let frontier = [person.id];
+      let total = 0;
+
+      for (let g = 1; frontier.length && g <= MAX_GENERATIONS; g += 1) {
+        const next: string[] = [];
+        for (const id of frontier) {
+          for (const nid of edgesOf.get(id) ?? []) {
+            if (visited.has(nid) || !ctx.indexes.personById.has(nid)) continue;
+            visited.add(nid);
+            next.push(nid);
+          }
+        }
+        if (!next.length) break;
+        const names = next
+          .map((id) => ctx.indexes.personById.get(id)?.name || "(no name)")
+          .sort((a, b) => a.localeCompare(b));
+        generations.push({ g, count: next.length, sample: names.slice(0, 5) });
+        total += next.length;
+        frontier = next;
+      }
+
+      return json({
+        person: brief(person),
+        direction: input.direction,
+        total,
+        generations,
+        legend:
+          input.direction === "descendants"
+            ? "g=1 is children, g=2 grandchildren, and so on."
+            : "g=1 is parents, g=2 grandparents, and so on.",
+      });
+    },
+  });
+
   const tools = [
     searchPersons,
     getPersonDossier,
@@ -552,6 +740,8 @@ export function buildChatTools(ctx: ChatToolContext) {
     findRelationshipPath,
     getTreeStats,
     listPlaceResidents,
+    rankPersons,
+    countLineage,
   ];
 
   // Viewers do not get the tool at all — not a disabled one, not one
@@ -828,6 +1018,7 @@ export function buildSystemPrompt(
     `## How you know things`,
     `You have no memory of this family and no knowledge of it beyond what the tools return. Every name, date, place and relationship in your answer must have come from a tool call in this conversation. If the tools do not have it, say that the tree does not record it — do not reason from what is likely, and never fill a gap with a plausible-sounding date. "The tree doesn't say" is a good answer.`,
     `Start from search_persons whenever the user names someone; you need an id before anything else works. When two people share a name, ask which one they mean rather than guessing.`,
+    `For a superlative across the whole tree — longest lived, most children, oldest or youngest — call rank_persons once; never derive it by fetching people one at a time, and use its skipped count to say how many people the answer could not consider. For "how many descendants/ancestors/grandchildren does X have", call count_lineage rather than counting from get_relatives, which truncates.`,
     ``,
     `## What the data means`,
     `- Gender is M (male), V (female, Dutch "vrouw") or X (unknown).`,
