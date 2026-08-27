@@ -163,7 +163,7 @@ export async function listDecidedHints(
   const { data, error } = await db
     .from("record_hints")
     .select(
-      "id, person_id, provider, external_id, score, summary, url, found_at, status, decided_at, decided_by, explanation"
+      "id, person_id, provider, external_id, score, summary, url, found_at, status, decided_at, decided_by, explanation, explanation_locale"
     )
     .eq("tree_id", treeId)
     .in("status", ["accepted", "dismissed"])
@@ -215,6 +215,7 @@ export async function listDecidedHints(
           decidedAt: r.decided_at,
           decidedBy: r.decided_by,
           explanation: r.explanation ?? null,
+          explanationLocale: r.explanation_locale ?? null,
         },
         names.nameOf.get(r.person_id) ?? "N.N.",
         r.decided_by ? (deciderNames.get(r.decided_by) ?? null) : null,
