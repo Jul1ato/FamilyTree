@@ -1,10 +1,15 @@
 import { test, expect } from "vitest";
 import { computePedigreeLayoutV3 } from "../index";
+import { placeLeftoverComponents } from "../component-packing";
+import { assignGenerations } from "../layering";
+import { classifyLineage } from "../lineage-roles";
+import { placeV5 } from "../placement-v5";
 import { SLOT } from "../types";
 import {
   manyDisconnectedFamilies,
   disconnectedBranches,
   inLawFamily,
+  inLawMegaBlockDenseCone,
 } from "./fixtures";
 
 // Shelf packing — the pass that stops "iedereen" mode from laying every
@@ -105,5 +110,91 @@ test("leaves a short strip alone", () => {
     // the couple of generations the fixture actually has.
     expect(aspect, name).toBeGreaterThan(1);
     expect(layout.bbox.h, name).toBeLessThanOrEqual(SLOT.ROW_H * 4);
+  }
+});
+
+// ── Seam shelves ─────────────────────────────────────────────────────
+// The pass above only ever moved FREE clusters; a main-tied block whose
+// adjacency search failed still ended up in the far strip — on the real
+// tree that meant oma's entire birth family floating 150k+ px right of
+// the main cone, which the family read as "these people are in the
+// system twice". `relocateSeamShelves` moves those blocks onto shelf
+// rows directly below the main band, anchored at the column of the
+// person they attach to.
+
+test("relocates a stranded in-law mega block beside its seam", () => {
+  const fx = inLawMegaBlockDenseCone();
+  const layout = layoutOf(fx, fx.focal);
+
+  // Completeness: seam shelving must never lose anyone.
+  expect(layout.nodes.size).toBe(fx.indexes.personById.size);
+
+  // The acceptance case: every member of SP's birth family within a
+  // couple of screens of SP — not in a strip past the 90-sibling wall.
+  const sp = layout.nodes.get(fx.spouse)!;
+  for (const id of fx.megaBlockIds) {
+    const n = layout.nodes.get(id)!;
+    expect(Math.abs(n.x - sp.x), id).toBeLessThanOrEqual(20 * SLOT.SLOT_W);
+    expect(n.y - sp.y, id).toBeLessThanOrEqual(12 * SLOT.ROW_H);
+  }
+
+  // A family split between the main band and a shelf row must still
+  // route one drop per child, each terminating at its own child's row
+  // (the per-child childTopYs fix in edge-routing.ts) — and nothing may
+  // overlap.
+  expect(layout.lint.overlappingCards).toEqual([]);
+  expect(layout.lint.brokenEdges).toEqual([]);
+
+  // Row/generation lockstep survives the relocation.
+  let offset: number | null = null;
+  for (const n of layout.nodes.values()) {
+    expect(n.y % SLOT.ROW_H).toBe(0);
+    const o = n.y - n.gen * SLOT.ROW_H;
+    if (offset === null) offset = o;
+    else expect(o).toBe(offset);
+  }
+});
+
+test("seam relocation is deterministic", () => {
+  const fx = inLawMegaBlockDenseCone();
+  const a = layoutOf(fx, fx.focal);
+  const b = layoutOf(fx, fx.focal);
+  const dump = (l: typeof a) =>
+    [...l.nodes.entries()]
+      .map(([id, n]) => `${id} ${n.x} ${n.y} ${n.gen}`)
+      .sort()
+      .join("\n");
+  expect(dump(a)).toBe(dump(b));
+});
+
+test("seam relocation reports through PackingResult and respects the kill switch", () => {
+  const fx = inLawMegaBlockDenseCone();
+
+  // Direct pass invocation, so the counters are observable.
+  const allowed = new Set(fx.indexes.personById.keys());
+  const gen = assignGenerations(fx.indexes, allowed, fx.focal);
+  const { roles } = classifyLineage(fx.indexes, fx.focal, allowed);
+  const positions = placeV5(fx.indexes, allowed, gen, roles, fx.focal);
+  const result = placeLeftoverComponents(
+    fx.indexes,
+    allowed,
+    gen,
+    positions,
+    "v5"
+  );
+  expect(result.stripFallbacks).toBeGreaterThan(0);
+  expect(result.seamShelvedClusters).toBeGreaterThanOrEqual(1);
+  expect(result.seamShelfRows).toBeGreaterThanOrEqual(1);
+
+  // Kill switch: with packing off the pass never runs and the leftover
+  // (mega block included) simply is not placed.
+  const off = computePedigreeLayoutV3(fx.indexes, {
+    focusedId: fx.focal,
+    mode: "everyone",
+    placement: "v5",
+    packing: "off",
+  });
+  for (const id of fx.megaBlockIds) {
+    expect(off.nodes.has(id), id).toBe(false);
   }
 });

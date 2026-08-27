@@ -417,6 +417,13 @@ function routeEdgesCore(
     busLeft: number;
     busRight: number;
     childCenters: number[];
+    // Per-child top y, parallel to childCenters. Children of one
+    // family USED to share a row by construction, so a single family
+    // childTopY was enough; seam shelving (component-packing.ts) can
+    // now legitimately split a family between the main band and a
+    // shelf row, and each drop has to terminate at ITS child's top —
+    // not at the topmost sibling's row, hundreds of px away.
+    childTopYs: number[];
     meta?: BusMeta;
     familyKey: string;
     // Set only when this family qualifies for a trunk-riser (see
@@ -494,12 +501,16 @@ function routeEdgesCore(
       }
     }
 
-    // Children at one gen → all share y; defensively use min for safety.
+    // Children usually share a row; the family-level childTopY (min)
+    // still anchors busY and the long-bus start. Per-child tops feed
+    // the drop endpoints — see the FamilyRouting field comment.
     let minChildY = Infinity;
     const childCenters: number[] = [];
+    const childTopYs: number[] = [];
     for (const cid of children) {
       const cp = positions.get(cid)!;
       childCenters.push(roundPx(cp.x + HALF_CARD));
+      childTopYs.push(roundPx(cp.y));
       if (cp.y < minChildY) minChildY = cp.y;
     }
     const childTopY = roundPx(minChildY);
@@ -520,11 +531,10 @@ function routeEdgesCore(
       // No trunk/bus emitted for this family — INV-8 requires children
       // to terminate in EITHER drops OR long-bus-curves, never both.
       const startY = parentBottomY - STITCH;
-      const endY = childTopY + STITCH;
-      for (const cx of childCenters) {
+      for (let ci = 0; ci < childCenters.length; ci++) {
         edges.push({
           kind: "long-bus-curve",
-          points: [trunkX, startY, cx, endY],
+          points: [trunkX, startY, childCenters[ci], childTopYs[ci] + STITCH],
           familyKey,
         });
       }
@@ -548,6 +558,7 @@ function routeEdgesCore(
       busLeft,
       busRight,
       childCenters,
+      childTopYs,
       meta,
       familyKey,
       riserCoupleY,
@@ -603,10 +614,17 @@ function routeEdgesCore(
       });
     }
     for (let j = 0; j < f.childCenters.length; j++) {
+      // Deliberately NOT normalized: an UPWARD drop (child above the
+      // bus — a cross-gen cycle, or a seam-shelved family reaching back
+      // to its main-band child) registers an inverted, hence empty,
+      // range and is skipped by the overlap test below. That is the
+      // long-standing behaviour the golden snapshots freeze (the cycle
+      // fixture draws its two coincident verticals straight), so seam
+      // drops inherit it rather than becoming the one class that bends.
       verticals.push({
         x: f.childCenters[j],
         yMin: f.busY,
-        yMax: f.childTopY + STITCH,
+        yMax: f.childTopYs[j] + STITCH,
         familyIdx: i,
         kind: "drop",
         childIdx: j,
@@ -673,11 +691,12 @@ function routeEdgesCore(
 
     for (let j = 0; j < f.childCenters.length; j++) {
       const cx = f.childCenters[j];
+      const childEndY = f.childTopYs[j] + STITCH;
       const colliding = collisionDrops.has(`${i}:${j}`);
       if (!colliding) {
         edges.push({
           kind: "drop",
-          points: [cx, f.busY, cx, f.childTopY + STITCH],
+          points: [cx, f.busY, cx, childEndY],
           familyKey: f.familyKey,
         });
         continue;
@@ -703,7 +722,7 @@ function routeEdgesCore(
           cx,
           f.busY + BEND_STUB_Y,
           cx,
-          f.childTopY + STITCH,
+          childEndY,
         ],
         familyKey: f.familyKey,
       });
