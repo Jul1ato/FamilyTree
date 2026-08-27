@@ -36,6 +36,7 @@ interface HintRow {
   url: string;
   found_at: string;
   explanation?: string | null;
+  explanation_locale?: string | null;
 }
 
 interface DecidedHintRow extends HintRow {
@@ -97,7 +98,7 @@ export async function listNewHints(
 ): Promise<ListNewHintsResult> {
   const columns = opts.withExplanations === false
     ? "id, person_id, provider, external_id, score, summary, url, found_at"
-    : "id, person_id, provider, external_id, score, summary, url, found_at, explanation";
+    : "id, person_id, provider, external_id, score, summary, url, found_at, explanation, explanation_locale";
   let query = db
     .from("record_hints")
     .select(columns)
@@ -132,6 +133,7 @@ export async function listNewHints(
     foundAt: r.found_at,
     externalId: `${r.provider}:${r.external_id}`,
     explanation: r.explanation ?? null,
+    explanationLocale: r.explanation_locale ?? null,
   }));
 
   return { ok: true, hints: annotateDuplicates(withoutDup) };
