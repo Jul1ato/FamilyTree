@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { skewRetryFetch } from "./skew-retry-fetch";
 
 // Server-side Supabase client. Reads auth from the Next.js cookie store
 // so RLS sees the real user. Use this inside server components, route
@@ -10,6 +11,9 @@ export async function createSupabaseServerClient() {
   const url = requirePublic("NEXT_PUBLIC_SUPABASE_URL");
   const anon = requirePublic("NEXT_PUBLIC_SUPABASE_ANON_KEY");
   return createServerClient(url, anon, {
+    // Absorbs the "JWT issued at future" clock-skew window — see
+    // skew-retry-fetch.ts.
+    global: { fetch: skewRetryFetch },
     cookies: {
       getAll() {
         return cookieStore.getAll();
