@@ -236,6 +236,13 @@ export interface PackingResult {
    *  they fell back to the strip — today's pre-fix behaviour for that
    *  block specifically. */
   stripFallbacks: number;
+  /** Main-tied blockLink clusters relocated onto seam shelves — the
+   *  fix for a block that IS tied to the main tree but whose adjacency
+   *  search failed, so it fell into the far strip anyway. See
+   *  `relocateSeamShelves`. */
+  seamShelvedClusters: number;
+  /** Shelf rows the seam pass used. 0 ⇒ nothing was seam-relocated. */
+  seamShelfRows: number;
 }
 
 const EMPTY_RESULT: PackingResult = {
@@ -247,6 +254,8 @@ const EMPTY_RESULT: PackingResult = {
   shelfRows: 0,
   adjacentBlocks: 0,
   stripFallbacks: 0,
+  seamShelvedClusters: 0,
+  seamShelfRows: 0,
 };
 
 // Shelf packing target aspect. After the sequential pass, blocks that
@@ -296,6 +305,22 @@ interface PackedBlock {
   maxY: number;
   /** Horizontal gap this block reserved after itself in the strip. */
   gapAfter: number;
+  /** True when this block fell back to `packCursor` (the adjacency
+   *  search failed or there was nothing to attach to). Free-cluster
+   *  shelving does not care where a block landed — only whether it is
+   *  main-tied — but seam shelving specifically targets blocks that
+   *  both attach to the main tree AND had nowhere adjacent to land. */
+  placedInStrip: boolean;
+  /** The winning attachment's target, when that attachment's `other`
+   *  is a person in the MAIN layout (not in any packed block). This is
+   *  what a seam-shelved cluster tries to land near — see
+   *  `relocateSeamShelves`. */
+  mainAttach: { other: string; targetX: number } | null;
+  /** The winning attachment's target, when `other` is instead a member
+   *  of an earlier packed block. `blockIdx` is that block's index, so a
+   *  cluster with no direct `mainAttach` of its own can still resolve a
+   *  seam x by following the chain to a block that has one. */
+  chainAttach: { blockIdx: number; targetX: number } | null;
 }
 
 // Union-find over block indices, with MAIN standing in for "the main
@@ -548,6 +573,47 @@ export function placeLeftoverComponents(
     else dsuParent.set(ra, rb);
   };
 
+  // Second union-find, over the same block indices, that never joins
+  // MAIN_CLUSTER. `find`/`union` above answer "is this cluster tied to
+  // the main tree at all" — the question the free-cluster shelf pass
+  // needs. `linkFind`/`linkUnion` answer a different question: "which
+  // blocks have to move together". A block-to-block edge is unioned
+  // into BOTH structures (see the commit step below); a block-to-main
+  // edge is unioned into `find` only. The two therefore agree on
+  // everything except where MAIN itself would have merged two
+  // otherwise-unrelated blocks into one `find` cluster just because
+  // both happen to touch the main tree — `relocateSeamShelves` needs
+  // those kept apart, since they may want completely different seam
+  // x's.
+  const linkParent = new Map<number, number>();
+  const linkFind = (x: number): number => {
+    let root = x;
+    for (;;) {
+      const p = linkParent.get(root);
+      if (p === undefined) {
+        linkParent.set(root, root);
+        break;
+      }
+      if (p === root) break;
+      root = p;
+    }
+    let cur = x;
+    for (;;) {
+      const p = linkParent.get(cur) ?? cur;
+      if (p === root) break;
+      linkParent.set(cur, root);
+      cur = p;
+    }
+    return root;
+  };
+  const linkUnion = (a: number, b: number): void => {
+    const ra = linkFind(a);
+    const rb = linkFind(b);
+    if (ra === rb) return;
+    if (ra < rb) linkParent.set(rb, ra);
+    else linkParent.set(ra, rb);
+  };
+
   while (stack.length > 0) {
     if (passes >= maxPasses) {
       // Cannot happen with the termination argument above, but if it
@@ -648,6 +714,23 @@ export function placeLeftoverComponents(
         }
       }
     }
+    // Which of the two seam-shelf hints (see PackedBlock) the winning
+    // attachment gives us, if any: a direct tie to the main layout, or
+    // a tie to a block committed earlier this pass. `blockOf` has no
+    // entry for a main-layout person (only packed-block members are
+    // added to it below), so its absence is exactly the "this is main"
+    // signal.
+    let mainAttach: PackedBlock["mainAttach"] = null;
+    let chainAttach: PackedBlock["chainAttach"] = null;
+    if (attachment !== null) {
+      const ownerBlockIdx = blockOf.get(attachment.other);
+      if (ownerBlockIdx === undefined) {
+        mainAttach = { other: attachment.other, targetX: attachment.targetX };
+      } else {
+        chainAttach = { blockIdx: ownerBlockIdx, targetX: attachment.targetX };
+      }
+    }
+
     // Nothing to align to (a genuinely disconnected branch) — top-align
     // with the main layout so the whole canvas reads as one band.
     const dy = attachment !== null ? attachment.dy : mainMinY - bMinY;
@@ -685,6 +768,9 @@ export function placeLeftoverComponents(
       minY: Infinity,
       maxY: -Infinity,
       gapAfter: bMaxX === bMinX ? SINGLE_CARD_GAP_X : COMPONENT_GAP_X,
+      placedInStrip,
+      mainAttach,
+      chainAttach,
     };
     for (const [id, lp] of localPos) {
       const y = lp.y + dy;
@@ -714,6 +800,15 @@ export function placeLeftoverComponents(
       find(blockIdx);
     } else {
       for (const o of owners) union(blockIdx, o);
+    }
+    // Mirror every block-to-block owner edge into `linkFind`/`linkUnion`
+    // (never MAIN_CLUSTER — see the comment above their declaration).
+    // Always touch `linkFind(blockIdx)` even with no such owners, so an
+    // isolated block still roots its own singleton blockLink cluster
+    // rather than being absent from the structure entirely.
+    linkFind(blockIdx);
+    for (const o of owners) {
+      if (o !== MAIN_CLUSTER) linkUnion(blockIdx, o);
     }
     componentCount++;
 
@@ -791,21 +886,55 @@ export function placeLeftoverComponents(
   const stripW = strip.maxX - strip.minX + SLOT.SLOT_W;
   const stripH = strip.maxY - strip.minY + SLOT.ROW_H;
 
-  if (
+  // Shared by both relocation passes below, computed ONCE from the
+  // pre-relocation strip — see the header comment above `layoutBounds`
+  // for why shelving only happens once the strip is genuinely
+  // unfittable. Sharing it (rather than each pass recomputing its own)
+  // is what keeps every pre-existing fixture byte-identical: their
+  // strips are all far below SHELF_MIN_W, so neither pass ever fires.
+  const shelvingTriggered =
     blocks.length > 0 &&
     stripW > SHELF_MIN_W &&
-    stripW > stripH * SHELF_TRIGGER_ASPECT
-  ) {
+    stripW > stripH * SHELF_TRIGGER_ASPECT;
+  const mainRoot = find(MAIN_CLUSTER);
+
+  // Seam shelves: main-tied blockLink clusters that got stranded in the
+  // strip because their adjacency search failed (or a chain of such
+  // blocks). See `relocateSeamShelves` for why this needs its own pass
+  // rather than joining the free-cluster one below: a main-tied block's
+  // seam x has to come from the specific card it attaches to, not from
+  // wherever bin-packing happens to put it.
+  let seamShelvedClusters = 0;
+  let seamShelfRows = 0;
+  let seamShelfBottom: number | null = null;
+  if (shelvingTriggered) {
+    const seamResult = relocateSeamShelves({
+      blocks,
+      linkFind,
+      mainFind: find,
+      mainRoot,
+      mainMinX,
+      mainMaxX,
+      mainMinY,
+      mainMaxY,
+      positions,
+      gen,
+    });
+    seamShelvedClusters = seamResult.shelvedClusters;
+    seamShelfRows = seamResult.shelfRows;
+    seamShelfBottom = seamResult.shelfBottom;
+  }
+
+  if (shelvingTriggered) {
     // Shelf items. A free cluster — one with no relation to anything
     // outside itself, per the union-find partition — moves as a single
     // rigid body: translating it cannot change what one connector means,
     // because it is the same family drawn somewhere else on the page.
-    // Main-tied blocks are NEVER shelved: the sequential loop above
-    // already placed each of them next to the specific card it attaches
-    // to (or, failing that search, in the strip), and relocating them
-    // here would destroy that adjacency for no reason — a main-tied
-    // block has nowhere else it could legitimately be.
-    const mainRoot = find(MAIN_CLUSTER);
+    // Main-tied blocks are handled above, by `relocateSeamShelves`, or
+    // not at all: a block whose bbox isn't fully clear of the strip (an
+    // adjacency-placed in-law, still touching the main band) has
+    // nowhere else it could legitimately be, and stays exactly where
+    // the sequential loop put it.
     interface ShelfItem {
       blockIdx: number[];
       minX: number;
@@ -959,7 +1088,16 @@ export function placeLeftoverComponents(
         Math.ceil(Math.sqrt(gridIds.length)),
         Math.ceil(gridIds.length / rowCount)
       );
-    const top = gridTop ?? mainMinY;
+    // `gridTop` covers the free-cluster shelf's own bottom, but that
+    // pass places nothing when every stranded block turned out to be
+    // main-tied (seam-shelved above, not free) — `shelfY`/`shelfH` then
+    // never advance past their pre-loop seed. Clear the seam shelves
+    // explicitly rather than relying on that seed value being correct
+    // for a case it wasn't computed for.
+    let top = gridTop ?? mainMinY;
+    if (seamShelfBottom !== null) {
+      top = Math.max(top, seamShelfBottom + SLOT.ROW_H * SHELF_GAP_ROWS);
+    }
     let k = 0;
     for (const id of gridIds) {
       if (positions.has(id)) continue;
@@ -982,5 +1120,363 @@ export function placeLeftoverComponents(
     shelfRows: shelvedClusters > 0 ? shelfRows : 0,
     adjacentBlocks,
     stripFallbacks,
+    seamShelvedClusters,
+    seamShelfRows: seamShelvedClusters > 0 ? seamShelfRows : 0,
   };
+}
+
+// ── Seam shelves ───────────────────────────────────────────────────
+//
+// The free-cluster shelf pass above only ever moves a block with NO tie
+// to the main layout — by design, since translating a block that DOES
+// attach to a specific card would sever the very adjacency the search
+// above worked to create. But that leaves a real gap: a block CAN be
+// main-tied and still have failed the adjacency search (a dense
+// neighbourhood, `MAX_PACK_SEARCH_STEPS` exhausted) and fallen back to
+// `packCursor`. On Julian's real tree that is the common case, not the
+// exception — ~11,300 of ~11,900 leftover people fall into the strip
+// this way, which is what stretches it to 1.39M px beside a 4k-tall
+// main band.
+//
+// This pass targets exactly that gap: main-tied blockLink clusters
+// whose every member landed in the strip (never touching the main
+// band's x-range at all — see `stripStart` below). It moves them onto
+// shelf rows the same way the free pass does, EXCEPT the target x for
+// each cluster is not a bin-packing left-to-right position but the
+// column of the specific person it married into (`mainAttach`), or,
+// failing that, the column of whatever block IT attached to
+// (`chainAttach`, resolved by scanning the same blockLink cluster —
+// blockLink connectivity is a superset of nothing else, so a cluster
+// with no direct main tie of its own but reachable from one always has
+// a member carrying the right chain). The result keeps the "married in
+// beside the person they married" story shelving intends, instead of
+// scattering every in-law family across the shelf wherever it happens
+// to fit best.
+//
+// Blocks that stayed in the strip WITHOUT being main-tied never reach
+// here (`blocks.length > 0` alone doesn't imply this pass runs on all
+// of them) — those are free clusters, handled by the pass below. And a
+// main-tied block whose bbox is NOT fully clear of the strip (it landed
+// via the adjacency search, still touching or overlapping the main
+// band) is left exactly where it is: it already has the adjacency this
+// whole file exists to produce.
+interface SeamShelfParams {
+  blocks: PackedBlock[];
+  /** The blockLink union-find's `find`, from the caller — this
+   *  function never constructs its own, so a cluster's connectivity is
+   *  always the SAME partition the sequential loop built. */
+  linkFind: (i: number) => number;
+  /** The MAIN-DSU's `find` — answers "is this cluster main-tied". */
+  mainFind: (i: number) => number;
+  mainRoot: number;
+  mainMinX: number;
+  mainMaxX: number;
+  mainMinY: number;
+  mainMaxY: number;
+  positions: Map<string, { x: number; y: number }>;
+  gen: Map<string, number>;
+}
+
+export interface SeamShelfResult {
+  shelvedClusters: number;
+  shelfRows: number;
+  /** Bottom y of the lowest seam shelf row, or null when nothing moved.
+   *  Lets the caller clear this band even when the free-cluster pass
+   *  that runs after this one places nothing of its own. */
+  shelfBottom: number | null;
+}
+
+export function relocateSeamShelves(params: SeamShelfParams): SeamShelfResult {
+  const {
+    blocks,
+    linkFind,
+    mainFind,
+    mainRoot,
+    mainMinX,
+    mainMaxX,
+    mainMinY,
+    mainMaxY,
+    positions,
+    gen,
+  } = params;
+
+  const NONE: SeamShelfResult = {
+    shelvedClusters: 0,
+    shelfRows: 0,
+    shelfBottom: null,
+  };
+  if (blocks.length === 0 || mainMinX === Infinity) return NONE;
+
+  // A block's bbox has to clear this to be eligible — see the header
+  // comment. Same boundary the sequential loop's strip fallback itself
+  // commits the FIRST strip block to (`packCursor` starts here), so
+  // "fully right of stripStart" is exactly "never touched the main
+  // band's x-range".
+  const stripStart = mainMaxX + COMPONENT_GAP_X;
+
+  // Group blocks by blockLink root — "which blocks move together",
+  // independent of whichever one happens to carry the main tie.
+  const groups = new Map<number, number[]>();
+  for (let i = 0; i < blocks.length; i++) {
+    const root = linkFind(i);
+    const list = groups.get(root);
+    if (list) list.push(i);
+    else groups.set(root, [i]);
+  }
+
+  interface SeamCluster {
+    blockIdx: number[];
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+    w: number;
+    h: number;
+    seamX: number;
+  }
+  const eligible: SeamCluster[] = [];
+  for (const list of groups.values()) {
+    list.sort((a, b) => a - b);
+    // Every block in a blockLink cluster shares one MAIN-DSU root too —
+    // block-to-block owner edges are unioned into BOTH structures (see
+    // the commit-step comment above `linkFind`'s declaration) — so
+    // checking one member answers it for the whole cluster.
+    if (mainFind(list[0]) !== mainRoot) continue;
+    let allRightOfSeam = true;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const i of list) {
+      const b = blocks[i];
+      if (b.minX < stripStart) {
+        allRightOfSeam = false;
+        break;
+      }
+      if (b.minX < minX) minX = b.minX;
+      if (b.maxX > maxX) maxX = b.maxX;
+      if (b.minY < minY) minY = b.minY;
+      if (b.maxY > maxY) maxY = b.maxY;
+    }
+    if (!allRightOfSeam) continue;
+    eligible.push({
+      blockIdx: list,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      w: maxX - minX + SLOT.SLOT_W,
+      h: maxY - minY + SLOT.ROW_H,
+      seamX: 0, // resolved below, once the band (and its fallback center) exist
+    });
+  }
+  if (eligible.length === 0) return NONE;
+
+  // Ids about to move, so the shelf base can be computed from what's
+  // actually staying put — mirrors the free-cluster pass's
+  // `shelvedIds`/`remainMaxY` below it.
+  const relocatingIds = new Set<string>();
+  for (const c of eligible) {
+    for (const i of c.blockIdx) {
+      for (const id of blocks[i].ids) relocatingIds.add(id);
+    }
+  }
+  let remainMaxY = -Infinity;
+  for (const [id, p] of positions) {
+    if (relocatingIds.has(id)) continue;
+    if (p.y > remainMaxY) remainMaxY = p.y;
+  }
+  if (remainMaxY === -Infinity) remainMaxY = mainMaxY;
+  const overflowTop = remainMaxY + SLOT.ROW_H * SHELF_GAP_ROWS;
+
+  // Band, same target-aspect idea as the free-cluster pass: a footprint
+  // for the seam-shelved clusters sized from their own total area (they
+  // may share the canvas with a second, independently-sized free-shelf
+  // band placed below this one).
+  const mainW = mainMaxX === -Infinity ? 0 : mainMaxX - mainMinX + SLOT.SLOT_W;
+  const mainH = mainMaxY - mainMinY + SLOT.ROW_H;
+  let totalArea = mainW * mainH;
+  for (const c of eligible) {
+    totalArea += (c.w + COMPONENT_GAP_X) * (c.h + SLOT.ROW_H * SHELF_GAP_ROWS);
+  }
+  const bandLeft = mainMinX;
+  const bandWidth = Math.max(mainW, Math.sqrt(totalArea * SHELF_ASPECT));
+  // Snapped to the half-slot grid: it becomes a cluster's seam x when
+  // no attachment resolves, and every seam x must keep cards on-grid.
+  const bandCenter =
+    bandLeft + Math.round(bandWidth / 2 / HALF_SLOT) * HALF_SLOT;
+
+  // Seam x per cluster: the nearest direct main attach among its
+  // members; failing that, the nearest chain attach (a tie to a block
+  // that itself ties into this same cluster some other way); failing
+  // that — a cluster reachable from main only through owner relations
+  // that never won their block's tie-break, which the termination
+  // argument on `placeLeftoverComponents` rules out for anything that
+  // actually got here — the band center. Ties break on the lowest
+  // member block index, so the choice depends only on committed block
+  // order, never on Map/Set iteration.
+  for (const c of eligible) {
+    let best: { x: number; blockIdx: number } | null = null;
+    for (const i of c.blockIdx) {
+      const ma = blocks[i].mainAttach;
+      if (ma === null) continue;
+      if (
+        best === null ||
+        ma.targetX < best.x ||
+        (ma.targetX === best.x && i < best.blockIdx)
+      ) {
+        best = { x: ma.targetX, blockIdx: i };
+      }
+    }
+    if (best === null) {
+      for (const i of c.blockIdx) {
+        const ca = blocks[i].chainAttach;
+        if (ca === null) continue;
+        if (
+          best === null ||
+          ca.targetX < best.x ||
+          (ca.targetX === best.x && i < best.blockIdx)
+        ) {
+          best = { x: ca.targetX, blockIdx: i };
+        }
+      }
+    }
+    c.seamX = best !== null ? best.x : bandCenter;
+  }
+  const clampToBand = (x: number, w: number): number => {
+    // Snap the upper bound onto the half-slot grid: `bandWidth` is a
+    // sqrt, so `bandLeft + bandWidth - w` is generally not a multiple
+    // of 130 — clamping against it raw would knock a band-edge cluster
+    // (and every card in it) off the slot grid the whole file assumes.
+    // `x` and `bandLeft` are already on the grid, so with a snapped
+    // bound the result always is too.
+    const hiRaw = Math.max(bandLeft, bandLeft + bandWidth - w);
+    const hi = bandLeft + Math.floor((hiRaw - bandLeft) / HALF_SLOT) * HALF_SLOT;
+    return Math.min(Math.max(x, bandLeft), hi);
+  };
+
+  // Per-row interval search: same right-first half-slot stepping as
+  // `findNearestFreeDx`, but against a sorted list of [start, end)
+  // cluster spans already committed to this row rather than a
+  // RowOccupancy card grid — these rows are empty except earlier seam
+  // clusters, so a full occupancy scan would be pure overhead.
+  const rowFits = (
+    intervals: Array<{ start: number; end: number }>,
+    x: number,
+    w: number
+  ): boolean => {
+    let lo = 0;
+    let hi = intervals.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (intervals[mid].start < x) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo < intervals.length && x + w + COMPONENT_GAP_X > intervals[lo].start) {
+      return false;
+    }
+    if (lo > 0 && intervals[lo - 1].end + COMPONENT_GAP_X > x) return false;
+    return true;
+  };
+  const rowInsert = (
+    intervals: Array<{ start: number; end: number }>,
+    x: number,
+    w: number
+  ): void => {
+    let lo = 0;
+    let hi = intervals.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (intervals[mid].start < x) lo = mid + 1;
+      else hi = mid;
+    }
+    intervals.splice(lo, 0, { start: x, end: x + w });
+  };
+  const findRowX = (
+    intervals: Array<{ start: number; end: number }>,
+    desiredX: number,
+    w: number
+  ): number | null => {
+    if (rowFits(intervals, desiredX, w)) return desiredX;
+    for (let step = 1; step <= MAX_PACK_SEARCH_STEPS; step++) {
+      const right = desiredX + step * HALF_SLOT;
+      if (rowFits(intervals, right, w)) return right;
+      const left = desiredX - step * HALF_SLOT;
+      if (rowFits(intervals, left, w)) return left;
+    }
+    return null;
+  };
+
+  // First-fit-decreasing-height. Processing tallest-first guarantees
+  // any row a later (shorter) cluster reuses is already tall enough for
+  // it — no row's height ever needs to grow after a cluster has been
+  // placed relative to it, which is what makes fixed row tops safe
+  // below. Ties break on the lowest member block index.
+  eligible.sort((a, b) => b.h - a.h || a.blockIdx[0] - b.blockIdx[0]);
+
+  interface ShelfRow {
+    top: number;
+    height: number;
+    intervals: Array<{ start: number; end: number }>;
+  }
+  const rows: ShelfRow[] = [];
+  let shelvedClusters = 0;
+
+  for (const c of eligible) {
+    const desiredX = clampToBand(c.seamX, c.w);
+    let target: { row: ShelfRow; x: number } | null = null;
+    for (const row of rows) {
+      if (c.h > row.height) continue;
+      const x = findRowX(row.intervals, desiredX, c.w);
+      if (x !== null) {
+        target = { row, x };
+        break;
+      }
+    }
+    if (target === null) {
+      // Row tops are exact ROW_H multiples: `overflowTop` is built from
+      // `remainMaxY` (always a ROW_H multiple — every y in the layout
+      // is) plus a ROW_H-multiple gap, and every row after it adds only
+      // ROW_H-multiple heights and gaps.
+      const top =
+        rows.length === 0
+          ? overflowTop
+          : rows[rows.length - 1].top +
+            rows[rows.length - 1].height +
+            SLOT.ROW_H * SHELF_GAP_ROWS;
+      const row: ShelfRow = { top, height: c.h, intervals: [] };
+      rows.push(row);
+      target = { row, x: desiredX };
+    }
+    rowInsert(target.row.intervals, target.x, c.w);
+
+    const dx = target.x - c.minX;
+    const dy = Math.round((target.row.top - c.minY) / SLOT.ROW_H) * SLOT.ROW_H;
+    for (const i of c.blockIdx) {
+      const b = blocks[i];
+      for (const id of b.ids) {
+        const p = positions.get(id)!;
+        const ny = p.y + dy;
+        positions.set(id, { x: p.x + dx, y: ny });
+        gen.set(id, Math.round(ny / SLOT.ROW_H));
+      }
+      // Keep the block record truthful post-move: the free-cluster pass
+      // that runs after this one, and anything downstream that reads
+      // `blocks[i]` directly rather than `positions`, must see where
+      // this block actually ended up.
+      b.minX += dx;
+      b.maxX += dx;
+      b.minY += dy;
+      b.maxY += dy;
+    }
+    shelvedClusters++;
+  }
+
+  let shelfBottom: number | null = null;
+  for (const row of rows) {
+    const bottom = row.top + row.height;
+    if (shelfBottom === null || bottom > shelfBottom) shelfBottom = bottom;
+  }
+
+  return { shelvedClusters, shelfRows: rows.length, shelfBottom };
 }

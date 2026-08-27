@@ -1201,6 +1201,94 @@ export function inLawBesideManyFreeFamilies(): {
   };
 }
 
+// The in-law MEGA block whose adjacency search fails — the real-tree
+// shape behind the "oma's whole birth family floats 150k px away"
+// report. SP (married to the focal) has a ~30-person birth family:
+// parents, 8 siblings (5 married, each with 2 children), 2
+// grandchildren. The focal's own generation is a dense 90-sibling
+// "wall" (45 left + 45 right of F, each with a spouse), so
+// `findNearestFreeDx` finds no gap anywhere near SP's column for a
+// block that wide and it falls back to the far strip. 40 filler
+// children of F+SP, each married to a spouse with a 4-person leftover
+// in-law family, push the strip past `SHELF_MIN_W` and the 12:1 aspect
+// trigger so `relocateSeamShelves` actually fires. Not enrolled in
+// `FIXTURE_REGISTRY` (same precedent as
+// `manyDisconnectedCouplesPastPassCap`); imported directly.
+export function inLawMegaBlockDenseCone(): {
+  indexes: TreeIndexes;
+  focal: string;
+  spouse: string;
+  megaBlockIds: string[];
+  fillerInLawIds: string[];
+} {
+  const b = builder()
+    .add("F").add("SP").partner("F", "SP")
+    .add("FP1").add("FP2").partner("FP1", "FP2")
+    .parent("F", "FP1").parent("F", "FP2");
+
+  // The dense wall around F's column.
+  const WALL_HALF = 45;
+  for (let i = 1; i <= WALL_HALF; i++) {
+    const li = `A${String(i).padStart(4, "0")}`;
+    const ri = `Z${String(i).padStart(4, "0")}`;
+    for (const id of [li, ri]) {
+      b.add(id).parent(id, "FP1").parent(id, "FP2");
+      const sp = id + "Sp";
+      b.add(sp).partner(id, sp);
+    }
+  }
+
+  // SP's birth family — the mega block.
+  const megaBlockIds: string[] = [];
+  b.add("SPP1").add("SPP2").partner("SPP1", "SPP2");
+  b.parent("SP", "SPP1").parent("SP", "SPP2");
+  megaBlockIds.push("SPP1", "SPP2");
+  for (let i = 1; i <= 8; i++) {
+    const sib = `MSib${i}`;
+    b.add(sib).parent(sib, "SPP1").parent(sib, "SPP2");
+    megaBlockIds.push(sib);
+    if (i <= 5) {
+      const sp = `MSib${i}Sp`;
+      b.add(sp).partner(sib, sp);
+      megaBlockIds.push(sp);
+      for (let j = 1; j <= 2; j++) {
+        const nep = `MNep${i}_${j}`;
+        b.add(nep).parent(nep, sib).parent(nep, sp);
+        megaBlockIds.push(nep);
+      }
+    }
+  }
+  b.add("MGNep1").parent("MGNep1", "MNep1_1");
+  b.add("MGNep2").parent("MGNep2", "MNep2_1");
+  megaBlockIds.push("MGNep1", "MGNep2");
+
+  // Filler: F+SP's children, each married into a small leftover family.
+  const fillerInLawIds: string[] = [];
+  for (let i = 1; i <= 40; i++) {
+    const child = `FC${i}`;
+    const spouse = `FCSp${i}`;
+    b.add(child).parent(child, "F").parent(child, "SP");
+    b.add(spouse).partner(child, spouse);
+    const ipA = `IP${i}A`;
+    const ipB = `IP${i}B`;
+    const sib = `IPSib${i}`;
+    const nep = `IPNep${i}`;
+    b.add(ipA).add(ipB).partner(ipA, ipB);
+    b.parent(spouse, ipA).parent(spouse, ipB);
+    b.add(sib).parent(sib, ipA).parent(sib, ipB);
+    b.add(nep).parent(nep, sib);
+    fillerInLawIds.push(ipA, ipB, sib, nep);
+  }
+
+  return {
+    indexes: b.build(),
+    focal: "F",
+    spouse: "SP",
+    megaBlockIds,
+    fillerInLawIds,
+  };
+}
+
 // Two siblings, each married to a spouse whose OWN parents are leftover.
 // The focal's two children sit adjacent in the main layout, so their
 // spouses do too — which means the two in-law-parent blocks both want

@@ -155,9 +155,12 @@ test("13k-person multi-component tree is laid out completely, within budget", ()
   // tries to place each main-tied block ADJACENT to the specific card
   // it attaches to (component-packing.ts's occupancy search) instead of
   // always relocating it onto a shelf; a block only stays in the far
-  // strip when that search fails, and — deliberately — a strip block
-  // tied to the main tree is no longer shelved out from under its own
-  // connector (shelving is for free-standing clusters only). This
+  // strip when that search fails. When the strip then blows past the
+  // shelving trigger, `relocateSeamShelves` moves those stranded
+  // main-tied blocks onto shelf rows below the main band, anchored at
+  // their attachment's column — so their connectors become band-height
+  // verticals instead of strip-length horizontals. Below the trigger
+  // nothing moves and the strip stays as the search left it. This
   // fixture's main layout is an unrealistically dense full depth-10
   // ahnentafel with almost no free slots, so a large fraction of its 444
   // leftover people fail the search and stay in the strip, which the
