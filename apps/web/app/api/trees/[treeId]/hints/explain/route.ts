@@ -10,6 +10,7 @@ import type { TreePerson } from "@/lib/tree/types";
 import { aiConfigured } from "@/lib/ai/client";
 import { buildHintExplainInput, generateHintExplanations } from "@/lib/ai/hint-explain";
 import type { HintSummary } from "@/lib/records/hints";
+import { explanationUsableIn } from "@/lib/records/hint-display";
 import { serviceSupabase } from "@/lib/supabase/service";
 import type { Locale } from "@/lib/i18n/translations";
 import logger from "@/lib/logger";
@@ -137,11 +138,18 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
   }
 
+  // A stored explanation only counts as an answer if it is in the
+  // language being asked for. It is written once and then read forever,
+  // including by the drawer's FindsSection, which never asks for one of
+  // its own — so an explanation generated while someone had the UI in
+  // English used to stay English for every Dutch reader afterwards.
+  // Treating the mismatch as "not explained yet" costs one light-model
+  // call per hint per language and is what makes it self-heal.
   const explanations: Record<string, string> = {};
   const needExplain: HintRow[] = [];
   for (const row of (rows ?? []) as HintRow[]) {
-    if (row.explained_at && row.explanation) {
-      explanations[row.id] = row.explanation;
+    if (row.explained_at && explanationUsableIn(row.explanation, row.explanation_locale, locale)) {
+      explanations[row.id] = row.explanation!;
     } else {
       needExplain.push(row);
     }
@@ -221,11 +229,19 @@ export async function POST(
       await Promise.all(
         [...result.entries()].map(async ([hintId, text]) => {
           explanations[hintId] = text;
+          // Write-once PER LANGUAGE, not write-once outright: an
+          // explanation already stored in the language being asked for
+          // is left alone (that is the guard against two concurrent
+          // requests both paying for the same text), but one stored in
+          // the other language — or from before the locale was recorded
+          // at all — is replaced by this one.
           const { error } = await svc
             .from("record_hints")
             .update({ explanation: text, explanation_locale: locale, explained_at: now })
             .eq("id", hintId)
-            .is("explained_at", null);
+            .or(
+              `explained_at.is.null,explanation_locale.is.null,explanation_locale.neq.${locale}`
+            );
           if (error) {
             logger.warn({ err: error, treeId, hintId }, "hints/explain: persist failed");
           }

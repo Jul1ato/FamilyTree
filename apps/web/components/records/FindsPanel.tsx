@@ -6,6 +6,7 @@ import { useLocale, useT } from "@/lib/i18n/context";
 import type { ReviewPlan } from "@/lib/records/plan";
 import {
   confidenceBucket,
+  explanationUsableIn,
   groupHintsByPerson,
   type HintListItem,
   type PersonHintGroup,
@@ -88,7 +89,11 @@ export function FindsPanel({
   useEffect(() => {
     hintsRef.current = hints;
   }, [hints]);
+  // Keyed by locale as well as hint id: switching language leaves this
+  // component mounted, and a hint already fetched in Dutch still needs
+  // fetching in English (and vice versa).
   const explainRequested = useRef<Set<string>>(new Set());
+  const requestKey = (id: string, forLocale: string) => `${forLocale}:${id}`;
   const [pendingExplain, setPendingExplain] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -191,7 +196,11 @@ export function FindsPanel({
       const explanations = body.explanations ?? {};
       if (Object.keys(explanations).length > 0) {
         setHints((prev) =>
-          prev.map((h) => (explanations[h.id] ? { ...h, explanation: explanations[h.id] } : h))
+          prev.map((h) =>
+            explanations[h.id]
+              ? { ...h, explanation: explanations[h.id], explanationLocale: locale }
+              : h
+          )
         );
       }
       return true;
@@ -229,7 +238,7 @@ export function FindsPanel({
     // sequence, and marking them all at once shimmered the entire inbox
     // for as long as the last request took. A row that isn't being
     // fetched yet just renders without the placeholder.
-    for (const id of batches.flat()) explainRequested.current.add(id);
+    for (const id of batches.flat()) explainRequested.current.add(requestKey(id, locale));
 
     for (const ids of batches) {
       setPendingExplain((prev) => new Set([...prev, ...ids]));
@@ -247,6 +256,17 @@ export function FindsPanel({
     }
   }
 
+  // An explanation written in the other language is as good as missing:
+  // it is stored on the row and read back by every finds view, so
+  // leaving it in place shows a Dutch reader English prose forever. The
+  // explain route applies the same rule server-side and regenerates.
+  function needsExplaining(h: HintListItem): boolean {
+    return (
+      !explanationUsableIn(h.explanation, h.explanationLocale, locale) &&
+      !explainRequested.current.has(requestKey(h.id, locale))
+    );
+  }
+
   // Fired once the list has loaded, for every visible non-weak hint that
   // has no explanation yet. Weak (collapsed-by-default) rows are
   // deliberately excluded — see onExplainRequest below, fired only when
@@ -256,17 +276,16 @@ export function FindsPanel({
     const need = hintsRef.current.filter(
       (h) =>
         !acceptedHintIds.has(h.id) &&
-        h.explanation === null &&
-        confidenceBucket(h.score) !== "weak" &&
-        !explainRequested.current.has(h.id)
+        needsExplaining(h) &&
+        confidenceBucket(h.score) !== "weak"
     );
     if (need.length > 0) void runExplainBatches(need);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded]);
+  }, [loaded, locale]);
 
   function onExplainRequest(hintIds: string[]) {
     const need = hintsRef.current.filter(
-      (h) => hintIds.includes(h.id) && h.explanation === null && !explainRequested.current.has(h.id)
+      (h) => hintIds.includes(h.id) && needsExplaining(h)
     );
     if (need.length > 0) void runExplainBatches(need);
   }

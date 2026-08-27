@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   annotateDuplicates,
   confidenceBucket,
+  explanationUsableIn,
   groupHintsByPerson,
   toDecidedItem,
   type HintListItem,
@@ -31,9 +32,36 @@ function hint(over: Partial<Omit<HintListItem, "alsoFor">> = {}): Omit<HintListI
     foundAt: "2026-08-10T05:30:00Z",
     externalId: "openarch:frl:abc",
     explanation: null,
+    explanationLocale: null,
     ...over,
   };
 }
+
+// The explanation is written once and then read back by every finds
+// view, including the drawer's FindsSection, which never asks for one of
+// its own. So an explanation generated while somebody had the UI in
+// English stayed English for every Dutch reader afterwards — the whole
+// point of this rule is that a language mismatch reads as "not explained
+// yet" rather than as an answer.
+describe("explanationUsableIn", () => {
+  it("accepts an explanation written in the language being asked for", () => {
+    expect(explanationUsableIn("Deze akte past goed.", "nl", "nl")).toBe(true);
+  });
+
+  it("rejects one written in the other language", () => {
+    expect(explanationUsableIn("This record matches.", "en", "nl")).toBe(false);
+    expect(explanationUsableIn("Deze akte past goed.", "nl", "en")).toBe(false);
+  });
+
+  it("rejects a row explained before the language was recorded", () => {
+    expect(explanationUsableIn("Some older text.", null, "nl")).toBe(false);
+  });
+
+  it("rejects a hint with no explanation at all", () => {
+    expect(explanationUsableIn(null, null, "nl")).toBe(false);
+    expect(explanationUsableIn("", "nl", "nl")).toBe(false);
+  });
+});
 
 describe("confidenceBucket", () => {
   it("is weak below the bare 40-point floor — 26-39 is unreachable in practice, only floodGuard's 25 cap is", () => {

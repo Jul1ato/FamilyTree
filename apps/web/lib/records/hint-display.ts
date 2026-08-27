@@ -40,6 +40,31 @@ export interface HintListItem {
    *  this hint at least once — FindsPanel requests it, never this
    *  query. Display-only: never an input to score or status. */
   explanation: string | null;
+  /** Which language `explanation` is actually written in. Carried to the
+   *  client so a reader in one language is never shown a cached
+   *  explanation written in the other — FindsPanel treats a mismatch
+   *  exactly like a missing explanation and asks for a fresh one. */
+  explanationLocale: string | null;
+}
+
+/**
+ * Is a stored explanation usable for a reader in `locale`?
+ *
+ * One rule, two callers — the explain route (deciding whether to serve
+ * the cached text or spend a model call regenerating it) and FindsPanel
+ * (deciding whether to ask for one at all). They have to agree: if the
+ * client thinks English prose is fine for a Dutch reader it never asks,
+ * and the route's own check never gets a chance to run.
+ *
+ * A row explained before the language was recorded (locale null) counts
+ * as unusable, so it is rewritten once and then settles.
+ */
+export function explanationUsableIn(
+  explanation: string | null | undefined,
+  explanationLocale: string | null | undefined,
+  locale: string
+): boolean {
+  return !!explanation && explanationLocale === locale;
 }
 
 export interface PersonHintGroup {
