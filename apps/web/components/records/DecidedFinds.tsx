@@ -4,6 +4,7 @@ import { useRef, useState, type SyntheticEvent } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
 import {
   confidenceBucket,
+  explanationUsableIn,
   type DecidedHintItem,
 } from "@/lib/records/hint-display";
 import {
@@ -166,7 +167,7 @@ function DecidedRow({
           {summary.eventplace ? (
             <p className="mt-0.5 text-xs text-neutral-600">{summary.eventplace}</p>
           ) : null}
-          {item.explanation ? (
+          {explanationUsableIn(item.explanation, item.explanationLocale, locale) ? (
             <p className="mt-0.5 text-xs leading-relaxed text-neutral-500">
               {item.explanation}
             </p>

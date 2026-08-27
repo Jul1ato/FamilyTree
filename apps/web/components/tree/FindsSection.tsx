@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useT } from "@/lib/i18n/context";
+import { useLocale, useT } from "@/lib/i18n/context";
 import type { HintSummary } from "@/lib/records/hints";
-import { confidenceBucket } from "@/lib/records/hint-display";
+import { confidenceBucket, explanationUsableIn } from "@/lib/records/hint-display";
 import {
   hintConfidenceClasses,
   hintConfidenceLabel,
@@ -24,6 +24,7 @@ interface DrawerHint {
   score: number;
   summary: HintSummary;
   explanation: string | null;
+  explanationLocale: string | null;
 }
 
 export function FindsSection({
@@ -36,8 +37,12 @@ export function FindsSection({
   onReviewHint: (hintId: string, personId: string) => void;
 }) {
   const t = useT();
+  const { locale } = useLocale();
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [hints, setHints] = useState<DrawerHint[]>([]);
+  // Repairs already attempted, keyed by locale so switching language can
+  // still ask once for the language it switched to.
+  const repairRequested = useRef<Set<string>>(new Set());
   // Guards against a slow fetch resolving after the drawer has already
   // moved to a different person — same pattern MedicalSection uses.
   const shownPersonRef = useRef(personId);
@@ -72,6 +77,58 @@ export function FindsSection({
     };
   }, [treeId, personId]);
 
+  // Repair an explanation stored in the OTHER language, and only that.
+  //
+  // This section is a free rider by design: it renders whatever the
+  // Vondsten page already paid to generate and never commissions work
+  // of its own, because a drawer opens every time somebody clicks a
+  // person and generating there would put a model call behind ordinary
+  // browsing. A wrong-language explanation is the one exception — it is
+  // already paid for, it is being rendered right here, and it is
+  // unreadable to the person looking at it. The render below hides it
+  // either way, so a failed or forbidden repair (a viewer has no rights
+  // on the explain route) degrades to a find with no note, never to
+  // English prose in a Dutch drawer.
+  useEffect(() => {
+    if (loadedFor !== personId) return;
+    const stale = hints
+      .filter((h) => h.explanation !== null)
+      .filter((h) => !explanationUsableIn(h.explanation, h.explanationLocale, locale))
+      .filter((h) => !repairRequested.current.has(`${locale}:${h.id}`))
+      .map((h) => h.id);
+    if (stale.length === 0) return;
+    for (const id of stale) repairRequested.current.add(`${locale}:${id}`);
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/trees/${treeId}/hints/explain`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hintIds: stale.slice(0, 24), locale }),
+        });
+        const body = (await res.json().catch(() => null)) as
+          | { ok?: boolean; explanations?: Record<string, string> }
+          | null;
+        if (cancelled || !body || body.ok !== true) return;
+        const fixed = body.explanations ?? {};
+        if (Object.keys(fixed).length === 0) return;
+        if (shownPersonRef.current !== personId) return;
+        setHints((prev) =>
+          prev.map((h) =>
+            fixed[h.id] ? { ...h, explanation: fixed[h.id], explanationLocale: locale } : h
+          )
+        );
+      } catch {
+        // Silent: a note that fails to arrive is not something the
+        // reader asked for, and the row renders fine without it.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [treeId, personId, loadedFor, hints, locale]);
+
   // Invisible until this person's own hints are in — never flashes an
   // empty section — and invisible again once they load empty, exactly
   // like MedicalSection's read-mode behaviour: most people have nothing
@@ -102,10 +159,10 @@ export function FindsSection({
                     {hintConfidenceLabel(bucket, t)}
                   </span>
                 </p>
-                {h.explanation ? (
+                {explanationUsableIn(h.explanation, h.explanationLocale, locale) ? (
                   <p
                     className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-neutral-500"
-                    title={h.explanation}
+                    title={h.explanation ?? undefined}
                   >
                     {h.explanation}
                   </p>

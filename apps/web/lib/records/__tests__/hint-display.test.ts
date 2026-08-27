@@ -173,6 +173,7 @@ describe("toDecidedItem", () => {
       decidedAt: "2026-08-10T05:30:00Z",
       decidedBy: "user-a",
       explanation: null,
+      explanationLocale: null,
       ...over,
     };
   }

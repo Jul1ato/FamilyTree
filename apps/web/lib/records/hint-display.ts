@@ -175,6 +175,10 @@ export interface DecidedHintItem {
    *  whatever was stored (often null: most hints are decided without
    *  ever being explained). */
   explanation: string | null;
+  /** Which language the above is in. A decided hint is past the point
+   *  where it could be regenerated, so a reader in the other language
+   *  is shown no note rather than one they cannot read. */
+  explanationLocale: string | null;
 }
 
 export function toDecidedItem(
@@ -188,6 +192,7 @@ export function toDecidedItem(
     decidedAt: string;
     decidedBy: string | null;
     explanation: string | null;
+    explanationLocale: string | null;
   },
   personName: string,
   decidedByName: string | null,
@@ -205,5 +210,6 @@ export function toDecidedItem(
     decidedByName,
     decidedByMe: !!viewerId && row.decidedBy === viewerId,
     explanation: row.explanation,
+    explanationLocale: row.explanationLocale,
   };
 }
