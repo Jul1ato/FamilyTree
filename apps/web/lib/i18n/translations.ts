@@ -1250,6 +1250,28 @@ const en = {
   changesStatTotal: "Changes",
   changesStatContributors: "Contributors",
   changesStatLastActivity: "Last activity",
+
+  // ── Member profiles (0075) ──
+  navPeople: "People",
+  profileYou: "You",
+  profileYouTag: "(you)",
+  profileMemberSince: "Member since {date}",
+  profileSetNameHint: "Other members see you as “A member” until you set a name.",
+  profileSetNameLink: "Set your name",
+  profileActivityTitle: "Activity",
+  profileActivityCount: "{count} changes in this period",
+  profileActivityCountOne: "1 change in this period",
+  profileActivityAria: "{count} changes across {days} active days",
+  profileActivityDay: "{count} changes on {date}",
+  profileActivityDayOne: "1 change on {date}",
+  profileActivityLess: "Less",
+  profileActivityMore: "More",
+  profileRecentTitle: "Recent activity",
+  profileSeeAllActivity: "See all in history",
+  profileNoActivity: "Nothing recorded here yet.",
+  profileRosterTitle: "People in this tree",
+  profileRosterIntro:
+    "Everyone with access to this family tree. Select someone to see what they have worked on.",
   changesBurstShow: "Show {count} earlier edits",
   changesBurstHide: "Hide earlier edits",
 
@@ -2925,6 +2947,29 @@ const nl: TranslationDict = {
   changesStatTotal: "Wijzigingen",
   changesStatContributors: "Bijdragers",
   changesStatLastActivity: "Laatste activiteit",
+
+  // ── Member profiles (0075) ──
+  navPeople: "Leden",
+  profileYou: "Jij",
+  profileYouTag: "(jij)",
+  profileMemberSince: "Lid sinds {date}",
+  profileSetNameHint:
+    "Andere leden zien je als “Een lid” totdat je een naam instelt.",
+  profileSetNameLink: "Stel je naam in",
+  profileActivityTitle: "Activiteit",
+  profileActivityCount: "{count} wijzigingen in deze periode",
+  profileActivityCountOne: "1 wijziging in deze periode",
+  profileActivityAria: "{count} wijzigingen op {days} actieve dagen",
+  profileActivityDay: "{count} wijzigingen op {date}",
+  profileActivityDayOne: "1 wijziging op {date}",
+  profileActivityLess: "Minder",
+  profileActivityMore: "Meer",
+  profileRecentTitle: "Recente activiteit",
+  profileSeeAllActivity: "Bekijk alles in geschiedenis",
+  profileNoActivity: "Hier is nog niets vastgelegd.",
+  profileRosterTitle: "Mensen in deze stamboom",
+  profileRosterIntro:
+    "Iedereen met toegang tot deze stamboom. Kies iemand om te zien waaraan diegene heeft gewerkt.",
   changesBurstShow: "Toon {count} eerdere bewerkingen",
   changesBurstHide: "Verberg eerdere bewerkingen",
 

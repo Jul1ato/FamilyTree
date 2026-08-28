@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { unstable_cache } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { isTreeMember } from "@/lib/auth/member-gate";
@@ -7,6 +8,8 @@ import { canManageMembers } from "@/lib/auth/member-perms";
 import { appOrigin } from "@/lib/app-origin";
 import { MembersManager, type InviteRow } from "./MembersManager";
 import { listMembers, listBranchShares, type Member } from "./actions";
+import { listMemberProfiles } from "@/lib/members/profiles";
+import { MemberRoster } from "@/components/members/MemberRoster";
 import { getT, getLocale } from "@/lib/i18n/server";
 
 // Self-gating: membership check before the service-role read (the page
@@ -163,6 +166,11 @@ export default async function MembersPage({
       ])
     : [[], { members: [], error: null }];
 
+  // Read through the member-gated RPC rather than reusing `members`
+  // above: that one is owner/admin-only and carries email addresses,
+  // neither of which belongs in a roster every member can see.
+  const roster = await listMemberProfiles(db as unknown as SupabaseClient, treeId);
+
   // Invites are per creator — admins must not see links minted by the
   // owner (or other admins). Members list stays tree-wide.
   const myInvites = canManage && user
@@ -207,6 +215,17 @@ export default async function MembersPage({
           {t("backToTree")}
         </Link>
       </div>
+
+      {/* The roster is for everyone. A viewer used to get nothing here
+          but "you're not a manager", which made the one page about
+          people the one page that never showed you any — while the
+          History feed named them on every row. No emails: those stay
+          behind the manager-gated list below. */}
+      {roster && roster.length > 0 ? (
+        <div className="mb-6">
+          <MemberRoster treeId={treeId} members={roster} viewerId={user?.id ?? null} />
+        </div>
+      ) : null}
 
       {!canManage ? (
         <div className="rounded border border-neutral-200 bg-white p-4 text-sm text-neutral-600">
