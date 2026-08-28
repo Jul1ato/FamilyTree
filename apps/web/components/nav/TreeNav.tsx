@@ -18,12 +18,14 @@ interface Props {
   trashCount: number;
 }
 
+// py-2/py-2.5 below sm: touch targets. The desktop density is deliberate,
+// so the compact padding comes back at sm.
 const PILL =
-  "rounded-md px-2.5 py-1.5 text-sm font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1";
+  "rounded-md px-2.5 py-2 text-sm font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1 sm:py-1.5";
 const PILL_ACTIVE = "bg-neutral-100 text-neutral-900";
 
 const MENU_ROW =
-  "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:bg-neutral-50 focus:outline-none";
+  "flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:bg-neutral-50 focus:outline-none sm:py-1.5";
 const MENU_ROW_ACTIVE = "bg-neutral-50 font-medium text-neutral-900";
 
 export function TreeNav({
@@ -83,11 +85,13 @@ export function TreeNav({
         base={base}
         canAdmin={canAdmin}
         canViewRecords={canViewRecords}
+        canManageMembers={canManageMembers}
         trashCount={trashCount}
         active={manageActive}
         isActive={isActive}
         recordsHref={recordsHref}
         healthHref={healthHref}
+        membersHref={membersHref}
         privacyHref={privacyHref}
         exportHref={exportHref}
         emailsHref={emailsHref}
@@ -105,7 +109,7 @@ export function TreeNav({
           href={membersHref}
           prefetch={true}
           aria-current={isActive(membersHref) ? "page" : undefined}
-          className={`ml-1 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1 ${isActive(membersHref) ? "bg-neutral-800" : ""}`}
+          className={`ml-1 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1 sm:py-1.5 ${isActive(membersHref) ? "bg-neutral-800" : ""}`}
         >
           {t("navMembersInvite")}
         </Link>
@@ -134,11 +138,13 @@ export function TreeNav({
 function ManageMenu({
   canAdmin,
   canViewRecords,
+  canManageMembers,
   trashCount,
   active,
   isActive,
   recordsHref,
   healthHref,
+  membersHref,
   privacyHref,
   exportHref,
   emailsHref,
@@ -148,11 +154,13 @@ function ManageMenu({
   base: string;
   canAdmin: boolean;
   canViewRecords: boolean;
+  canManageMembers: boolean;
   trashCount: number;
   active: boolean;
   isActive: (path: string) => boolean;
   recordsHref: string;
   healthHref: string;
+  membersHref: string;
   privacyHref: string;
   exportHref: string;
   emailsHref: string;
@@ -210,11 +218,15 @@ function ManageMenu({
           aria-label={t("navManage")}
           className="absolute right-0 top-full z-30 mt-1.5 w-56 rounded-md border border-neutral-200 bg-white py-1 shadow-[0_10px_30px_-8px_rgba(15,23,42,0.18),0_2px_6px_-2px_rgba(15,23,42,0.08)] ring-1 ring-black/5"
         >
-          {/* Mobile-only duplicates of the top-level Records/Health
-              links, which are hidden below sm. */}
+          {/* Mobile-only duplicates of the top-level links that are
+              hidden below sm. Managers keep their always-visible dark
+              Members button, so only non-managers need the People row —
+              without it a viewer on a phone has no route to the roster
+              at all. */}
           <div className="sm:hidden">
             {canViewRecords ? row(recordsHref, t("navRecords")) : null}
             {row(healthHref, t("navHealth"))}
+            {!canManageMembers ? row(membersHref, t("navPeople")) : null}
             <div className="border-t border-neutral-100 my-1" />
           </div>
 

@@ -25,7 +25,10 @@ export function useHeaderMenu() {
         ) ?? []
       );
 
-    const onDown = (e: MouseEvent) => {
+    // pointerdown, not mousedown: on iOS a touch that starts a scroll
+    // never synthesizes mouse events, so a mousedown listener leaves the
+    // menu hanging open over content moving behind it.
+    const onDown = (e: PointerEvent) => {
       const node = containerRef.current;
       if (node && !node.contains(e.target as Node)) setOpen(false);
     };
@@ -60,10 +63,10 @@ export function useHeaderMenu() {
       }
     };
 
-    window.addEventListener("mousedown", onDown);
+    window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);

@@ -163,18 +163,39 @@ export default async function TreeLayout({
       {/* print:hidden — the print page lives under this layout so it
           inherits the membership gate, and app chrome on a sheet of paper
           is just ink. */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-3 print:hidden">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+      {/* Below sm the header must stay ONE row — a wrapped header plus the
+          toolbar would eat half a phone viewport before the tree renders.
+          Back collapses to a chevron, the badge hides (it's still in the
+          account menu context), and the h1 truncates. The max(...) padding
+          folds in the notch/home-indicator safe areas (viewportFit: cover)
+          without losing the normal 1rem/0.75rem when the insets are 0. */}
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-200 bg-white pb-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:flex-wrap print:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-wrap sm:gap-3">
           <Link
             href="/trees"
             prefetch={true}
+            aria-label={t("navBackToTrees")}
             className="shrink-0 text-sm text-neutral-500 hover:text-neutral-900"
           >
-            {t("navBackToTrees")}
+            <span className="hidden sm:inline">{t("navBackToTrees")}</span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              className="h-5 w-5 sm:hidden"
+            >
+              <path
+                d="M12.5 4.5 7 10l5.5 5.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </Link>
-          <h1 className="truncate text-base font-semibold">{tree.name}</h1>
+          <h1 className="min-w-0 truncate text-base font-semibold">{tree.name}</h1>
           <span
-            className="inline-flex items-center rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-xs font-medium text-neutral-800"
+            className="hidden items-center rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-xs font-medium text-neutral-800 sm:inline-flex"
             title={t("yourRole")}
           >
             {t("yourRoleBadge", { role: roleLabel })}

@@ -1,5 +1,49 @@
 @import "tailwindcss";
 
+/* ─── Mobile foundation ───────────────────────────────────────────────
+ * Safe-area utilities. Only non-zero once the root layout declares
+ * viewportFit: "cover"; on desktop and un-notched phones they resolve
+ * to 0 and cost nothing. Defined as @utility so Tailwind variants
+ * compose (md:pb-safe etc.).
+ */
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@utility pl-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+@utility pr-safe {
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Kill the 300ms double-tap-to-zoom hesitation on every control. Panning
+ * surfaces are untouched — the tree viewport is `touch-none` and owns its
+ * own gestures. */
+button,
+a,
+[role="button"],
+input[type="range"] {
+  touch-action: manipulation;
+}
+
+/* iOS Safari auto-zooms the page when a focused input renders below 16px.
+ * The app's shared input styles are text-sm (14px), so without this every
+ * tap into a form field zooms the layout sideways. An element selector
+ * loses to utility classes like .text-sm, hence the !important. All app
+ * inputs are ≤16px, so flattening them to 16px on phones changes nothing
+ * else. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* ─── Loading animations ──────────────────────────────────────────────
  * Custom keyframes for the Spinner + Skeleton components. Kept small
  * and quiet — slow soft-pulse on dots, gentle shimmer sweep on skeleton

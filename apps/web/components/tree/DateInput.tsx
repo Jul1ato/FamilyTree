@@ -11,8 +11,10 @@ type Props = {
 
 type Parts = { day: string; month: string; year: string };
 
+// text-base below md, like PersonDrawer's inputCls: sub-16px inputs make
+// iOS Safari zoom the page on focus.
 const fieldCls =
-  "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200";
+  "rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-base md:text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200";
 
 function partsFromIso(iso: string): Parts {
   const p = parseDateParts(iso);
