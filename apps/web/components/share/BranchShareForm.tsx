@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useT } from "@/lib/i18n/context";
 import { yearOf } from "@/lib/date";
@@ -87,6 +87,7 @@ export function BranchShareForm({
   initialGensDown = 6,
   onPreviewBranch,
   showManageLink = true,
+  onStateChange,
 }: {
   treeId: string;
   persons: TreePerson[];
@@ -100,6 +101,11 @@ export function BranchShareForm({
   // link to (the members page's own "shared branches" card) — a link
   // to the page you're standing on is not a link.
   showManageLink?: boolean;
+  /** Lets a host dialog know when a click-away would destroy something
+   *  the user cannot get back: a create in flight, or a freshly minted
+   *  link they have not copied yet. The members page mounts this form
+   *  on a plain page and passes nothing. */
+  onStateChange?: (state: "idle" | "busy" | "created") => void;
 }) {
   const t = useT();
   const [rootId, setRootId] = useState<string | null>(initialRootId);
@@ -125,6 +131,12 @@ export function BranchShareForm({
   const [email, setEmail] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailResult, setEmailResult] = useState<"ok" | "failed" | null>(null);
+
+  // Derived rather than announced from each handler: "created" has to
+  // survive a re-render, and createAnother has to take it back.
+  useEffect(() => {
+    onStateChange?.(busy ? "busy" : url ? "created" : "idle");
+  }, [busy, url, onStateChange]);
 
   const gensUpApplies = mode === "production";
   const gensDownApplies = mode === "production" || mode === "branch";

@@ -338,3 +338,45 @@ describe("complete — OpenAI as the only provider", () => {
     );
   });
 });
+
+// Both SDKs default to a 10-minute timeout with two retries, which is
+// fine for a cron and far too patient for a route a reviewer is waiting
+// on — one slow call could eat a whole maxDuration before the fallback
+// provider was ever tried. Call sites that answer a waiting user pass a
+// ceiling; everyone else keeps the defaults.
+describe("complete — per-request timeout and retries", () => {
+  test("they are passed to the Anthropic call as request options", async () => {
+    anthropicCreate.mockResolvedValue(anthropicReply("ok"));
+
+    await complete({ ...BASE_REQ, timeoutMs: 20_000, maxRetries: 1 }, "test-site");
+
+    expect(anthropicCreate.mock.calls[0][1]).toEqual({
+      timeout: 20_000,
+      maxRetries: 1,
+    });
+  });
+
+  test("they survive the fallback and reach the OpenAI call too", async () => {
+    anthropicCreate.mockRejectedValue(new APIConnectionError({ message: "down" }));
+    openaiCreate.mockResolvedValue(openaiReply("from openai"));
+
+    await complete({ ...BASE_REQ, timeoutMs: 20_000, maxRetries: 1 }, "test-site");
+
+    expect(openaiCreate.mock.calls[0][1]).toEqual({
+      timeout: 20_000,
+      maxRetries: 1,
+    });
+  });
+
+  test("omitting them sends no options at all, so the SDK defaults stand", async () => {
+    anthropicCreate.mockResolvedValue(anthropicReply("ok"));
+    await complete(BASE_REQ, "test-site");
+    expect(anthropicCreate.mock.calls[0][1]).toEqual({});
+  });
+
+  test("one of the two can be set on its own", async () => {
+    anthropicCreate.mockResolvedValue(anthropicReply("ok"));
+    await complete({ ...BASE_REQ, timeoutMs: 5_000 }, "test-site");
+    expect(anthropicCreate.mock.calls[0][1]).toEqual({ timeout: 5_000 });
+  });
+});

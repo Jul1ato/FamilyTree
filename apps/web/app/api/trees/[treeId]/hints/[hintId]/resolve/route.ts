@@ -9,6 +9,12 @@ import { buildIndexes } from "@/lib/tree/indexes";
 import type { TreePerson } from "@/lib/tree/types";
 import { extractionToPlan, pinnedRefFor } from "@/lib/records/to-plan";
 import { openarchProvider } from "@/lib/records/providers/openarch";
+import {
+  hydrateWithRetry,
+  recallHydrated,
+  rememberHydrated,
+  type HydratedRecord,
+} from "@/lib/records/hydrate-cache";
 import logger from "@/lib/logger";
 
 // Turning one accepted-for-review hint into the same ReviewPlan the
@@ -77,7 +83,7 @@ export async function POST(
       .maybeSingle(),
     db
       .from("record_hints")
-      .select("id, person_id, provider, external_id, url")
+      .select("id, person_id, provider, external_id, url, status")
       .eq("id", hintId)
       .eq("tree_id", treeId)
       .maybeSingle(),
@@ -97,6 +103,18 @@ export async function POST(
   if (!hint || hint.provider !== "openarch") {
     return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
   }
+  // Only hints still waiting on a human can be opened. The client used
+  // to enforce this by only ever offering Review for a row in the inbox
+  // list (which holds nothing but status='new'); now that the workspace
+  // resolves a hint id straight from a drawer badge or a ?hintId= link
+  // without consulting that list first, the rule has to live here. It
+  // matters because decideHint applies its status change unconditionally:
+  // re-reviewing an already-accepted find would cite the same record
+  // twice, and re-reviewing a dismissed one would resurrect it outside
+  // the deliberate Restore path.
+  if (hint.status !== "new") {
+    return NextResponse.json({ ok: false, error: "hint_decided" }, { status: 409 });
+  }
 
   // The full-tree payload and the external show.json call share no
   // inputs either — the hint row above already has everything hydrate()
@@ -107,21 +125,37 @@ export async function POST(
   // has since been hidden or un-recorded-as-deceased — a rare race, and
   // the only thing that leaves this function on that path is the
   // archive's own external_id, nothing about the tree.
+  //
+  // The hydrate leg itself is cached and retried (hydrate-cache.ts): an
+  // archive record never changes, so the second open of the same find
+  // skips openarch entirely, and a first open that comes back empty gets
+  // one more try before the reviewer is told it failed. Both matter
+  // because openarch answers `null` for a rate-limit and a timeout alike.
+  const hydrateOnce = (): Promise<HydratedRecord | null> =>
+    openarchProvider.hydrate!({
+      provider: "openarch",
+      externalId: hint.external_id,
+      title: "",
+      eventType: "",
+      dateRaw: "",
+      place: "",
+      url: hint.url,
+      snippet: "",
+      record: null,
+    });
+
   let payload;
-  let hydrated;
+  let hydrated: HydratedRecord | null;
+  let fromCache = false;
   try {
     [payload, hydrated] = await Promise.all([
       fetchRawPayload(db as unknown as SupabaseClient, treeId, false),
-      openarchProvider.hydrate!({
-        provider: "openarch",
-        externalId: hint.external_id,
-        title: "",
-        eventType: "",
-        dateRaw: "",
-        place: "",
-        url: hint.url,
-        snippet: "",
-        record: null,
+      recallHydrated(hint.external_id).then((cached) => {
+        if (cached) {
+          fromCache = true;
+          return cached;
+        }
+        return hydrateWithRetry(hydrateOnce);
       }),
     ]);
   } catch (err) {
@@ -142,6 +176,13 @@ export async function POST(
 
   if (!hydrated) {
     return NextResponse.json({ ok: false, error: "provider_unavailable" }, { status: 502 });
+  }
+  // Only ever cache a success: an empty answer is exactly the transient
+  // failure this cache exists to stop repeating, and storing it would
+  // pin that failure in place for a month. Fire-and-forget — the
+  // reviewer waits for their plan, not for our bookkeeping.
+  if (!fromCache) {
+    void rememberHydrated(hint.external_id, hydrated);
   }
 
   const plan = extractionToPlan({

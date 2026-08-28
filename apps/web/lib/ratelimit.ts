@@ -234,10 +234,17 @@ export const aiEnrichDailyRateLimit = makeLimiter("api-ai-enrich-day", 20, 86_40
 export const hintResolveRateLimit = makeLimiter("api-hint-resolve", 10, 60);
 
 // Explaining Vondsten finds ("why this may fit"). One request is up to
-// four small model calls (one per person-group — see the explain
+// eight small model calls (one per person-group — see the explain
 // route), each on the cheaper light model, so the numbers sit well
 // below the extract/enrich budgets above.
-export const hintExplainRateLimit = makeLimiter("api-hint-explain", 8, 60);
+//
+// The per-minute number is burst headroom, not a spend cap: opening a
+// large inbox costs a couple of requests, and a reviewer who opens two
+// views in a minute used to trip this — which abandoned the rest of
+// their explanations and regenerated them on the next visit, spending
+// MORE than letting the burst through. The daily limiter below is the
+// one that actually bounds the money, and it is unchanged.
+export const hintExplainRateLimit = makeLimiter("api-hint-explain", 15, 60);
 export const hintExplainDailyRateLimit = makeLimiter("api-hint-explain-day", 120, 86_400);
 
 // Undo from the change feed. Half the person-update budget: every revert

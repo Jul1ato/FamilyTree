@@ -12,6 +12,18 @@
 
 import type { HintSummary } from "./hints";
 
+// How much "why this may fit" work one request may carry. The explain
+// route enforces these; FindsPanel batches to exactly the same shape.
+// They MUST move together: the route silently slices off the overflow
+// and still answers ok, so a client that batched to a bigger number
+// would mark those hints as asked-for and never show a word for them.
+//
+// Sized so an ordinary inbox is one round trip rather than five. The
+// groups within a request run concurrently server-side, so the ceiling
+// is about model spend per request, not about latency.
+export const HINT_EXPLAIN_MAX_GROUPS = 8;
+export const HINT_EXPLAIN_MAX_IDS = 48;
+
 export type HintConfidence = "strong" | "good" | "possible" | "weak";
 
 export function confidenceBucket(score: number): HintConfidence {

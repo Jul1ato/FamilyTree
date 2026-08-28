@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/context";
 import type { TreePerson } from "@/lib/tree/types";
 import type { TreeIndexes } from "@/lib/tree/indexes";
@@ -42,6 +42,28 @@ export function ShareDialog({
   const t = useT();
   const titleId = useId();
   const [open, setOpen] = useState(false);
+  // A click-away must not be able to destroy a link that was just
+  // minted and not yet copied. The create button sits at the bottom of
+  // a tall form, and on success that form collapses to a short success
+  // card — so the panel shrinks out from under the cursor and the very
+  // next click lands on the backdrop. Losing the URL that way means
+  // going to the members page to find it, which is exactly what
+  // happened.
+  const formState = useRef<"idle" | "busy" | "created">("idle");
+  // Where the press STARTED. A drag that begins inside the panel (
+  // selecting the URL to copy it by hand) and ends outside is not a
+  // click-away, and must not close anything.
+  const pressedBackdrop = useRef(false);
+
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  const onFormStateChange = useCallback((s: "idle" | "busy" | "created") => {
+    const wasCreated = formState.current === "created";
+    formState.current = s;
+    // The form was tall and is now a short success card: without this
+    // the body can stay scrolled past the link that just appeared.
+    if (s === "created" && !wasCreated) bodyRef.current?.scrollTo({ top: 0 });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -51,6 +73,11 @@ export function ShareDialog({
     document.addEventListener("keydown", h);
     return () => document.removeEventListener("keydown", h);
   }, [open]);
+
+  function close() {
+    formState.current = "idle";
+    setOpen(false);
+  }
 
   return (
     <>
@@ -80,7 +107,17 @@ export function ShareDialog({
       {open ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
-          onClick={() => setOpen(false)}
+          onPointerDown={(e) => {
+            pressedBackdrop.current = e.target === e.currentTarget;
+          }}
+          onClick={(e) => {
+            if (e.target !== e.currentTarget || !pressedBackdrop.current) return;
+            // While creating, and once a link exists, the backdrop is
+            // inert: the header's Close and Escape are still there for
+            // anyone who means it.
+            if (formState.current !== "idle") return;
+            close();
+          }}
           role="presentation"
         >
           <div
@@ -96,14 +133,14 @@ export function ShareDialog({
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={close}
                 className="text-xs text-neutral-500 hover:text-neutral-900"
               >
                 {t("shareBranchClose")}
               </button>
             </div>
 
-            <div className="overflow-y-auto p-4">
+            <div ref={bodyRef} className="overflow-y-auto p-4">
               <ShareAccessCard
                 treeId={treeId}
                 actorRole={memberRole}
@@ -116,8 +153,9 @@ export function ShareDialog({
                     initialMode={currentMode}
                     initialGensUp={currentGensUp}
                     initialGensDown={currentGensDown}
+                    onStateChange={onFormStateChange}
                     onPreviewBranch={(rootId, depth, mode) => {
-                      setOpen(false);
+                      close();
                       onPreviewBranch(rootId, depth, mode);
                     }}
                   />

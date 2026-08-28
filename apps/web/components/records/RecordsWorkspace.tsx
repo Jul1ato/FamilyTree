@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/context";
@@ -9,7 +9,7 @@ import type { ReviewPlan } from "@/lib/records/plan";
 import type { ApplySummary } from "@/lib/records/apply";
 import type { HintListItem } from "@/lib/records/hint-display";
 import { decideHint } from "@/app/t/[treeId]/records/actions";
-import { RecordScanUploader } from "./RecordScanUploader";
+import { RecordScanUploader, errorText } from "./RecordScanUploader";
 import { FindsPanel } from "./FindsPanel";
 import { ReviewDialog } from "./ReviewDialog";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -45,11 +45,18 @@ const EnrichPanel = dynamic(
 
 // The records page, minus the server's half.
 //
-// One queue, two doors into it. A scan produces one plan; a search
-// produces up to five. They are reviewed one at a time, in a dialog over
-// the rest of the page, because a family reviewing a marriage
-// certificate and a family reviewing an index hit are answering the
-// same question and should not have to learn two screens to do it.
+// One queue, three doors into it. A scan produces one plan; a search
+// produces up to five; a Vondsten find resolves into one. They are
+// reviewed one at a time, in a dialog over the rest of the page,
+// because a family reviewing a marriage certificate and a family
+// reviewing an index hit are answering the same question and should not
+// have to learn two screens to do it.
+//
+// The dialog opens on the CLICK, not on the answer. Resolving a find
+// reads the whole tree and calls the archive live, so the answer is
+// seconds away; the wait belongs inside the dialog the reviewer just
+// asked for, next to a Retry, rather than behind a dimmed button on a
+// page that looks like it ignored them.
 //
 // Closing the dialog does NOT drop the queue — a plan stays queued
 // ("In review" on its FindsPanel row) until it is applied or explicitly
@@ -82,10 +89,30 @@ interface Props {
    *  back-to-person link, which would otherwise navigate away from a
    *  dialog that is already sitting on top of the tree. */
   embedded?: boolean;
+  /** Opened to review ONE find (a Review button in somebody's drawer)
+   *  rather than to work on records generally. Hides the scan and
+   *  archive-search cards: they are a different errand, and answering a
+   *  "review this find" click with two unrelated forms — while the
+   *  finds list is still loading and blank — is what made this look
+   *  like the wrong screen. */
+  reviewOnly?: boolean;
   /** Fires with every apply summary, so the overlay knows whether to
    *  refresh the canvas underneath it when it closes. */
   onApplied?: (summary: ApplySummary) => void;
 }
+
+/** Resolve failures that will answer the same way however often they
+ *  are retried — a find already decided by someone else, a person gone
+ *  or hidden since the scan, a malformed id. Everything else (the
+ *  archive being slow or briefly rate-limiting us, a network blip) is
+ *  worth another press. */
+const PERMANENT_RESOLVE_ERRORS = new Set([
+  "hint_decided",
+  "not_found",
+  "living_person",
+  "bad_request",
+  "forbidden",
+]);
 
 interface QueuedPlan {
   plan: ReviewPlan;
@@ -108,12 +135,24 @@ export function RecordsWorkspace({
   initialHintId,
   initialHints,
   embedded = false,
+  reviewOnly = false,
   onApplied,
 }: Props) {
   const t = useT();
   const [queue, setQueue] = useState<QueuedPlan[]>([]);
   const [active, setActive] = useState(0);
   const [reviewOpen, setReviewOpen] = useState(false);
+  // Resolving a find into a plan: owned here rather than in FindsPanel
+  // so the dialog can open on the click and show the wait, instead of
+  // the click looking like it did nothing for several seconds.
+  const [resolving, setResolving] = useState<string | null>(null);
+  const [resolveError, setResolveError] = useState<
+    { code?: string; message: string; hintId: string } | null
+  >(null);
+  // Nulled whenever the reviewer closes the dialog, so a resolve that
+  // lands afterwards still queues the plan (the resume bar shows it)
+  // but never yanks the dialog back open over whatever they moved on to.
+  const wantsDialog = useRef<string | null>(null);
   // Which hints an accept has actually landed for — set only once
   // decideHint resolves ok, never optimistically. FindsPanel reads this
   // to drop a row from the inbox; nothing applied, or a decideHint
@@ -132,6 +171,21 @@ export function RecordsWorkspace({
 
   const current = queue[active] ?? null;
 
+  // Arriving on a specific find (a drawer's Review button, a ?hintId=
+  // link): resolve it straight away. This used to wait for FindsPanel's
+  // own list fetch to land and for the hint to be found in it — two
+  // requests in series before anything appeared. The list-presence
+  // check it also did is now the resolve route's own status guard,
+  // which answers 409 for a find someone else already handled.
+  const autoResolved = useRef<string | null>(null);
+  useEffect(() => {
+    if (!aiConfigured || !initialHintId) return;
+    if (autoResolved.current === initialHintId) return;
+    autoResolved.current = initialHintId;
+    void beginReview(initialHintId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialHintId, aiConfigured]);
+
   if (!aiConfigured) {
     return (
       <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
@@ -140,23 +194,43 @@ export function RecordsWorkspace({
     );
   }
 
-  // Both of these compute from the rendered value and set state once.
-  // Deriving inside a setQueue updater would look tidier and would run
-  // twice under StrictMode, which for a counter like `nextKey` means two
-  // different keys for the same plan.
-  function enqueue(plans: ReviewPlan[], scanUrl: string | null, hintId?: string) {
+  // `added` is built OUTSIDE the updater on purpose: deriving it inside
+  // would run twice under StrictMode, and for a counter like `nextKey`
+  // that means two different keys for the same plan. The updater itself
+  // has to read `prev` rather than the rendered `queue`, because this
+  // is now called from an async continuation seconds after the render
+  // that captured it — spreading the stale value would drop anything
+  // queued in between (a scan finished while a find was resolving).
+  function enqueue(
+    plans: ReviewPlan[],
+    scanUrl: string | null,
+    hintId?: string,
+    open = true
+  ) {
     if (plans.length === 0) return;
     const added = plans.map((plan) => ({ plan, scanUrl, key: nextKey++, hintId }));
-    setQueue([...queue, ...added]);
-    setActive(queue.length);
-    setReviewOpen(true);
+    setQueue((prev) => {
+      setActive(prev.length);
+      return [...prev, ...added];
+    });
+    setResolveError(null);
+    if (open) setReviewOpen(true);
+  }
+
+  function closeReview() {
+    setReviewOpen(false);
+    // Both are about a dialog that is no longer on screen: a stale error
+    // must not greet whoever reopens the queue later, and an in-flight
+    // resolve must not reopen on its own.
+    setResolveError(null);
+    wantsDialog.current = null;
   }
 
   function dropActive() {
     const next = queue.filter((_, i) => i !== active);
     setQueue(next);
     setActive(Math.min(active, Math.max(0, next.length - 1)));
-    if (next.length === 0) setReviewOpen(false);
+    if (next.length === 0) closeReview();
   }
 
   // FindsPanel's "Go to review" button on an already-queued hint, and
@@ -165,7 +239,59 @@ export function RecordsWorkspace({
     const idx = queue.findIndex((entry) => entry.hintId === hintId);
     if (idx === -1) return;
     setActive(idx);
+    setResolveError(null);
     setReviewOpen(true);
+  }
+
+  /**
+   * The click path for "Review this find": open the dialog first, do
+   * the work second. The resolve route reads the whole tree and calls
+   * the archive live, so this takes seconds on a good day — seconds
+   * that used to pass with nothing on screen but one dimmed button.
+   */
+  async function beginReview(hintId: string) {
+    // Already queued, or already being fetched: show what exists rather
+    // than resolving twice. Two entries for one hint would double-apply
+    // the record — jumpToReview only ever finds the first of them.
+    if (inReviewHintIds.has(hintId)) {
+      jumpToReview(hintId);
+      return;
+    }
+    if (resolving === hintId) {
+      wantsDialog.current = hintId;
+      setReviewOpen(true);
+      return;
+    }
+
+    wantsDialog.current = hintId;
+    setResolving(hintId);
+    setResolveError(null);
+    setReviewOpen(true);
+
+    try {
+      const res = await fetch(`/api/trees/${treeId}/hints/${hintId}/resolve`, {
+        method: "POST",
+      });
+      const body = (await res.json().catch(() => null)) as
+        | { ok?: boolean; error?: string; plan?: ReviewPlan }
+        | null;
+      if (!body || body.ok !== true || !body.plan) {
+        const message = errorText(t, body?.error, res.status);
+        if (wantsDialog.current === hintId) {
+          setResolveError({ code: body?.error, message, hintId });
+        }
+        return;
+      }
+      // Queue it either way; only steal focus back if the reviewer is
+      // still waiting on this one.
+      enqueue([body.plan], null, hintId, wantsDialog.current === hintId);
+    } catch {
+      if (wantsDialog.current === hintId) {
+        setResolveError({ message: t("findsResolveFailed"), hintId });
+      }
+    } finally {
+      setResolving((prev) => (prev === hintId ? null : prev));
+    }
   }
 
   return (
@@ -187,13 +313,15 @@ export function RecordsWorkspace({
         </div>
       ) : null}
 
-      <RecordScanUploader
-        treeId={treeId}
-        hintPersonId={focus?.id ?? null}
-        onExtracted={(plan, scanUrl) => enqueue([plan], scanUrl)}
-      />
+      {!reviewOnly ? (
+        <RecordScanUploader
+          treeId={treeId}
+          hintPersonId={focus?.id ?? null}
+          onExtracted={(plan, scanUrl) => enqueue([plan], scanUrl)}
+        />
+      ) : null}
 
-      {focus && focus.deceased && availableProviders.length > 0 ? (
+      {!reviewOnly && focus && focus.deceased && availableProviders.length > 0 ? (
         <EnrichPanel
           treeId={treeId}
           personId={focus.id}
@@ -203,7 +331,7 @@ export function RecordsWorkspace({
         />
       ) : null}
 
-      {focus && !focus.deceased ? (
+      {!reviewOnly && focus && !focus.deceased ? (
         <p className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-[13px] text-neutral-600">
           {t("recLivingPerson")}
         </p>
@@ -212,16 +340,59 @@ export function RecordsWorkspace({
       <FindsPanel
         treeId={treeId}
         focus={focus}
-        initialHintId={initialHintId}
+        showEmptyState={reviewOnly}
         initialHints={initialHints}
         inReviewHintIds={inReviewHintIds}
         acceptedHintIds={acceptedHintIds}
-        onReview={(plan, hintId) => enqueue([plan], null, hintId)}
+        onReviewRequest={(hintId) => void beginReview(hintId)}
         onJumpToReview={jumpToReview}
       />
 
-      {current && reviewOpen ? (
-        <ReviewDialog title={t("recReviewDialogTitle")} onClose={() => setReviewOpen(false)}>
+      {reviewOpen && (resolving || resolveError || current) ? (
+        <ReviewDialog title={t("recReviewDialogTitle")} onClose={closeReview}>
+          {/* Precedence is deliberate: a resolve now in flight outranks
+              the error from the last attempt, which outranks the plan
+              underneath — otherwise Retry would show the stale failure
+              it was pressed to clear. */}
+          {resolving ? (
+            <div className="space-y-4" role="status" aria-live="polite">
+              <p className="text-[13px] text-neutral-600">{t("recResolveLoading")}</p>
+              <Skeleton className="h-40" />
+              <Skeleton className="h-64" />
+            </div>
+          ) : resolveError ? (
+            <div className="space-y-3">
+              <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
+                {resolveError.message}
+              </p>
+              <div className="flex items-center gap-2">
+                {/* Retry is offered only where trying again could
+                    plausibly work. A find someone else already handled,
+                    or a person no longer in the tree, will answer the
+                    same way forever — a button that promises otherwise
+                    just wastes the reviewer's time. */}
+                {PERMANENT_RESOLVE_ERRORS.has(resolveError.code ?? "") ? null : (
+                  <button
+                    type="button"
+                    onClick={() => void beginReview(resolveError.hintId)}
+                    className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                  >
+                    {t("recResolveRetry")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closeReview}
+                  className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs text-neutral-700 hover:bg-neutral-50"
+                >
+                  {t("shareBranchClose")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {!resolving && !resolveError && current ? (
+            <>
           {queue.length > 1 ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs uppercase tracking-wide text-neutral-500">
@@ -287,6 +458,8 @@ export function RecordsWorkspace({
           >
             {t("recDismissPlan")}
           </button>
+            </>
+          ) : null}
         </ReviewDialog>
       ) : null}
 
