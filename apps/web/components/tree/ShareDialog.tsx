@@ -8,6 +8,7 @@ import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import type { Member } from "@/app/t/[treeId]/members/actions";
 import { BranchShareForm } from "@/components/share/BranchShareForm";
 import { ShareAccessCard } from "@/components/share/ShareAccessCard";
+import { Dialog } from "@/components/ui/Dialog";
 import {
   TOOLBAR_ACTION_ICON,
   TOOLBAR_GHOST_ACTION,
@@ -50,10 +51,9 @@ export function ShareDialog({
   // going to the members page to find it, which is exactly what
   // happened.
   const formState = useRef<"idle" | "busy" | "created">("idle");
-  // Where the press STARTED. A drag that begins inside the panel (
-  // selecting the URL to copy it by hand) and ends outside is not a
-  // click-away, and must not close anything.
-  const pressedBackdrop = useRef(false);
+  // (The Dialog component's backdrop check is pointerdown-based, so a
+  // drag that starts inside the panel — selecting the URL to copy it by
+  // hand — and ends outside still never closes anything.)
 
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
@@ -104,29 +104,20 @@ export function ShareDialog({
         {t("toolbarShare")}
       </button>
 
-      {open ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
-          onPointerDown={(e) => {
-            pressedBackdrop.current = e.target === e.currentTarget;
-          }}
-          onClick={(e) => {
-            if (e.target !== e.currentTarget || !pressedBackdrop.current) return;
-            // While creating, and once a link exists, the backdrop is
-            // inert: the header's Close and Escape are still there for
-            // anyone who means it.
-            if (formState.current !== "idle") return;
-            close();
-          }}
-          role="presentation"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            className="flex max-h-[90vh] w-full max-w-lg flex-col rounded bg-white text-sm shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <Dialog
+        open={open}
+        onClose={() => {
+          // While creating, and once a link exists, backdrop/Escape
+          // dismissal is inert here: the header's Close (and the
+          // document-level Escape effect above) still close for anyone
+          // who means it.
+          if (formState.current !== "idle") return;
+          close();
+        }}
+        size="lg"
+        labelledBy={titleId}
+        panelClassName="text-sm"
+      >
             <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-4 py-3">
               <div id={titleId} className="text-base font-semibold">
                 {t("shareDialogTitle")}
@@ -162,9 +153,7 @@ export function ShareDialog({
                 }
               />
             </div>
-          </div>
-        </div>
-      ) : null}
+      </Dialog>
     </>
   );
 }

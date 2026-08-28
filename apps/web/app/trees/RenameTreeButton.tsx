@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/context";
 import { renameTree } from "./actions";
+import { Dialog } from "@/components/ui/Dialog";
 
 function CogIcon({ className }: { className?: string }) {
   return (
@@ -91,19 +92,8 @@ export function RenameTreeButton({
         <CogIcon className="h-4 w-4" />
       </button>
 
-      {open ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
-          onClick={close}
-          role="presentation"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            className="w-full max-w-md rounded bg-white p-4 text-sm shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <Dialog open={open} onClose={close} labelledBy={titleId}>
+        <div className="p-4 text-sm">
             <div id={titleId} className="mb-1 text-base font-semibold">
               {t("renameTreeTitle")}
             </div>
@@ -153,9 +143,8 @@ export function RenameTreeButton({
                 {pending ? t("saving") : t("save")}
               </button>
             </div>
-          </div>
         </div>
-      ) : null}
+      </Dialog>
     </>
   );
 }

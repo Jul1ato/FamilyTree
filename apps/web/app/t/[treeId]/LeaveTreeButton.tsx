@@ -4,6 +4,7 @@ import { useEffect, useId, useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { leaveTree } from "@/app/t/[treeId]/members/actions";
 import { useT } from "@/lib/i18n/context";
+import { Dialog } from "@/components/ui/Dialog";
 
 export function LeaveTreeButton({
   treeId,
@@ -74,19 +75,8 @@ export function LeaveTreeButton({
         {t("leaveTree")}
       </button>
 
-      {open ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
-          onClick={close}
-          role="presentation"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            className="w-full max-w-md rounded bg-white p-4 text-sm shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <Dialog open={open} onClose={close} labelledBy={titleId}>
+        <div className="p-4 text-sm">
             <div id={titleId} className="mb-1 text-base font-semibold text-red-800">
               {t("leaveTree")}
             </div>
@@ -116,9 +106,8 @@ export function LeaveTreeButton({
                 {pending ? t("leavingTree") : t("leaveTreeConfirmYes")}
               </button>
             </div>
-          </div>
         </div>
-      ) : null}
+      </Dialog>
     </>
   );
 }
