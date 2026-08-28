@@ -39,8 +39,13 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import { applyPinch } from "@/lib/tree/pinch";
-import { matchesMobileLayout } from "@/components/ui/useMediaQuery";
+import {
+  matchesMobileLayout,
+  useIsCoarsePointer,
+  useIsMobile,
+} from "@/components/ui/useMediaQuery";
 import { PersonPeekBar } from "./PersonPeekBar";
+import { Dialog } from "@/components/ui/Dialog";
 import { appendToTrail, trailFromHistoryState } from "@/lib/tree/visit-trail";
 import {
   cullRect,
@@ -348,6 +353,11 @@ const isFilterMode = (v: string | null | undefined): v is FilterMode =>
 // that: cap-shed cards show as pale skeletons, never as void, until the
 // next commit re-mounts them for real.
 const HARD_MOUNT_CAP = 1200;
+// The phone cap. A 390×844 viewport at DOM-band scales shows ~30–60
+// cards, so 500 still covers the cull margin and inertia runway several
+// times over — at half the worst-case DOM weight and GC pressure of the
+// laptop number above.
+const HARD_MOUNT_CAP_MOBILE = 500;
 
 // Below this, a card paints under ~17 px wide and clicking one is a
 // coin flip, so a click means "take me closer" instead of "select".
@@ -601,6 +611,12 @@ interface FamilyPathProps {
   // Screen-px-to-canvas-px multiplier for stroke widths; see the note
   // on `strokeScale` in the visibleEdges memo.
   strokeScale: number;
+  // Coarse (touch) pointer: also render an invisible fat twin of the
+  // path so the tap-to-pin fallback is actually hittable — the visible
+  // stroke is ~1.5 screen px, which no finger lands on. Not rendered
+  // for mouse users: a 14px invisible stroke would steal pan-starts in
+  // dense areas.
+  coarsePointer: boolean;
   onEnter: (key: string) => void;
   onLeave: () => void;
   onClick: (key: string) => void;
@@ -611,27 +627,43 @@ const FamilyPath = memo(function FamilyPath({
   isHovered,
   isOther,
   strokeScale,
+  coarsePointer,
   onEnter,
   onLeave,
   onClick,
 }: FamilyPathProps) {
+  const handleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onClick(familyKey);
+  };
   return (
-    <path
-      d={d}
-      data-line="true"
-      fill="none"
-      stroke={isHovered ? "#2563eb" : "#94a3b8"}
-      strokeWidth={(isHovered ? 2.5 : 1.5) * strokeScale}
-      strokeOpacity={isOther ? 0.18 : 1}
-      strokeLinecap="butt"
-      style={FAMILY_PATH_STYLE}
-      onPointerEnter={() => onEnter(familyKey)}
-      onPointerLeave={onLeave}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick(familyKey);
-      }}
-    />
+    <>
+      {coarsePointer ? (
+        <path
+          d={d}
+          data-line="true"
+          fill="none"
+          stroke="transparent"
+          strokeWidth={14 * strokeScale}
+          strokeLinecap="butt"
+          style={FAMILY_PATH_STYLE}
+          onClick={handleClick}
+        />
+      ) : null}
+      <path
+        d={d}
+        data-line="true"
+        fill="none"
+        stroke={isHovered ? "#2563eb" : "#94a3b8"}
+        strokeWidth={(isHovered ? 2.5 : 1.5) * strokeScale}
+        strokeOpacity={isOther ? 0.18 : 1}
+        strokeLinecap="butt"
+        style={FAMILY_PATH_STYLE}
+        onPointerEnter={() => onEnter(familyKey)}
+        onPointerLeave={onLeave}
+        onClick={handleClick}
+      />
+    </>
   );
 });
 
@@ -696,6 +728,13 @@ export function FamilyTreeViewerV6({
   // setState-during-render pattern below so external URL changes (Next
   // Link to a different focal, deep-link reload, etc.) still take effect.
   const t = useT();
+  // Render-time device signals. Layout (mount cap) follows the md:
+  // width boundary; input affordances (fat connector hit strokes)
+  // follow pointer coarseness — see useMediaQuery.ts for why they are
+  // two different questions. Breakpoint crossings are rare, so the
+  // re-render they cost is irrelevant.
+  const isMobileLayout = useIsMobile();
+  const coarsePointer = useIsCoarsePointer();
   // ?placement=v4|v5 — A/B the placement engine on the real tree during
   // the V5 burn-in (the debug-v2 page has the same flag). Omitted, or
   // any other value, falls through to the pipeline default. Delete this
@@ -819,6 +858,9 @@ export function FamilyTreeViewerV6({
       setPeekOpen(true);
     }
   }, []);
+  // Phone-only sheet holding the view filter + generation sliders +
+  // show-hidden — the controls the desktop toolbar shows inline.
+  const [mobileViewOpen, setMobileViewOpen] = useState(false);
   // "Ask AI" panel. Shares the right-hand slot with the drawer rather
   // than stacking beside it — two 360px panels leave a 13k-person canvas
   // with nothing to render into on a laptop.
@@ -3341,7 +3383,7 @@ export function FamilyTreeViewerV6({
     }
     const { minX: visMinX, maxX: visMaxX, minY: visMinY, maxY: visMaxY, centerX, centerY } =
       visibleRect();
-    const cap = HARD_MOUNT_CAP;
+    const cap = isMobileLayout ? HARD_MOUNT_CAP_MOBILE : HARD_MOUNT_CAP;
     const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
     // Collect ALL visible candidates first, then decide which survive
     // the cap — see the sort below for why stopping at the cap mid-scan
@@ -3447,6 +3489,7 @@ export function FamilyTreeViewerV6({
     viewVer,
     visibleRect,
     canvasMode,
+    isMobileLayout,
   ]);
 
   // ?diag=1 only: when the settled view shows zero DOM card candidates,
@@ -3570,7 +3613,9 @@ export function FamilyTreeViewerV6({
           rather than a debug console. */}
       <div className="border-b border-neutral-200 bg-white">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-[13px] text-neutral-700">
-          <div className="relative">
+          {/* Below md the search stretches and its dropdowns pin to both
+              edges; at md+ it keeps the fixed desktop widths. */}
+          <div className="relative min-w-0 flex-1 md:flex-none">
             <svg
               aria-hidden="true"
               viewBox="0 0 20 20"
@@ -3607,13 +3652,13 @@ export function FamilyTreeViewerV6({
                   ? `tree-search-result-${activeResult}`
                   : undefined
               }
-              className="w-52 rounded-md border border-neutral-300 bg-white py-1.5 pl-8 pr-2.5 text-[13px] text-neutral-800 shadow-sm outline-none placeholder:text-neutral-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+              className="w-full rounded-md border border-neutral-300 bg-white py-1.5 pl-8 pr-2.5 text-[13px] text-neutral-800 shadow-sm outline-none placeholder:text-neutral-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 md:w-52"
             />
             {resultsVisible ? (
               <ul
                 id="tree-search-results"
                 role="listbox"
-                className="absolute left-0 top-full z-20 mt-1 max-h-72 w-80 overflow-auto rounded-md border border-neutral-200 bg-white py-1 shadow-lg"
+                className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-auto rounded-md border border-neutral-200 bg-white py-1 shadow-lg md:right-auto md:w-80"
               >
                 {searchResults.map((r, i) => (
                   <li key={r.id}>
@@ -3662,11 +3707,41 @@ export function FamilyTreeViewerV6({
                 message never flashes in the gap between a keystroke and
                 the scan that answers it. */}
             {searchOpen && queryDeferred.trim() && searchResults.length === 0 ? (
-              <div className="absolute left-0 top-full z-20 mt-1 w-80 rounded-md border border-neutral-200 bg-white px-3 py-2 text-[12px] text-neutral-500 shadow-lg">
+              <div className="absolute left-0 right-0 top-full z-20 mt-1 rounded-md border border-neutral-200 bg-white px-3 py-2 text-[12px] text-neutral-500 shadow-lg md:right-auto md:w-80">
                 {t("searchNoResults")}
               </div>
             ) : null}
           </div>
+
+          {/* Phone-only: the view filter, generation sliders and
+              show-hidden toggle live in a sheet behind this one button —
+              inline they wrap the toolbar to four rows and bury the
+              canvas. The sheet also renders each control's help text as
+              a static caption, which on desktop only exists in the (i)
+              hover tooltips. */}
+          <button
+            type="button"
+            onClick={() => setMobileViewOpen(true)}
+            aria-label={t("toolbarViewLabel")}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-neutral-300 bg-white text-neutral-700 shadow-sm md:hidden"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              className="h-4 w-4"
+            >
+              <path d="M2.5 4.5h11M4.5 8h7M6.5 11.5h3" />
+            </svg>
+          </button>
+
+          {/* Desktop-only middle cluster. display:contents so at md+ the
+              children sit in the toolbar row exactly as before the
+              wrapper existed. */}
+          <div className="hidden md:contents">
 
           <ToolbarDivider />
 
@@ -3791,8 +3866,11 @@ export function FamilyTreeViewerV6({
             </>
           ) : null}
 
+          </div>
+
           {/* Pushed to the far end so these read as things you DO with the
-              view, not as more ways to filter it. */}
+              view, not as more ways to filter it. Below md the labels
+              drop and these are icon buttons beside the search box. */}
           <div className="ml-auto flex items-center gap-2">
             {/* Only for people who could invite a member anyway — sharing
                 a link is the same decision as an invitation, narrower.
@@ -3852,7 +3930,7 @@ export function FamilyTreeViewerV6({
                 <path d="M4.6 11.4H3.4A1.4 1.4 0 0 1 2 10V7.6a1.4 1.4 0 0 1 1.4-1.4h9.2A1.4 1.4 0 0 1 14 7.6V10a1.4 1.4 0 0 1-1.4 1.4h-1.2" />
                 <path d="M4.6 9.6h6.8v3.8H4.6z" />
               </svg>
-              {t("toolbarPrint")}
+              <span className="hidden md:inline">{t("toolbarPrint")}</span>
             </a>
 
             {/* Opening the AI panel closes the drawer: they share the slot.
@@ -3887,7 +3965,7 @@ export function FamilyTreeViewerV6({
                   <path d="M8 1.8 9.35 5.4 12.95 6.75 9.35 8.1 8 11.7 6.65 8.1 3.05 6.75 6.65 5.4z" />
                   <path d="M12.6 10.1l.62 1.65 1.65.62-1.65.62-.62 1.65-.62-1.65-1.65-.62 1.65-.62z" />
                 </svg>
-                {t("aiPanelTitle")}
+                <span className="hidden md:inline">{t("aiPanelTitle")}</span>
               </button>
             )}
           </div>
@@ -3920,7 +3998,9 @@ export function FamilyTreeViewerV6({
               count: layoutState.layout.genSpan,
             })}
           </span>
-          <span className="ml-auto text-neutral-400">{t("toolbarHint")}</span>
+          <span className="ml-auto hidden text-neutral-400 md:inline">
+            {t("toolbarHint")}
+          </span>
         </div>
 
         {diag ? (
@@ -4142,6 +4222,7 @@ export function FamilyTreeViewerV6({
                       effectiveHoveredFamily !== fp.familyKey
                     }
                     strokeScale={visibleEdges.strokeScale}
+                    coarsePointer={coarsePointer}
                     onEnter={handleFamilyEnter}
                     onLeave={handleFamilyLeave}
                     onClick={handleFamilyClick}
@@ -4303,6 +4384,25 @@ export function FamilyTreeViewerV6({
         ) : null}
       </div>
       </div>
+
+      {counts ? (
+        <MobileViewSettingsSheet
+          open={mobileViewOpen}
+          onClose={() => setMobileViewOpen(false)}
+          mode={mode}
+          onMode={setMode}
+          counts={counts}
+          gensUp={gensUp}
+          gensDown={gensDown}
+          onGensUp={setGensUp}
+          onGensDown={setGensDown}
+          gensUpApplies={gensUpApplies}
+          gensDownApplies={gensDownApplies}
+          showHidden={showHidden}
+          onShowHidden={setShowHidden}
+          canManagePrivacy={canManagePrivacy}
+        />
+      ) : null}
 
       {peekOpen && !drawerOpen && !aiOpen && focusedPerson ? (
         <PersonPeekBar
@@ -4490,8 +4590,11 @@ function BackTrail({
             : // neutral-50/95 is the canvas colour: invisible over empty
               // canvas, but opaque enough to mask a card that pans
               // underneath — at 60% white the card's own text read
-              // straight through this one.
-              "border-transparent bg-neutral-50/95 backdrop-blur-[2px] group-hover:border-neutral-200 group-hover:bg-white group-hover:shadow-sm"
+              // straight through this one. Below md the raised look is
+              // permanent (max-md: overrides): hover never comes on
+              // touch, and a camouflaged back control might as well not
+              // exist.
+              "border-transparent bg-neutral-50/95 backdrop-blur-[2px] group-hover:border-neutral-200 group-hover:bg-white group-hover:shadow-sm max-md:border-neutral-200 max-md:bg-white max-md:shadow-sm"
         }`}
       >
         <button
@@ -4524,7 +4627,7 @@ function BackTrail({
                 a hairline over the bare canvas is just noise. */}
             <span
               aria-hidden="true"
-              className={`w-px transition-colors ${open ? "bg-neutral-200" : "bg-transparent group-hover:bg-neutral-200"}`}
+              className={`w-px transition-colors ${open ? "bg-neutral-200" : "bg-transparent group-hover:bg-neutral-200 max-md:bg-neutral-200"}`}
             />
             <button
               type="button"
@@ -4903,10 +5006,16 @@ function InfoButton({
         type="button"
         tabIndex={0}
         aria-label={ariaLabel}
+        aria-expanded={open}
         onMouseEnter={handleOpen}
         onMouseLeave={handleClose}
         onFocus={handleOpen}
         onBlur={handleClose}
+        // Tap-to-toggle for touch, where mouseenter never fires and
+        // focus-on-tap dismissal is unreliable. Harmless with a mouse:
+        // hover has usually opened it already, and a deliberate click
+        // pins it open until blur.
+        onClick={() => (open ? handleClose() : handleOpen())}
         className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-neutral-400 text-[10px] font-semibold text-neutral-500 transition-colors hover:border-neutral-700 hover:bg-neutral-100 hover:text-neutral-800"
       >
         i
@@ -4921,5 +5030,196 @@ function InfoButton({
         </span>
       ) : null}
     </span>
+  );
+}
+
+// Phone-only sheet behind the toolbar's filter button: the view modes,
+// generation sliders and show-hidden toggle, each with its explanation
+// rendered inline — on desktop those explanations exist only inside the
+// (i) hover tooltips, which touch can't reach.
+function MobileViewSettingsSheet({
+  open,
+  onClose,
+  mode,
+  onMode,
+  counts,
+  gensUp,
+  gensDown,
+  onGensUp,
+  onGensDown,
+  gensUpApplies,
+  gensDownApplies,
+  showHidden,
+  onShowHidden,
+  canManagePrivacy,
+}: {
+  open: boolean;
+  onClose: () => void;
+  mode: FilterMode;
+  onMode: (m: FilterMode) => void;
+  counts: {
+    everyone: number;
+    extended: number;
+    strictLineage: number;
+    branch: number;
+  };
+  gensUp: number;
+  gensDown: number;
+  onGensUp: (n: number) => void;
+  onGensDown: (n: number) => void;
+  gensUpApplies: boolean;
+  gensDownApplies: boolean;
+  showHidden: boolean;
+  onShowHidden: (v: boolean) => void;
+  canManagePrivacy: boolean;
+}) {
+  const t = useT();
+  return (
+    <Dialog open={open} onClose={onClose} labelledBy="mobile-view-title">
+      <div className="p-4 text-sm">
+        <div id="mobile-view-title" className="mb-3 text-base font-semibold">
+          {t("toolbarViewLabel")}
+        </div>
+        <div
+          className="space-y-1.5"
+          role="listbox"
+          aria-label={t("toolbarViewLabel")}
+        >
+          {FILTER_OPTIONS.map((opt) => {
+            const count =
+              opt.value === "production"
+                ? null
+                : opt.value === "extended"
+                  ? counts.extended
+                  : opt.value === "strict-lineage"
+                    ? counts.strictLineage
+                    : opt.value === "branch"
+                      ? counts.branch
+                      : counts.everyone;
+            const label = t(opt.labelKey);
+            const active = mode === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => onMode(opt.value)}
+                className={`w-full rounded-md border px-3 py-2.5 text-left transition-colors ${
+                  active
+                    ? "border-blue-500 bg-blue-50"
+                    : "border-neutral-200 hover:bg-neutral-50"
+                }`}
+              >
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="font-medium text-neutral-900">{label}</span>
+                  {count != null ? (
+                    <span className="shrink-0 text-xs tabular-nums text-neutral-500">
+                      {count.toLocaleString()}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="mt-0.5 block text-xs leading-snug text-neutral-500">
+                  {t(opt.descriptionKey)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-5 space-y-4">
+          <MobileGenerationRow
+            label={t("toolbarAncestors")}
+            tip={t("toolbarAncestorsTip")}
+            min={GENS_UP_MIN}
+            max={GENS_UP_MAX}
+            value={gensUp}
+            disabled={!gensUpApplies}
+            onChange={onGensUp}
+          />
+          <MobileGenerationRow
+            label={t("toolbarDescendants")}
+            tip={t("toolbarDescendantsTip")}
+            min={GENS_DOWN_MIN}
+            max={GENS_DOWN_MAX}
+            value={gensDown}
+            disabled={!gensDownApplies}
+            onChange={onGensDown}
+          />
+          {!gensUpApplies || !gensDownApplies ? (
+            <p className="text-xs leading-snug text-neutral-500">
+              {t("toolbarGenerationsFixed")}
+            </p>
+          ) : null}
+        </div>
+
+        {canManagePrivacy ? (
+          <div className="mt-5 border-t border-neutral-100 pt-4">
+            <label className="flex items-center justify-between gap-3">
+              <span className="font-medium text-neutral-900">
+                {t("toolbarShowHidden")}
+              </span>
+              <input
+                type="checkbox"
+                checked={showHidden}
+                onChange={(e) => onShowHidden(e.target.checked)}
+                className="h-5 w-5 accent-blue-600"
+              />
+            </label>
+            <p className="mt-1 text-xs leading-snug text-neutral-500">
+              {t("toolbarShowHiddenTip")}
+            </p>
+          </div>
+        ) : null}
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-5 h-11 w-full rounded-md bg-neutral-900 text-sm font-medium text-white transition-colors hover:bg-neutral-800"
+        >
+          {t("shareBranchClose")}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+function MobileGenerationRow({
+  label,
+  tip,
+  min,
+  max,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  tip: string;
+  min: number;
+  max: number;
+  value: number;
+  disabled: boolean;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <div className={disabled ? "opacity-40" : ""}>
+      <label className="block">
+        <span className="flex items-baseline justify-between">
+          <span className="font-medium text-neutral-900">{label}</span>
+          <span className="tabular-nums text-neutral-700">{value}</span>
+        </span>
+        <input
+          type="range"
+          min={min}
+          max={max}
+          value={value}
+          disabled={disabled}
+          aria-label={label}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="mt-1 h-11 w-full accent-blue-600 disabled:cursor-not-allowed"
+        />
+      </label>
+      <p className="text-xs leading-snug text-neutral-500">{tip}</p>
+    </div>
   );
 }
