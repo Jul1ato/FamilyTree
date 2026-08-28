@@ -1,6 +1,9 @@
 "use client";
 
-// A member's face, when the app has no face for them.
+import { useState } from "react";
+
+// A member's face — their photo when they have set one, and a coloured
+// initial when they haven't.
 //
 // Extracted from ChangesList's ActorAvatar so the History feed, the
 // member roster and the profile header all draw the same person the same
@@ -37,6 +40,7 @@ export function hashToIndex(seed: string, buckets: number): number {
 export function MemberAvatar({
   userId,
   name,
+  avatarUrl = null,
   size = "md",
   className = "",
 }: {
@@ -44,9 +48,16 @@ export function MemberAvatar({
   /** Already resolved for display — this component never falls back to
    *  an email or an id, because neither belongs on screen. */
   name: string;
+  /** Their photo, if they have set one. Falls back to initials. */
+  avatarUrl?: string | null;
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
+  // Tracked by URL rather than as a boolean: after a member replaces a
+  // photo the src changes, and a boolean would keep showing the fallback
+  // for the new image because the old one had failed.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+
   const initial = (name.trim()[0] ?? "?").toUpperCase();
   const dimensions =
     size === "lg"
@@ -54,6 +65,21 @@ export function MemberAvatar({
       : size === "sm"
         ? "h-7 w-7 text-[11px]"
         : "h-9 w-9 text-sm";
+  const shared = `flex shrink-0 items-center justify-center rounded-full ${dimensions} ${className}`;
+
+  if (avatarUrl && brokenUrl !== avatarUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={avatarUrl}
+        alt=""
+        title={name}
+        aria-hidden
+        onError={() => setBrokenUrl(avatarUrl)}
+        className={`${shared} bg-neutral-100 object-cover`}
+      />
+    );
+  }
 
   return (
     <span
@@ -61,7 +87,7 @@ export function MemberAvatar({
       // Decorative: the name is always rendered beside it, so a screen
       // reader announcing the initial first is pure noise.
       aria-hidden
-      className={`flex shrink-0 items-center justify-center rounded-full font-semibold uppercase text-white ${dimensions} ${avatarColor(userId)} ${className}`}
+      className={`${shared} font-semibold uppercase text-white ${avatarColor(userId)}`}
     >
       {initial}
     </span>

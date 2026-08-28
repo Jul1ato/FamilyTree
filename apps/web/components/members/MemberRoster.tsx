@@ -48,7 +48,7 @@ export async function MemberRoster({
                 href={`/t/${treeId}/members/${m.userId}`}
                 className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-neutral-50"
               >
-                <MemberAvatar userId={m.userId} name={name} />
+                <MemberAvatar userId={m.userId} name={name} avatarUrl={m.avatarUrl} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-neutral-900">
                     {name}

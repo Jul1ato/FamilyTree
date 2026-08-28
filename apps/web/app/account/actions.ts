@@ -285,3 +285,106 @@ export async function updateDisplayName(
   revalidatePath("/account");
   return { ok: true, displayName: parsed.data.displayName };
 }
+
+// ─── Profile photo ───────────────────────────────────────────────────
+
+export type AvatarResult =
+  | { ok: true; avatarUrl: string | null }
+  | { ok: false; message: string };
+
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/**
+ * Your own face, for the roster and your profile page.
+ *
+ * The path is `{userId}/avatar-{ts}.{ext}` and the storage policy keys
+ * write permission off that first segment, so this cannot upload as
+ * anyone else even if the id were tampered with — the database refuses
+ * it rather than trusting the caller. The timestamp is the same trick
+ * person avatars use: a stable filename leaves the browser serving the
+ * old picture after a replace, and a format change orphans the old
+ * object.
+ */
+export async function uploadAvatar(formData: FormData): Promise<AvatarResult> {
+  const file = formData.get("file") as File | null;
+  if (!file || file.size === 0) {
+    return { ok: false, message: "No file provided." };
+  }
+  if (file.size > AVATAR_MAX_BYTES) {
+    return { ok: false, message: "File too large (max 5 MB)." };
+  }
+  if (!AVATAR_TYPES.includes(file.type)) {
+    return { ok: false, message: "Only JPEG, PNG, or WebP images are allowed." };
+  }
+
+  const db = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return { ok: false, message: "Not signed in." };
+
+  const ext =
+    file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const storagePath = `${user.id}/avatar-${Date.now()}.${ext}`;
+
+  const { data: prev } = await db
+    .from("profiles")
+    .select("avatar_path")
+    .eq("id", user.id)
+    .maybeSingle();
+  const previousPath = (prev?.avatar_path as string | null | undefined) ?? null;
+
+  const bytes = await file.arrayBuffer();
+  const { error: uploadErr } = await db.storage
+    .from("member-avatars")
+    .upload(storagePath, bytes, { contentType: file.type, upsert: true });
+  if (uploadErr) {
+    return { ok: false, message: uploadErr.message };
+  }
+
+  const { error } = await db
+    .from("profiles")
+    .update({ avatar_path: storagePath, updated_at: new Date().toISOString() })
+    .eq("id", user.id);
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  // Only after the new file is referenced — an orphaned object costs a
+  // few kilobytes, a missing one costs the reader their picture.
+  if (previousPath && previousPath !== storagePath) {
+    await db.storage.from("member-avatars").remove([previousPath]);
+  }
+
+  revalidatePath("/account");
+  return { ok: true, avatarUrl: `/api/member-avatars/${storagePath}` };
+}
+
+export async function removeAvatar(): Promise<AvatarResult> {
+  const db = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return { ok: false, message: "Not signed in." };
+
+  const { data: prev } = await db
+    .from("profiles")
+    .select("avatar_path")
+    .eq("id", user.id)
+    .maybeSingle();
+  const previousPath = (prev?.avatar_path as string | null | undefined) ?? null;
+
+  const { error } = await db
+    .from("profiles")
+    .update({ avatar_path: null, updated_at: new Date().toISOString() })
+    .eq("id", user.id);
+  if (error) return { ok: false, message: error.message };
+
+  if (previousPath) {
+    await db.storage.from("member-avatars").remove([previousPath]);
+  }
+
+  revalidatePath("/account");
+  return { ok: true, avatarUrl: null };
+}
