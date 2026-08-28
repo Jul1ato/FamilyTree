@@ -38,6 +38,7 @@ import {
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
+import { applyPinch } from "@/lib/tree/pinch";
 import { appendToTrail, trailFromHistoryState } from "@/lib/tree/visit-trail";
 import {
   cullRect,
@@ -2592,6 +2593,15 @@ export function FamilyTreeViewerV6({
     ty: number;
     t: number;
   } | null>(null);
+  // Multi-touch bookkeeping. Every touch pointer that lands on the
+  // viewport is tracked here (last known client coords); the moment two
+  // are down at once they become the pinch pair and panRef retires for
+  // the rest of the gesture. Without this map a second finger's
+  // pointerdown used to overwrite panRef and the two fingers fought over
+  // a single-finger pan — the tree jittered instead of zooming, which on
+  // a phone meant no gesture zoom at all.
+  const activePointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ idA: number; idB: number } | null>(null);
   // True once the pointer has travelled far enough for the gesture to be
   // a drag rather than a click. Only the canvas click branch consults
   // it — a drag that ends over the canvas must not be read as "zoom in
@@ -2621,14 +2631,48 @@ export function FamilyTreeViewerV6({
   }, []);
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
+      const isTouch = e.pointerType === "touch";
+      const joinsMultiTouch = isTouch && activePointersRef.current.size > 0;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-node="true"]')) return;
-      // Don't start a pan when the press lands on a relationship line —
-      // the line owns the click for pin/unpin and we want a normal click
-      // event chain (no pointer capture redirect).
-      if (target?.closest('[data-line="true"]')) return;
+      // A second finger always joins the gesture, even when it lands on
+      // a card or a line — bailing on those targets (as a first press
+      // must, below) would leave the pinch tracking one finger while the
+      // other selects a person mid-zoom.
+      if (!joinsMultiTouch) {
+        if (target?.closest('[data-node="true"]')) return;
+        // Don't start a pan when the press lands on a relationship line —
+        // the line owns the click for pin/unpin and we want a normal
+        // click event chain (no pointer capture redirect).
+        if (target?.closest('[data-line="true"]')) return;
+      }
+      if (isTouch) {
+        activePointersRef.current.set(e.pointerId, {
+          x: e.clientX,
+          y: e.clientY,
+        });
+        // Per-pointer capture on the same element is fine — each touch's
+        // moves retarget here, which is exactly what the pinch needs.
+        e.currentTarget.setPointerCapture(e.pointerId);
+        // Fingers beyond the pinch pair are tracked (so cleanup stays
+        // accurate) but take no part in the gesture.
+        if (pinchRef.current) return;
+        if (activePointersRef.current.size === 2) {
+          const [idA, idB] = [...activePointersRef.current.keys()];
+          cancelAnimations();
+          beginGestureCull();
+          pinchRef.current = { idA, idB };
+          panRef.current = null;
+          // The click synthesized after the gesture must never read as
+          // select/zoom-here.
+          panMovedRef.current = true;
+          velSamplesRef.current.length = 0;
+          showGestureUnderlay();
+          writeCursor();
+          return;
+        }
+      }
       cancelAnimations();
-      e.currentTarget.setPointerCapture(e.pointerId);
+      if (!isTouch) e.currentTarget.setPointerCapture(e.pointerId);
       beginGestureCull();
       panRef.current = {
         x: e.clientX,
@@ -2645,7 +2689,7 @@ export function FamilyTreeViewerV6({
       // something ELSE happened to trigger a render.
       writeCursor();
     },
-    [cancelAnimations, writeCursor, beginGestureCull]
+    [cancelAnimations, writeCursor, beginGestureCull, showGestureUnderlay]
   );
   const onPointerMove = useCallback(
     (e: React.PointerEvent) => {
@@ -2656,14 +2700,58 @@ export function FamilyTreeViewerV6({
           y: e.clientY - rect.top,
         };
       }
+      const isTouch = e.pointerType === "touch";
+      const pinch = pinchRef.current;
+      if (isTouch && pinch) {
+        const pts = activePointersRef.current;
+        if (e.pointerId !== pinch.idA && e.pointerId !== pinch.idB) {
+          // An extra finger — keep its bookkeeping fresh, nothing else.
+          if (pts.has(e.pointerId)) {
+            pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          }
+          return;
+        }
+        const prevA = pts.get(pinch.idA);
+        const prevB = pts.get(pinch.idB);
+        if (!prevA || !prevB || !rect) return;
+        const cur = { x: e.clientX, y: e.clientY };
+        pts.set(e.pointerId, cur);
+        const curA = e.pointerId === pinch.idA ? cur : prevA;
+        const curB = e.pointerId === pinch.idB ? cur : prevB;
+        // applyPinch works in viewport-local coords (the space tx/ty
+        // live in), so shift by the rect origin.
+        const next = applyPinch(
+          { scale: scaleRef.current, tx: txRef.current, ty: tyRef.current },
+          { x: prevA.x - rect.left, y: prevA.y - rect.top },
+          { x: prevB.x - rect.left, y: prevB.y - rect.top },
+          { x: curA.x - rect.left, y: curA.y - rect.top },
+          { x: curB.x - rect.left, y: curB.y - rect.top },
+          minScaleRef.current,
+          MAX_SCALE
+        );
+        scaleRef.current = next.scale;
+        txRef.current = next.tx;
+        tyRef.current = next.ty;
+        applyTransform();
+        return;
+      }
+      if (isTouch && activePointersRef.current.has(e.pointerId)) {
+        activePointersRef.current.set(e.pointerId, {
+          x: e.clientX,
+          y: e.clientY,
+        });
+      }
       // Hover-cursor feedback in canvas mode, throttled to one grid
       // hit-test per animation frame — trackpads and high-poll-rate mice
       // fire pointermove far faster than that query needs to run.
       // Skipped while panning: `writeCursor` already prioritises
       // "grabbing" over hover, so a hit-test mid-drag would only waste
       // work, and skipping it also means the hover state a drag started
-      // with is what re-applies the instant it ends.
+      // with is what re-applies the instant it ends. Skipped for touch
+      // outright: there is no cursor to update, so the per-move grid
+      // query would be pure waste.
       if (
+        !isTouch &&
         canvasModeRef.current &&
         !panRef.current &&
         hoverRafRef.current === null
@@ -2718,6 +2806,43 @@ export function FamilyTreeViewerV6({
   );
   const onPointerUp = useCallback(
     (e: React.PointerEvent) => {
+      const isTouch = e.pointerType === "touch";
+      if (isTouch) activePointersRef.current.delete(e.pointerId);
+      const pinch = pinchRef.current;
+      if (isTouch && pinch) {
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+          /* noop */
+        }
+        if (e.pointerId !== pinch.idA && e.pointerId !== pinch.idB) {
+          // An extra finger lifted; the pinch pair is still down.
+          return;
+        }
+        pinchRef.current = null;
+        const remaining = [...activePointersRef.current.values()];
+        if (remaining.length >= 1) {
+          // Hand off to a fresh one-finger pan from the surviving
+          // finger. Fresh baseline and an EMPTY velocity history —
+          // pinch-era samples would compute a garbage fling on release.
+          const pt = remaining[remaining.length - 1];
+          panRef.current = {
+            x: pt.x,
+            y: pt.y,
+            tx: txRef.current,
+            ty: tyRef.current,
+            t: performance.now(),
+          };
+          panMovedRef.current = true;
+          velSamplesRef.current.length = 0;
+          // Cull-throttle window deliberately stays open for the pan.
+          return;
+        }
+        // No rubber-band to spring back from — applyPinch hard-clamps —
+        // so ending the cull window is all the cleanup there is.
+        endGestureCull();
+        return;
+      }
       const wasPanning = panRef.current != null;
       panRef.current = null;
       try {
@@ -2750,6 +2875,27 @@ export function FamilyTreeViewerV6({
       startInertia(vx, vy);
     },
     [startInertia, endGestureCull]
+  );
+  // iOS fires pointercancel when the system claims a touch (edge swipe,
+  // notification pull) — even with touch-action: none, and possibly for
+  // one finger while another stays down. A stale entry in the pointer
+  // map is the classic phantom-pinch bug, so cancel tears down the whole
+  // gesture unconditionally rather than doing per-pointer bookkeeping.
+  const onPointerCancel = useCallback(
+    (e: React.PointerEvent) => {
+      activePointersRef.current.clear();
+      pinchRef.current = null;
+      panRef.current = null;
+      velSamplesRef.current.length = 0;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        /* noop */
+      }
+      endGestureCull();
+      writeCursor();
+    },
+    [endGestureCull, writeCursor]
   );
 
   // Re-apply the cursor after every render — React resets inline style,
@@ -3821,7 +3967,7 @@ export function FamilyTreeViewerV6({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerCancel={onPointerCancel}
         onClick={(e) => {
           // Clicking empty background clears the pinned highlight.
           // Path clicks stopPropagation; card clicks already clear via
