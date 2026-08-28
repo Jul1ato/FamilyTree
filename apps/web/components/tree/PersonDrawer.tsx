@@ -3470,8 +3470,11 @@ function RelationDetailsForm({
 // we have a second signal: a known death date in the raw Haza column.
 // The user can always set it explicitly via the edit form.
 
+// text-base below md: anything under 16px makes iOS Safari zoom the whole
+// page when the field is focused. globals.css carries a belt-and-braces
+// rule for the same thing; this keeps the intent visible at the source.
 export const inputCls =
-  "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200";
+  "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-base md:text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200";
 
 // Every action in this panel draws from these three. Before, each form
 // carried its own hand-rolled variant — different heights, radii and

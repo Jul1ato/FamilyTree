@@ -128,7 +128,10 @@ export default async function SharedBranchViewerPage({
 
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-3">
+      {/* Share links get opened on phones more than any other surface.
+          Safe-area padding (viewportFit: cover) and the live-data note
+          hidden below sm keep this header to one compact row there. */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white pb-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="min-w-0">
           <h1 className="truncate text-base font-semibold text-neutral-900">
             {treeName}
@@ -137,7 +140,7 @@ export default async function SharedBranchViewerPage({
             {shareScopeHeading(t, share.mode, rootName)}
           </p>
         </div>
-        <p className="max-w-sm text-right text-[11px] text-neutral-400">
+        <p className="hidden max-w-sm text-right text-[11px] text-neutral-400 sm:block">
           {t("sharePageLiveNote")}
         </p>
       </header>

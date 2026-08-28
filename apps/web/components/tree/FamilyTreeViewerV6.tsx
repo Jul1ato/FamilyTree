@@ -909,17 +909,18 @@ export function FamilyTreeViewerV6({
   const filterRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!filterOpen) return;
-    const onDown = (e: MouseEvent) => {
+    // pointerdown so a scroll-starting touch on phones also closes it.
+    const onDown = (e: PointerEvent) => {
       const node = filterRef.current;
       if (node && !node.contains(e.target as Node)) setFilterOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setFilterOpen(false);
     };
-    window.addEventListener("mousedown", onDown);
+    window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("keydown", onKey);
     };
   }, [filterOpen]);
@@ -3447,7 +3448,11 @@ export function FamilyTreeViewerV6({
                       aria-selected={i === activeResult}
                       // Mouse-down rather than click: the input's blur
                       // would otherwise close the list out from under
-                      // the press.
+                      // the press. Deliberately NOT pointerdown — on
+                      // touch, pointerdown fires when a scroll starts,
+                      // which would select a result the user only meant
+                      // to scroll past; the synthesized mousedown fires
+                      // only on a completed tap, which is exactly right.
                       onMouseDown={(e) => {
                         e.preventDefault();
                         pickResult(r.id);
@@ -4238,17 +4243,18 @@ function BackTrail({
   // click or Escape.
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
+    // pointerdown so a scroll-starting touch on phones also closes it.
+    const onDown = (e: PointerEvent) => {
       const node = rootRef.current;
       if (node && !node.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
-    window.addEventListener("mousedown", onDown);
+    window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);

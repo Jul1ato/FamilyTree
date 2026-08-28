@@ -92,7 +92,8 @@ export function PremiumSelect<V extends string>({
 
   useEffect(() => {
     if (!open) return;
-    const onDocDown = (e: MouseEvent) => {
+    // pointerdown so a scroll-starting touch on phones also closes it.
+    const onDocDown = (e: PointerEvent) => {
       const t = e.target as Node | null;
       if (!t) return;
       if (buttonRef.current?.contains(t)) return;
@@ -128,10 +129,10 @@ export function PremiumSelect<V extends string>({
         setActiveIdx(options.length - 1);
       }
     };
-    document.addEventListener("mousedown", onDocDown);
+    document.addEventListener("pointerdown", onDocDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDocDown);
+      document.removeEventListener("pointerdown", onDocDown);
       document.removeEventListener("keydown", onKey);
     };
   }, [open, options, activeIdx, onChange]);
