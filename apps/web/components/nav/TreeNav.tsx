@@ -120,7 +120,13 @@ export function TreeNav({
         </Link>
       )}
 
-      <AccountMenu email={email} userId={userId} name={accountName} avatarUrl={accountAvatarUrl} />
+      <AccountMenu
+        email={email}
+        userId={userId}
+        name={accountName}
+        avatarUrl={accountAvatarUrl}
+        profileHref={`${base}/members/${userId}`}
+      />
     </div>
   );
 }
