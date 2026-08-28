@@ -6,19 +6,24 @@ import { useTransition } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
 import { signOutAction } from "@/app/actions/auth";
 import { useHeaderMenu } from "@/components/nav/use-header-menu";
+import { MemberAvatar } from "@/components/members/MemberAvatar";
 
 type Props = {
   email: string;
+  userId?: string | null;
+  /** Display name, if set — falls back to email for the initial. */
+  name?: string | null;
+  /** Their uploaded photo, already pointed at the proxy. */
+  avatarUrl?: string | null;
 };
 
-export function AccountMenu({ email }: Props) {
+export function AccountMenu({ email, userId = null, name = null, avatarUrl = null }: Props) {
   const t = useT();
   const { locale, setLocale } = useLocale();
   const router = useRouter();
   const [, startTransition] = useTransition();
   const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } =
     useHeaderMenu();
-  const initial = (email[0] ?? "?").toUpperCase();
 
   function toggleLanguage() {
     const next = locale === "nl" ? "en" : "nl";
@@ -40,9 +45,9 @@ export function AccountMenu({ email }: Props) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t("accountMenu")}
-        className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-900 text-[11px] font-semibold uppercase text-white transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1"
+        className="rounded-full transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1"
       >
-        {initial}
+        <MemberAvatar userId={userId} name={name || email} avatarUrl={avatarUrl} size="sm" />
       </button>
 
       {open ? (

@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT, getLocale } from "@/lib/i18n/server";
-import { listMemberProfiles, memberDisplayName, roleLabel } from "@/lib/members/profiles";
-import { MemberAvatar } from "@/components/members/MemberAvatar";
-import { ContributionGrid } from "@/components/members/ContributionGrid";
+import { listMemberProfiles, memberDisplayName } from "@/lib/members/profiles";
+import { MemberActivityPanel } from "@/components/members/MemberActivityPanel";
 import { MemberActivityFeed } from "./MemberActivityFeed";
+import { ProfileCard } from "./ProfileCard";
 import { deletedPersonStates } from "@/lib/changes/deleted-state";
 import { personAvatarUrls } from "@/lib/changes/person-avatars";
 import { CHANGES_PAGE_SIZE } from "@/lib/changes/types";
@@ -81,7 +81,7 @@ export default async function MemberProfilePage({
   }).format(new Date(profile.addedAt));
 
   return (
-    <main className="mx-auto max-w-3xl p-6">
+    <main className="mx-auto max-w-5xl p-6">
       <div className="mb-6 flex items-baseline justify-between gap-4">
         <Link
           href={`/t/${treeId}/members`}
@@ -97,32 +97,24 @@ export default async function MemberProfilePage({
         </Link>
       </div>
 
-      <header className="flex items-start gap-4">
-        <MemberAvatar
-          userId={profile.userId}
-          name={name}
-          avatarUrl={profile.avatarUrl}
-          size="lg"
-        />
-        <div className="min-w-0">
-          <h2 className="truncate text-xl font-semibold text-neutral-900">
-            {name}
-            {isSelf ? (
-              <span className="ml-2 align-middle text-xs font-normal text-neutral-500">
-                {t("profileYouTag")}
-              </span>
-            ) : null}
-          </h2>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-neutral-500">
-            <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
-              {roleLabel(profile.role, t)}
-            </span>
-            <span>{t("profileMemberSince", { date: joined })}</span>
-          </p>
+      {/* Sidebar first in markup so mobile stacks it on top, Skool-style;
+          md:order-last moves it to the right once there's room for two
+          columns. */}
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="md:order-last">
+          <ProfileCard
+            db={db as unknown as SupabaseClient}
+            treeId={treeId}
+            profile={profile}
+            name={name}
+            isSelf={isSelf}
+            joined={joined}
+            t={t}
+          />
           {/* Only ever shown on your own profile: nobody else can act on
               it, and it would read as an instruction aimed at them. */}
           {isSelf && !profile.displayName ? (
-            <p className="mt-2 text-xs text-neutral-500">
+            <p className="mt-3 text-xs text-neutral-500">
               {t("profileSetNameHint")}{" "}
               <Link href="/account" className="underline underline-offset-2">
                 {t("profileSetNameLink")}
@@ -130,23 +122,23 @@ export default async function MemberProfilePage({
             </p>
           ) : null}
         </div>
-      </header>
 
-      <div className="mt-6 space-y-5">
-        <ContributionGrid
-          treeId={treeId}
-          userId={userId}
-          treeCreated={(treeMeta as { created_at?: string } | null)?.created_at ?? null}
-          memberSince={profile.addedAt}
-        />
+        <div className="min-w-0 space-y-5">
+          <MemberActivityPanel
+            treeId={treeId}
+            userId={userId}
+            treeCreated={(treeMeta as { created_at?: string } | null)?.created_at ?? null}
+            memberSince={profile.addedAt}
+          />
 
-        <MemberActivityFeed
-          treeId={treeId}
-          userId={userId}
-          rows={rows}
-          deletedState={deletedState}
-          avatarUrls={avatarUrls}
-        />
+          <MemberActivityFeed
+            treeId={treeId}
+            userId={userId}
+            rows={rows}
+            deletedState={deletedState}
+            avatarUrls={avatarUrls}
+          />
+        </div>
       </div>
     </main>
   );

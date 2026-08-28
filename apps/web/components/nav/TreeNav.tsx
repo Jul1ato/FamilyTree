@@ -9,6 +9,9 @@ import { useHeaderMenu } from "@/components/nav/use-header-menu";
 interface Props {
   treeId: string;
   email: string;
+  userId: string;
+  accountName: string | null;
+  accountAvatarUrl: string | null;
   canManageMembers: boolean;
   canAdmin: boolean;
   canViewRecords: boolean;
@@ -26,6 +29,9 @@ const MENU_ROW_ACTIVE = "bg-neutral-50 font-medium text-neutral-900";
 export function TreeNav({
   treeId,
   email,
+  userId,
+  accountName,
+  accountAvatarUrl,
   canManageMembers,
   canAdmin,
   canViewRecords,
@@ -114,7 +120,7 @@ export function TreeNav({
         </Link>
       )}
 
-      <AccountMenu email={email} />
+      <AccountMenu email={email} userId={userId} name={accountName} avatarUrl={accountAvatarUrl} />
     </div>
   );
 }
