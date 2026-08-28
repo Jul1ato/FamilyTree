@@ -50,7 +50,7 @@ export function MemberAvatar({
   name: string;
   /** Their photo, if they have set one. Falls back to initials. */
   avatarUrl?: string | null;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   className?: string;
 }) {
   // Tracked by URL rather than as a boolean: after a member replaces a
@@ -60,11 +60,13 @@ export function MemberAvatar({
 
   const initial = (name.trim()[0] ?? "?").toUpperCase();
   const dimensions =
-    size === "lg"
-      ? "h-14 w-14 text-lg"
-      : size === "sm"
-        ? "h-7 w-7 text-[11px]"
-        : "h-9 w-9 text-sm";
+    size === "xl"
+      ? "h-20 w-20 text-2xl"
+      : size === "lg"
+        ? "h-14 w-14 text-lg"
+        : size === "sm"
+          ? "h-7 w-7 text-[11px]"
+          : "h-9 w-9 text-sm";
   const shared = `flex shrink-0 items-center justify-center rounded-full ${dimensions} ${className}`;
 
   if (avatarUrl && brokenUrl !== avatarUrl) {

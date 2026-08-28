@@ -5,6 +5,7 @@ import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { needsMfaChallenge } from "@/lib/auth/mfa-routing-gate";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
+import { memberAvatarUrl } from "@/lib/members/profiles";
 import { AccountMenu } from "@/components/AccountMenu";
 import { LeaveTreeButton } from "@/app/t/[treeId]/LeaveTreeButton";
 import { RenameTreeButton } from "./RenameTreeButton";
@@ -41,13 +42,14 @@ export default async function TreesPage() {
   // account with no second factor the signed-aal2 shortcut never fires,
   // so this is a real round trip on the page every relative lands on
   // right after signing in.
-  const [gate, { data: rows, error }] = await Promise.all([
+  const [gate, { data: rows, error }, { data: profile }] = await Promise.all([
     needsMfaChallenge(db as unknown as SupabaseClient, session?.access_token),
     db
       .from("memberships")
       .select("role, added_at, tree:trees!inner(id, name, created_at, owner_id)")
       .eq("user_id", user.id)
       .order("added_at", { ascending: false }),
+    db.from("profiles").select("display_name, avatar_path").eq("id", user.id).maybeSingle(),
   ]);
 
   if (gate.challenge) redirect("/login/mfa?next=/trees");
@@ -89,7 +91,12 @@ export default async function TreesPage() {
           >
             {t("importHzb")}
           </Link>
-          <AccountMenu email={user.email ?? ""} />
+          <AccountMenu
+            email={user.email ?? ""}
+            userId={user.id}
+            name={profile?.display_name ?? null}
+            avatarUrl={memberAvatarUrl(profile?.avatar_path ?? null)}
+          />
         </div>
       </div>
 

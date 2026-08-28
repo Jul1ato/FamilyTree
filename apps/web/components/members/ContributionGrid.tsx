@@ -1,26 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
 import { Skeleton } from "@/components/ui/Skeleton";
-import {
-  buildGrid,
-  monthLabels,
-  type ActivityDay,
-  type ContributionGrid as Grid,
-} from "@/lib/members/activity";
+import { monthLabels, type ContributionGrid as Grid } from "@/lib/members/activity";
 
-// The contribution grid.
+// The contribution grid itself — hand-drawn SVG rects rather than a
+// chart library, the same shape PrintSheetMap already draws: a fixed
+// cell-and-gap pitch with the fill carrying the value.
 //
-// Hand-drawn SVG rects rather than a chart library: the repo has no
-// charting dependency and this is the same shape PrintSheetMap already
-// draws — a fixed cell-and-gap pitch with the fill carrying the value.
-//
-// Fetched here rather than passed down from the server because the
-// squares are calendar days and the server does not know the reader's
-// calendar. `Intl.DateTimeFormat().resolvedOptions().timeZone` is only
-// available once the browser is running, so the grid arrives a moment
-// after the rest of the page and holds its own height while it does.
+// Purely presentational. The fetch (and the buildGrid() call, which
+// needs the reader's own timezone) lives one level up in
+// MemberActivityPanel, which is also where the stats row's numbers come
+// from — one fetch feeding both rather than two components each
+// reaching for the same data.
 
 /** Stone palette, matching PrintSheetMap's grid and the app's greys.
  *  Index is the level from levelFor(). */
@@ -30,50 +22,9 @@ const CELL = 11;
 const GAP = 3;
 const PITCH = CELL + GAP;
 
-export function ContributionGrid({
-  treeId,
-  userId,
-  treeCreated,
-  memberSince,
-}: {
-  treeId: string;
-  userId: string;
-  treeCreated: string | null;
-  memberSince: string | null;
-}) {
+export function ContributionGrid({ grid }: { grid: Grid | null }) {
   const t = useT();
   const { locale } = useLocale();
-  const [grid, setGrid] = useState<Grid | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    // Resolved here, not on the server: this is the whole reason the
-    // grid is client-fetched.
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-
-    fetch(
-      `/api/trees/${treeId}/members/${userId}/activity?tz=${encodeURIComponent(tz)}`
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { days?: ActivityDay[] } | null) => {
-        if (cancelled) return;
-        if (!body?.days) {
-          setFailed(true);
-          return;
-        }
-        setGrid(buildGrid(body.days, treeCreated, memberSince, new Date()));
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [treeId, userId, treeCreated, memberSince]);
-
-  if (failed) return null;
 
   if (!grid) {
     // Same height the real grid will take, so the page doesn't jump when

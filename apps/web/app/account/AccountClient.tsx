@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation";
 import { useLocale, useT } from "@/lib/i18n/context";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
 import { signOutAction } from "@/app/actions/auth";
-import { updateDisplayName, changePassword, changeEmail, uploadAvatar, removeAvatar } from "./actions";
+import {
+  updateDisplayName,
+  updateAboutMe,
+  changePassword,
+  changeEmail,
+  uploadAvatar,
+  removeAvatar,
+} from "./actions";
 import { compressImageForUpload } from "@/lib/image";
 import { Spinner } from "@/components/ui/Spinner";
 import { MfaReverifyLink } from "@/components/MfaReverifyLink";
@@ -16,6 +23,8 @@ type Props = {
   displayName: string | null;
   /** Their photo, already pointed at the proxy. Null falls back to the initial. */
   avatarUrl: string | null;
+  bio: string | null;
+  location: string | null;
   /** Inverse of profiles.digest_opt_out — the checkbox reads positively. */
   digestEnabled: boolean;
   /** Same, for profiles.story_opt_out. Independent of the digest. */
@@ -32,6 +41,8 @@ export function AccountClient({
   provider,
   displayName,
   avatarUrl,
+  bio,
+  location,
   digestEnabled,
   storyEnabled,
   mfaSlot,
@@ -87,6 +98,9 @@ export function AccountClient({
 
       {/* Display name */}
       <DisplayNameSection initial={displayName} />
+
+      {/* Bio + location */}
+      <AboutSection initialBio={bio} initialLocation={location} />
 
       {/* Email + password — email/password users only */}
       {provider === "email" ? <EmailSection currentEmail={email} /> : null}
@@ -315,6 +329,87 @@ function DisplayNameSection({ initial }: { initial: string | null }) {
       {message ? (
         <p className="mt-2 text-xs text-emerald-700">{message}</p>
       ) : null}
+      {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
+    </Section>
+  );
+}
+
+/**
+ * Bio + location, shown on the member profile page for anyone you share
+ * a tree with. One Save button for both fields: they read on screen as
+ * a single "about me" card, not two independent settings.
+ */
+function AboutSection({
+  initialBio,
+  initialLocation,
+}: {
+  initialBio: string | null;
+  initialLocation: string | null;
+}) {
+  const t = useT();
+  const router = useRouter();
+  const [bio, setBio] = useState(initialBio ?? "");
+  const [location, setLocation] = useState(initialLocation ?? "");
+  const [savedBio, setSavedBio] = useState(initialBio ?? "");
+  const [savedLocation, setSavedLocation] = useState(initialLocation ?? "");
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const dirty = bio.trim() !== savedBio.trim() || location.trim() !== savedLocation.trim();
+
+  function save() {
+    if (!dirty || pending) return;
+    setError(null);
+    setMessage(null);
+    startTransition(async () => {
+      const result = await updateAboutMe(bio, location);
+      if (result.ok) {
+        setSavedBio(result.bio ?? "");
+        setSavedLocation(result.location ?? "");
+        setMessage(t("accountAboutSaved"));
+        router.refresh();
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  return (
+    <Section title={t("accountAboutTitle")}>
+      <label className="block">
+        <span className="mb-1 block text-xs text-neutral-600">{t("accountBioLabel")}</span>
+        <textarea
+          value={bio}
+          onChange={(e) => setBio(e.target.value)}
+          maxLength={280}
+          rows={3}
+          className="w-full resize-y rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200"
+        />
+      </label>
+      <label className="mt-3 block">
+        <span className="mb-1 block text-xs text-neutral-600">
+          {t("accountLocationLabel")}
+        </span>
+        <input
+          type="text"
+          value={location}
+          onChange={(e) => setLocation(e.target.value)}
+          maxLength={80}
+          placeholder={t("accountLocationPlaceholder")}
+          className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none transition-colors focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200"
+        />
+      </label>
+      <p className="mt-2 text-xs text-neutral-500">{t("accountBioHelp")}</p>
+      <button
+        type="button"
+        onClick={save}
+        disabled={!dirty || pending}
+        className="mt-3 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {pending ? t("saving") : t("save")}
+      </button>
+      {message ? <p className="mt-2 text-xs text-emerald-700">{message}</p> : null}
       {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
     </Section>
   );

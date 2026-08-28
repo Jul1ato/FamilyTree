@@ -16,6 +16,10 @@ export interface MemberProfile {
   displayName: string | null;
   /** Ready to put in an <img src>, or null for the initials fallback. */
   avatarUrl: string | null;
+  bio: string | null;
+  location: string | null;
+  /** The person node in this tree this member says they are, or null. */
+  personId: string | null;
   role: string;
   addedAt: string;
 }
@@ -24,6 +28,9 @@ interface RawRow {
   user_id: string;
   display_name: string | null;
   avatar_path: string | null;
+  bio: string | null;
+  location: string | null;
+  person_id: string | null;
   role: string;
   added_at: string;
 }
@@ -54,6 +61,9 @@ export async function listMemberProfiles(
     userId: r.user_id,
     displayName: r.display_name,
     avatarUrl: memberAvatarUrl(r.avatar_path),
+    bio: r.bio,
+    location: r.location,
+    personId: r.person_id,
     role: r.role,
     addedAt: r.added_at,
   }));

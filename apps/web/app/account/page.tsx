@@ -26,7 +26,7 @@ export default async function AccountPage() {
 
   const { data: profile } = await db
     .from("profiles")
-    .select("display_name, avatar_path, digest_opt_out, story_opt_out")
+    .select("display_name, avatar_path, bio, location, digest_opt_out, story_opt_out")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -44,6 +44,8 @@ export default async function AccountPage() {
         provider={provider}
         displayName={profile?.display_name ?? null}
         avatarUrl={memberAvatarUrl(profile?.avatar_path ?? null)}
+        bio={profile?.bio ?? null}
+        location={profile?.location ?? null}
         digestEnabled={!profile?.digest_opt_out}
         storyEnabled={!profile?.story_opt_out}
         mfaSlot={<MfaSection factors={mfaFactors} />}

@@ -10,6 +10,7 @@ import { isTreeMember } from "@/lib/auth/member-gate";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
 import { canManageMembers } from "@/lib/auth/member-perms";
+import { memberAvatarUrl } from "@/lib/members/profiles";
 import { TreeNav } from "@/components/nav/TreeNav";
 import { RequestAccessButton } from "./RequestAccessButton";
 
@@ -133,9 +134,12 @@ export default async function TreeLayout({
   // Tree row + trash count come from the Next.js data cache. Both are
   // scoped to the tree, tagged, and invalidated by the relevant
   // mutation paths (rename → tree:{id}, delete/restore → trash:{id}).
-  const [tree, trashCount] = await Promise.all([
+  const [tree, trashCount, { data: profile }] = await Promise.all([
     cachedTreeRow(treeId, user.id),
     cachedTrashCount(treeId, user.id),
+    // Self row, uncached like membership above: it's a <5ms self-select
+    // and the header must reflect a photo change the moment it's saved.
+    db.from("profiles").select("display_name, avatar_path").eq("id", user.id).maybeSingle(),
   ]);
 
   if (!tree) notFound();
@@ -185,6 +189,9 @@ export default async function TreeLayout({
         <TreeNav
           treeId={treeId}
           email={user.email ?? ""}
+          userId={user.id}
+          accountName={profile?.display_name ?? null}
+          accountAvatarUrl={memberAvatarUrl(profile?.avatar_path ?? null)}
           canManageMembers={canManageMembers(displayRole)}
           canAdmin={
             membership.role === "owner" ||

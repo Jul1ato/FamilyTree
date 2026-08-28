@@ -286,6 +286,66 @@ export async function updateDisplayName(
   return { ok: true, displayName: parsed.data.displayName };
 }
 
+export type UpdateAboutMeResult =
+  | { ok: true; bio: string | null; location: string | null }
+  | { ok: false; message: string };
+
+const AboutMeSchema = z.object({
+  bio: z.string().trim().max(280, "Bio is too long (max 280 characters).").nullable(),
+  location: z
+    .string()
+    .trim()
+    .max(80, "Location is too long (max 80 characters).")
+    .nullable(),
+});
+
+/**
+ * Bio and location, saved together: they're one "about me" card on
+ * screen, so one Save button and one round trip. Empty/whitespace-only
+ * clears a field to NULL, the same convention updateDisplayName uses.
+ */
+export async function updateAboutMe(
+  rawBio: string | null,
+  rawLocation: string | null
+): Promise<UpdateAboutMeResult> {
+  const bio = rawBio?.trim() ?? "";
+  const location = rawLocation?.trim() ?? "";
+  const parsed = AboutMeSchema.safeParse({
+    bio: bio === "" ? null : bio,
+    location: location === "" ? null : location,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid input.",
+    };
+  }
+
+  const db = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) {
+    return { ok: false, message: "Not signed in." };
+  }
+
+  const { error } = await db
+    .from("profiles")
+    .update({
+      bio: parsed.data.bio,
+      location: parsed.data.location,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", user.id);
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  revalidatePath("/account");
+  return { ok: true, bio: parsed.data.bio, location: parsed.data.location };
+}
+
 // ─── Profile photo ───────────────────────────────────────────────────
 
 export type AvatarResult =
