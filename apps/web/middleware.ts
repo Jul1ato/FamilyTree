@@ -100,6 +100,12 @@ const AUTH_REFRESH_SKIP = [
   // and answers 401 directly rather than a redirect fetch() would read
   // as success.
   /^\/api\/trees\/[0-9a-f-]{36}\/changes\/actors\b/,
+  // A member profile's contribution grid — fetched by the client once
+  // the browser's timezone is known, for the same reasons as the actor
+  // list above: it authenticates in-route and answers 401 directly,
+  // where a redirect to /login would come back to fetch() as a 200 page
+  // of HTML and read as an empty year of activity.
+  /^\/api\/trees\/[0-9a-f-]{36}\/members\/[0-9a-f-]{36}\/activity\b/,
   // Cross-tree search from the trees overview. Type-ahead, so it fires
   // several times per query; paying for a session round-trip on each one
   // would be the slowest part of the search. It answers 401 in-route for

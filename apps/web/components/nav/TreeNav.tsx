@@ -89,6 +89,11 @@ export function TreeNav({
         trashHref={trashHref}
       />
 
+      {/* Everyone gets a way in now that the page carries a roster and
+          member profiles. Managers keep the dark primary button — for
+          them it is still the place they invite people from — while a
+          viewer gets an ordinary pill labelled for what they'll find:
+          people, not administration. */}
       {canManageMembers ? (
         <Link
           href={membersHref}
@@ -98,7 +103,16 @@ export function TreeNav({
         >
           {t("navMembersInvite")}
         </Link>
-      ) : null}
+      ) : (
+        <Link
+          href={membersHref}
+          prefetch={true}
+          aria-current={isActive(membersHref) ? "page" : undefined}
+          className={`hidden sm:inline-flex ${PILL} ${isActive(membersHref) ? PILL_ACTIVE : ""}`}
+        >
+          {t("navPeople")}
+        </Link>
+      )}
 
       <AccountMenu email={email} />
     </div>

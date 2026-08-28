@@ -302,7 +302,18 @@ function Sentence({
 }) {
   const t = useT();
 
-  const actor = (
+  // The actor's name is the way into their profile — the same "click a
+  // person to see what they've done" move the rest of the app now has.
+  // A row whose actor is a deleted account has no id and no profile to
+  // reach, so it stays plain text rather than becoming a dead link.
+  const actor = row.actor_id ? (
+    <Link
+      href={`/t/${treeId}/members/${row.actor_id}`}
+      className="font-medium text-neutral-900 underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-800"
+    >
+      {actorName(row, t)}
+    </Link>
+  ) : (
     <span className="font-medium text-neutral-900">{actorName(row, t)}</span>
   );
 
