@@ -709,7 +709,12 @@ export const TreeCanvas = forwardRef<
     if (!el) return;
     ctxRef.current = el.getContext("2d");
     const sync = () => {
-      const dpr = window.devicePixelRatio || 1;
+      // Clamp the backing store to 2× on 3× phones: at dot/minicard
+      // sizes the third device pixel is invisible, and it costs ~2.25×
+      // the fill and memory on exactly the hardware with the least of
+      // both. All the transform math divides by this same stored dpr,
+      // so a clamped value stays self-consistent.
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(1, Math.round(el.clientWidth * dpr));
       const h = Math.max(1, Math.round(el.clientHeight * dpr));
       const cur = sizeRef.current;

@@ -101,7 +101,9 @@ export function ShareDialog({
           <circle cx="12.1" cy="12.4" r="1.9" />
           <path d="M5.6 7.1 10.4 4.5M5.6 8.9l4.8 2.6" />
         </svg>
-        {t("toolbarShare")}
+        {/* Icon-only below md — the trigger sits beside the phone
+            toolbar's search box, where the label doesn't fit. */}
+        <span className="hidden md:inline">{t("toolbarShare")}</span>
       </button>
 
       <Dialog
