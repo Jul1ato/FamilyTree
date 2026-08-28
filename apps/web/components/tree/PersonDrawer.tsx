@@ -406,7 +406,11 @@ function PersonDrawerImpl({
       : t("genderUnknown");
 
   return (
-    <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-neutral-200 bg-white">
+    // Below md this is a bottom sheet over the canvas (its host renders
+    // the scrim); at md+ it is the classic 360px sidebar in the flex
+    // row. Same element either way — the drawer's heavy edit state must
+    // survive a breakpoint crossing, so no portal/remount.
+    <aside className="fixed inset-x-0 bottom-0 z-40 flex h-[85dvh] w-full flex-col rounded-t-2xl border-t border-neutral-200 bg-white pb-safe shadow-2xl md:static md:inset-x-auto md:bottom-auto md:z-auto md:h-full md:w-[360px] md:shrink-0 md:rounded-none md:border-l md:border-t-0 md:pb-0 md:shadow-none">
       <header className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
         <div className="min-w-0">
           <div className="truncate text-[15px] font-semibold tracking-tight text-neutral-900">
