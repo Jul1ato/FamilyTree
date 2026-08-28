@@ -127,6 +127,21 @@ Rules for any code that writes avatar pixels:
   browser disagrees with all of them. `scripts/jpeg-set-orientation.py`
   normalises a tag losslessly if a stored file needs repairing.
 
+## Never replace bytes at the same path
+
+Related trap, hit while fixing the above. Re-uploading corrected bytes over
+the **same** `storage_path` did not reach the browser at all: `/api/photos`
+302-redirects to a signed URL with `Cache-Control: private, max-age=3300`
+(see the route's own comment — "the browser caches the 302 for 55 minutes"),
+and the image is then cached under that unchanged URL. `curl` got the fixed
+bytes from storage while the app still showed the broken ones.
+
+`uploadPersonAvatar` already timestamps every filename precisely because
+"browser/CDN cache keeps serving the previous image on replace". The cropper
+must do the same: **every saved crop writes a new path**, updates the row,
+then deletes the old object. Never upsert in place, or a user who re-crops
+will see no change for the best part of an hour and try again.
+
 ## UI
 
 **Viewer** (`AvatarLightbox`) — opens from the node card, the drawer header,
