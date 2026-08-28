@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent, type CompositionEvent } from "react";
-import { usePathname, useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/context";
 import type { TranslationKey } from "@/lib/i18n/translations";
 import { useHeaderMenu } from "@/components/nav/use-header-menu";
 import {
   CHANGE_CATEGORIES,
   RANGE_PRESETS,
-  filterToSearchParams,
   isFilterActive,
   type ChangeCategory,
   type ChangesFilter,
@@ -70,6 +68,7 @@ export function ChangesToolbar({
   canSeeMedical,
   resultCount,
   hasMore,
+  onChange,
   onHeightChange,
 }: {
   filter: ChangesFilter;
@@ -77,6 +76,18 @@ export function ChangesToolbar({
   canSeeMedical: boolean;
   resultCount: number;
   hasMore: boolean;
+  /**
+   * Hands the new filter to the feed, which fetches it in place and
+   * writes the URL itself. This bar used to call router.push/replace
+   * directly; that made every chip click a server navigation, which
+   * re-rendered the page and remounted this very component — so a
+   * settling search debounce could pull the caret out of the box the
+   * reader was still typing in. `replace` asks the feed to overwrite the
+   * current history entry rather than add one: right for a search box
+   * that fires as you type, wrong for a chip you should be able to undo
+   * with Back.
+   */
+  onChange: (next: Partial<ChangesFilter>, opts?: { replace?: boolean }) => void;
   /**
    * Reports this bar's rendered height so the feed's day headings know
    * how far down to stick — they share a scroll pane with it and would
@@ -88,8 +99,6 @@ export function ChangesToolbar({
   onHeightChange?: (height: number) => void;
 }) {
   const t = useT();
-  const router = useRouter();
-  const pathname = usePathname();
   const barRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -102,14 +111,7 @@ export function ChangesToolbar({
     return () => observer.disconnect();
   }, [onHeightChange]);
 
-  function navigate(next: Partial<ChangesFilter>, opts?: { replace?: boolean }) {
-    const merged: ChangesFilter = { ...filter, ...next };
-    const qs = filterToSearchParams(merged).toString();
-    const url = qs ? `${pathname}?${qs}` : pathname;
-    if (opts?.replace) router.replace(url, { scroll: false });
-    else router.push(url);
-  }
-
+  const navigate = onChange;
   const active = isFilterActive(filter);
 
   return (

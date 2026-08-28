@@ -76,8 +76,8 @@ async function renderFeed(rows: ChangeRow[]) {
   render(
     <ChangesFeed
       treeId={TREE}
-      filter={EMPTY_FILTER}
-      since={null}
+      initialFilter={EMPTY_FILTER}
+      initialSince={null}
       canWrite={false}
       canSeeMedical={false}
       initialRows={rows}
@@ -172,8 +172,8 @@ describe("ChangesFeed load-more", () => {
     render(
       <ChangesFeed
         treeId={TREE}
-        filter={{ ...EMPTY_FILTER, range: "7d" }}
-        since="2026-08-03T00:00:00.000Z"
+        initialFilter={{ ...EMPTY_FILTER, range: "7d" }}
+        initialSince="2026-08-03T00:00:00.000Z"
         canWrite={false}
         canSeeMedical={false}
         initialRows={fullFirstPage()}

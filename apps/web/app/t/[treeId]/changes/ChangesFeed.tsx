@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/context";
 import { ChangesList } from "./ChangesList";
 import { ChangesToolbar } from "./ChangesToolbar";
@@ -10,13 +10,19 @@ import {
   mergeDeletedState,
   reconcileRefresh,
 } from "@/lib/changes/merge";
-import { isFilterActive } from "@/lib/changes/filters";
+import {
+  filterKey,
+  filterToSearchParams,
+  isFilterActive,
+  parseChangesSearchParams,
+  rangeSince,
+} from "@/lib/changes/filters";
 import type { ChangesFilter } from "@/lib/changes/filters";
 import { CHANGES_PAGE_SIZE } from "@/lib/changes/types";
 import type { ChangeActorRow, ChangeRow, DeletedPersonState } from "@/lib/changes/types";
 
 /**
- * Owns the accumulated feed across load-more clicks.
+ * Owns the feed: the filter, the rows, and everything that changes them.
  *
  * "Oudere wijzigingen" used to be a `<Link>` to a `?before=…` URL — App
  * Router resets a navigated segment's scroll to the top on every click,
@@ -25,17 +31,29 @@ import type { ChangeActorRow, ChangeRow, DeletedPersonState } from "@/lib/change
  * key), so the click could re-render page 1 instead of the next page.
  * Fetching in place through a server action and appending to local state
  * sidesteps both: there is no navigation for the router or the prefetch
- * cache to mishandle. A filter change is different — it's a genuinely
- * new view of the feed, so ChangesToolbar navigates it through the
- * router, and this component itself remounts (page.tsx keys it on
- * `filterKey(filter)`), which is what lets the accumulated rows below
- * simply start over for the new filter instead of needing to be reset
- * by hand.
+ * cache to mishandle.
+ *
+ * FILTERING now works the same way, and for the same kind of reason. It
+ * used to be a router navigation: every chip click and every settled
+ * search keystroke re-rendered the whole page — the RPC, the membership
+ * lookup, the deleted-state and avatar reads, in two dependent waves —
+ * then remounted this component and the toolbar with it. On a table this
+ * size (a few hundred rows) none of that is query time; it is round
+ * trips and re-rendering, and the reader got no acknowledgement at all
+ * while it happened, because `router.push` outside a transition simply
+ * pauses. Now a filter change swaps rows in place, keeps the toolbar
+ * mounted (so the caret stays in the search box), and shows itself
+ * working.
+ *
+ * The URL is still written, so a link is still shareable and a reload
+ * still reproduces the view — via `history.pushState`, which App Router
+ * supports natively and which does NOT re-run the server. Back still
+ * undoes one filter: `popstate` re-reads the URL and refetches.
  */
 export function ChangesFeed({
   treeId,
-  filter,
-  since,
+  initialFilter,
+  initialSince,
   canWrite,
   canSeeMedical,
   initialRows,
@@ -44,9 +62,9 @@ export function ChangesFeed({
   actors,
 }: {
   treeId: string;
-  filter: ChangesFilter;
+  initialFilter: ChangesFilter;
   /** The period filter's `range` preset resolved to a fixed instant, once, by the page. */
-  since: string | null;
+  initialSince: string | null;
   canWrite: boolean;
   canSeeMedical: boolean;
   initialRows: ChangeRow[];
@@ -55,6 +73,12 @@ export function ChangesFeed({
   actors: ChangeActorRow[];
 }) {
   const t = useT();
+  const [filter, setFilter] = useState(initialFilter);
+  // Resolved when a filter is applied and then forwarded verbatim, so
+  // paging three deep never picks up a later "now" than the first page
+  // did — the same doctrine the page follows for its own first render.
+  const [since, setSince] = useState(initialSince);
+  const [filtering, setFiltering] = useState(false);
   const [rows, setRows] = useState(initialRows);
   const [deletedState, setDeletedState] = useState(initialDeletedState);
   const [avatarUrls, setAvatarUrls] = useState(initialAvatarUrls);
@@ -81,7 +105,14 @@ export function ChangesFeed({
   // Component above with a fresh page 1 — it never remounts this
   // component, so the pages already loaded here have to reconcile against
   // it instead of being replaced by it.
+  //
+  // Guarded on the filter: the server renders whatever the URL says, and
+  // since a client-side filter change writes that URL, the two normally
+  // agree. If they ever don't — a refresh racing a filter change — the
+  // server's page 1 is for a different question than the one on screen,
+  // and merging the two lists would silently mix them.
   useEffect(() => {
+    if (filterKey(initialFilter) !== filterKey(filter)) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRows((prev) => reconcileRefresh(initialRows, prev));
     setDeletedState((prev) => mergeDeletedState(prev, initialDeletedState));
@@ -94,6 +125,81 @@ export function ChangesFeed({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRows, initialDeletedState, initialAvatarUrls]);
+
+  // Only the newest filter request may write to the feed. Typing runs
+  // the debounce repeatedly, and answers can land out of order — an
+  // earlier, broader result arriving late would otherwise overwrite the
+  // narrower one the reader is actually looking at.
+  const requestSeq = useRef(0);
+
+  async function applyFilter(
+    next: Partial<ChangesFilter>,
+    opts?: { replace?: boolean }
+  ) {
+    const merged: ChangesFilter = { ...filter, ...next };
+    if (filterKey(merged) === filterKey(filter)) return;
+
+    const nextSince = merged.range ? rangeSince(merged.range, new Date()) : null;
+    setFilter(merged);
+    setSince(nextSince);
+    setError(null);
+    setFiltering(true);
+
+    // The URL follows the view so a reload or a shared link reproduces
+    // it. pushState/replaceState rather than the router: App Router
+    // supports them for search-param changes and, unlike router.push,
+    // they do not re-run the server render this fetch is replacing.
+    const qs = filterToSearchParams(merged).toString();
+    const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (opts?.replace) window.history.replaceState(null, "", url);
+    else window.history.pushState(null, "", url);
+
+    const seq = ++requestSeq.current;
+    const res = await loadOlderChanges(
+      treeId,
+      {
+        person: merged.person,
+        actor: merged.actor,
+        category: merged.category,
+        q: merged.q,
+        since: nextSince,
+      },
+      null,
+      null
+    );
+    if (seq !== requestSeq.current) return;
+
+    setFiltering(false);
+    if (!res.ok) {
+      setError(t("changesLoadFailed"));
+      return;
+    }
+    // A filter is a new question, so its answer REPLACES the feed rather
+    // than merging into it — the accumulated older pages belong to the
+    // filter that asked for them.
+    setRows(res.rows);
+    setDeletedState(res.deletedState);
+    setAvatarUrls(res.avatarUrls);
+    setHasMore(res.rows.length === CHANGES_PAGE_SIZE);
+    setLoadedMore(false);
+  }
+
+  // Back and forward move between filter states without leaving the
+  // page, which is what the pushState above buys — but only if the feed
+  // catches up with the URL the browser just restored.
+  useEffect(() => {
+    function onPopState() {
+      const fromUrl = parseChangesSearchParams(
+        Object.fromEntries(new URLSearchParams(window.location.search))
+      );
+      if (filterKey(fromUrl) === filterKey(filter)) return;
+      // Already the URL the browser restored, so nothing more to write.
+      void applyFilter(fromUrl, { replace: true });
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter]);
 
   async function loadMore() {
     if (pending || rows.length === 0) return;
@@ -132,10 +238,21 @@ export function ChangesFeed({
         canSeeMedical={canSeeMedical}
         resultCount={rows.length}
         hasMore={hasMore}
+        onChange={(next, opts) => void applyFilter(next, opts)}
         onHeightChange={setToolbarH}
       />
 
-      <div className="mt-4">
+      {/* Dimmed rather than replaced by skeletons: the rows underneath
+          are still the honest answer to the previous question, and a
+          filter that lands in a moment should not blank the page on its
+          way in. `aria-busy` is what says "working" to a screen reader,
+          since there is no visible spinner to read. */}
+      <div
+        className={`mt-4 transition-opacity duration-150 ${
+          filtering ? "pointer-events-none opacity-50" : ""
+        }`}
+        aria-busy={filtering}
+      >
         <ChangesList
           treeId={treeId}
           rows={rows}
