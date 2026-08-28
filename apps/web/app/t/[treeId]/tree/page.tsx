@@ -12,5 +12,7 @@ export default async function TreeIndex({
   const { treeId } = await params;
   const id = await defaultFocusPersonId(treeId);
   if (!id) redirect(`/t/${treeId}/start`);
-  redirect(`/t/${treeId}/tree/${id}`);
+  // Straight to the V6 viewer — /tree/[personId] is itself only a
+  // redirect there now, so going via it would just add a hop.
+  redirect(`/t/${treeId}/tree-v6/${id}`);
 }

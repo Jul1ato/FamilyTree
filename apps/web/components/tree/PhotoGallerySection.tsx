@@ -963,6 +963,12 @@ function Lightbox({
   const p = photos[index];
   const overlayRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  // Touch swipe → prev/next. Hand-rolled: press origin on pointerdown,
+  // ≥48px mostly-horizontal delta on pointerup pages; swipedRef then
+  // suppresses the click that same gesture synthesizes, which would
+  // otherwise read as a backdrop tap and close the lightbox.
+  const swipeRef = useRef<{ x: number; y: number; id: number } | null>(null);
+  const swipedRef = useRef(false);
 
   // Move focus in on open and put it back on close. Without this, Tab
   // walked straight out of the dialog and into the drawer behind an
@@ -1012,20 +1018,41 @@ function Lightbox({
     // 360px panel is barely bigger than its own thumbnail.
     <div
       ref={overlayRef}
-      className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-black/85 p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-[200] flex flex-col items-center justify-center overscroll-contain bg-black/85 p-4"
+      onClick={() => {
+        const swiped = swipedRef.current;
+        swipedRef.current = false;
+        if (!swiped) onClose();
+      }}
+      onPointerDown={(e) => {
+        if (e.pointerType !== "touch") return;
+        swipeRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        swipedRef.current = false;
+      }}
+      onPointerUp={(e) => {
+        const s = swipeRef.current;
+        swipeRef.current = null;
+        if (!s || e.pointerType !== "touch" || e.pointerId !== s.id) return;
+        const dx = e.clientX - s.x;
+        const dy = e.clientY - s.y;
+        if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy)) return;
+        swipedRef.current = true;
+        if (dx < 0) onIndex(Math.min(photos.length - 1, index + 1));
+        else onIndex(Math.max(0, index - 1));
+      }}
       onKeyDown={onKeyDown}
       role="dialog"
       aria-modal="true"
       aria-label={p.caption ?? t("photoOpen")}
     >
+      {/* 44px on touch, and clear of the notch/status bar. */}
       <button
         ref={closeRef}
         type="button"
         onClick={onClose}
         title={t("photoClose")}
         aria-label={t("photoClose")}
-        className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-lg text-white hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/60"
+        className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-lg text-white hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/60 md:h-9 md:w-9"
       >
         ×
       </button>
@@ -1041,7 +1068,7 @@ function Lightbox({
           photo={p}
           showColor={showColor}
           alt={p.caption ?? ""}
-          className="block max-h-[80vh] max-w-full rounded object-contain"
+          className="block max-h-[80dvh] max-w-full rounded object-contain"
         />
       </div>
 
@@ -1053,7 +1080,7 @@ function Lightbox({
             onToggleColor();
           }}
           aria-pressed={showColor}
-          className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] text-white transition-colors hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/60"
+          className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] text-white transition-colors hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/60"
         >
           {showColor ? t("photoOriginal") : t("photoInColor")}
           {showColor ? (
@@ -1077,7 +1104,7 @@ function Lightbox({
       {photos.length > 1 ? (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mt-3 flex items-center gap-4 text-white"
+          className="mt-3 flex items-center gap-4 pb-safe text-white"
         >
           <button
             type="button"
