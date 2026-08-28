@@ -153,7 +153,20 @@ const RecordsOverlay = dynamic(
     import("@/components/records/RecordsOverlay").then((m) => ({
       default: m.RecordsOverlay,
     })),
-  { ssr: false }
+  {
+    ssr: false,
+    // The overlay's own backdrop, painted while its chunk downloads, so
+    // the click is acknowledged on the first frame instead of after the
+    // network. Deliberately inert — no Escape handler, no close — for
+    // the moment it is on screen before the real overlay replaces it.
+    loading: () => (
+      <div
+        className="fixed inset-0 z-50 bg-neutral-900/40"
+        role="presentation"
+        aria-hidden
+      />
+    ),
+  }
 );
 
 // Weerzien. Same lazy treatment and the strongest case for it in the

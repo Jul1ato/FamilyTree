@@ -212,6 +212,14 @@ export async function generateHintExplanations(
       effort: "low",
       jsonSchema: EXPLAIN_SCHEMA,
       model: AI_MODEL_LIGHT,
+      // Several of these run at once inside a route with a 30s ceiling,
+      // and a reviewer is watching the shimmer. The SDK's own 10-minute
+      // patience would spend the whole budget on one unlucky call and
+      // leave the rest of the batch with nothing to show; better to
+      // give up on one explanation early — the feature simply doesn't
+      // render for that row — than to lose the batch.
+      timeoutMs: 20_000,
+      maxRetries: 1,
     },
     "hint-explain"
   );

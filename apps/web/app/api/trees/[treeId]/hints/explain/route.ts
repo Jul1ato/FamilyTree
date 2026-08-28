@@ -10,7 +10,11 @@ import type { TreePerson } from "@/lib/tree/types";
 import { aiConfigured } from "@/lib/ai/client";
 import { buildHintExplainInput, generateHintExplanations } from "@/lib/ai/hint-explain";
 import type { HintSummary } from "@/lib/records/hints";
-import { explanationUsableIn } from "@/lib/records/hint-display";
+import {
+  explanationUsableIn,
+  HINT_EXPLAIN_MAX_GROUPS,
+  HINT_EXPLAIN_MAX_IDS,
+} from "@/lib/records/hint-display";
 import { serviceSupabase } from "@/lib/supabase/service";
 import type { Locale } from "@/lib/i18n/translations";
 import logger from "@/lib/logger";
@@ -31,14 +35,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-/** A request may ask for at most this many hints in one call — the
- *  client batches per person-group, and this is generous headroom
- *  above what any one batch needs. */
-const MAX_REQUESTED = 24;
-/** Distinct people explained in one request. More than this and the
- *  client should send a second batch — capped so one request can't
- *  spend an unbounded number of model calls. */
-const MAX_GROUPS = 4;
+/** A request may ask for at most this many hints in one call, covering
+ *  at most this many distinct people — one model call per person, run
+ *  concurrently, so the group cap is what bounds a request's spend.
+ *  Shared with FindsPanel's batcher; see hint-display.ts. */
+const MAX_REQUESTED = HINT_EXPLAIN_MAX_IDS;
+const MAX_GROUPS = HINT_EXPLAIN_MAX_GROUPS;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

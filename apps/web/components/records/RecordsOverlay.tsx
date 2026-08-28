@@ -95,6 +95,10 @@ export function RecordsOverlay({
             initialMode={initialMode}
             initialHintId={initialHintId}
             embedded
+            // Opened on one specific find: this is a review errand, not
+            // a records-work errand, so the scan and archive-search
+            // cards stay out of it.
+            reviewOnly={initialHintId != null}
             onApplied={(summary) => {
               if (summary.applied > 0) appliedRef.current = true;
             }}

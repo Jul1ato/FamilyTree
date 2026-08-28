@@ -56,6 +56,17 @@ export interface CompleteRequest {
    *  shape reunion and chat both need). No OpenAI equivalent — ignored
    *  there, the string is simply sent as the system message. */
   cacheSystem?: boolean;
+  /** Per-request ceiling on how long one provider call may take, and how
+   *  many times the SDK may retry it before giving up.
+   *
+   *  Both SDKs default to a 10-minute timeout with 2 retries, which is
+   *  reasonable for a background job and much too patient for a route
+   *  the caller is waiting on: a single slow call can blow a route's
+   *  whole maxDuration before the fallback provider is ever reached.
+   *  Call sites that answer a waiting user set these; the ones that run
+   *  on a cron leave them off and keep the SDK defaults. */
+  timeoutMs?: number;
+  maxRetries?: number;
 }
 
 export interface AiUsage {
@@ -156,6 +167,16 @@ function toAnthropicContent(content: AiContent) {
   );
 }
 
+/** The per-request options both SDKs take as their second argument.
+ *  Empty unless this call site asked for a ceiling, so every existing
+ *  caller keeps the SDK defaults it has always had. */
+function requestOptions(req: CompleteRequest) {
+  return {
+    ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
+    ...(req.maxRetries !== undefined ? { maxRetries: req.maxRetries } : {}),
+  };
+}
+
 async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> {
   const anthropic = getAnthropic();
   const message = await anthropic.beta.messages.create({
@@ -176,7 +197,7 @@ async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> 
       role: m.role,
       content: toAnthropicContent(m.content),
     })),
-  });
+  }, requestOptions(req));
 
   if (message.stop_reason === "refusal") {
     return {
@@ -242,7 +263,7 @@ async function completeOpenAI(req: CompleteRequest): Promise<CompleteResult> {
       { role: "system" as const, content: req.system },
       ...req.messages.map((m) => ({ role: m.role, content: toOpenAIContent(m.content) })),
     ] as OpenAI.ChatCompletionMessageParam[],
-  });
+  }, requestOptions(req));
 
   const choice = completion.choices[0];
   if (choice?.message.refusal) {

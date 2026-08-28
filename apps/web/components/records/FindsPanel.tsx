@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLocale, useT } from "@/lib/i18n/context";
-import type { ReviewPlan } from "@/lib/records/plan";
 import {
   confidenceBucket,
   explanationUsableIn,
   groupHintsByPerson,
+  HINT_EXPLAIN_MAX_GROUPS,
+  HINT_EXPLAIN_MAX_IDS,
   type HintListItem,
   type PersonHintGroup,
 } from "@/lib/records/hint-display";
@@ -17,7 +18,6 @@ import {
   hintConfidenceTitle,
 } from "@/lib/records/labels";
 import { decideHint } from "@/app/t/[treeId]/records/actions";
-import { errorText } from "./RecordScanUploader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { DecidedFinds } from "./DecidedFinds";
 
@@ -27,11 +27,12 @@ import { DecidedFinds } from "./DecidedFinds";
 // widens" shape EnrichPanel already has, just for a list instead of a
 // search button.
 //
-// Review hydrates the hint into a ReviewPlan through the resolve route
-// (no AI) and hands it to the workspace's own queue — from there it is
-// reviewed exactly like a scan or a search hit, because that is what it
-// now is. Dismiss never opens the queue at all; it is the quick "not
-// this one" a reviewer can do without leaving the list.
+// Review only ASKS: the workspace owns the resolve call, so it can open
+// its dialog on the click and show the wait inside it. This panel used
+// to make that call itself, which meant several seconds where the only
+// feedback was one dimmed button — the "I have to wait a long time
+// before I can click Review" complaint. Dismiss stays here; it is the
+// quick "not this one" a reviewer can do without leaving the list.
 
 export type { HintListItem } from "@/lib/records/hint-display";
 
@@ -40,8 +41,12 @@ interface Props {
   /** Deceased persons only get a scoped list; anyone else falls back to
    *  the tree-wide inbox — the same gate EnrichPanel uses. */
   focus: { id: string; name: string; deceased: boolean } | null;
-  /** Opened from a specific badge — resolves straight into the queue. */
-  initialHintId?: string | null;
+  /** Show the "nothing here" line in a person-scoped list instead of
+   *  rendering nothing at all. Off by default — a drawer-sized list
+   *  most people have nothing in should stay invisible — but on in the
+   *  review-only overlay, where an empty body would otherwise leave a
+   *  titled white box behind the dialog. */
+  showEmptyState?: boolean;
   /** Server-rendered first page — lets the list render at first paint
    *  instead of behind a client fetch. Undefined/null falls back to the
    *  original fetch-on-mount behaviour. */
@@ -53,18 +58,22 @@ interface Props {
    *  from the list entirely. Never optimistic: a failed decideHint or an
    *  apply of zero facts leaves a hint's id out of this set. */
   acceptedHintIds: Set<string>;
-  onReview: (plan: ReviewPlan, hintId: string) => void;
+  /** Asks the workspace to review this hint. The workspace owns the
+   *  resolve call and opens its dialog immediately, so this panel no
+   *  longer waits on a network round trip before anything visible
+   *  happens — that wait was the whole "Review does nothing" complaint. */
+  onReviewRequest: (hintId: string) => void;
   onJumpToReview: (hintId: string) => void;
 }
 
 export function FindsPanel({
   treeId,
   focus,
-  initialHintId,
+  showEmptyState = false,
   initialHints,
   inReviewHintIds,
   acceptedHintIds,
-  onReview,
+  onReviewRequest,
   onJumpToReview,
 }: Props) {
   const t = useT();
@@ -79,7 +88,6 @@ export function FindsPanel({
   const [loaded, setLoaded] = useState(initialHints != null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const autoResolved = useRef<string | null>(null);
 
   // "Why this may fit" — requested lazily once the list is loaded, never
   // for a hint that already has one or one already in flight. hintsRef
@@ -140,32 +148,6 @@ export function FindsPanel({
       .catch(() => setLoaded(true));
   }
 
-  async function review(hintId: string) {
-    setBusyId(hintId);
-    setError(null);
-    try {
-      const res = await fetch(`/api/trees/${treeId}/hints/${hintId}/resolve`, {
-        method: "POST",
-      });
-      const body = (await res.json().catch(() => null)) as
-        | { ok?: boolean; error?: string; plan?: ReviewPlan }
-        | null;
-      if (!body || body.ok !== true || !body.plan) {
-        setError(errorText(t, body?.error, res.status));
-        return;
-      }
-      // The hint stays in the list — dimmed, via inReviewHintIds — until
-      // it is actually decided. Removing it here (the old behaviour) is
-      // exactly what made Review feel like it silently discarded the
-      // find: the row vanished with no record of where it went.
-      onReview(body.plan, hintId);
-    } catch {
-      setError(t("findsResolveFailed"));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   async function dismiss(hintId: string) {
     setBusyId(hintId);
     setError(null);
@@ -209,10 +191,11 @@ export function FindsPanel({
     }
   }
 
-  // The explain route caps at 4 person-groups / 24 hint ids per request
-  // (app/api/trees/[treeId]/hints/explain/route.ts) — batching client-
-  // side to the same shape means a big inbox costs a few sequential
-  // requests instead of silently losing the overflow.
+  // The explain route caps one request at HINT_EXPLAIN_MAX_GROUPS
+  // people / HINT_EXPLAIN_MAX_IDS hints — batching client-side to the
+  // same shape is what stops the overflow being silently sliced off
+  // server-side while the response still says ok. At the current sizes
+  // an ordinary inbox is a single request.
   async function runExplainBatches(need: HintListItem[]) {
     const byPerson = new Map<string, string[]>();
     for (const h of need) {
@@ -223,7 +206,10 @@ export function FindsPanel({
     let current: string[] = [];
     let currentGroups = 0;
     for (const ids of byPerson.values()) {
-      if (currentGroups >= 4 || current.length + ids.length > 24) {
+      if (
+        currentGroups >= HINT_EXPLAIN_MAX_GROUPS ||
+        current.length + ids.length > HINT_EXPLAIN_MAX_IDS
+      ) {
         if (current.length > 0) batches.push(current);
         current = [];
         currentGroups = 0;
@@ -234,26 +220,50 @@ export function FindsPanel({
     if (current.length > 0) batches.push(current);
 
     // Claimed upfront so a re-render can't queue the same hints twice,
-    // but marked PENDING one batch at a time: the batches run in
-    // sequence, and marking them all at once shimmered the entire inbox
-    // for as long as the last request took. A row that isn't being
-    // fetched yet just renders without the placeholder.
+    // but marked PENDING only as each batch actually goes out: marking
+    // them all at once shimmered the whole inbox for as long as the
+    // slowest request took. A row not yet being fetched just renders
+    // without the placeholder.
     for (const id of batches.flat()) explainRequested.current.add(requestKey(id, locale));
 
-    for (const ids of batches) {
-      setPendingExplain((prev) => new Set([...prev, ...ids]));
-      const ok = await explainBatch(ids);
-      setPendingExplain((prev) => {
-        const next = new Set(prev);
-        for (const id of ids) next.delete(id);
-        return next;
-      });
-      // Stopping here means the reviewer sees SOME explanations rather
-      // than none, and nothing about this loop retries on its own — a
-      // failed batch's ids stay marked requested, so a re-render never
-      // hammers the route again for the same hints.
-      if (!ok) break;
+    // Two at a time. Strictly sequential meant a reviewer with several
+    // people in view waited out every earlier request before the last
+    // rows showed anything; unbounded would trip the route's own
+    // per-minute limiter and lose the tail.
+    const CONCURRENCY = 2;
+    let next = 0;
+    let failed = false;
+
+    async function worker() {
+      while (!failed) {
+        const ids = batches[next++];
+        if (!ids) return;
+        setPendingExplain((prev) => new Set([...prev, ...ids]));
+        const ok = await explainBatch(ids);
+        setPendingExplain((prev) => {
+          const set = new Set(prev);
+          for (const id of ids) set.delete(id);
+          return set;
+        });
+        // One failure stops the run rather than hammering a route that
+        // just refused us, and the reviewer keeps whatever landed. The
+        // batches never sent are un-claimed so a later trigger in this
+        // same mount — expanding a weak group, switching language —
+        // can still ask for them. (A remount re-asks regardless:
+        // explainRequested is a ref and does not outlive it.)
+        if (!ok) {
+          failed = true;
+          for (const id of batches.slice(next).flat()) {
+            explainRequested.current.delete(requestKey(id, locale));
+          }
+          return;
+        }
+      }
     }
+
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, batches.length) }, worker)
+    );
   }
 
   // An explanation written in the other language is as good as missing:
@@ -290,19 +300,6 @@ export function FindsPanel({
     if (need.length > 0) void runExplainBatches(need);
   }
 
-  // Fires once the list has loaded and only for the id it was asked for
-  // — a stale initialHintId (already reviewed elsewhere, or gone from a
-  // re-render) must never re-trigger.
-  useEffect(() => {
-    if (!initialHintId || !loaded) return;
-    if (autoResolved.current === initialHintId) return;
-    if (!hints.some((h) => h.id === initialHintId)) return;
-    autoResolved.current = initialHintId;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void review(initialHintId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialHintId, loaded, hints]);
-
   // Accepted hints are dropped from the list entirely — same "decided,
   // done" treatment dismiss already gets, just confirmed instead of
   // optimistic. Everything still 'new', including whatever is currently
@@ -319,7 +316,12 @@ export function FindsPanel({
   // it is the page's own section rather than a narrow addition to
   // somebody's drawer, and a flash of an empty box there is a worse look
   // than a brief skeleton.
-  if (scoped && (!loaded || visible.length === 0)) return null;
+  //
+  // showEmptyState overrides that for the review-only overlay, whose
+  // whole body is this panel: there, rendering nothing leaves an empty
+  // titled box once the reviewed find is gone.
+  if (scoped && !loaded) return null;
+  if (scoped && visible.length === 0 && !showEmptyState) return null;
 
   const title = scoped ? t("findsSectionTitle") : t("findsInboxTitle");
 
@@ -350,7 +352,7 @@ export function FindsPanel({
                 busyId={busyId}
                 inReviewHintIds={inReviewHintIds}
                 pendingExplain={pendingExplain}
-                onReview={(id) => void review(id)}
+                onReview={onReviewRequest}
                 onDismiss={(id) => void dismiss(id)}
                 onJumpToReview={onJumpToReview}
                 onExplainRequest={onExplainRequest}
