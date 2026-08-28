@@ -58,6 +58,7 @@ import {
   type PersonEvents,
 } from "./usePersonEvents";
 import { useT } from "@/lib/i18n/context";
+import { Dialog } from "@/components/ui/Dialog";
 import { compressImageForUpload } from "@/lib/image";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
 import { reunionEligible } from "@/lib/ai/reunion";
@@ -2336,12 +2337,17 @@ function HideFamilySection({
         {t("hideFamilyButton")}
       </button>
 
-      {open ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4">
-          <div className="w-full max-w-md rounded bg-white p-4 text-sm shadow-xl">
-            <div className="mb-2 text-base font-semibold">
-              {t("hideFamilyModalTitle")}
-            </div>
+      <Dialog
+        open={open}
+        onClose={() => {
+          if (!pending) setOpen(false);
+        }}
+        labelledBy="hide-family-title"
+      >
+        <div className="p-4 text-sm">
+          <div id="hide-family-title" className="mb-2 text-base font-semibold">
+            {t("hideFamilyModalTitle")}
+          </div>
             {familyCount === 0 ? (
               <div className="text-neutral-600">{t("hideFamilyEmpty")}</div>
             ) : (
@@ -2391,9 +2397,8 @@ function HideFamilySection({
                   : t("hideFamilyConfirmButton", { count: familyCount })}
               </button>
             </div>
-          </div>
         </div>
-      ) : null}
+      </Dialog>
     </div>
   );
 }
@@ -2425,23 +2430,16 @@ function DeletePersonButton({
     requiredName.length > 0 &&
     typed.trim().toLowerCase() === requiredName.toLowerCase();
 
-  // Focus the input when the dialog opens, and wire Escape to close
-  // it (while a request is in flight we ignore Escape — cancelling
-  // mid-delete would leave the UI out of sync). The typed/error
-  // resets happen synchronously in the open/close click handlers,
-  // not here, so we don't setState inside an effect.
+  // Focus the input when the dialog opens (after Dialog's own
+  // focus-the-panel effect — the timeout wins the race). Escape/backdrop
+  // dismissal is the Dialog's job now; its onClose carries the same
+  // !pending guard this effect used to (cancelling mid-delete would
+  // leave the UI out of sync).
   useEffect(() => {
     if (!confirming) return;
     const id = window.setTimeout(() => confirmInputRef.current?.focus(), 0);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !pending) setConfirming(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.clearTimeout(id);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [confirming, pending]);
+    return () => window.clearTimeout(id);
+  }, [confirming]);
 
   function doDelete() {
     if (!namesMatch || pending) return;
@@ -2473,14 +2471,14 @@ function DeletePersonButton({
         {t("deleteThisPerson")}
       </button>
 
-      {confirming ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-person-title"
-        >
-          <div className="w-full max-w-md rounded bg-white p-4 text-sm shadow-xl">
+      <Dialog
+        open={confirming}
+        onClose={() => {
+          if (!pending) setConfirming(false);
+        }}
+        labelledBy="delete-person-title"
+      >
+        <div className="p-4 text-sm">
             <div
               id="delete-person-title"
               className="mb-2 flex items-center gap-2 text-base font-semibold text-red-700"
@@ -2542,9 +2540,8 @@ function DeletePersonButton({
                 {pending ? t("deleting") : t("yesDelete")}
               </button>
             </div>
-          </div>
         </div>
-      ) : null}
+      </Dialog>
     </div>
   );
 }
@@ -3000,13 +2997,11 @@ function SecondParentPromptModal({
   }, []);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="second-parent-title"
-    >
-      <div ref={cardRef} tabIndex={-1} className="w-full max-w-md rounded bg-white p-4 shadow-xl outline-none">
+    // onClose is deliberately a no-op: the question must be answered
+    // with its own buttons — neither Escape nor a backdrop tap may take
+    // it down (see the capture-phase Escape shield above).
+    <Dialog open onClose={() => {}} labelledBy="second-parent-title">
+      <div ref={cardRef} tabIndex={-1} className="p-4 outline-none">
         <div id="second-parent-title" className="mb-3 text-base font-semibold text-neutral-900">
           {single
             ? t("secondParentQuestion", { name: single.name || t("unnamed"), child: prompt.childName })
@@ -3056,7 +3051,7 @@ function SecondParentPromptModal({
           </div>
         )}
       </div>
-    </div>
+    </Dialog>
   );
 }
 

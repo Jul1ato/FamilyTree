@@ -44,6 +44,32 @@ input[type="range"] {
   }
 }
 
+/* Bottom-sheet entry for the Dialog component. Only below md — at md+
+ * the same panel renders as a centered modal and sliding it up would
+ * look broken. */
+@keyframes ft-sheet-in {
+  0% {
+    opacity: 0.6;
+    transform: translateY(12%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 767px) {
+  .ft-sheet-in {
+    animation: ft-sheet-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-sheet-in {
+    animation: none !important;
+  }
+}
+
 /* ─── Loading animations ──────────────────────────────────────────────
  * Custom keyframes for the Spinner + Skeleton components. Kept small
  * and quiet — slow soft-pulse on dots, gentle shimmer sweep on skeleton

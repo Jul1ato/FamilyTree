@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 import { useT } from "@/lib/i18n/context";
 import type { ApplyMode, ProviderId } from "@/lib/records/ai-settings";
 import { RecordsWorkspace } from "./RecordsWorkspace";
+import { Dialog } from "@/components/ui/Dialog";
 
 // The records workspace, opened as a dialog over the tree instead of a
 // page navigation — the same overlay pattern as ShareDialog. The canvas
@@ -50,28 +51,19 @@ export function RecordsOverlay({
     onClose();
   }
 
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    document.addEventListener("keydown", h);
-    return () => document.removeEventListener("keydown", h);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
+  // Escape/backdrop dismissal is the Dialog shell's job. A nested
+  // ReviewDialog swallows Escape in the capture phase, so one press
+  // closes the review and the next one closes this overlay — see the
+  // comment there.
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
-      onClick={close}
-      role="presentation"
+    <Dialog
+      open
+      onClose={close}
+      mobile="fullscreen"
+      size="5xl"
+      labelledBy={titleId}
+      panelClassName="text-sm"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex h-[92vh] w-full max-w-5xl flex-col rounded bg-white text-sm shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-4 py-3">
           <div id={titleId} className="text-base font-semibold">
             {t("recOverlayTitle")}
@@ -104,7 +96,6 @@ export function RecordsOverlay({
             }}
           />
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

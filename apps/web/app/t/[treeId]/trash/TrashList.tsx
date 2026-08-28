@@ -8,6 +8,7 @@ import {
 } from "@/app/t/[treeId]/tree/[personId]/actions";
 import { useT, useLocale } from "@/lib/i18n/context";
 import { MfaReverifyLink } from "@/components/MfaReverifyLink";
+import { Dialog } from "@/components/ui/Dialog";
 
 interface Entry {
   id: string;
@@ -425,26 +426,24 @@ function DeleteSelectedDialog({
   const phraseMatches =
     typed.trim().toLowerCase() === requiredPhrase.toLowerCase();
 
+  // Focus the input after the Dialog shell focuses its panel (the
+  // timeout wins the race). Escape/backdrop dismissal is the Dialog's
+  // job; its onClose carries the same !pending guard.
   useEffect(() => {
     const id = window.setTimeout(() => inputRef.current?.focus(), 0);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !pending) onCancel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.clearTimeout(id);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [pending, onCancel]);
+    return () => window.clearTimeout(id);
+  }, []);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="trash-delete-title"
+    <Dialog
+      open
+      onClose={() => {
+        if (!pending) onCancel();
+      }}
+      labelledBy="trash-delete-title"
+      panelClassName="ring-1 ring-black/5"
     >
-      <div className="w-full max-w-md rounded-md bg-white p-4 text-sm shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25)] ring-1 ring-black/5">
+      <div className="p-4 text-sm">
         <div
           id="trash-delete-title"
           className="mb-2 flex items-center gap-2 text-base font-semibold text-red-700"
@@ -501,6 +500,6 @@ function DeleteSelectedDialog({
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
