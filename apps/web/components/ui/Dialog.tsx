@@ -91,8 +91,13 @@ export function Dialog({
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  // Latest-onClose ref so the document-level listeners below never hold
+  // a stale callback; written in an effect (not during render) per the
+  // react-hooks/refs rule.
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   // Focus the panel on open, restore on close; Escape dismisses. The
   // keydown listener is document-level so it works before anything
