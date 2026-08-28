@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 //
-// The toolbar is the only place this feature writes to the URL. Three
-// things have to hold: a chip/menu click is a real navigation (so back
-// works and a shared link reproduces the view), the search box debounces
-// and never fires mid-IME-composition, and "Filters wissen" clears every
+// The toolbar reports filter changes; ChangesFeed applies them in place
+// and writes the URL (chips push a history entry so Back undoes one
+// filter; the search box replaces, since it fires as you type). Three
+// things have to hold here: a chip/menu click reports exactly the one
+// dimension it changed and nothing else, the search box debounces and
+// never fires mid-IME-composition, and "Filters wissen" clears every
 // narrowing dimension while leaving the person filter alone — that one
 // has its own dedicated heading treatment on the page and clearing it
 // here would be a second, redundant control for the same thing.
@@ -17,12 +19,7 @@ vi.mock("@/lib/i18n/context", () => ({
     vars ? `${key}:${JSON.stringify(vars)}` : key,
 }));
 
-const push = vi.fn();
-const replace = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace }),
-  usePathname: () => "/t/11111111-1111-1111-1111-111111111111/changes",
-}));
+const onChange = vi.fn();
 
 const PERSON = "22222222-2222-2222-2222-222222222222";
 const ACTOR = "55555555-5555-5555-5555-555555555555";
@@ -39,26 +36,24 @@ async function renderToolbar(filter = EMPTY_FILTER) {
       canSeeMedical={false}
       resultCount={12}
       hasMore={false}
+      onChange={onChange}
     />
   );
 }
 
 describe("ChangesToolbar", () => {
   beforeEach(() => {
-    push.mockClear();
-    replace.mockClear();
+    onChange.mockClear();
   });
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
   });
 
-  it("a category chip click is a real push navigation carrying only that one new param", async () => {
+  it("a category chip click reports only that one dimension, as a history-pushing change", async () => {
     await renderToolbar();
     fireEvent.click(screen.getByRole("radio", { name: "changesCatRelations" }));
-    expect(push).toHaveBeenCalledWith(
-      "/t/11111111-1111-1111-1111-111111111111/changes?category=relations"
-    );
+    expect(onChange).toHaveBeenCalledWith({ category: "relations" });
   });
 
   it("the medical chip is absent for a viewer who cannot manage privacy", async () => {
@@ -72,13 +67,12 @@ describe("ChangesToolbar", () => {
     const input = screen.getByLabelText("changesSearchLabel");
 
     fireEvent.change(input, { target: { value: "Jan" } });
-    expect(replace).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(300);
-    expect(replace).toHaveBeenCalledWith(
-      "/t/11111111-1111-1111-1111-111111111111/changes?q=Jan",
-      { scroll: false }
-    );
+    // `replace`: a search box that fires as you type must not leave one
+    // history entry per settled keystroke.
+    expect(onChange).toHaveBeenCalledWith({ q: "Jan" }, { replace: true });
   });
 
   it("does not fire mid-IME-composition, only once composition ends", async () => {
@@ -89,35 +83,33 @@ describe("ChangesToolbar", () => {
     fireEvent.compositionStart(input);
     fireEvent.change(input, { target: { value: "Jo" } });
     await vi.advanceTimersByTimeAsync(300);
-    expect(replace).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
 
     fireEvent.change(input, { target: { value: "José" } });
     fireEvent.compositionEnd(input, { target: { value: "José" } });
     await vi.advanceTimersByTimeAsync(300);
-    expect(replace).toHaveBeenCalledWith(
-      "/t/11111111-1111-1111-1111-111111111111/changes?q=Jos%C3%A9",
-      { scroll: false }
-    );
+    expect(onChange).toHaveBeenCalledWith({ q: "José" }, { replace: true });
   });
 
-  it("the actor menu lists only named actors, with counts, and selecting one pushes", async () => {
+  it("the actor menu lists only named actors, with counts, and selecting one reports it", async () => {
     await renderToolbar();
     fireEvent.click(screen.getByRole("button", { name: /changesActorLabel/ }));
     // The null-actor (former member) bucket has no name to filter by and
     // must not appear as a choosable menu item.
     expect(screen.queryByText("changesSomeone")).toBeNull();
     fireEvent.click(screen.getByRole("menuitem", { name: /Tjeerd/ }));
-    expect(push).toHaveBeenCalledWith(
-      `/t/11111111-1111-1111-1111-111111111111/changes?actor=${ACTOR}`
-    );
+    expect(onChange).toHaveBeenCalledWith({ actor: ACTOR });
   });
 
   it("'Filters wissen' clears actor/category/range/q but leaves the person filter untouched", async () => {
     await renderToolbar({ person: PERSON, actor: ACTOR, category: "relations", range: "7d", q: "jan" });
     fireEvent.click(screen.getByRole("button", { name: /changesClearFilters/ }));
-    expect(push).toHaveBeenCalledWith(
-      `/t/11111111-1111-1111-1111-111111111111/changes?person=${PERSON}`
-    );
+    expect(onChange).toHaveBeenCalledWith({
+      actor: null,
+      category: null,
+      range: null,
+      q: null,
+    });
   });
 
   it("shows nothing extra, and no clear-filters control, when only the person filter is set", async () => {

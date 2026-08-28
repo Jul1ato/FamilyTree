@@ -3,27 +3,23 @@
 import { useEffect, useState } from "react";
 import { ChangesFeed } from "./ChangesFeed";
 import { HeaderStats } from "./HeaderStats";
-import { filterKey } from "@/lib/changes/filters";
 import type { ChangesFilter } from "@/lib/changes/filters";
 import type { ChangeActorRow, ChangeRow, DeletedPersonState } from "@/lib/changes/types";
 
 /**
- * Owns actor/stats data across every filter navigation.
+ * Owns actor/stats data for the whole page.
  *
- * `ChangesFeed` remounts on every filter change (keyed on
- * `filterKey(filter)`, below) — correct for the feed itself, which has
- * to reflect whatever the reader just filtered to. "Who has edited this
- * tree" is a different kind of data: it barely changes, and refetching
- * it as part of the page's own server render meant a second, unrelated
- * RPC firing on every single toolbar interaction — a search debounce
- * settling, a chip click, a period switch. That was pure waste, and on
- * real production traffic (a single isolated `EXPLAIN ANALYZE` doesn't
- * reproduce this) enough of it to make the page feel sluggish.
+ * "Who has edited this tree" barely changes, and fetching it as part of
+ * the page's own server render meant an unrelated tree-wide GROUP BY
+ * firing on every toolbar interaction — a search debounce settling, a
+ * chip click, a period switch. This component fetches it exactly once
+ * per tree, client-side, via `/api/trees/{treeId}/changes/actors`,
+ * independent of the filter entirely.
  *
- * This component sits ABOVE the feed's remount boundary and fetches
- * actors exactly once per tree, client-side, via
- * `/api/trees/{treeId}/changes/actors` — independent of `filter`
- * entirely, so exploring the toolbar no longer touches that RPC again.
+ * The feed below is no longer keyed on the filter: it applies filters
+ * itself now, in place, so remounting it on every chip click (which
+ * threw away the rendered list and the toolbar with it) is exactly the
+ * cost that made filtering feel slow.
  */
 export function ChangesOverview({
   treeId,
@@ -67,10 +63,9 @@ export function ChangesOverview({
     <>
       <HeaderStats actors={actors} />
       <ChangesFeed
-        key={filterKey(filter)}
         treeId={treeId}
-        filter={filter}
-        since={since}
+        initialFilter={filter}
+        initialSince={since}
         canWrite={canWrite}
         canSeeMedical={canSeeMedical}
         initialRows={initialRows}

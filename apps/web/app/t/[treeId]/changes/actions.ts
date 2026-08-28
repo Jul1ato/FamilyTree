@@ -22,11 +22,21 @@ export type LoadOlderChangesResult =
   | { ok: false; error: "validation" | "forbidden" | "unknown" };
 
 /**
- * The next page of `list_tree_changes`, fetched in place instead of via a
- * `?before=` URL. Link navigation to a cursor URL used to reset the
- * page's scroll to the top and, in production only, could be served the
- * prefetch cache's page-1 entry (search params are excluded from the
- * non-FULL cache key) — this action sidesteps both by never navigating.
+ * A page of `list_tree_changes`, fetched in place instead of via a URL.
+ *
+ * Two callers, one query. "Oudere wijzigingen" passes the last row it
+ * holds as a cursor; a FILTER change passes null for both cursor
+ * arguments and gets page 1 of the new view. Filtering used to be a
+ * router navigation, which re-rendered the whole page — the feed
+ * remounted, the toolbar with it (losing the caret mid-search), and the
+ * route's loading.tsx replaced everything with skeletons — for a query
+ * that reads a few hundred rows. Fetching it here instead keeps the
+ * rendered feed on screen and simply swaps its rows.
+ *
+ * Link navigation to a cursor URL used to reset the page's scroll to the
+ * top and, in production only, could be served the prefetch cache's
+ * page-1 entry (search params are excluded from the non-FULL cache key)
+ * — this action sidesteps both by never navigating.
  *
  * The RPC gates on membership itself (raising 42501 for outsiders), so
  * there is no service-role client here — same as the initial page load.
@@ -37,25 +47,34 @@ export type LoadOlderChangesResult =
  * malformed field is rejected outright rather than silently dropped
  * (which would widen the query the reader thinks they're paging
  * through). `filter.since` is the fixed instant the page resolved a
- * period preset to on first render, forwarded verbatim — recomputing
- * "last 24 hours" from `range` on every click would let the window
- * creep forward a few seconds each page.
+ * period preset to, forwarded verbatim — recomputing "last 24 hours"
+ * from `range` on every click would let the window creep forward a few
+ * seconds each page.
  */
 export async function loadOlderChanges(
   treeId: string,
   filter: ResolvedChangesFilter,
-  beforeCreated: string,
-  beforeId: string
+  beforeCreated: string | null,
+  beforeId: string | null
 ): Promise<LoadOlderChangesResult> {
-  if (!UUID_RE.test(treeId) || !UUID_RE.test(beforeId)) {
+  if (!UUID_RE.test(treeId)) {
     return { ok: false, error: "validation" };
   }
-  // Postgres timestamps carry microseconds; beforeCreated must be the raw
-  // string the previous row came with, never round-tripped through
-  // `new Date().toISOString()`, which truncates to milliseconds and would
-  // silently skip rows sharing that millisecond.
-  if (Number.isNaN(Date.parse(beforeCreated))) {
-    return { ok: false, error: "validation" };
+  // Both null means "the first page of this filter". A half-cursor is a
+  // caller bug, not a first page — rejected rather than silently widened
+  // into one.
+  const firstPage = beforeCreated === null && beforeId === null;
+  if (!firstPage) {
+    if (beforeId === null || !UUID_RE.test(beforeId)) {
+      return { ok: false, error: "validation" };
+    }
+    // Postgres timestamps carry microseconds; beforeCreated must be the
+    // raw string the previous row came with, never round-tripped through
+    // `new Date().toISOString()`, which truncates to milliseconds and
+    // would silently skip rows sharing that millisecond.
+    if (beforeCreated === null || Number.isNaN(Date.parse(beforeCreated))) {
+      return { ok: false, error: "validation" };
+    }
   }
   const resolved = validateResolvedFilter(filter);
   if (!resolved) {
