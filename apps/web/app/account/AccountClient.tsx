@@ -1,17 +1,21 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useT } from "@/lib/i18n/context";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
 import { signOutAction } from "@/app/actions/auth";
-import { updateDisplayName, changePassword, changeEmail } from "./actions";
+import { updateDisplayName, changePassword, changeEmail, uploadAvatar, removeAvatar } from "./actions";
+import { compressImageForUpload } from "@/lib/image";
+import { Spinner } from "@/components/ui/Spinner";
 import { MfaReverifyLink } from "@/components/MfaReverifyLink";
 
 type Props = {
   email: string;
   provider: string;
   displayName: string | null;
+  /** Their photo, already pointed at the proxy. Null falls back to the initial. */
+  avatarUrl: string | null;
   /** Inverse of profiles.digest_opt_out — the checkbox reads positively. */
   digestEnabled: boolean;
   /** Same, for profiles.story_opt_out. Independent of the digest. */
@@ -27,6 +31,7 @@ export function AccountClient({
   email,
   provider,
   displayName,
+  avatarUrl,
   digestEnabled,
   storyEnabled,
   mfaSlot,
@@ -68,9 +73,7 @@ export function AccountClient({
       {/* Profile */}
       <Section title={t("profile")}>
         <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-base font-semibold uppercase text-white">
-            {initial}
-          </span>
+          <AvatarControl initial={initial} avatarUrl={avatarUrl} />
           <div className="min-w-0">
             <div className="truncate text-sm font-medium text-neutral-900">
               {displayName || email}
@@ -128,6 +131,136 @@ export function AccountClient({
         </form>
       </Section>
     </>
+  );
+}
+
+/**
+ * Your photo, where your face already is.
+ *
+ * Put in the Profile section rather than a section of its own: the
+ * initial was already rendered here, and a separate "Photo" card would
+ * have shown the same face twice. The upload is compressed in the
+ * browser first — `compressImageForUpload` resizes to 512px WebP, which
+ * turns a 5 MB phone photo into a couple of hundred kilobytes and is
+ * the difference between an instant change and a visible wait on a
+ * phone connection. A compression failure falls through to the original
+ * file rather than blocking the upload.
+ */
+function AvatarControl({
+  initial,
+  avatarUrl,
+}: {
+  initial: string;
+  avatarUrl: string | null;
+}) {
+  const t = useT();
+  const router = useRouter();
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [url, setUrl] = useState(avatarUrl);
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [broken, setBroken] = useState(false);
+
+  function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    // Cleared immediately so choosing the same file twice still fires.
+    e.target.value = "";
+    startTransition(async () => {
+      let body: Blob = file;
+      let name = file.name;
+      let type = file.type;
+      try {
+        const smaller = await compressImageForUpload(file);
+        body = smaller;
+        type = smaller.type || "image/webp";
+        name = file.name.replace(/\.[^.]+$/, "") + ".webp";
+      } catch {
+        // Upload the original.
+      }
+      const fd = new FormData();
+      fd.append("file", new File([body], name, { type }));
+      const result = await uploadAvatar(fd);
+      if (result.ok) {
+        setBroken(false);
+        setUrl(result.avatarUrl);
+        router.refresh();
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  function clear() {
+    setError(null);
+    startTransition(async () => {
+      const result = await removeAvatar();
+      if (result.ok) {
+        setUrl(null);
+        router.refresh();
+      } else {
+        setError(result.message);
+      }
+    });
+  }
+
+  return (
+    <div className="flex items-center gap-3">
+      {url && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={url}
+          alt=""
+          aria-hidden
+          onError={() => setBroken(true)}
+          className="h-12 w-12 shrink-0 rounded-full bg-neutral-100 object-cover"
+        />
+      ) : (
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-base font-semibold uppercase text-white">
+          {initial}
+        </span>
+      )}
+
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 px-2.5 py-1 text-xs text-neutral-700 transition-colors hover:bg-neutral-50 disabled:opacity-50"
+          >
+            {pending ? <Spinner size="xs" tone="neutral" /> : null}
+            {pending
+              ? t("uploadingPhoto")
+              : url
+                ? t("changePhoto")
+                : t("addPhoto")}
+          </button>
+          {url && !pending ? (
+            <button
+              type="button"
+              onClick={clear}
+              className="rounded-md px-1.5 py-1 text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-800"
+            >
+              {t("removePhoto")}
+            </button>
+          ) : null}
+        </div>
+        {error ? <p className="text-xs text-red-700">{error}</p> : null}
+      </div>
+
+      {/* `style` rather than a hidden class: Tailwind's `hidden` sets
+          display:none on an input some browsers then refuse to open a
+          file picker for. */}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={pick}
+        style={{ display: "none" }}
+      />
+    </div>
   );
 }
 

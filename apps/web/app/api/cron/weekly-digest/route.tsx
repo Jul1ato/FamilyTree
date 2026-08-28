@@ -651,13 +651,18 @@ async function digestOneTree(args: {
  * a member who has never set one leaves that column null forever —
  * which is how a whole digest came to be written by "A member". The
  * chain here is snapshot (already on the row) → the name they have set
- * since → the local part of their email address → nothing, and
- * "A member" as before.
+ * since → nothing, and "A member" as before.
  *
- * The email fallback is not a new disclosure: every member of a tree
- * already sees every other member's full address on the members page.
- * Only the part before the @ is used, because a digest is a place for
- * "julian", not for an address.
+ * There used to be a step between those last two: the local part of the
+ * member's email address. It was justified on the grounds that "every
+ * member of a tree already sees every other member's full address on
+ * the members page" — which was simply not true. That page is gated to
+ * owners and admins (canManageMembers), so the digest was mailing
+ * "admin" to every viewer in the tree on the strength of a
+ * disclosure that never existed. Since 0075 a member's real display
+ * name is readable by their peers and settable by them at /account,
+ * which is the honest way to be named here; an address they chose for
+ * their inbox is not a name they chose for their family.
  *
  * Nothing here throws. Unlike the reads around it, a failure costs
  * nobody their digest and leaks nothing — it just puts the old
@@ -696,19 +701,10 @@ async function resolveActorNames(
     if (name) names.set(profile.id, name);
   }
 
-  // One admin call per member who still has no name — a handful at
-  // most, and only for a tree that actually changed.
-  for (const id of unresolved) {
-    if (names.has(id)) continue;
-    const { data: authUser, error: authErr } = await svc.auth.admin.getUserById(id);
-    if (authErr) {
-      logger.warn({ err: authErr }, "weekly-digest: actor email lookup failed");
-      continue;
-    }
-    const local = (authUser?.user?.email ?? "").split("@")[0].trim();
-    if (local) names.set(id, local);
-  }
-
+  // Anyone still unnamed is left out of the map on purpose. The
+  // renderer already handles it well: each sentence says "A member",
+  // and the "most active" line drops them rather than printing a
+  // placeholder as if it were a person's name.
   return names;
 }
 

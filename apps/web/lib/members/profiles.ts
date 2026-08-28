@@ -14,6 +14,8 @@ import type { TranslationFn } from "@/lib/i18n/translations";
 export interface MemberProfile {
   userId: string;
   displayName: string | null;
+  /** Ready to put in an <img src>, or null for the initials fallback. */
+  avatarUrl: string | null;
   role: string;
   addedAt: string;
 }
@@ -21,8 +23,21 @@ export interface MemberProfile {
 interface RawRow {
   user_id: string;
   display_name: string | null;
+  avatar_path: string | null;
   role: string;
   added_at: string;
+}
+
+/**
+ * The member-avatars bucket is PRIVATE, so this points at the app's own
+ * proxy, which re-checks on every request that the caller shares a tree
+ * with the person whose face it is. Never build a public storage URL —
+ * the same rule lib/tree/avatar-url.ts states for person photos, and the
+ * reason that bucket had to be flipped private after the fact.
+ */
+export function memberAvatarUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  return `/api/member-avatars/${path}`;
 }
 
 export async function listMemberProfiles(
@@ -38,6 +53,7 @@ export async function listMemberProfiles(
   return ((data ?? []) as RawRow[]).map((r) => ({
     userId: r.user_id,
     displayName: r.display_name,
+    avatarUrl: memberAvatarUrl(r.avatar_path),
     role: r.role,
     addedAt: r.added_at,
   }));

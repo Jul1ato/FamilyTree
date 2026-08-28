@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { memberAvatarUrl } from "@/lib/members/profiles";
 import { AccountClient } from "./AccountClient";
 import { MfaSection } from "./MfaSection";
 import { listMfaFactors } from "./mfa-actions";
@@ -25,7 +26,7 @@ export default async function AccountPage() {
 
   const { data: profile } = await db
     .from("profiles")
-    .select("display_name, digest_opt_out, story_opt_out")
+    .select("display_name, avatar_path, digest_opt_out, story_opt_out")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -42,6 +43,7 @@ export default async function AccountPage() {
         email={user.email ?? ""}
         provider={provider}
         displayName={profile?.display_name ?? null}
+        avatarUrl={memberAvatarUrl(profile?.avatar_path ?? null)}
         digestEnabled={!profile?.digest_opt_out}
         storyEnabled={!profile?.story_opt_out}
         mfaSlot={<MfaSection factors={mfaFactors} />}

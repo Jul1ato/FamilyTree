@@ -98,7 +98,12 @@ export default async function MemberProfilePage({
       </div>
 
       <header className="flex items-start gap-4">
-        <MemberAvatar userId={profile.userId} name={name} size="lg" />
+        <MemberAvatar
+          userId={profile.userId}
+          name={name}
+          avatarUrl={profile.avatarUrl}
+          size="lg"
+        />
         <div className="min-w-0">
           <h2 className="truncate text-xl font-semibold text-neutral-900">
             {name}
