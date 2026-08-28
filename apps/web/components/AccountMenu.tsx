@@ -15,9 +15,22 @@ type Props = {
   name?: string | null;
   /** Their uploaded photo, already pointed at the proxy. */
   avatarUrl?: string | null;
+  /**
+   * Where "Profile" goes. Null on pages with no tree in scope (the trees
+   * list), because a profile is per-tree — it carries a role, a joined
+   * date and an activity grid, none of which exist outside one. The row
+   * is omitted there rather than guessing at a tree.
+   */
+  profileHref?: string | null;
 };
 
-export function AccountMenu({ email, userId = null, name = null, avatarUrl = null }: Props) {
+export function AccountMenu({
+  email,
+  userId = null,
+  name = null,
+  avatarUrl = null,
+  profileHref = null,
+}: Props) {
   const t = useT();
   const { locale, setLocale } = useLocale();
   const router = useRouter();
@@ -60,6 +73,21 @@ export function AccountMenu({ email, userId = null, name = null, avatarUrl = nul
             {email}
           </p>
           <div className="border-t border-neutral-100" />
+          {profileHref ? (
+            /* Not prefetched, for the reason TreeNav's History link
+               isn't: the profile page is deliberately uncached and runs
+               list_tree_changes per request, so prefetching it would
+               cost that query every time this menu is opened. */
+            <Link
+              href={profileHref}
+              role="menuitem"
+              prefetch={false}
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:bg-neutral-50 focus:outline-none"
+            >
+              {t("profile")}
+            </Link>
+          ) : null}
           <Link
             href="/account"
             role="menuitem"
@@ -67,8 +95,9 @@ export function AccountMenu({ email, userId = null, name = null, avatarUrl = nul
             onClick={() => setOpen(false)}
             className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:bg-neutral-50 focus:outline-none"
           >
-            {t("account")}
+            {t("settings")}
           </Link>
+          <div className="border-t border-neutral-100" />
           <button
             type="button"
             role="menuitem"
