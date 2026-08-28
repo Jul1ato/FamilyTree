@@ -125,6 +125,11 @@ const AUTH_REFRESH_SKIP = [
   // navigated to, so it must answer directly rather than redirect.
   /^\/api\/share\//,
   /^\/t\/[0-9a-f-]{36}(\/|$)/,
+  // The PWA manifest. The browser fetches it credential-less when
+  // installing/launching from the home screen; a session refresh could
+  // only bounce that fetch to /login and break the install. (The icon
+  // files are already outside the matcher via its .png exclusion.)
+  /^\/manifest\.webmanifest$/,
   // /trees (list) and its sub-routes: the page handler owns its own
   // freshness via ensureFreshSession(). Skipping updateSession() here
   // makes "Back to trees" feel immediate when the router cache is cold.

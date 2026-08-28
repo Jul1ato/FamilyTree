@@ -52,9 +52,15 @@ export function PedigreePreview({
         {t("wizardPreviewTitle")}
       </h3>
       <div
-        className="grid items-stretch gap-x-1"
+        // minmax(0,1fr) card columns capped by max-w: at ≥27rem the
+        // tracks resolve to the same 8rem cards as the old fixed grid;
+        // on a phone they compress instead of overflowing the wizard —
+        // this is the onboarding screen, the first thing a new user
+        // sees.
+        className="grid max-w-[27rem] items-stretch gap-x-1"
         style={{
-          gridTemplateColumns: "8rem 1.5rem 8rem 1.5rem 8rem",
+          gridTemplateColumns:
+            "minmax(0,1fr) 1.5rem minmax(0,1fr) 1.5rem minmax(0,1fr)",
           gridTemplateRows: "repeat(4, minmax(3.25rem, auto))",
         }}
       >
@@ -117,7 +123,7 @@ function SlotCard({ person, active }: { person: PreviewPerson; active: boolean }
   if (!person) {
     return (
       <div
-        className={`flex h-14 w-32 items-center justify-center rounded-md border border-dashed px-2 text-center text-[11px] text-neutral-400 ${
+        className={`flex h-14 w-full min-w-0 items-center justify-center rounded-md border border-dashed px-2 text-center text-[11px] text-neutral-400 ${
           active ? "border-amber-400 ring-2 ring-amber-200" : "border-neutral-300"
         }`}
       >
@@ -129,7 +135,7 @@ function SlotCard({ person, active }: { person: PreviewPerson; active: boolean }
   const year = person.birthDateRaw ? person.birthDateRaw.slice(0, 4) : "";
   return (
     <div
-      className={`ft-fade-in flex h-14 w-32 flex-col items-center justify-center rounded-md border bg-white px-2 text-center shadow-sm ${
+      className={`ft-fade-in flex h-14 w-full min-w-0 flex-col items-center justify-center rounded-md border bg-white px-2 text-center shadow-sm ${
         active ? "border-amber-400 ring-2 ring-amber-200" : "border-neutral-200"
       }`}
     >
