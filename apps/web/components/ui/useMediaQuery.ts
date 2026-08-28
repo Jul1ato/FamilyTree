@@ -45,10 +45,15 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
-/** Below Tailwind's `md:` breakpoint — the phone/narrow layout band.
- * Also readable at event time without a render:
- * `window.matchMedia(MOBILE_LAYOUT_QUERY).matches`. */
+/** Below Tailwind's `md:` breakpoint — the phone/narrow layout band. */
 export const MOBILE_LAYOUT_QUERY = "(max-width: 767px)";
+
+/** Event-time check with no render involved ("close the other panel
+ * when opening this one on mobile"). Guarded for jsdom, where
+ * matchMedia doesn't exist — false there, same as the server snapshot. */
+export function matchesMobileLayout(): boolean {
+  return hasMatchMedia() && window.matchMedia(MOBILE_LAYOUT_QUERY).matches;
+}
 
 export function useIsMobile(): boolean {
   return useMediaQuery(MOBILE_LAYOUT_QUERY);

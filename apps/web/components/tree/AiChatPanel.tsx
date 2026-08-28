@@ -242,7 +242,11 @@ function AiChatPanelImpl({
   );
 
   return (
-    <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-neutral-200 bg-white">
+    // Below md: full-screen (h-dvh, not a partial sheet) — the input is
+    // bottom-anchored, and full height is what lets iOS Safari's
+    // scroll-into-view put it above the keyboard instead of half under
+    // it. At md+: the classic 360px sidebar.
+    <aside className="fixed inset-0 z-40 flex h-dvh w-full flex-col bg-white pb-safe pt-safe md:static md:inset-auto md:z-auto md:h-full md:w-[360px] md:shrink-0 md:border-l md:border-neutral-200 md:pb-0 md:pt-0">
       <header className="flex shrink-0 items-center gap-2 border-b border-neutral-200 px-4 py-2.5">
         <h2 className="text-sm font-semibold text-neutral-900">
           {t("aiPanelTitle")}

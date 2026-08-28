@@ -39,6 +39,8 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { buildIndexes, type TreeIndexes } from "@/lib/tree/indexes";
 import { applyPinch } from "@/lib/tree/pinch";
+import { matchesMobileLayout } from "@/components/ui/useMediaQuery";
+import { PersonPeekBar } from "./PersonPeekBar";
 import { appendToTrail, trailFromHistoryState } from "@/lib/tree/visit-trail";
 import {
   cullRect,
@@ -120,12 +122,14 @@ const NO_REUNION_PROVIDERS: ReunionProviderAvailability = {
 // fetch the moment this module loads (parallel to the layout worker
 // chunk) so by the time the user clicks a card the drawer is usually
 // already cached. Mirrors FamilyTreeViewer.tsx.
+// Loading skeletons mirror the real panels' responsive shells (sheet
+// below md, 360px sidebar at md+) so the swap-in doesn't jump.
 const PersonDrawer = dynamic(
   () => import("./PersonDrawer").then((m) => ({ default: m.PersonDrawer })),
   {
     ssr: false,
     loading: () => (
-      <aside className="flex h-full w-[360px] shrink-0 border-l border-neutral-200 bg-white" />
+      <aside className="fixed inset-x-0 bottom-0 z-40 flex h-[85dvh] w-full rounded-t-2xl border-t border-neutral-200 bg-white shadow-2xl md:static md:inset-x-auto md:bottom-auto md:z-auto md:h-full md:w-[360px] md:shrink-0 md:rounded-none md:border-l md:border-t-0 md:shadow-none" />
     ),
   }
 );
@@ -142,7 +146,7 @@ const AiChatPanel = dynamic(
   {
     ssr: false,
     loading: () => (
-      <aside className="flex h-full w-[360px] shrink-0 border-l border-neutral-200 bg-white" />
+      <aside className="fixed inset-0 z-40 flex h-dvh w-full bg-white md:static md:inset-auto md:z-auto md:h-full md:w-[360px] md:shrink-0 md:border-l md:border-neutral-200" />
     ),
   }
 );
@@ -801,6 +805,20 @@ export function FamilyTreeViewerV6({
   // with the focused person's details visible. Click on another card
   // re-opens it; the user can dismiss with the × button or Escape.
   const [drawerOpen, setDrawerOpen] = useState(true);
+  // Phone-only compact bar for the focused person (PersonPeekBar): on a
+  // card tap it takes the place the auto-opened drawer has on desktop,
+  // with the full drawer sheet one "Details" tap away.
+  const [peekOpen, setPeekOpen] = useState(false);
+  // On a phone the default-open drawer would cover the whole tree as an
+  // 85dvh sheet on first paint — collapse it to the peek bar once, on
+  // mount. (An effect rather than a lazy initial state so SSR/hydration
+  // always agree on the desktop markup.)
+  useEffect(() => {
+    if (matchesMobileLayout()) {
+      setDrawerOpen(false);
+      setPeekOpen(true);
+    }
+  }, []);
   // "Ask AI" panel. Shares the right-hand slot with the drawer rather
   // than stacking beside it — two 360px panels leave a 13k-person canvas
   // with nothing to render into on a laptop.
@@ -830,7 +848,12 @@ export function FamilyTreeViewerV6({
   // memo()'d at their source module. An inline arrow here would defeat
   // the shallow compare and re-render a 3.2k-line drawer on every
   // viewport bump.
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const closeDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    // On a phone the person is still focused — drop back to the peek
+    // bar rather than leaving no trace of the selection.
+    if (matchesMobileLayout()) setPeekOpen(true);
+  }, []);
   const closeAi = useCallback(() => setAiOpen(false), []);
   // The tree's AI ceiling + providers, seeded from the server prop and
   // updated in place when the mode popup's admin section saves a change
@@ -988,15 +1011,22 @@ export function FamilyTreeViewerV6({
       // moves the focus without evicting the conversation — the panel
       // tracks the focal person, so "and her mother?" keeps working.
       const keepAi = aiOpenRef.current;
+      // On a phone a card tap answers with the compact peek bar instead
+      // of the full drawer sheet — an 85dvh panel on every tap would
+      // bury the canvas the user is exploring.
+      const openPersonUi = () => {
+        if (matchesMobileLayout()) setPeekOpen(true);
+        else setDrawerOpen(true);
+      };
       // Re-clicking the person already in view: re-open the drawer, but
       // don't stack a duplicate history entry for a focal that didn't
       // move.
       if (personId === currentFocusIdRef.current) {
-        if (!keepAi) setDrawerOpen(true);
+        if (!keepAi) openPersonUi();
         return;
       }
       setCurrentFocusId(personId);
-      if (!keepAi) setDrawerOpen(true);
+      if (!keepAi) openPersonUi();
       const nextTrail = appendToTrail(trailRef.current, personId);
       trailRef.current = nextTrail;
       setTrail(nextTrail);
@@ -3833,7 +3863,12 @@ export function FamilyTreeViewerV6({
                 type="button"
                 onClick={() => {
                   setAiOpen((open) => {
-                    if (!open) setDrawerOpen(false);
+                    if (!open) {
+                      setDrawerOpen(false);
+                      // On a phone the panel is full-screen; the peek
+                      // bar underneath it would just leak taps.
+                      setPeekOpen(false);
+                    }
                     return !open;
                   });
                 }}
@@ -4235,6 +4270,7 @@ export function FamilyTreeViewerV6({
               // The two panels share the right-hand slot; whichever the
               // user just asked for is the one that gets it.
               setAiOpen(false);
+              setPeekOpen(false);
               setDrawerOpen(true);
             }}
             // Stop the pointerdown from bubbling into the viewport's
@@ -4249,6 +4285,7 @@ export function FamilyTreeViewerV6({
 
         <ViewportControls
           scaleDisplay={scaleDisplay}
+          lifted={peekOpen && !drawerOpen && !aiOpen && !!focusedPerson}
           onCenter={centerOnFocus}
           onFit={fitToScreen}
           onZoomOut={() => zoomBy(0.8)}
@@ -4267,7 +4304,28 @@ export function FamilyTreeViewerV6({
       </div>
       </div>
 
+      {peekOpen && !drawerOpen && !aiOpen && focusedPerson ? (
+        <PersonPeekBar
+          person={focusedPerson}
+          onDetails={() => {
+            setPeekOpen(false);
+            setDrawerOpen(true);
+          }}
+          onClose={() => setPeekOpen(false)}
+        />
+      ) : null}
+
       {drawerOpen ? (
+        <>
+        {/* Phone-only scrim behind the drawer sheet: makes "tap outside
+            to put the sheet away" work and signals the canvas is
+            covered. Invisible at md+, where the drawer is a static
+            sidebar. */}
+        <div
+          className="fixed inset-0 z-30 bg-black/30 md:hidden"
+          aria-hidden
+          onClick={closeDrawer}
+        />
         <PersonDrawer
           treeId={treeId}
           person={focusedPerson ?? null}
@@ -4299,6 +4357,7 @@ export function FamilyTreeViewerV6({
             !share && canEdit && treeAi.colorizeEnabled && reunionProviders.replicate
           }
         />
+        </>
       ) : null}
 
       {!share && aiOpen ? (
@@ -4540,6 +4599,7 @@ function BackTrail({
 // are unambiguous.
 function ViewportControls({
   scaleDisplay,
+  lifted,
   onCenter,
   onFit,
   onZoomIn,
@@ -4547,6 +4607,8 @@ function ViewportControls({
   onResetZoom,
 }: {
   scaleDisplay: number;
+  /** The phone peek bar is showing — sit above it instead of under it. */
+  lifted: boolean;
   onCenter: () => void;
   onFit: () => void;
   onZoomIn: () => void;
@@ -4560,7 +4622,13 @@ function ViewportControls({
       // clearing the pinned family highlight.
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="absolute bottom-4 right-4 flex h-8 items-stretch overflow-hidden rounded-lg border border-neutral-200 bg-white/90 text-[12px] shadow-sm backdrop-blur-sm"
+      // h-11 below md for touch; the bottom offset folds in the home
+      // indicator inset, and jumps over the peek bar when it's visible.
+      className={`absolute right-4 flex h-11 items-stretch overflow-hidden rounded-lg border border-neutral-200 bg-white/90 text-[12px] shadow-sm backdrop-blur-sm md:h-8 ${
+        lifted
+          ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4"
+          : "bottom-[max(1rem,env(safe-area-inset-bottom))] md:bottom-4"
+      }`}
     >
       <ViewportTextButton onClick={onCenter} title={t("toolbarCenterTitle")}>
         {t("toolbarCenter")}
