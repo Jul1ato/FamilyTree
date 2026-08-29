@@ -128,7 +128,17 @@ export function ModelStage({
           renderer?.dispose?.();
           return;
         }
-        window.clearTimeout(watchdog);
+        // The SDK's getInstance swallows its own failures (catch →
+        // console.error → resolves undefined) — a blocked worker, a bad
+        // zip, a WebGL refusal all come back as `undefined`, not as a
+        // rejection. Treat that as the failure it is, or the stage stays
+        // empty with the photograph already faded out underneath.
+        if (!renderer) {
+          console.warn("[ModelStage] renderer init returned nothing");
+          window.clearTimeout(watchdog);
+          fail();
+          return;
+        }
 
         // The one-shot head is only trustworthy near the photographed
         // angle: clamp the orbit to the offline-verified cone. The SDK
@@ -162,12 +172,22 @@ export function ModelStage({
         };
         clamp();
 
+        // Proof of life is a canvas in the container — the renderer
+        // appends one on successful construction. No canvas, no face.
         const canvas = container.querySelector("canvas");
-        canvas?.addEventListener("webglcontextlost", fail);
+        if (!canvas) {
+          console.warn("[ModelStage] renderer produced no canvas");
+          window.clearTimeout(watchdog);
+          fail();
+          return;
+        }
+        canvas.addEventListener("webglcontextlost", fail);
 
+        window.clearTimeout(watchdog);
         setReady(true);
         onReady?.();
-      } catch {
+      } catch (err) {
+        console.warn("[ModelStage] init failed", err);
         window.clearTimeout(watchdog);
         fail();
       }

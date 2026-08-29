@@ -35,6 +35,14 @@ function buildCsp(nonce: string): string {
     // moving portrait) is deliberately absent: peer-connection tracks are
     // not governed by CSP at all.
     "media-src 'self' blob:",
+    // Weerzien's 3D head again: the splat SDK builds its depth-sorter
+    // workers from Blob URLs (new Worker(URL.createObjectURL(...))).
+    // Without a worker-src directive that falls back to script-src, where
+    // blob: can satisfy neither 'self' nor the nonce, and Chrome blocks
+    // worker creation outright — the head never draws. The workers
+    // inherit this document's CSP, so their WASM stays governed by
+    // script-src's 'wasm-unsafe-eval'.
+    "worker-src 'self' blob:",
     "font-src 'self'",
     "frame-ancestors 'none'",
     "object-src 'none'",
