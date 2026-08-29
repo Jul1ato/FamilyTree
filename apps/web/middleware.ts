@@ -9,7 +9,14 @@ const SUPABASE_HOST = process.env.NEXT_PUBLIC_SUPABASE_URL
 function buildCsp(nonce: string): string {
   return [
     "default-src 'self'",
-    `connect-src 'self' https://${SUPABASE_HOST} wss://${SUPABASE_HOST}`,
+    // blob: is for Weerzien's 3D head: the splat SDK unpacks the avatar
+    // ZIP in memory, hands the inner files (skin.glb, animation.glb) to
+    // three.js as object URLs, and the GLTF loader FETCHES those blob:
+    // URLs — without blob: here the head dies at LoadGLTF with a CSP
+    // refusal. A blob: URL only ever names bytes this page itself
+    // created, so this widens nothing an attacker couldn't already do
+    // with the script access they'd need to mint one.
+    `connect-src 'self' blob: https://${SUPABASE_HOST} wss://${SUPABASE_HOST}`,
     // Dev: React Refresh / HMR needs 'unsafe-eval' and injects inline
     // scripts without nonces, so keep 'unsafe-inline' there. Prod: every
     // inline script gets the per-request nonce (Next.js picks it up from
