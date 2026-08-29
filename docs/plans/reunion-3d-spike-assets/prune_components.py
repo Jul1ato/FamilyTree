@@ -1,0 +1,100 @@
+"""Mute detached splat islands in a LAM offset.ply.
+
+Builds a radius graph over composed positions (rig vertex + offset),
+finds connected components, keeps the main body, and mutes components
+that are both small and separated from the main body by a real gap.
+Point count/order preserved (the FLAME rig depends on it) -- outliers
+just become invisible.
+
+Usage: python prune_components.py <artifact_dir> <out_dir_name> [eps] [gap]
+"""
+import json
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+import trimesh
+from plyfile import PlyData
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+BASE = sys.argv[1].rstrip("/")
+OUT_NAME = sys.argv[2]
+EPS = float(sys.argv[3]) if len(sys.argv) > 3 else 0.012
+GAP = float(sys.argv[4]) if len(sys.argv) > 4 else 0.02
+
+ply = PlyData.read(f"{BASE}/offset.ply")
+v = ply["vertex"]
+off = np.stack([v["x"], v["y"], v["z"]], axis=1).astype(np.float64)
+opa = 1 / (1 + np.exp(-np.asarray(v["opacity"], dtype=np.float64)))
+
+vo = np.array(json.load(open(f"{BASE}/vertex_order.json")), dtype=np.int64)
+inv = np.empty_like(vo)
+inv[vo] = np.arange(len(vo))
+verts = next(iter(trimesh.load(f"{BASE}/skin.glb").geometry.values())).vertices
+pos = verts[inv] + off  # pairing B, validated in compose_analyze.py
+
+tree = cKDTree(pos)
+pairs = tree.query_pairs(EPS, output_type="ndarray")
+n = len(pos)
+adj = csr_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
+ncomp, labels = connected_components(adj, directed=False)
+sizes = np.bincount(labels)
+main = sizes.argmax()
+print(f"components: {ncomp}, main size: {sizes[main]}, "
+      f"others: {sorted(sizes[sizes != sizes[main]], reverse=True)[:10]}")
+
+main_tree = cKDTree(pos[labels == main])
+mask = np.zeros(n, dtype=bool)
+for c in range(ncomp):
+    if c == main:
+        continue
+    idx = labels == c
+    gap_d = main_tree.query(pos[idx], k=1)[0].min()
+    small = sizes[c] < 0.05 * n
+    if small and gap_d > GAP:
+        mask[idx] = True
+
+# Second rule: junk that is internally dense (so connectivity keeps it) but
+# floats off the body -- e.g. clusters 10cm in front of the face. No real
+# hair or collar splat sits this far from every rig vertex.
+MESH_D = 0.03
+vert_tree = cKDTree(verts)
+d_mesh = vert_tree.query(pos, k=1)[0]
+far = d_mesh > MESH_D
+print(f"gap rule: {mask.sum()}  off-surface rule (> {MESH_D}): {far.sum()}"
+      f"  overlap: {(mask & far).sum()}")
+mask |= far
+print(f"muting {mask.sum()} splats total")
+
+fig, axes = plt.subplots(1, 3, figsize=(18, 7))
+vis = opa > 0.05
+for ax, (title, i, j) in zip(axes, [("front x/y", 0, 1), ("side z/y", 2, 1),
+                                    ("top x/z", 0, 2)]):
+    ax.scatter(pos[vis & ~mask, i], pos[vis & ~mask, j], s=0.3, c="#777", linewidths=0)
+    ax.scatter(pos[vis & mask, i], pos[vis & mask, j], s=2.0, c="red", linewidths=0)
+    ax.set_title(f"{title} (red = muted)")
+    ax.set_aspect("equal")
+fig.savefig(f"{BASE}/../prune-check.png", dpi=90, bbox_inches="tight")
+
+opac = np.asarray(v["opacity"], dtype=np.float32).copy()
+opac[mask] = -12.0
+v["opacity"] = opac
+for s in ("scale_0", "scale_1", "scale_2"):
+    sc = np.asarray(v[s], dtype=np.float32).copy()
+    sc[mask] = -12.0
+    v[s] = sc
+
+outdir = f"{BASE}/../{OUT_NAME}"
+shutil.rmtree(outdir, ignore_errors=True)
+shutil.copytree(BASE, outdir)
+ply.write(f"{outdir}/offset.ply")
+zip_path = f"{outdir}.zip"
+subprocess.run(["zip", "-r", "-q", f"../{OUT_NAME}.zip", OUT_NAME],
+               cwd=f"{BASE}/..", check=True)
+print(f"wrote {zip_path}")
