@@ -72,6 +72,13 @@ far = (d_mesh > MESH_D) & (pos[:, 1] > Y_COLLAR)
 print(f"gap rule: {mask.sum()}  off-surface rule (> {MESH_D}, y > "
       f"{Y_COLLAR:.3f}): {far.sum()}  overlap: {(mask & far).sum()}")
 mask |= far
+
+# Below the collar the suit is real but the rig is not: allow generous slack,
+# mute only clearly detached junk (> 6cm from every rig vertex).
+junk_low = (d_mesh > 0.06) & (pos[:, 1] <= Y_COLLAR)
+print(f"below-collar junk (> 0.06): {junk_low.sum()}")
+mask |= junk_low
+
 print(f"muting {mask.sum()} splats total")
 
 fig, axes = plt.subplots(1, 3, figsize=(18, 7))
@@ -86,6 +93,19 @@ fig.savefig(f"{BASE}/../prune-check.png", dpi=90, bbox_inches="tight")
 
 opac = np.asarray(v["opacity"], dtype=np.float32).copy()
 opac[mask] = -12.0
+
+# Portrait-bust fade: instead of a ragged transparent lower edge, taper
+# opacity smoothly below the collar so the bust ends like a vignette.
+FADE_TOP = Y_COLLAR - 0.02
+FADE_LEN = 0.07
+t = np.clip((FADE_TOP - pos[:, 1]) / FADE_LEN, 0.0, 1.0)
+fade = 1.0 - t
+apply = (t > 0) & ~mask
+cur = 1 / (1 + np.exp(-opac[apply].astype(np.float64)))
+new = np.clip(cur * np.maximum(fade[apply], 0.02), 1e-5, 1 - 1e-5)
+opac[apply] = np.log(new / (1 - new)).astype(np.float32)
+print(f"bust fade applied to {apply.sum()} splats below y={FADE_TOP:.3f}")
+
 v["opacity"] = opac
 for s in ("scale_0", "scale_1", "scale_2"):
     sc = np.asarray(v[s], dtype=np.float32).copy()
