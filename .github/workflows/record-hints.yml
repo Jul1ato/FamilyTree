@@ -4,11 +4,26 @@ name: Record-hints scan
 # needs to run unattended, so Actions fires it the same way it fires the
 # digest — a curl with a shared secret.
 #
-# Runs a few hours before the digest dispatch (08:00 UTC) so a night's
-# finds are already in record_hints by the time that morning's digest
-# window is computed. No dependency between the two jobs: if this run is
-# late or fails, the digest still sends — it just counts fewer hints, or
-# none, for that day.
+# Four times a day, not one. The original once-a-night schedule (05:30
+# UTC) was found on 2026-08-29 to be losing ~47% of its runs to a circuit
+# breaker that trips after 3 consecutive match.json failures — the route
+# still returns HTTP 200 when that happens, so every one of those runs
+# showed green here for two weeks straight. The response body was always
+# the tell (`"aborted":true,"personsScanned":3`), it just was never read.
+# Four runs a day does two things at once: it turns one bad night into a
+# 6-hour gap instead of a lost day (0.47^4 ≈ 5% chance of losing a whole
+# day instead of 47%), and it uses more of the per-tree 150/night cap the
+# route was already conservatively set at.
+#
+# Also: GitHub delays scheduled runs under platform load. The two runs
+# used to diagnose the abort pattern were 22 minutes and nearly 12 hours
+# late respectively — a second, independent reason not to depend on a
+# single nightly firing landing anywhere near on time.
+#
+# The 08:00 UTC digest dispatch this comment used to reference no longer
+# needs a specific lead time from this job — see project_weekly_digest_
+# cron in memory: digest dispatch is daily and due-ness is computed from
+# the ledger, not from "did record-hints run first".
 #
 # Idempotent the same way weekly-digest is, by a different mechanism:
 # record_hints' unique constraint (person_id, provider, external_id)
@@ -17,8 +32,9 @@ name: Record-hints scan
 
 on:
   schedule:
-    # 05:30 UTC daily — well before the digest's 08:00 UTC dispatch.
-    - cron: "30 5 * * *"
+    # 4x/day, spread across the clock rather than clustered — a run that
+    # aborts costs 6 hours of backlog, not a whole day.
+    - cron: "30 5,11,17,23 * * *"
   workflow_dispatch:
     inputs:
       dryRun:
@@ -57,6 +73,17 @@ jobs:
 
           if [ "$status" -ne 200 ]; then
             echo "::error::record-hints scan returned HTTP $status"
+            exit 1
+          fi
+
+          # HTTP 200 is NOT success here — this is the check that was
+          # missing for two weeks. A tripped circuit breaker still
+          # returns 200 with the top-level "aborted":true, which is
+          # exactly what let ~47% of nights fail silently and green.
+          aborted=$(jq -r '.aborted // false' response.body 2>/dev/null || echo "false")
+          if [ "$aborted" = "true" ]; then
+            echo "::error::record-hints scan aborted (circuit breaker tripped) — see failures[] below for the cause"
+            jq -c '.trees[]? | select(.failures)' response.body || true
             exit 1
           fi
         env:

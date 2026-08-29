@@ -1,5 +1,5 @@
 import "server-only";
-import { fetchJson } from "./types";
+import { fetchJson, type FetchFailure } from "./types";
 
 // The raw HTTP surface of openarch.nl, shared by the interactive provider
 // (openarch.ts), the nightly hint scan and the hint-resolve route. Nothing
@@ -183,17 +183,28 @@ export function parseMatchDocs(body: unknown): OpenarchMatchDoc[] {
  *   — distinct from an empty array, which means the call succeeded and
  *   nobody matched. The nightly scan's circuit breaker (api/cron/
  *   record-hints) counts the former and must never count the latter.
+ *
+ * `onFailure`, when given, receives why — see FetchFailure. Optional so
+ * the interactive search route (which just needs "did it work") is
+ * unaffected; the nightly scan is the one caller that reads it, to log a
+ * real error code instead of the guesswork that hid an aborting cron for
+ * two weeks straight.
  */
-export async function matchRecords(params: {
-  name: string;
-  birthyear: number;
-}): Promise<OpenarchMatchDoc[] | null> {
+export async function matchRecords(
+  params: { name: string; birthyear: number },
+  onFailure?: (failure: FetchFailure) => void
+): Promise<OpenarchMatchDoc[] | null> {
   const qs = new URLSearchParams({
     name: params.name,
     birthyear: String(params.birthyear),
     lang: "nl",
   });
-  const body = await fetchJson(`${MATCH_URL}?${qs.toString()}`, ua());
+  const body = await fetchJson(
+    `${MATCH_URL}?${qs.toString()}`,
+    ua(),
+    undefined,
+    onFailure
+  );
   return body ? parseMatchDocs(body) : null;
 }
 

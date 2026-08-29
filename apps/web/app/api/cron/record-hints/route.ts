@@ -3,6 +3,7 @@ import { serviceSupabase } from "@/lib/supabase/service";
 import { cronSecretOk } from "@/lib/digest/cron-auth";
 import { fetchTreeAiSettings } from "@/lib/records/ai-settings";
 import { externalIdOf, matchRecords } from "@/lib/records/providers/openarch-client";
+import type { FetchFailure } from "@/lib/records/providers/types";
 import {
   buildHintSummary,
   composeMatchName,
@@ -87,6 +88,16 @@ interface TreeResult {
   scanned: number;
   hints: number;
   reason?: string;
+  /**
+   * Present only when a call to openarch actually failed this run. This
+   * is the whole reason the previous two weeks of silent circuit-breaker
+   * trips were invisible: the route said "circuit_breaker" and nothing
+   * else, so there was no way to tell a DNS failure from a connect
+   * timeout from a real throttle without a log drain this app doesn't
+   * have. The response body is what GitHub Actions retains for 90 days,
+   * so this is what makes the NEXT failure diagnose itself.
+   */
+  failures?: { code: string; count: number }[];
 }
 
 export async function GET(req: NextRequest) {
@@ -184,6 +195,10 @@ export async function GET(req: NextRequest) {
 
     let scanned = 0;
     let hintsWritten = 0;
+    // Tallied by code (e.g. "UND_ERR_CONNECT_TIMEOUT", "503"), not by
+    // call, so a run that fails the same way 150 times reports one line
+    // instead of flooding the response.
+    const failureCounts = new Map<string, number>();
 
     for (const candidate of candidates) {
       if (dryRun) {
@@ -211,15 +226,37 @@ export async function GET(req: NextRequest) {
       };
       const matchName = composeMatchName(hintCandidate);
       const callStarted = Date.now();
-      const docs = await matchRecords({ name: matchName, birthyear: birthYear });
+      // An object property, not a bare `let`: TS's control-flow analysis
+      // narrows a `let` that's only ever assigned inside a callback back
+      // to its initial `null` at every read site in the outer scope (it
+      // can't see the callback ran), which turned the ternary below into
+      // an unreachable-`never` branch. A property on a holder object
+      // isn't narrowed the same way.
+      const lastFailure: { value: FetchFailure | null } = { value: null };
+      const docs = await matchRecords(
+        { name: matchName, birthyear: birthYear },
+        (failure) => {
+          lastFailure.value = failure;
+        }
+      );
       const callMs = Date.now() - callStarted;
       personsThisRun += 1;
       scanned += 1;
 
       if (docs === null) {
         consecutiveFailures += 1;
+        const key = lastFailure.value
+          ? `${lastFailure.value.kind}:${lastFailure.value.code}`
+          : "unknown";
+        failureCounts.set(key, (failureCounts.get(key) ?? 0) + 1);
         logger.warn(
-          { treeId: tree.id, personId: candidate.person_id, callMs, consecutiveFailures },
+          {
+            treeId: tree.id,
+            personId: candidate.person_id,
+            callMs,
+            consecutiveFailures,
+            failure: lastFailure.value,
+          },
           "record-hints: match.json call failed"
         );
         // Not stamped: an unreachable index tonight is not this person
@@ -291,6 +328,10 @@ export async function GET(req: NextRequest) {
       scanned,
       hints: hintsWritten,
       reason: dryRun ? "dry_run" : aborted ? "circuit_breaker" : undefined,
+      failures:
+        failureCounts.size > 0
+          ? Array.from(failureCounts, ([code, count]) => ({ code, count }))
+          : undefined,
     });
   }
 
