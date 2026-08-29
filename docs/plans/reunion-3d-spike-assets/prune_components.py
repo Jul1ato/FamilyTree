@@ -73,11 +73,27 @@ print(f"gap rule: {mask.sum()}  off-surface rule (> {MESH_D}, y > "
       f"{Y_COLLAR:.3f}): {far.sum()}  overlap: {(mask & far).sum()}")
 mask |= far
 
-# Below the collar the suit is real but the rig is not: allow generous slack,
-# mute only clearly detached junk (> 6cm from every rig vertex).
-junk_low = (d_mesh > 0.06) & (pos[:, 1] <= Y_COLLAR)
-print(f"below-collar junk (> 0.06): {junk_low.sum()}")
+# Below the collar the suit is real but the rig is not: some slack, but the
+# blob field past 4.5cm is junk (the bust fade below softens the boundary).
+junk_low = (d_mesh > 0.045) & (pos[:, 1] <= Y_COLLAR)
+print(f"below-collar junk (> 0.045): {junk_low.sum()}")
 mask |= junk_low
+
+# Hard floor: below the fade there is nothing worth keeping.
+floor = pos[:, 1] < Y_COLLAR - 0.075
+print(f"below-floor: {(floor & ~mask).sum()}")
+mask |= floor
+
+# Forehead smudge: sparse dark semi-transparent splats over pale skin,
+# in the band ABOVE the brow mass (brows live below med+0.04) and below
+# the hairline. Verified against the forehead brightness plot.
+medp = np.median(pos, 0)
+bright = np.stack([v["f_dc_0"], v["f_dc_1"], v["f_dc_2"]], 1).mean(1)
+smudge = ((pos[:, 1] > medp[1] + 0.041) & (pos[:, 1] < medp[1] + 0.084)
+          & (np.abs(pos[:, 0] - medp[0]) < 0.09) & (pos[:, 2] > medp[2])
+          & (bright < 0.5))
+print(f"forehead smudge: {(smudge & ~mask).sum()}")
+mask |= smudge
 
 print(f"muting {mask.sum()} splats total")
 
@@ -96,8 +112,8 @@ opac[mask] = -12.0
 
 # Portrait-bust fade: instead of a ragged transparent lower edge, taper
 # opacity smoothly below the collar so the bust ends like a vignette.
-FADE_TOP = Y_COLLAR - 0.02
-FADE_LEN = 0.07
+FADE_TOP = Y_COLLAR
+FADE_LEN = 0.06
 t = np.clip((FADE_TOP - pos[:, 1]) / FADE_LEN, 0.0, 1.0)
 fade = 1.0 - t
 apply = (t > 0) & ~mask
