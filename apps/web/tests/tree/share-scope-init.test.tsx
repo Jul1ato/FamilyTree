@@ -11,6 +11,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, act, screen, cleanup } from "@testing-library/react";
 import type { TreePayload, TreePerson } from "@/lib/tree/types";
+// Pre-warm PersonDrawer's whole module graph. The mounted viewer kicks
+// off a fire-and-forget import of the drawer chunk; on a loaded machine
+// (the deploy script's full-suite run) it can land AFTER this
+// environment is torn down, and vite-node then refuses to transform the
+// tail of the chain (field-labels, escape-like, …) — an unhandled
+// EnvironmentTeardownError pinned on this file. share-notes-once never
+// flakes for exactly this reason: it imports the real PersonDrawer up
+// front, so the late import resolves from the module cache.
+import "@/components/tree/PersonDrawer";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
