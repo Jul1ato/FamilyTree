@@ -84,16 +84,26 @@ floor = pos[:, 1] < Y_COLLAR - 0.075
 print(f"below-floor: {(floor & ~mask).sum()}")
 mask |= floor
 
-# Forehead smudge: sparse dark semi-transparent splats over pale skin,
-# in the band ABOVE the brow mass (brows live below med+0.04) and below
-# the hairline. Verified against the forehead brightness plot.
+# Forehead smudge: dark splats over pale skin. The veil is GREY
+# (desaturated) while brows/hair are warm brown, so color separates them:
+# in the face box, mute what is both dark and not warm.
 medp = np.median(pos, 0)
-bright = np.stack([v["f_dc_0"], v["f_dc_1"], v["f_dc_2"]], 1).mean(1)
+rgb = np.stack([v["f_dc_0"], v["f_dc_1"], v["f_dc_2"]], 1).astype(np.float64)
+bright = rgb.mean(1)
+warmth = rgb[:, 0] - rgb[:, 2]  # r - b: skin/brow high, grey veil ~0
 smudge = ((pos[:, 1] > medp[1] + 0.041) & (pos[:, 1] < medp[1] + 0.084)
           & (np.abs(pos[:, 0] - medp[0]) < 0.09) & (pos[:, 2] > medp[2])
-          & (bright < 0.5))
-print(f"forehead smudge: {(smudge & ~mask).sum()}")
+          & (bright < 0.55) & (warmth < 0.06))
+print(f"forehead grey veil: {(smudge & ~mask).sum()}")
 mask |= smudge
+
+# Blob killer: a big soft splat floating off the surface reads as an ink
+# blot no matter where it is. Size = exp(max log-scale).
+size = np.exp(np.stack([v["scale_0"], v["scale_1"], v["scale_2"]], 1)
+              .astype(np.float64).max(1))
+blob = (size > 0.006) & (d_mesh > 0.03)
+print(f"oversized off-surface blobs: {(blob & ~mask).sum()}")
+mask |= blob
 
 print(f"muting {mask.sum()} splats total")
 
@@ -123,8 +133,13 @@ opac[apply] = np.log(new / (1 - new)).astype(np.float32)
 print(f"bust fade applied to {apply.sum()} splats below y={FADE_TOP:.3f}")
 
 v["opacity"] = opac
+# In the fade zone also shrink the splats (log-scale += log(fade)), so the
+# big soft bottom-edge splats dissolve instead of lingering as ghosts.
+shrink = np.zeros(len(t), dtype=np.float32)
+shrink[apply] = np.log(np.maximum(fade[apply], 0.25)).astype(np.float32)
 for s in ("scale_0", "scale_1", "scale_2"):
     sc = np.asarray(v[s], dtype=np.float32).copy()
+    sc += shrink
     sc[mask] = -12.0
     v[s] = sc
 
