@@ -60,18 +60,35 @@ for c in range(ncomp):
     if small and gap_d > GAP:
         mask[idx] = True
 
-# Second rule: junk that is internally dense (so connectivity keeps it) but
-# floats off the body -- e.g. clusters 10cm in front of the face. Applied
-# ONLY in the head zone: the rig has no vertices for the suit's shoulders,
-# so below the collar this rule would eat real clothing (it did, in v2).
-MESH_D = 0.03
+# Head-zone floaters are NOT junk: LAM builds face coverage as a layered
+# alpha shell floating in front of the skin (on-surface splats average
+# opacity ~0.08 -- muting the shell made the forehead transparent, the
+# v7 bug). Instead CLAMP the shell onto the skin: same frontal coverage,
+# no smear trail hanging in space at side angles.
+CLAMP_D = 0.015
 Y_COLLAR = np.median(pos[:, 1]) - 0.08
 vert_tree = cKDTree(verts)
-d_mesh = vert_tree.query(pos, k=1)[0]
-far = (d_mesh > MESH_D) & (pos[:, 1] > Y_COLLAR)
-print(f"gap rule: {mask.sum()}  off-surface rule (> {MESH_D}, y > "
-      f"{Y_COLLAR:.3f}): {far.sum()}  overlap: {(mask & far).sum()}")
-mask |= far
+d_mesh, d_idx = vert_tree.query(pos, k=1)
+shell = (d_mesh > CLAMP_D) & (pos[:, 1] > Y_COLLAR) & ~mask
+dirs_all = np.zeros_like(pos)
+dirs_all[shell] = pos[shell] - verts[d_idx[shell]]
+norms = np.linalg.norm(dirs_all[shell], axis=1, keepdims=True)
+dirs_all[shell] /= norms
+# Only floaters IN FRONT of the face are coverage (they sit in the view
+# ray); lateral/rear floaters never were, and clamped onto the silhouette
+# they turn into smudges beside the ears (the v8 bug). Mute those.
+frontal = shell & (dirs_all[:, 2] > 0.25)
+lateral = shell & ~frontal
+delta = dirs_all[frontal] * (d_mesh[frontal] - CLAMP_D)[:, None]
+off[frontal] -= delta
+pos[frontal] -= delta
+d_mesh[frontal] = CLAMP_D
+mask |= lateral
+v["x"] = off[:, 0].astype(np.float32)
+v["y"] = off[:, 1].astype(np.float32)
+v["z"] = off[:, 2].astype(np.float32)
+print(f"gap rule: {(mask & ~lateral).sum()}  shell clamped: {frontal.sum()}"
+      f"  lateral floaters muted: {lateral.sum()}")
 
 # Below the collar the suit is real but the rig is not: some slack, but the
 # blob field past 4.5cm is junk (the bust fade below softens the boundary).
@@ -118,6 +135,15 @@ for ax, (title, i, j) in zip(axes, [("front x/y", 0, 1), ("side z/y", 2, 1),
 fig.savefig(f"{BASE}/../prune-check.png", dpi=90, bbox_inches="tight")
 
 opac = np.asarray(v["opacity"], dtype=np.float32).copy()
+
+# Mild coverage boost in the head zone: o' = 1-(1-o)^1.5 firms the skin
+# against background bleed without hardening soft edges outright.
+cov = (pos[:, 1] > Y_COLLAR) & ~mask
+oo = 1 / (1 + np.exp(-opac[cov].astype(np.float64)))
+oo = np.clip(1 - (1 - oo) ** 1.5, 1e-5, 1 - 1e-5)
+opac[cov] = np.log(oo / (1 - oo)).astype(np.float32)
+print(f"coverage boost on {cov.sum()} head-zone splats")
+
 opac[mask] = -12.0
 
 # Portrait-bust fade: instead of a ragged transparent lower edge, taper
