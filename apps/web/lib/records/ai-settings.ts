@@ -94,7 +94,7 @@ export function normalizeProviders(v: unknown): ProviderId[] {
 export const REUNION_VOICES = ["browser", "off", "elevenlabs"] as const;
 export type ReunionVoice = (typeof REUNION_VOICES)[number];
 
-export const REUNION_FACES = ["portrait", "stream"] as const;
+export const REUNION_FACES = ["portrait", "stream", "model3d"] as const;
 export type ReunionFace = (typeof REUNION_FACES)[number];
 
 function asReunionVoice(v: unknown): ReunionVoice | null {

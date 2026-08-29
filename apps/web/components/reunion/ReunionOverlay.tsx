@@ -14,6 +14,7 @@ import { useReunionChat, reunionErrorText } from "./useReunionChat";
 import { useSpeech } from "./useSpeech";
 import { useAvatarStream } from "./useAvatarStream";
 import { StreamStage } from "./StreamStage";
+import { ModelStage } from "./ModelStage";
 
 // Weerzien — the shell.
 //
@@ -88,6 +89,36 @@ export function ReunionOverlay({
     locale,
     enabled: face === "stream" && entered,
   });
+
+  // ── Layer 3: the 3D head (Phase E) ──────────────────────────────────
+  //
+  // One fetch answers whether this person has a generated head; most
+  // don't, and for them model3d mode IS portrait mode. `modelFailed` is
+  // this layer's stream.fail(): ModelStage calls it once and the ladder
+  // steps back down to the photograph for the rest of the session.
+  const [modelUrl, setModelUrl] = useState<string | null>(null);
+  const [modelFailed, setModelFailed] = useState(false);
+  const onModelFail = useCallback(() => setModelFailed(true), []);
+  useEffect(() => {
+    if (face !== "model3d") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/trees/${treeId}/ai/reunion/model3d?personId=${person.id}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const body = (await res.json()) as { url?: string | null };
+        if (!cancelled && body.url) setModelUrl(body.url);
+      } catch {
+        // No answer means no model, which is the common case anyway.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [face, treeId, person.id]);
 
   // ── Read the acknowledgement, and start the greeting ────────────────
 
@@ -356,6 +387,16 @@ export function ReunionOverlay({
           faceLayer={
             entered && stream.live && stream.mediaStream ? (
               <StreamStage stream={stream} />
+            ) : entered && face === "model3d" && modelUrl && !modelFailed ? (
+              // The 3D head fades itself in only once it draws; until
+              // then the stage shows the sepia room — the entrance beat,
+              // not a broken image. Any failure calls onFail once and
+              // this branch turns null for good.
+              <ModelStage
+                src={modelUrl}
+                speaking={speech.speaking}
+                onFail={onModelFail}
+              />
             ) : null
           }
           toolbar={
@@ -383,6 +424,11 @@ export function ReunionOverlay({
                     : stream.connecting
                     ? t("reunionStreamStarting")
                     : null}
+                </span>
+              ) : null}
+              {face === "model3d" && modelFailed ? (
+                <span className="text-[11px] text-amber-100/30">
+                  {t("reunionModelFailed")}
                 </span>
               ) : null}
             </>

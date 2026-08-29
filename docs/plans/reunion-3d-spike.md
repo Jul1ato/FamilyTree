@@ -369,3 +369,15 @@ compositor in `prune_minimal.py` is the tool: quats are w-first,
 opacity logits, log scales, colors view-independent so f_dc is the
 whole story), and treat LAM's output as already-correct — the model
 needs presentation, not surgery.
+
+### Gate (a): PASS — family approved (2026-08-29)
+
+Julian showed the family the v16/v17 head; verdict: approved. All four
+gates now read PASS ((b) open on desktop fps but unbound; measure in-app).
+Phase E build-out authorized. Scope note vs the original E3 design: no
+hosted LAM exists anywhere (Replicate/fal/HF re-verified during the
+spike), so in-app one-click generation is deferred — generation stays the
+Modal recipe in reunion-3d-spike-assets/, and the app ships the VIEWING
+tier: migration 0078 (person_models + person-models bucket +
+reunion_face 'model3d'), /api/models proxy, ModelStage at LivingPortrait's
+children seam, artifact uploaded per person by script.

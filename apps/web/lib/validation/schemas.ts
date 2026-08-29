@@ -284,7 +284,7 @@ export const PROVIDER_ID_ENUM = z.enum(["openarch", "wikitree", "websearch"]);
 // above; REUNION_VOICES / REUNION_FACES in lib/records/ai-settings.ts is
 // the third copy and the one the UI iterates. All three move together.
 export const REUNION_VOICE_ENUM = z.enum(["off", "browser", "elevenlabs"]);
-export const REUNION_FACE_ENUM = z.enum(["portrait", "stream"]);
+export const REUNION_FACE_ENUM = z.enum(["portrait", "stream", "model3d"]);
 
 export const TreeAiSettingsSchema = z.object({
   applyMode:        APPLY_MODE_ENUM,

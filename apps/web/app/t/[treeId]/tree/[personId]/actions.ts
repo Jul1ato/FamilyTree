@@ -303,6 +303,7 @@ export async function deletePerson(
     { data: personRow, error: pErr },
     { data: relationRows, error: rErr },
     { data: photoRows, error: phErr },
+    { data: modelRows, error: mdErr },
   ] = await Promise.all([
     db
       .from("persons")
@@ -323,10 +324,18 @@ export async function deletePerson(
       .select("*")
       .eq("tree_id", treeId)
       .eq("person_id", personId),
+    // The 3D head (0078) cascades like photos do, and like them leaves
+    // its artifact behind in a bucket a soft delete never touches.
+    db
+      .from("person_models")
+      .select("*")
+      .eq("tree_id", treeId)
+      .eq("person_id", personId),
   ]);
   if (pErr) return { ok: false, error: "unknown", message: pErr.message };
   if (rErr) return { ok: false, error: "unknown", message: rErr.message };
   if (phErr) return { ok: false, error: "unknown", message: phErr.message };
+  if (mdErr) return { ok: false, error: "unknown", message: mdErr.message };
   if (!personRow) {
     return {
       ok: false,
@@ -348,6 +357,7 @@ export async function deletePerson(
       person_snapshot: personRow,
       relations_snapshot: relationRows ?? [],
       photos_snapshot: photoRows ?? [],
+      models_snapshot: modelRows ?? [],
     })
     .select("id")
     .single();
@@ -992,12 +1002,13 @@ export async function deleteAuditPermanently(
   // person keeps billing for photos no one can reach.
   const { data: auditRow } = await db
     .from("deletion_audit")
-    .select("photos_snapshot")
+    .select("photos_snapshot, models_snapshot")
     .eq("id", auditId)
     .eq("tree_id", treeId)
     .is("restored_at", null)
     .maybeSingle();
   let photoPaths = collectStoragePaths(auditRow?.photos_snapshot);
+  let modelPaths = collectStoragePaths(auditRow?.models_snapshot);
 
   // Same read, one table over: the medical side row cascades away with
   // the audit row, so this is the last moment anything knows which
@@ -1070,7 +1081,7 @@ export async function deleteAuditPermanently(
   // of the person they just purged. Ownership and a fresh TOTP were both
   // verified above, so this is authorization the app has already done,
   // not authorization it is skipping.
-  if (photoPaths.length > 0 || docPaths.length > 0) {
+  if (photoPaths.length > 0 || docPaths.length > 0 || modelPaths.length > 0) {
     const { serviceSupabase } = await import("@/lib/supabase/service");
     const svc = serviceSupabase();
     // "Unrestored" is no longer proof that nothing points at these
@@ -1081,6 +1092,7 @@ export async function deleteAuditPermanently(
     // instead of trusting the flag.
     photoPaths = await dropLivePaths(svc, "person_photos", treeId, photoPaths);
     docPaths = await dropLivePaths(svc, "medical_documents", treeId, docPaths);
+    modelPaths = await dropLivePaths(svc, "person_models", treeId, modelPaths);
     if (photoPaths.length > 0) {
       const { error: removeErr } = await svc.storage
         .from(PHOTO_BUCKET)
@@ -1089,6 +1101,17 @@ export async function deleteAuditPermanently(
         logger.error(
           { err: removeErr, treeId, auditId },
           "deleteAuditPermanently left orphaned photo objects"
+        );
+      }
+    }
+    if (modelPaths.length > 0) {
+      const { error: removeErr } = await svc.storage
+        .from(MODEL_BUCKET)
+        .remove(modelPaths);
+      if (removeErr) {
+        logger.error(
+          { err: removeErr, treeId, auditId },
+          "deleteAuditPermanently left orphaned model objects"
         );
       }
     }
@@ -1145,7 +1168,7 @@ async function readAllPages<T>(
  */
 async function dropLivePaths(
   svc: SupabaseClient,
-  table: "person_photos" | "medical_documents",
+  table: "person_photos" | "medical_documents" | "person_models",
   treeId: string,
   paths: string[]
 ): Promise<string[]> {
@@ -1160,8 +1183,12 @@ async function dropLivePaths(
   // values are bucket paths full of slashes and dots, and hand-building
   // PostgREST filter syntax around user-influenced strings is how an
   // escaping bug becomes a data-loss bug. `.in()` does its own quoting.
-  const pathColumns: Array<"storage_path" | "color_path"> =
-    table === "person_photos" ? ["storage_path", "color_path"] : ["storage_path"];
+  const pathColumns: Array<"storage_path" | "color_path" | "preview_path"> =
+    table === "person_photos"
+      ? ["storage_path", "color_path"]
+      : table === "person_models"
+      ? ["storage_path", "preview_path"]
+      : ["storage_path"];
   for (let i = 0; i < paths.length; i += 100) {
     const chunk = paths.slice(i, i + 100);
     for (const column of pathColumns) {
@@ -1207,12 +1234,19 @@ function collectStoragePaths(snapshot: unknown): string[] {
   const out: string[] = [];
   for (const row of snapshot) {
     if (!row || typeof row !== "object") continue;
-    const r = row as { storage_path?: unknown; color_path?: unknown };
+    const r = row as {
+      storage_path?: unknown;
+      color_path?: unknown;
+      preview_path?: unknown;
+    };
     if (typeof r.storage_path === "string" && r.storage_path.length > 0) {
       out.push(r.storage_path);
     }
     if (typeof r.color_path === "string" && r.color_path.length > 0) {
       out.push(r.color_path);
+    }
+    if (typeof r.preview_path === "string" && r.preview_path.length > 0) {
+      out.push(r.preview_path);
     }
   }
   return out;
@@ -1294,18 +1328,26 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
   // uncapped. A single select would collect paths for the first thousand
   // entries, delete all of them, and strand the rest of the bytes with no
   // row left naming them.
-  let doomedRows: Array<{ id: string; photos_snapshot: unknown }>;
+  let doomedRows: Array<{
+    id: string;
+    photos_snapshot: unknown;
+    models_snapshot: unknown;
+  }>;
   try {
     doomedRows = await readAllPages(async (from, to) => {
       const { data, error } = await db
         .from("deletion_audit")
-        .select("id, photos_snapshot")
+        .select("id, photos_snapshot, models_snapshot")
         .eq("tree_id", treeId)
         .is("restored_at", null)
         .order("id", { ascending: true })
         .range(from, to);
       if (error) throw new Error(error.message);
-      return (data ?? []) as Array<{ id: string; photos_snapshot: unknown }>;
+      return (data ?? []) as Array<{
+        id: string;
+        photos_snapshot: unknown;
+        models_snapshot: unknown;
+      }>;
     });
   } catch (err) {
     return {
@@ -1316,6 +1358,9 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
   }
 
   let photoPaths = doomedRows.flatMap((r) => collectStoragePaths(r.photos_snapshot));
+  let modelPaths = doomedRows.flatMap((r) =>
+    collectStoragePaths(r.models_snapshot)
+  );
   let docPaths: string[] = [];
   if (doomedRows.length > 0) {
     const { serviceSupabase } = await import("@/lib/supabase/service");
@@ -1344,6 +1389,7 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
     // the cheap check earns its place.
     photoPaths = await dropLivePaths(svc, "person_photos", treeId, photoPaths);
     docPaths = await dropLivePaths(svc, "medical_documents", treeId, docPaths);
+    modelPaths = await dropLivePaths(svc, "person_models", treeId, modelPaths);
   }
 
   const { error, count } = await db
@@ -1367,7 +1413,7 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
   // the same reason. Until 0049 this function removed no objects at all,
   // so emptying the trash left every purged person's photos billing
   // forever; that is fixed here alongside the documents.
-  if (photoPaths.length > 0 || docPaths.length > 0) {
+  if (photoPaths.length > 0 || docPaths.length > 0 || modelPaths.length > 0) {
     const { serviceSupabase } = await import("@/lib/supabase/service");
     const svc = serviceSupabase();
     if (photoPaths.length > 0) {
@@ -1378,6 +1424,17 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
         logger.error(
           { err: removeErr, treeId },
           "emptyTrash left orphaned photo objects"
+        );
+      }
+    }
+    if (modelPaths.length > 0) {
+      const { error: removeErr } = await svc.storage
+        .from(MODEL_BUCKET)
+        .remove(modelPaths);
+      if (removeErr) {
+        logger.error(
+          { err: removeErr, treeId },
+          "emptyTrash left orphaned model objects"
         );
       }
     }
@@ -2721,6 +2778,7 @@ export interface PersonPhotoRow {
 }
 
 const PHOTO_BUCKET = "person-photos";
+const MODEL_BUCKET = "person-models";
 const PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
