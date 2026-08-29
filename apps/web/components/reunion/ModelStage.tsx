@@ -36,6 +36,16 @@ interface IdleExpression {
   frames: { weights: number[] }[];
 }
 
+// The sample "idle" loop is captured from a talking-avatar demo: its
+// mouth channels carry actual speech (jawOpen peaks at 0.30,
+// mouthLowerDown at 0.91). Played verbatim it makes the head mouth
+// silent words the whole session — so every mouth channel is pinned to
+// zero and the face rests at the photograph's own expression, with
+// blinks and brow motion left as the sign of life. The synthetic jaw
+// overlay below is then the only thing that ever opens the mouth, and
+// only while a reply is actually being voiced.
+const MOUTH_CHANNEL = /^(jaw|mouth|cheek|tongue)/;
+
 export function ModelStage({
   src,
   speaking,
@@ -72,11 +82,13 @@ export function ModelStage({
     const watchdog = window.setTimeout(fail, LOAD_WATCHDOG_MS);
 
     let idle: IdleExpression | null = null;
+    let idleMouth: boolean[] = [];
     const start = performance.now() / 1000;
 
-    // The SDK polls this every frame. Idle loop plus, while speaking, a
-    // two-frequency jaw cycle (the frequencies are unrelated so the
-    // mouth never settles into a visible metronome).
+    // The SDK polls this every frame. Idle loop (mouth silenced — see
+    // MOUTH_CHANNEL) plus, while speaking, a two-frequency jaw cycle
+    // (the frequencies are unrelated so the mouth never settles into a
+    // visible metronome).
     const getExpressionData = () => {
       const out: Record<string, number> = {};
       if (idle && idle.frames.length > 0) {
@@ -84,7 +96,9 @@ export function ModelStage({
         const frame =
           Math.floor(t * 30) % idle.frames.length;
         idle.names.forEach((name, i) => {
-          out[name] = idle!.frames[frame]?.weights[i] ?? 0;
+          out[name] = idleMouth[i]
+            ? 0
+            : idle!.frames[frame]?.weights[i] ?? 0;
         });
       }
       if (speakingRef.current) {
@@ -103,7 +117,10 @@ export function ModelStage({
           fetch(IDLE_EXPRESSION_URL).then((r) => (r.ok ? r.json() : null)),
         ]);
         if (dead) return;
-        if (idleRes && Array.isArray(idleRes.names)) idle = idleRes;
+        if (idleRes && Array.isArray(idleRes.names)) {
+          idle = idleRes as IdleExpression;
+          idleMouth = idle.names.map((n) => MOUTH_CHANNEL.test(n));
+        }
 
         renderer = await (
           mod as {
