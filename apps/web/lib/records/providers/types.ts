@@ -70,16 +70,37 @@ export const PROVIDER_TIMEOUT_MS = 12_000;
 export const PROVIDER_MAX_HITS = 10;
 
 /**
+ * Why a `fetchJson` call returned null. Callers that only need "did it
+ * work" ignore this entirely — it exists for the one caller (the
+ * record-hints cron) that needs to tell "openarch is down" apart from
+ * "openarch rejected us" apart from "this network can't reach openarch at
+ * all", because those three point at completely different fixes.
+ */
+export interface FetchFailure {
+  /** "http" for a non-2xx response, "network" for anything fetch() itself
+   *  threw (DNS, connect, timeout, TLS). */
+  kind: "http" | "network";
+  /** HTTP status for kind "http"; the Node/undici error code (e.g.
+   *  "UND_ERR_CONNECT_TIMEOUT", "ENOTFOUND") for kind "network", or
+   *  "unknown" when the thrown value carried no identifiable code. */
+  code: string;
+  message: string;
+}
+
+/**
  * fetch with a deadline, returning null rather than throwing.
  *
  * A provider being slow or down is an ordinary Tuesday, not an error the
  * user needs to see: the run continues with whatever the other providers
- * found, and the route logs the failure.
+ * found, and the route logs the failure. `onFailure`, when given, also
+ * gets a structured reason — every other caller can leave it out and
+ * nothing changes for them.
  */
 export async function fetchJson(
   url: string,
   init?: RequestInit,
-  timeoutMs: number = PROVIDER_TIMEOUT_MS
+  timeoutMs: number = PROVIDER_TIMEOUT_MS,
+  onFailure?: (failure: FetchFailure) => void
 ): Promise<unknown | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -93,22 +114,33 @@ export async function fetchJson(
     });
     if (!res.ok) {
       logger.warn({ url, status: res.status }, "fetchJson: non-ok response");
+      onFailure?.({ kind: "http", code: String(res.status), message: res.statusText });
       return null;
     }
     return (await res.json()) as unknown;
   } catch (err) {
     const cause = err instanceof Error ? err.cause : undefined;
+    const causeCode =
+      cause instanceof Error ? (cause as { code?: string }).code : undefined;
     logger.warn(
       {
         url,
         err: err instanceof Error ? err.message : String(err),
         cause:
           cause instanceof Error
-            ? { name: cause.name, message: cause.message, code: (cause as { code?: string }).code }
+            ? { name: cause.name, message: cause.message, code: causeCode }
             : cause,
       },
       "fetchJson: request failed"
     );
+    onFailure?.({
+      kind: "network",
+      // Prefer the cause's code (e.g. undici's "UND_ERR_CONNECT_TIMEOUT")
+      // over the wrapping AbortError's own name, which is always just
+      // "AbortError" and would make every distinct failure look the same.
+      code: causeCode ?? (err instanceof Error ? err.name : "unknown"),
+      message: err instanceof Error ? err.message : String(err),
+    });
     return null;
   } finally {
     clearTimeout(timer);
