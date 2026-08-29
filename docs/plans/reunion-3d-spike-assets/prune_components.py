@@ -69,26 +69,15 @@ CLAMP_D = 0.015
 Y_COLLAR = np.median(pos[:, 1]) - 0.08
 vert_tree = cKDTree(verts)
 d_mesh, d_idx = vert_tree.query(pos, k=1)
-shell = (d_mesh > CLAMP_D) & (pos[:, 1] > Y_COLLAR) & ~mask
-dirs_all = np.zeros_like(pos)
-dirs_all[shell] = pos[shell] - verts[d_idx[shell]]
-norms = np.linalg.norm(dirs_all[shell], axis=1, keepdims=True)
-dirs_all[shell] /= norms
-# Only floaters IN FRONT of the face are coverage (they sit in the view
-# ray); lateral/rear floaters never were, and clamped onto the silhouette
-# they turn into smudges beside the ears (the v8 bug). Mute those.
-frontal = shell & (dirs_all[:, 2] > 0.25)
-lateral = shell & ~frontal
-delta = dirs_all[frontal] * (d_mesh[frontal] - CLAMP_D)[:, None]
-off[frontal] -= delta
-pos[frontal] -= delta
-d_mesh[frontal] = CLAMP_D
-mask |= lateral
-v["x"] = off[:, 0].astype(np.float32)
-v["y"] = off[:, 1].astype(np.float32)
-v["z"] = off[:, 2].astype(np.float32)
-print(f"gap rule: {(mask & ~lateral).sum()}  shell clamped: {frontal.sum()}"
-      f"  lateral floaters muted: {lateral.sum()}")
+# v10 doctrine, learned the hard way: the near shell (1.5-6cm) IS the
+# face's coverage and silhouette softness -- v1 looked solid because it
+# was intact. Leave it alone. Muting it → transparency (v7); clamping it
+# → silhouette smudges (v8/v9). Only the FAR floaters (>6cm) -- the
+# side-trail junk and pale halos -- go.
+FAR_D = 0.06
+far = (d_mesh > FAR_D) & (pos[:, 1] > Y_COLLAR)
+mask |= far
+print(f"gap rule: {mask.sum()}  far floaters muted (> {FAR_D}): {far.sum()}")
 
 # Below the collar the suit is real but the rig is not: some slack, but the
 # blob field past 4.5cm is junk (the bust fade below softens the boundary).
