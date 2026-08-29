@@ -330,3 +330,42 @@ Best head: **`dick-portrait-v10`** = that full recipe. Julian's own
 verdict: "looks good" — a first positive gate-(a) reading; the family
 judgment remains the deciding one. All tools in
 `reunion-3d-spike-assets/`; artifacts on Modal volume `lam-spike-out`.
+
+### Day 2, final: the postmortem that retires the recipe above
+
+Two discoveries (2026-08-29, evening) invalidate most of the "canonical
+recipe" section — kept above as a record of how convincing a wrong
+premise can be. Verified by offline anisotropic renders checked against
+LAM's own output frame (the decisive control every earlier step lacked):
+
+1. **The pairing is identity.** `offset.ply` row *i* belongs to
+   `skin.glb` vertex *i*: `pos = verts + offsets`. The
+   `vertex_order.json` permutation ("pairing B") that every surgery
+   script used scrambles geometry — positions still look head-shaped
+   (offsets are small), so scatter-plot checks passed for two days while
+   every distance- and color-based rule muted semi-random splats. The
+   "transparency" Julian kept reporting was those random holes. The
+   "15 cm alpha shell / opacity-0.08 underpainting" model of LAM in the
+   section above is an artifact of this bug: honestly composed, 95 % of
+   splats sit within 1.6 cm of the mesh.
+2. **The far floaters are load-bearing.** The ~83 genuine >4.5 cm
+   splats over the forehead are LAM's bright finishing layer,
+   view-consistent to ±45°. Muting them *was* the forehead cloud
+   (`mute-matrix.png`: cloud appears exactly when they go).
+
+**Final recipe (`prune_minimal.py`, output v17):** mute true detached
+islands only (60 splats) + strays below the bust vignette (36), fade the
+bust bottom anchored to the **mesh** minimum (median-anchored fading
+eats the suit — FLAME packs vertices in the face, so median-y is eye
+level), and change nothing else. Presentation: warm dark-sepia stage
+(`0x3a2f26`; near-black amplifies any sub-1.0 alpha into grey blotches)
+and a ±43° yaw clamp (offline sweep verified clean through ±45°,
+breakup starts ~50°). Measured face solidity ≥ 0.995 at every clamped
+angle; the untouched LAM model was solid all along.
+
+Julian's verdict on the v16 face: "good". Build-out rules of thumb:
+trust no splat rule that was not verified by *rendering* (the offline
+compositor in `prune_minimal.py` is the tool: quats are w-first,
+opacity logits, log scales, colors view-independent so f_dc is the
+whole story), and treat LAM's output as already-correct — the model
+needs presentation, not surgery.
