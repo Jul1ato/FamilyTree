@@ -272,3 +272,34 @@ Also re-checked: **MeshLAM** (CVPR 2026, same authors — mesh +
 blendshapes instead of splats, a better web citizen) has no released
 code or weights as of 2026-08-29; its project page's Code link points at
 the LAM repo. Worth one more look at build-out time.
+
+### Day 2, same day: Tier B1 ran, and it is load-bearing as predicted
+
+Julian's own side-view verdict on the stock head ("front looks good,
+but…") triggered Day 2 immediately:
+
+- **Restoration preconditioning (B1)**: GFPGAN v1.4 (weight 0.5, its own
+  Modal image — basicsr needs an older torchvision than LAM) on the
+  sepia portrait, then LAM again. The v2 head is visibly sharper —
+  crisp irises, defined brows and hairline, cleaner profile edges —
+  with identity held. The 2026-08-17 prediction ("plan on Day 2, do not
+  hope to skip it") was right; **the build-out should precondition
+  every anchor**.
+- **Splat cleanup**: `prune_components.py` mutes junk gaussians without
+  touching point order (the FLAME rig depends on it): (1) detached
+  islands — connectivity components < 5 % of points with a > 2 cm gap to
+  the main body; (2) off-surface floaters — anything > 3 cm from every
+  rig vertex (catches the dense semi-transparent clumps that hovered
+  10 cm in front of the face). ~5 % of splats muted, face and shoulders
+  untouched.
+- **Camera clamp**: the one-shot head is only trustworthy near the
+  photographed angle. The viewer clamps orbit to ±50° yaw and a narrow
+  pitch band — `ModelStage` must ship the same clamp. Full 360° from a
+  single frontal photo is not achievable with today's released models;
+  "improvise the sides" (PanoHead-class synthesis + test-time
+  refinement) is real research, parked unless the family asks for it.
+
+Anchor competition result so far: the studio portrait beats the 1940
+radio photo decisively (face too small in frame → washed-out head with
+a ghost of his hand). Best head: `dick-portrait-v2` (restored anchor +
+cleanup + clamp).
