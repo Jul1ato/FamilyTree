@@ -1,9 +1,14 @@
 # Weerzien Phase E — the two-day 3D spike
 
-**Status: attempted 2026-08-17, and it did not reach Day 1.** Two
-prerequisites are missing, either of which alone stops the spike. Neither
-is a reason to redesign Phase E — the design below still stands. See
-"Why Day 1 never started" before spending anything else here.
+**Status: second attempt 2026-08-29 — Day 1 ran, and Dick de Groot has a
+head.** See "Second attempt" at the bottom: both 2026-08-17 blockers
+cleared, the full pipeline ran on a cloud GPU, and gate (a) now waits on
+the family, not on infrastructure.
+
+*(First attempt, 2026-08-17: did not reach Day 1.* Two
+prerequisites were missing, either of which alone stopped the spike. Neither
+was a reason to redesign Phase E — the design below still stands. See
+"Why Day 1 never started" for that record.)
 
 Nothing was built, and nothing needs to be un-built: the two days are not
 yet spent. That is the spike working as intended.
@@ -195,3 +200,75 @@ Gate (a) is not a tiebreaker for the other three. A 60 fps, two-cent,
 
 Spike: 2 days, capped. Build-out after a pass: ~1–2 weeks. That week is
 spent only on evidence that already exists in the table above.
+
+## Second attempt — 2026-08-29: Day 1 ran
+
+Both prerequisites cleared since 2026-08-17, and the pipeline ran
+end-to-end in an afternoon:
+
+1. **Photographs exist.** Trudy-Loek's import (2026-08-28) put three
+   photos of Dirk "Dick" de Groot (1917–1972) in `person_photos`: a sharp
+   studio portrait, the 1940 radio-transmitter photo, and the 1922
+   childhood group shot.
+2. **A GPU route exists without Docker.** Modal builds container images
+   in its own cloud from Python definitions; nobody hosts LAM as an API
+   (re-verified: not on Replicate or fal, HF Space still `cpu-basic`),
+   but self-hosting no longer needs anything this machine lacks. The
+   whole spike ran on a serverless T4 inside Modal's $30/month free
+   credits.
+
+### What ran
+
+Stock LAM (repo pinned at `3395736`), LAM-20K weights, on a Modal T4 —
+FLAME tracking → reconstruction → rendered motion video → the
+OpenAvatarChat export (Blender 4.0.2 + FBX SDK wheel, all baked into the
+image). Two anchors, per Day 2's anchor competition:
+
+- **Studio portrait — the winner.** The head visibly reads as the man in
+  the photograph: hairline, ears, long face, brow; LAM invented plausible
+  skin colour from the sepia unprompted. Suit and tie carried over.
+- **1940 radio photo — noticeably weaker.** His face is small in that
+  full-body frame: the head comes out washed-out and soft, with a ghost
+  of his hand at the collar. Kept as the comparison head.
+
+Viewer: `LAM_WebRender` (the upstream Vite app) run locally, patched to
+take `?zip=<name>` and to show the original photograph beside the 3D
+head. The artifact ZIP is `offset.ply` + `skin.glb` +
+`vertex_order.json` + `animation.glb`.
+
+### Upstream traps the build-out must inherit fixes for
+
+- `chumpy`'s setup.py does `import pip` and dies under build isolation —
+  install it separately with `--no-build-isolation`.
+- Modal's builder exports `CXX=clang++`; torch's `cpp_extension` and
+  FaceBoxesV2's `make.sh` both die on it — pin `CC=gcc CXX=g++`.
+- `app_lam.py`'s zip step resolves its relative output path *after*
+  `os.chdir`, doubling the path — resolve to absolute first.
+- **Blender resolves relative `--python` script paths against `$HOME`,
+  not the cwd, and exits 0 when the script is not found.** The GLB steps
+  then "succeed" while writing nothing: the ZIP silently loses
+  `skin.glb` and `vertex_order.json`. Use absolute script paths and
+  assert the four artifacts exist — trust files, not return codes.
+
+The working recipe (Modal app + headless driver) is preserved in
+`docs/plans/reunion-3d-spike-assets/`.
+
+### The gates, second reading (2026-08-29)
+
+| # | Gate | Result (2026-08-29) | Verdict |
+|---|---|---|---|
+| a | **Likeness** | Instrument ready: interactive head + original photo side by side in the local viewer. First impression (not a family judgment): strong — it reads as him, not as a game character. | **Pending the family** |
+| b | **Frame rate** | Renderer loads the 4 MB ZIP; to be read off the viewer on real hardware. Published numbers (110+ fps on a phone) still suggest it will not bind. | Open, unlikely to bind |
+| c | **Generation cost** | Measured: one head ≈ 2–3 min of T4 ≈ $0.02–0.03; the whole spike — every failed build and five GPU runs — ≈ $1. | **Pass** |
+| d | **Artifact weight** | Measured: 4.1 MB per head against the ≤ 50 MB threshold. | **Pass** |
+
+Gate (a) remains the only real question, exactly as written in 2026: a
+cheap, fast, light head that reads as a stranger still fails. The family
+judging session (blind, against the Phase-C talking photo where
+possible) is the next step, and the *only* step, before any build-out
+decision.
+
+Also re-checked: **MeshLAM** (CVPR 2026, same authors — mesh +
+blendshapes instead of splats, a better web citizen) has no released
+code or weights as of 2026-08-29; its project page's Code link points at
+the LAM repo. Worth one more look at build-out time.
