@@ -301,5 +301,32 @@ but…") triggered Day 2 immediately:
 
 Anchor competition result so far: the studio portrait beats the 1940
 radio photo decisively (face too small in frame → washed-out head with
-a ghost of his hand). Best head: `dick-portrait-v2` (restored anchor +
-cleanup + clamp).
+a ghost of his hand).
+
+### Day 2, continued: ten versions later, the canonical recipe
+
+An evening of Julian screenshotting each candidate and the pipeline
+answering taught three things the build-out must not relearn:
+
+1. **LAM's face coverage is a layered alpha shell** floating up to
+   ~15 cm in front of the skin; on-surface splats average opacity
+   ~0.08. Muting the shell as "junk" makes the head transparent (v7);
+   clamping all of it onto the skin smears the silhouette (v8). The
+   near shell (< 6 cm) must be left intact; only far floaters (> 6 cm),
+   detached islands, and oversized off-surface splats go.
+2. **Fix the photograph, not the splats.** The forehead "smudge" was a
+   lighting shadow in the 1940 print (shadow-only luminance lift on the
+   input), and the definitive input is restored → shadow-fixed →
+   **DDColor-colorized** (self-hosted on Modal, `colorize_app.py`) —
+   which also confirms the plan's "colourised variants preferred as
+   inputs". The colorized input's head needed almost no cleanup
+   (veil rule: 5 splats vs hundreds on the sepia input).
+3. **Presentation is half the fix**: a dark stage (coverage gaps read
+   as shadow), a portrait-bust fade below the collar (the rig ends
+   there; LAM's un-anchored bust always decays), the ±50° camera clamp,
+   and a mild head-zone opacity boost (`o' = 1-(1-o)^1.5`).
+
+Best head: **`dick-portrait-v10`** = that full recipe. Julian's own
+verdict: "looks good" — a first positive gate-(a) reading; the family
+judgment remains the deciding one. All tools in
+`reunion-3d-spike-assets/`; artifacts on Modal volume `lam-spike-out`.
