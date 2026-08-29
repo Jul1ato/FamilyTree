@@ -186,6 +186,7 @@ export function reunionVoiceLabel(voice: string, t: TranslationFn): string {
 export function reunionFaceLabel(face: string, t: TranslationFn): string {
   switch (face) {
     case "stream": return t("recReunionFaceStream");
+    case "model3d": return t("recReunionFaceModel3d");
     default: return t("recReunionFacePortrait");
   }
 }

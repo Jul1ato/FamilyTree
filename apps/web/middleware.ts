@@ -17,8 +17,13 @@ function buildCsp(nonce: string): string {
     // lets nonce-trusted scripts load their own chunks (and Turnstile);
     // the host entries are the fallback for pre-CSP3 browsers.
     process.env.NODE_ENV === "development"
+      // 'wasm-unsafe-eval' is for Weerzien's 3D head: the gaussian-splat
+      // renderer compiles a small WASM depth sorter at runtime
+      // (WebAssembly.compile), which plain 'unsafe-eval' covers in dev but
+      // prod must allow explicitly. It permits ONLY WebAssembly
+      // compilation — not JS eval.
       ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com"
-      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com`,
+      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval' https://challenges.cloudflare.com`,
     "frame-src https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: https://${SUPABASE_HOST}`,
@@ -94,6 +99,10 @@ const AUTH_REFRESH_SKIP = [
   /^\/api\/trees\/[0-9a-f-]{36}\/hints\b/,
   // Avatar proxy — authenticates in-route (ensureFreshSession + membership).
   /^\/api\/avatars\//,
+  // 3D model proxy (Weerzien Phase E) — same in-route auth as avatars;
+  // fetched by the splat SDK via XHR, where a login redirect would read
+  // as a corrupt ZIP rather than "signed out".
+  /^\/api\/models\//,
   // History's actor list + header stats — fetched once per page mount by
   // the client, independent of the URL's filter state. Same reasoning as
   // /ai/ and /hints above: authenticates in-route via ensureFreshSession

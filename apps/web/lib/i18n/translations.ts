@@ -1708,6 +1708,7 @@ const en = {
   reunionStreamStarting: "Waking the portrait…",
   reunionStreamEnded: "The portrait rests now.",
   reunionStreamFailed: "The moving portrait isn't available — the picture stays still.",
+  reunionModelFailed: "The 3D portrait couldn't load — the photograph remains.",
   // Colour (Phase D)
   photoInColor: "In colour",
   photoOriginal: "Original",
@@ -1729,6 +1730,7 @@ const en = {
   recReunionFaceTitle: "The face",
   recReunionFacePortrait: "Living portrait (free, stays on the device)",
   recReunionFaceStream: "Moving portrait (D-ID — sends the photo to them)",
+  recReunionFaceModel3d: "3D portrait (free, for people with a generated head)",
   recColorizeLabel: "Colourise black-and-white photos",
   recColorizeHelp:
     "Sends the photo to Replicate once, and keeps the result. The original is never changed or replaced.",
@@ -3398,6 +3400,7 @@ const nl: TranslationDict = {
   reunionStreamStarting: "Het portret wordt gewekt…",
   reunionStreamEnded: "Het portret rust nu.",
   reunionStreamFailed: "Het bewegende portret is niet beschikbaar — de foto blijft stil.",
+  reunionModelFailed: "Het 3D-portret kon niet laden — de foto blijft staan.",
   // Kleur (fase D)
   photoInColor: "In kleur",
   photoOriginal: "Origineel",
@@ -3420,6 +3423,7 @@ const nl: TranslationDict = {
   recReunionFaceTitle: "Het gezicht",
   recReunionFacePortrait: "Levend portret (gratis, blijft op het apparaat)",
   recReunionFaceStream: "Bewegend portret (D-ID — stuurt de foto naar hen)",
+  recReunionFaceModel3d: "3D-portret (gratis, voor personen met een gegenereerd hoofd)",
   recColorizeLabel: "Zwart-witfoto's inkleuren",
   recColorizeHelp:
     "Stuurt de foto één keer naar Replicate en bewaart het resultaat. Het origineel wordt nooit gewijzigd of vervangen.",

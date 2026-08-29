@@ -1,0 +1,216 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+// Layer 3: the true 3D head (Weerzien Phase E).
+//
+// A LAM gaussian-splat avatar — generated offline from the person's
+// portrait (docs/plans/reunion-3d-spike.md), stored per person, served
+// through /api/models — rendered by the LAM web SDK inside exactly the
+// frame the photograph occupied. The SDK is the one runtime dependency
+// this feature ever added, and it is imported HERE, dynamically, so its
+// four megabytes cost nothing until a tree actually turns 3D mode on.
+//
+// Contract with the ladder (same as StreamStage's): any failure — load,
+// WebGL context loss, a watchdog timeout — calls `onFail` exactly once,
+// the caller drops this layer, and LivingPortrait's photograph is still
+// underneath. Failure is a downgrade, never a black rectangle.
+//
+// The idle motion is LAM's ARKit blendshape loop (a public JSON, from
+// the Apache-2.0 LAM_WebRender sample). While a reply is being spoken we
+// overlay a synthetic jaw cycle on top of it — deliberately the same
+// "suggestion of speech" register as the portrait's glow, not real
+// lip-sync: the browser-voice fallback produces no analysable audio at
+// all, so amplitude-driven sync would be a sometimes-feature. One
+// register, always available, honest about being a portrayal.
+
+/** Everything the SDK needs is inside the artifact ZIP except this. */
+const IDLE_EXPRESSION_URL = "/reunion/idle-expression.json";
+/** A model that hasn't drawn in this long is not going to. */
+const LOAD_WATCHDOG_MS = 45_000;
+/** The offline yaw sweep verified ±43°; breakup starts near 50°. */
+const YAW_CLAMP_RAD = 0.75;
+
+interface IdleExpression {
+  names: string[];
+  frames: { weights: number[] }[];
+}
+
+export function ModelStage({
+  src,
+  speaking,
+  onReady,
+  onFail,
+}: {
+  /** Stable proxy URL of the artifact ZIP (/api/models/...). */
+  src: string;
+  /** True while a reply is being voiced — drives the jaw overlay. */
+  speaking: boolean;
+  onReady?: () => void;
+  onFail: () => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const speakingRef = useRef(speaking);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    speakingRef.current = speaking;
+  }, [speaking]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let dead = false;
+    let renderer: { dispose?: () => void } | null = null;
+    let failed = false;
+    const fail = () => {
+      if (dead || failed) return;
+      failed = true;
+      onFail();
+    };
+    const watchdog = window.setTimeout(fail, LOAD_WATCHDOG_MS);
+
+    let idle: IdleExpression | null = null;
+    const start = performance.now() / 1000;
+
+    // The SDK polls this every frame. Idle loop plus, while speaking, a
+    // two-frequency jaw cycle (the frequencies are unrelated so the
+    // mouth never settles into a visible metronome).
+    const getExpressionData = () => {
+      const out: Record<string, number> = {};
+      if (idle && idle.frames.length > 0) {
+        const t = performance.now() / 1000 - start;
+        const frame =
+          Math.floor(t * 30) % idle.frames.length;
+        idle.names.forEach((name, i) => {
+          out[name] = idle!.frames[frame]?.weights[i] ?? 0;
+        });
+      }
+      if (speakingRef.current) {
+        const t = performance.now() / 1000;
+        const cycle =
+          Math.max(0, Math.sin(t * 9.1)) * (0.55 + 0.45 * Math.sin(t * 1.7));
+        out.jawOpen = Math.max(out.jawOpen ?? 0, 0.06 + 0.3 * cycle);
+      }
+      return out;
+    };
+
+    (async () => {
+      try {
+        const [mod, idleRes] = await Promise.all([
+          import("gaussian-splat-renderer-for-lam"),
+          fetch(IDLE_EXPRESSION_URL).then((r) => (r.ok ? r.json() : null)),
+        ]);
+        if (dead) return;
+        if (idleRes && Array.isArray(idleRes.names)) idle = idleRes;
+
+        renderer = await (
+          mod as {
+            GaussianSplatRenderer: {
+              getInstance: (
+                el: HTMLDivElement,
+                path: string,
+                opts: Record<string, unknown>
+              ) => Promise<{ dispose?: () => void }>;
+            };
+          }
+        ).GaussianSplatRenderer.getInstance(container, src, {
+          getChatState: () => (speakingRef.current ? "Responding" : "Idle"),
+          getExpressionData,
+          // The exact tone of LivingPortrait's radial-gradient centre, so
+          // the canvas sits invisibly in the stage it covers; the frame's
+          // own vignette darkens the corners above us.
+          backgroundColor: "0x3a2f26",
+          alpha: 1.0,
+        });
+        if (dead) {
+          renderer?.dispose?.();
+          return;
+        }
+        window.clearTimeout(watchdog);
+
+        // The one-shot head is only trustworthy near the photographed
+        // angle: clamp the orbit to the offline-verified cone. The SDK
+        // doesn't expose its controls in options, so reach in after init
+        // — and tolerate never finding them (an unclamped camera is a
+        // lesser failure than no face).
+        let tries = 0;
+        const clamp = () => {
+          if (dead) return;
+          const r = renderer as unknown as {
+            controls?: OrbitLike;
+            viewer?: { controls?: OrbitLike };
+          };
+          const controls = r?.controls ?? r?.viewer?.controls;
+          if (!controls) {
+            if (++tries < 40) window.setTimeout(clamp, 250);
+            return;
+          }
+          const az = controls.getAzimuthalAngle?.() ?? 0;
+          const pol = controls.getPolarAngle?.() ?? Math.PI / 2;
+          controls.minAzimuthAngle = az - YAW_CLAMP_RAD;
+          controls.maxAzimuthAngle = az + YAW_CLAMP_RAD;
+          controls.minPolarAngle = Math.max(0.1, pol - 0.3);
+          controls.maxPolarAngle = Math.min(Math.PI - 0.1, pol + 0.22);
+          controls.enablePan = false;
+          const d = controls.getDistance?.();
+          if (typeof d === "number") {
+            controls.minDistance = d * 0.55;
+            controls.maxDistance = d * 1.9;
+          }
+        };
+        clamp();
+
+        const canvas = container.querySelector("canvas");
+        canvas?.addEventListener("webglcontextlost", fail);
+
+        setReady(true);
+        onReady?.();
+      } catch {
+        window.clearTimeout(watchdog);
+        fail();
+      }
+    })();
+
+    return () => {
+      dead = true;
+      window.clearTimeout(watchdog);
+      try {
+        renderer?.dispose?.();
+      } catch {
+        // Disposal is courtesy; the overlay is closing either way.
+      }
+    };
+    // `src` is stable for the life of the overlay; everything else lives
+    // in refs precisely so this effect runs once.
+  }, [src, onFail, onReady]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={[
+        "absolute inset-0",
+        // Fade in only once the head is actually drawing: before that the
+        // stage shows the sepia room, which reads as the entrance beat
+        // rather than as a broken image.
+        ready ? "opacity-100" : "opacity-0",
+        "transition-opacity duration-700",
+      ].join(" ")}
+      aria-hidden="true"
+    />
+  );
+}
+
+interface OrbitLike {
+  getAzimuthalAngle?: () => number;
+  getPolarAngle?: () => number;
+  getDistance?: () => number;
+  minAzimuthAngle: number;
+  maxAzimuthAngle: number;
+  minPolarAngle: number;
+  maxPolarAngle: number;
+  minDistance: number;
+  maxDistance: number;
+  enablePan: boolean;
+}
