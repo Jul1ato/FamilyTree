@@ -61,14 +61,16 @@ for c in range(ncomp):
         mask[idx] = True
 
 # Second rule: junk that is internally dense (so connectivity keeps it) but
-# floats off the body -- e.g. clusters 10cm in front of the face. No real
-# hair or collar splat sits this far from every rig vertex.
+# floats off the body -- e.g. clusters 10cm in front of the face. Applied
+# ONLY in the head zone: the rig has no vertices for the suit's shoulders,
+# so below the collar this rule would eat real clothing (it did, in v2).
 MESH_D = 0.03
+Y_COLLAR = np.median(pos[:, 1]) - 0.08
 vert_tree = cKDTree(verts)
 d_mesh = vert_tree.query(pos, k=1)[0]
-far = d_mesh > MESH_D
-print(f"gap rule: {mask.sum()}  off-surface rule (> {MESH_D}): {far.sum()}"
-      f"  overlap: {(mask & far).sum()}")
+far = (d_mesh > MESH_D) & (pos[:, 1] > Y_COLLAR)
+print(f"gap rule: {mask.sum()}  off-surface rule (> {MESH_D}, y > "
+      f"{Y_COLLAR:.3f}): {far.sum()}  overlap: {(mask & far).sum()}")
 mask |= far
 print(f"muting {mask.sum()} splats total")
 
