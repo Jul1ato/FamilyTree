@@ -63,12 +63,29 @@ function errorMessage(code: string | null, t: TranslationFn): string | null {
   }
 }
 
+// "≈ N min" next to the status line, recomputed on every poll (and on the
+// optimistic update from a fresh generate()). Anything under a minute
+// stays silent — "≈ 0 min" reads as broken, not as "just started".
+function elapsedMinutes(updatedAt: string | null): number | null {
+  if (!updatedAt) return null;
+  const started = new Date(updatedAt).getTime();
+  if (Number.isNaN(started)) return null;
+  const minutes = Math.round((Date.now() - started) / 60000);
+  return minutes >= 1 ? minutes : null;
+}
+
 export function Model3dSection({
   treeId,
   personId,
+  onOpenReunion,
 }: {
   treeId: string;
   personId: string;
+  // Present only once the drawer's own Weerzien gate (deceased + eligible
+  // + not restricted) already passed — see the mount site in
+  // PersonDrawer.tsx. The ready state's "View in Weerzien" link is simply
+  // absent, never disabled, when it hasn't.
+  onOpenReunion?: () => void;
 }) {
   const t = useT();
   // Which person `presence` holds a fresh answer for. Gates rendering the
@@ -82,6 +99,10 @@ export function Model3dSection({
   // states above don't already cover) — presence.error from a stored
   // failed/stale row is shown separately, next to its own Retry.
   const [actionError, setActionError] = useState<string | null>(null);
+  // Regenerate is a second click away from firing now — this is the
+  // "are you sure" state in between, holding the warning line + its own
+  // Confirm/Cancel pair in place of the always-visible amber banner.
+  const [confirmingRegenerate, setConfirmingRegenerate] = useState(false);
 
   const shownPersonRef = useRef(personId);
 
@@ -103,6 +124,7 @@ export function Model3dSection({
     shownPersonRef.current = personId;
     setLoadedFor(null); // eslint-disable-line react-hooks/set-state-in-effect
     setActionError(null);
+    setConfirmingRegenerate(false);
     (async () => {
       const data = await fetchPresence();
       // A failed initial fetch leaves loadedFor unset, which just keeps
@@ -189,6 +211,10 @@ export function Model3dSection({
     ((presence.status === "queued" || presence.status === "processing") &&
       presence.stale);
 
+  const elapsed = inProgress ? elapsedMinutes(presence.updatedAt) : null;
+  const statusCopy =
+    presence.status === "queued" ? t("model3dQueued") : t("model3dProcessing");
+
   return (
     // Own top rule, like every other lazy section in the drawer — a
     // wrapper div in PersonDrawer would outlive a section that hides
@@ -196,17 +222,21 @@ export function Model3dSection({
     <section className="border-t border-neutral-100 px-4 pt-3 pb-4">
       <SectionHeader>{t("model3dSectionTitle")}</SectionHeader>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-3">
         {presence.status === "ready" && presence.previewUrl ? (
+          // The sepia render earns a warmer frame than a flat grey ring.
+          // ft-fade-in (globals.css, already used for panel/toolbar
+          // reveals) takes the edge off the processing→ready flip without
+          // introducing a new transition of our own.
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={presence.previewUrl}
             alt=""
-            className="h-16 w-16 shrink-0 rounded-md object-cover ring-1 ring-neutral-200"
+            className="ft-fade-in h-20 w-20 shrink-0 rounded-lg object-cover ring-2 ring-amber-200/60"
           />
         ) : null}
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 space-y-1.5">
           {presence.status === "none" ? (
             <button
               type="button"
@@ -218,10 +248,39 @@ export function Model3dSection({
               {t("model3dGenerate")}
             </button>
           ) : inProgress ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-1 text-xs font-medium text-neutral-600">
-              <Spinner size="xs" tone="neutral" />
-              {t("model3dGenerating")}
-            </span>
+            <>
+              <div className="flex flex-wrap items-center gap-x-1.5 text-xs font-medium text-neutral-600">
+                <Spinner size="xs" tone="neutral" />
+                <span>{statusCopy}</span>
+                {elapsed !== null ? (
+                  <span className="font-normal text-neutral-400">
+                    {t("model3dElapsed", { n: elapsed })}
+                  </span>
+                ) : null}
+              </div>
+              {/* Indeterminate — there is no percentage to report, only
+                  that the job is still alive. The sweep reuses ft-shimmer
+                  (globals.css, already driving the Skeleton component)
+                  rather than Tailwind's animate-pulse blink, so it reads
+                  as the same "quietly working" idiom as the rest of the
+                  app instead of a second, competing loading style. */}
+              <div
+                role="progressbar"
+                aria-busy="true"
+                aria-label={statusCopy}
+                className="relative h-1 w-full overflow-hidden rounded-full bg-neutral-100"
+              >
+                <div
+                  aria-hidden
+                  className="absolute inset-0 rounded-full"
+                  style={{
+                    background:
+                      "linear-gradient(90deg, transparent 0%, rgba(163,163,163,0.9) 50%, transparent 100%)",
+                    animation: "ft-shimmer 1.6s ease-in-out infinite",
+                  }}
+                />
+              </div>
+            </>
           ) : showAsFailed ? (
             // Message + inline Retry in one banner, the same shape as
             // PhotoGallerySection's photosLoadFailed row.
@@ -236,16 +295,63 @@ export function Model3dSection({
                 {t("model3dRetry")}
               </button>
             </div>
+          ) : presence.status === "ready" && confirmingRegenerate ? (
+            // Swaps in for the badge/buttons row rather than stacking on
+            // top of it — the warning only exists to be read right before
+            // the click that makes it true.
+            <>
+              <p className="text-[11px] text-amber-700">
+                {t("model3dRegenerateWarning")}
+              </p>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmingRegenerate(false);
+                    generate();
+                  }}
+                  disabled={pending}
+                  className="inline-flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-2 py-1 text-[11px] font-medium text-neutral-700 shadow-sm transition-colors hover:bg-neutral-50 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {pending ? <Spinner size="xs" tone="neutral" /> : null}
+                  {t("model3dRegenerateConfirm")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingRegenerate(false)}
+                  disabled={pending}
+                  className="rounded-md px-2 py-1 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t("cancel")}
+                </button>
+              </div>
+            </>
           ) : presence.status === "ready" ? (
-            <button
-              type="button"
-              onClick={generate}
-              disabled={pending}
-              className={btnSecondaryCls}
-            >
-              {pending ? <Spinner size="xs" tone="neutral" /> : null}
-              {t("model3dRegenerate")}
-            </button>
+            <>
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-green-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-green-600" aria-hidden />
+                {t("model3dActive")}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                {onOpenReunion ? (
+                  <button
+                    type="button"
+                    onClick={onOpenReunion}
+                    className="text-[11px] font-medium text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
+                  >
+                    {t("model3dViewInReunion")}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setConfirmingRegenerate(true)}
+                  disabled={pending}
+                  className={btnSecondaryCls}
+                >
+                  {t("model3dRegenerate")}
+                </button>
+              </div>
+            </>
           ) : null}
         </div>
       </div>
@@ -258,17 +364,17 @@ export function Model3dSection({
           {t("model3dRegenFailedKept")}
         </p>
       ) : null}
-      {presence.status === "ready" ? (
-        <p className="mt-1.5 text-[11px] text-amber-700">
-          {t("model3dRegenerateWarning")}
-        </p>
-      ) : null}
 
       {actionError ? (
         <p className="mt-1.5 text-[11px] text-red-700">{actionError}</p>
       ) : null}
 
-      <p className="mt-2 text-[11px] text-neutral-500">{t("model3dCaption")}</p>
+      {/* Earns its place only while someone is deciding whether to press
+          Generate/Retry — once a job is running or a head already exists,
+          the section above it is the explanation. */}
+      {presence.status === "none" || showAsFailed ? (
+        <p className="mt-2 text-[11px] text-neutral-500">{t("model3dCaption")}</p>
+      ) : null}
     </section>
   );
 }

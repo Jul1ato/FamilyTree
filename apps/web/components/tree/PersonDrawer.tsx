@@ -604,7 +604,11 @@ function PersonDrawerImpl({
                 offered to owners/admins only, unlike the button above
                 which every role gets. */}
             {canManagePrivacy && onOpenReunion && !restricted && reunionEligible(person) ? (
-              <Model3dSection treeId={treeId} personId={person.id} />
+              <Model3dSection
+                treeId={treeId}
+                personId={person.id}
+                onOpenReunion={() => onOpenReunion(person.id)}
+              />
             ) : null}
             {/* Deceased only — the same gate the search panel and the
                 enrich route both enforce. A living person's drawer never
