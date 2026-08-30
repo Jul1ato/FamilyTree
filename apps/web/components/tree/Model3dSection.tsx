@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useT } from "@/lib/i18n/context";
 import type { TranslationFn } from "@/lib/i18n/translations";
 import { Spinner } from "@/components/ui/Spinner";
+import { Dialog } from "@/components/ui/Dialog";
 import { SectionHeader, btnPrimaryCls, btnSecondaryCls } from "./PersonDrawer";
 
 // Generation tier of Weerzien Phase E: lets an owner/admin queue the 3D
@@ -109,21 +110,23 @@ export function Model3dSection({
   // states above don't already cover) — presence.error from a stored
   // failed/stale row is shown separately, next to its own Retry.
   const [actionError, setActionError] = useState<string | null>(null);
-  // Regenerate is a second click away from firing now — this is the
-  // "are you sure" state in between, holding the warning line + its own
-  // Confirm/Cancel pair in place of the always-visible amber banner.
-  const [confirmingRegenerate, setConfirmingRegenerate] = useState(false);
+  // Which button opened the photo-choice dialog, or null while it's
+  // closed. "regenerate" is the only source that carries the offline
+  // warning; both sources share the same grid + confirm.
+  const [picker, setPicker] = useState<"action" | "regenerate" | null>(null);
+  const pickerTitleId = useId();
 
-  // The gallery-photo picker. Lazy and best-effort: fetched only while a
-  // Generate/Retry click is on offer (see offersGenerate below), and a
-  // failed fetch just leaves the strip absent — generate() then omits
-  // photoId and the server falls back to the first photo on its own.
+  // The gallery-photo picker. Lazy and best-effort: fetched only while the
+  // section offers a button that could open the dialog (see
+  // offersPhotoAction below), and a failed fetch just leaves the grid
+  // absent — generate() then omits photoId and the server falls back to
+  // the first photo on its own.
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
 
   const shownPersonRef = useRef(personId);
-  // Which person the photo strip has already attempted a fetch for — set
-  // before the request lands, not after, so offersGenerate flipping
+  // Which person the photo prefetch has already attempted for — set
+  // before the request lands, not after, so offersPhotoAction flipping
   // false-then-true again (e.g. a Retry click) can't fire a second one.
   const photosAttemptedRef = useRef<string | null>(null);
 
@@ -145,7 +148,7 @@ export function Model3dSection({
     shownPersonRef.current = personId;
     setLoadedFor(null); // eslint-disable-line react-hooks/set-state-in-effect
     setActionError(null);
-    setConfirmingRegenerate(false);
+    setPicker(null);
     photosAttemptedRef.current = null;
     setPhotos([]);
     setSelectedPhotoId(null);
@@ -195,16 +198,21 @@ export function Model3dSection({
       ((presence.status === "queued" || presence.status === "processing") &&
         presence.stale));
 
-  // The picker only earns its place while a Generate/Retry click is on
-  // offer — a ready or in-progress head has no button left for a chosen
-  // photo to attach to (regenerate always keeps the original anchor).
-  const offersGenerate = !!presence && (presence.status === "none" || showAsFailed);
+  // Any button that could open the choice dialog — Generate, Retry, or
+  // Regenerate — earns the prefetch below. A ready head still counts
+  // (Regenerate), an in-progress one doesn't (no button to press).
+  const offersPhotoAction =
+    !!presence && (presence.status === "none" || showAsFailed || presence.status === "ready");
 
   // Lazy, once-per-person, and silent on failure — the same shape as
-  // PhotoGallerySection's own fetch, minus the retry banner: this strip is
-  // a convenience, not something worth its own error state.
+  // PhotoGallerySection's own fetch, minus the retry banner: this is a
+  // convenience, not something worth its own error state. Fetching as
+  // soon as a button is on offer, rather than on the click itself, means
+  // the dialog already has its grid the instant it opens — this app's
+  // standing rule is that a slow action must never leave a click
+  // unanswered.
   useEffect(() => {
-    if (!offersGenerate || photosAttemptedRef.current === personId) return;
+    if (!offersPhotoAction || photosAttemptedRef.current === personId) return;
     photosAttemptedRef.current = personId;
     let cancelled = false;
     (async () => {
@@ -226,7 +234,21 @@ export function Model3dSection({
     return () => {
       cancelled = true;
     };
-  }, [offersGenerate, personId]);
+  }, [offersPhotoAction, personId]);
+
+  // Grid earns its place only with an actual choice to make — one photo
+  // needs none, and zero (or a failed prefetch) is not worth blocking on.
+  const showGrid = photos.length >= 2;
+
+  function openPicker(source: "action" | "regenerate") {
+    setSelectedPhotoId(photos[0]?.id ?? null);
+    setPicker(source);
+  }
+
+  function confirmPicker() {
+    setPicker(null);
+    generate();
+  }
 
   function generate() {
     setActionError(null);
@@ -296,48 +318,10 @@ export function Model3dSection({
         ) : null}
 
         <div className="min-w-0 flex-1 space-y-1.5">
-          {/* One photo needs no choice, and zero already errors properly
-              on click — the strip only earns its place with an actual
-              decision to make. */}
-          {offersGenerate && photos.length >= 2 ? (
-            <div className="space-y-1">
-              <p className="text-[11px] font-medium text-neutral-600">
-                {t("model3dPickPhoto")}
-              </p>
-              <div className="flex gap-1.5 overflow-x-auto">
-                {photos.map((photo) => {
-                  const selected =
-                    (selectedPhotoId ?? photos[0].id) === photo.id;
-                  return (
-                    <button
-                      key={photo.id}
-                      type="button"
-                      onClick={() => setSelectedPhotoId(photo.id)}
-                      aria-pressed={selected}
-                      title={photo.caption ?? undefined}
-                      className="shrink-0 rounded-md focus:outline-none focus:ring-2 focus:ring-neutral-300"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={`/api/photos/${photo.colorPath ?? photo.storagePath}`}
-                        alt={photo.caption ?? ""}
-                        className={`h-14 w-14 shrink-0 rounded-md object-cover cursor-pointer ${
-                          selected
-                            ? "ring-2 ring-neutral-800"
-                            : "ring-1 ring-neutral-200"
-                        }`}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
           {presence.status === "none" ? (
             <button
               type="button"
-              onClick={generate}
+              onClick={() => (showGrid ? openPicker("action") : generate())}
               disabled={pending}
               className={btnPrimaryCls}
             >
@@ -385,44 +369,13 @@ export function Model3dSection({
               {errorMessage(presence.error, t) ?? t("model3dErrorGeneric")}{" "}
               <button
                 type="button"
-                onClick={generate}
+                onClick={() => (showGrid ? openPicker("action") : generate())}
                 disabled={pending}
                 className="font-medium underline underline-offset-2 hover:text-amber-900 disabled:no-underline disabled:opacity-60"
               >
                 {t("model3dRetry")}
               </button>
             </div>
-          ) : presence.status === "ready" && confirmingRegenerate ? (
-            // Swaps in for the badge/buttons row rather than stacking on
-            // top of it — the warning only exists to be read right before
-            // the click that makes it true.
-            <>
-              <p className="text-[11px] text-amber-700">
-                {t("model3dRegenerateWarning")}
-              </p>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirmingRegenerate(false);
-                    generate();
-                  }}
-                  disabled={pending}
-                  className="inline-flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-2 py-1 text-[11px] font-medium text-neutral-700 shadow-sm transition-colors hover:bg-neutral-50 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {pending ? <Spinner size="xs" tone="neutral" /> : null}
-                  {t("model3dRegenerateConfirm")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingRegenerate(false)}
-                  disabled={pending}
-                  className="rounded-md px-2 py-1 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {t("cancel")}
-                </button>
-              </div>
-            </>
           ) : presence.status === "ready" ? (
             <>
               <div className="flex items-center gap-1.5 text-[11px] font-medium text-green-700">
@@ -441,7 +394,7 @@ export function Model3dSection({
                 ) : null}
                 <button
                   type="button"
-                  onClick={() => setConfirmingRegenerate(true)}
+                  onClick={() => openPicker("regenerate")}
                   disabled={pending}
                   className={btnSecondaryCls}
                 >
@@ -466,12 +419,85 @@ export function Model3dSection({
         <p className="mt-1.5 text-[11px] text-red-700">{actionError}</p>
       ) : null}
 
-      {/* Earns its place only while someone is deciding whether to press
-          Generate/Retry — once a job is running or a head already exists,
-          the section above it is the explanation. */}
-      {offersGenerate ? (
+      {/* Earns its place only in the one state with nothing else on the
+          screen yet — failed/stale already has its own banner, and ready
+          already has the badge. */}
+      {presence.status === "none" ? (
         <p className="mt-2 text-[11px] text-neutral-500">{t("model3dCaption")}</p>
       ) : null}
+
+      {/* The one confirm pattern for Generate/Retry (only when there's an
+          actual choice — see showGrid) and Regenerate (always, for its
+          offline warning). Grid content is already in state by the time
+          this opens — see the prefetch effect above. */}
+      <Dialog
+        open={picker !== null}
+        onClose={() => setPicker(null)}
+        labelledBy={pickerTitleId}
+      >
+        <div className="p-4 text-sm">
+          <div id={pickerTitleId} className="mb-1 text-base font-semibold text-neutral-900">
+            {t(showGrid ? "model3dChoosePhotoTitle" : "model3dRegenerateTitle")}
+          </div>
+          {showGrid ? (
+            <p className="mb-3 text-xs text-neutral-500">
+              {t("model3dChoosePhotoHint")}
+            </p>
+          ) : null}
+
+          {showGrid ? (
+            <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {photos.map((photo) => {
+                const selected = (selectedPhotoId ?? photos[0].id) === photo.id;
+                return (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => setSelectedPhotoId(photo.id)}
+                    aria-pressed={selected}
+                    title={photo.caption ?? undefined}
+                    className="rounded-md focus:outline-none focus:ring-2 focus:ring-neutral-300"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/api/photos/${photo.colorPath ?? photo.storagePath}`}
+                      alt={photo.caption ?? ""}
+                      className={`aspect-square w-full cursor-pointer rounded-md object-cover ${
+                        selected ? "ring-2 ring-neutral-800" : "ring-1 ring-neutral-200"
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {picker === "regenerate" ? (
+            <p className="mb-3 text-[11px] text-amber-700">
+              {t("model3dRegenerateWarning")}
+            </p>
+          ) : null}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPicker(null)}
+              disabled={pending}
+              className={btnSecondaryCls}
+            >
+              {t("cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={confirmPicker}
+              disabled={pending}
+              className={btnPrimaryCls}
+            >
+              {t("model3dDialogGenerate")}
+            </button>
+          </div>
+        </div>
+      </Dialog>
     </section>
   );
 }
