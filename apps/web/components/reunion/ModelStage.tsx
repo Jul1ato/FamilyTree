@@ -30,6 +30,14 @@ const IDLE_EXPRESSION_URL = "/reunion/idle-expression.json";
 const LOAD_WATCHDOG_MS = 45_000;
 /** The offline yaw sweep verified ±43°; breakup starts near 50°. */
 const YAW_CLAMP_RAD = 0.75;
+/**
+ * Where the camera comes to rest, as a fraction of the SDK's own default
+ * distance. The default frames the entire splat cloud — head, bust and
+ * the empty air the prune faded out — so the face reads as distant. 0.55
+ * fills the stage with the head while keeping the shoulders in frame at
+ * every verified yaw; the visitor can still zoom out to 1.5×.
+ */
+const DEFAULT_DOLLY = 0.55;
 
 interface IdleExpression {
   names: string[];
@@ -183,8 +191,16 @@ export function ModelStage({
           controls.enablePan = false;
           const d = controls.getDistance?.();
           if (typeof d === "number") {
-            controls.minDistance = d * 0.55;
-            controls.maxDistance = d * 1.9;
+            // The SDK's default camera frames the whole splat cloud with
+            // generous margins, which on a wide stage leaves the face a
+            // stamp in an empty room. Dolly in first — pinning both
+            // bounds to the target distance and updating clamps the
+            // camera there — then free the range around the new home.
+            controls.minDistance = d * DEFAULT_DOLLY;
+            controls.maxDistance = d * DEFAULT_DOLLY;
+            controls.update?.();
+            controls.minDistance = d * 0.4;
+            controls.maxDistance = d * 1.5;
           }
         };
         clamp();
@@ -243,6 +259,7 @@ interface OrbitLike {
   getAzimuthalAngle?: () => number;
   getPolarAngle?: () => number;
   getDistance?: () => number;
+  update?: () => void;
   minAzimuthAngle: number;
   maxAzimuthAngle: number;
   minPolarAngle: number;
