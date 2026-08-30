@@ -15,9 +15,16 @@ const isTreeMember = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({
     auth: { getSession },
+    // The route's real chain is .select().eq("tree_id",…).or(storage_path
+    // OR preview_path).maybeSingle() — .or() replaced a second .eq() when
+    // the proxy grew preview support, so both must resolve to the same
+    // chain for old and new callers of this mock to keep working.
     from: () => ({
       select: () => ({
-        eq: () => ({ eq: () => ({ maybeSingle: rowLookup }) }),
+        eq: () => ({
+          eq: () => ({ maybeSingle: rowLookup }),
+          or: () => ({ maybeSingle: rowLookup }),
+        }),
       }),
     }),
   }),
@@ -116,6 +123,30 @@ describe("GET person model", () => {
     expect(res.headers.get("cache-control")).toContain("private");
     expect(createSignedUrl).toHaveBeenCalledWith(
       `${TREE}/${PERSON}/${FILE}`,
+      3600
+    );
+  });
+
+  it("302s a preview PNG whose path lives in preview_path, not storage_path", async () => {
+    const PREVIEW_FILE = "preview-1756400000.png";
+    // The row's storage_path is the ZIP; the requested path matches
+    // preview_path instead — the .or() branch this proxy grew to serve
+    // both objects of one row through the same lookup.
+    rowLookup.mockResolvedValue({
+      data: { id: "m1", status: "ready" },
+    });
+    createSignedUrl.mockResolvedValue({
+      data: { signedUrl: "https://storage.example/signed-preview" },
+      error: null,
+    });
+    const GET = await route();
+    const res = await GET({} as never, params([TREE, PERSON, PREVIEW_FILE]));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(
+      "https://storage.example/signed-preview"
+    );
+    expect(createSignedUrl).toHaveBeenCalledWith(
+      `${TREE}/${PERSON}/${PREVIEW_FILE}`,
       3600
     );
   });

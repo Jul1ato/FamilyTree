@@ -1736,6 +1736,28 @@ const en = {
     "Sends the photo to Replicate once, and keeps the result. The original is never changed or replaced.",
   recReunionExternalNote:
     "The last three send something outside this app and cost money per use. Everything else runs here.",
+
+  // Weerzien Phase E — the generation tier's drawer section. Distinct
+  // wording from the reunion-chat error keys above: those speak to
+  // whoever is meeting the portrayal, these to the admin queuing the head.
+  model3dSectionTitle: "3D portrait",
+  model3dGenerate: "Generate 3D portrait",
+  model3dRegenerate: "Regenerate",
+  model3dRetry: "Retry",
+  model3dGenerating: "Generating… takes a few minutes",
+  model3dRegenerateWarning:
+    "Regenerating takes the current head offline until the new one is ready.",
+  model3dRegenFailedKept: "The last regeneration failed — the previous head was kept.",
+  model3dCaption: "Uses the person's first gallery photo. Takes a few minutes.",
+  model3dErrorNoPhoto: "This person doesn't have a gallery photo yet — add one first.",
+  model3dErrorAlreadyRunning: "A 3D portrait is already being generated.",
+  model3dErrorRateLimited: "Too many attempts — try again in a minute.",
+  model3dErrorNotConfigured: "3D generation isn't set up on this installation.",
+  model3dErrorDisabled: "3D portraits are switched off for this tree.",
+  model3dErrorNoFace: "No clear face was found in the photo — try a different first photo.",
+  model3dErrorQualityGate: "The result didn't meet the quality bar.",
+  model3dErrorGenerationFailed: "Generation failed. Try again.",
+  model3dErrorGeneric: "Something went wrong. Try again.",
 } as const;
 
 type TranslationDict = { [K in keyof typeof en]: string };
@@ -3429,6 +3451,28 @@ const nl: TranslationDict = {
     "Stuurt de foto één keer naar Replicate en bewaart het resultaat. Het origineel wordt nooit gewijzigd of vervangen.",
   recReunionExternalNote:
     "De laatste drie sturen iets buiten deze app en kosten geld per gebruik. Al het andere draait hier.",
+
+  // Weerzien fase E — de sectie van de genereer-laag in het paneel.
+  model3dSectionTitle: "3D-portret",
+  model3dGenerate: "Genereer 3D-portret",
+  model3dRegenerate: "Opnieuw genereren",
+  model3dRetry: "Opnieuw proberen",
+  model3dGenerating: "Bezig met genereren… duurt een paar minuten",
+  model3dRegenerateWarning:
+    "Opnieuw genereren haalt het huidige hoofd offline totdat het nieuwe klaar is.",
+  model3dRegenFailedKept:
+    "De laatste keer opnieuw genereren is mislukt — het vorige hoofd is bewaard.",
+  model3dCaption: "Gebruikt de eerste foto uit de galerij van deze persoon. Duurt een paar minuten.",
+  model3dErrorNoPhoto: "Deze persoon heeft nog geen foto in de galerij — voeg er eerst een toe.",
+  model3dErrorAlreadyRunning: "Er wordt al een 3D-portret gegenereerd.",
+  model3dErrorRateLimited: "Te veel pogingen — probeer het over een minuutje opnieuw.",
+  model3dErrorNotConfigured: "3D-generatie is nog niet ingesteld op deze installatie.",
+  model3dErrorDisabled: "3D-portretten staan uit voor deze stamboom.",
+  model3dErrorNoFace:
+    "Er is geen duidelijk gezicht gevonden in de foto — probeer een andere eerste foto.",
+  model3dErrorQualityGate: "Het resultaat voldeed niet aan de kwaliteitseis.",
+  model3dErrorGenerationFailed: "Genereren is mislukt. Probeer het opnieuw.",
+  model3dErrorGeneric: "Er ging iets mis. Probeer het opnieuw.",
 };
 
 export type TranslationKey = keyof typeof en;

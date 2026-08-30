@@ -46,3 +46,8 @@ apps/web/lib/tree/pedigree-v3/__tests__/fixtures/julian-payload.json
 # rewritten on every CLI invocation. Tracking it made "is the working tree
 # clean" permanently false, which is the one check a deploy gate rests on.
 supabase/.temp/
+
+# Python scratch state under infra/: per-machine venvs and bytecode
+# caches from local deploys — never part of the tracked pipeline.
+.venv/
+__pycache__/
