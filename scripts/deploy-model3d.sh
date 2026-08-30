@@ -91,7 +91,7 @@ echo
 bold "→ Set these three env vars in .env.local (repo root):"
 echo "   MODAL_MODEL3D_URL=<the 'trigger' endpoint URL printed above>"
 echo "   MODAL_MODEL3D_TOKEN=<the token from the Modal secret>"
-echo "   MODEL3D_CALLBACK_SECRET=$(openssl rand -hex 32)"
+echo "   MODEL3D_CALLBACK_SECRET=<mint once with openssl rand -hex 32, then NEVER rotate casually>"
 echo
 bold "→ Also set MODAL_MODEL3D_TOKEN and MODEL3D_CALLBACK_SECRET in Vercel:"
 echo "   vercel env add MODAL_MODEL3D_TOKEN (all environments, not sensitive)"
