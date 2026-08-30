@@ -565,14 +565,19 @@ def orchestrate(payload: dict) -> None:
         return fail("no_face" if "no_face" in str(err) else "pipeline_error")
     steps["restoreS"] = round(time.time() - t, 1)
 
-    # 3. Colorize — unless the photo already carries colour. DDColor on an
-    #    already-colour photo repaints it; mean HSV saturation above the
-    #    threshold means "leave the real colours alone".
-    sat = _mean_saturation(restored)
-    threshold = float(payload.get("options", {}).get("saturationSkipThreshold", 0.18))
-    colorize_skipped = sat > threshold
+    # 3. Colorize — unless the photo already carries real colour. The
+    #    test is chroma SPREAD, not chroma amount: a sepia scan is
+    #    saturated everywhere in one hue (Laurentia's measured 0.353
+    #    mean saturation and sailed past the first cut of this check,
+    #    coming out of the pipeline still brown), while genuine colour
+    #    means many hues. std(Cb)+std(Cr) separates them cleanly —
+    #    sepia ~12, neutral B&W ~5, real colour ~33 on the calibration
+    #    photos — so above the threshold means "leave the colours alone".
+    spread = _chroma_spread(restored)
+    threshold = float(payload.get("options", {}).get("colorSkipThreshold", 20.0))
+    colorize_skipped = spread >= threshold
     if colorize_skipped:
-        print(f"colorize skipped: mean saturation {sat:.3f} > {threshold}")
+        print(f"colorize skipped: chroma spread {spread:.1f} >= {threshold}")
         colorized = restored
         steps["colorizeS"] = 0.0
     else:
@@ -614,7 +619,7 @@ def orchestrate(payload: dict) -> None:
     metrics = {
         "durationS": round(time.time() - t0, 1),
         "colorizeSkipped": colorize_skipped,
-        "saturation": round(sat, 3),
+        "chromaSpread": round(spread, 1),
         "solidity": solidity,
         "counts": counts,
         "steps": steps,
@@ -665,14 +670,17 @@ def _normalize_source(image_bytes: bytes) -> bytes:
     return buf.getvalue()
 
 
-def _mean_saturation(image_bytes: bytes) -> float:
+def _chroma_spread(image_bytes: bytes) -> float:
+    """std(Cb) + std(Cr): near-zero for grey, small for a uniform sepia
+    tint, large only when the image holds genuinely different hues."""
     import io
 
     import numpy as np
     from PIL import Image
 
-    img = Image.open(io.BytesIO(image_bytes)).convert("HSV")
-    return float(np.asarray(img)[:, :, 1].astype(np.float64).mean() / 255.0)
+    img = Image.open(io.BytesIO(image_bytes)).convert("YCbCr")
+    a = np.asarray(img).astype(np.float64)
+    return float(a[:, :, 1].std() + a[:, :, 2].std())
 
 
 def _put_signed(signed_url: str, data: bytes, content_type: str) -> bool:
