@@ -53,6 +53,8 @@ const TRIGGER_TIMEOUT_MS = 15_000;
 
 interface Body {
   personId?: unknown;
+  /** Optional gallery photo to build from; defaults to the first. */
+  photoId?: unknown;
 }
 
 interface ModelRow {
@@ -129,17 +131,28 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "not_eligible" }, { status: 422 });
   }
 
-  // The anchor photo is the gallery's first — the same photo every other
-  // surface leads with, and admins already control that order. Caller's
-  // client: person_photos_select carries the visibility conjunct.
-  const { data: photoRow, error: photoErr } = await db
+  // The anchor photo: the caller's pick from the gallery, or the first
+  // photo when they didn't pick (the one every other surface leads
+  // with). Either way the row is read with the CALLER's client and
+  // pinned to (tree, person), so person_photos_select's visibility
+  // conjunct decides existence and a guessed id from another person
+  // simply isn't there.
+  const chosenPhotoId =
+    typeof parsed.data.photoId === "string" && UUID_RE.test(parsed.data.photoId)
+      ? parsed.data.photoId
+      : null;
+  let photoQuery = db
     .from("person_photos")
     .select("id, storage_path")
     .eq("tree_id", treeId)
-    .eq("person_id", personId)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true })
-    .order("id", { ascending: true })
+    .eq("person_id", personId);
+  photoQuery = chosenPhotoId
+    ? photoQuery.eq("id", chosenPhotoId)
+    : photoQuery
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true });
+  const { data: photoRow, error: photoErr } = await photoQuery
     .limit(1)
     .maybeSingle();
   if (photoErr) {
