@@ -80,11 +80,24 @@ function personModelsFrom() {
   };
 }
 
+// Tracks the .eq()/.order() calls the route chains onto the person_photos
+// query — the mock doesn't actually filter photoResult by them (there is
+// only ever one candidate row to hand back), so this is how a test tells
+// the photoId branch apart from the ordered-first-photo one.
+let photoFilterCalls: [string, unknown][] = [];
+let photoOrderCalls: string[] = [];
+
 function personPhotosFrom() {
   const obj: any = {
     select: () => obj,
-    eq: () => obj,
-    order: () => obj,
+    eq: (col: string, val: unknown) => {
+      photoFilterCalls.push([col, val]);
+      return obj;
+    },
+    order: (col: string) => {
+      photoOrderCalls.push(col);
+      return obj;
+    },
     limit: () => obj,
     maybeSingle: () => Promise.resolve(photoResult),
   };
@@ -169,6 +182,8 @@ function reset() {
   photoResult = { data: { id: PHOTO_ID, storage_path: "person-photos/anchor.jpg" }, error: null };
   updateCalls = [];
   insertCalls = [];
+  photoFilterCalls = [];
+  photoOrderCalls = [];
 
   getUser.mockResolvedValue({ data: { user: { id: USER } } });
   rpc.mockResolvedValue({ data: true, error: null });
@@ -278,6 +293,41 @@ describe("POST model3d generate", () => {
     const res = await call();
     expect(res.status).toBe(422);
     expect((await res.json()).error).toBe("no_photo");
+  });
+
+  it("filters person_photos by a valid photoId and threads it into source_photo_ids", async () => {
+    const res = await call({ personId: PERSON, photoId: PHOTO_ID });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, status: "queued" });
+
+    // Filtered by id, not the ordered-first-photo path.
+    expect(photoFilterCalls).toContainEqual(["id", PHOTO_ID]);
+    expect(photoOrderCalls).toHaveLength(0);
+
+    expect(insertCalls).toHaveLength(1);
+    expect(insertCalls[0].source_photo_ids).toEqual([PHOTO_ID]);
+  });
+
+  it("422s 'no_photo' when photoId doesn't resolve to a visible row (another person's photo)", async () => {
+    photoResult = { data: null, error: null };
+    const res = await call({ personId: PERSON, photoId: OTHER_PERSON });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe("no_photo");
+    expect(photoFilterCalls).toContainEqual(["id", OTHER_PERSON]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("ignores a non-UUID photoId and falls back to the ordered-first-photo lookup", async () => {
+    const res = await call({ personId: PERSON, photoId: "abc" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, status: "queued" });
+
+    // No id filter — the ordered branch ran instead.
+    expect(photoFilterCalls.some(([col]) => col === "id")).toBe(false);
+    expect(photoOrderCalls).toEqual(["sort_order", "created_at", "id"]);
+
+    expect(insertCalls).toHaveLength(1);
+    expect(insertCalls[0].source_photo_ids).toEqual([PHOTO_ID]);
   });
 
   it("409s 'already_running' for a fresh in-flight row, without spending a rate-limit slot or calling Modal", async () => {

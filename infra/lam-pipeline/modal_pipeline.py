@@ -541,6 +541,20 @@ def orchestrate(payload: dict) -> None:
         print(f"source download failed: {err}")
         return fail("source_download_failed")
 
+    # 1b. Normalize before the GPU ever sees it. The spike's inputs were
+    #     hand-prepped ~1280px crops; production hands us whatever the
+    #     family uploaded — Laurentia's portrait arrived as a 3096×4128
+    #     scan, and GFPGAN's face detector quietly finds nothing at that
+    #     size (the first real no_face was exactly this). Downscale to a
+    #     detector-friendly size and apply the EXIF rotation, because
+    #     cv2.imdecode ignores the tag and a sideways face is invisible
+    #     to the detector too.
+    try:
+        source_bytes = _normalize_source(source_bytes)
+    except Exception as err:  # noqa: BLE001 — undecodable bytes
+        print(f"source normalize failed: {err}")
+        return fail("no_face")
+
     # 2. Restore. `no_face` is the one stage error with its own name —
     #    it travels as the exception message across the .remote boundary.
     t = time.time()
@@ -628,6 +642,27 @@ def orchestrate(payload: dict) -> None:
 def fail_with_metrics(code: str, metrics: dict, post_callback) -> None:
     print(f"orchestrate failed: {code}")
     post_callback({"status": "failed", "error": code, "metrics": metrics})
+
+
+"""Long edge of the photo handed to GFPGAN. The spike validated 1280;
+1600 keeps that regime with headroom, and restore's 2× upscale then
+lands near LAM's own working resolution instead of at 25 megapixels."""
+SOURCE_MAX_EDGE = 1600
+
+
+def _normalize_source(image_bytes: bytes) -> bytes:
+    import io
+
+    from PIL import Image, ImageOps
+
+    img = Image.open(io.BytesIO(image_bytes))
+    img = ImageOps.exif_transpose(img)
+    img = img.convert("RGB")
+    if max(img.size) > SOURCE_MAX_EDGE:
+        img.thumbnail((SOURCE_MAX_EDGE, SOURCE_MAX_EDGE), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=92)
+    return buf.getvalue()
 
 
 def _mean_saturation(image_bytes: bytes) -> float:

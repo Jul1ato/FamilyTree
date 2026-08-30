@@ -1753,7 +1753,8 @@ const en = {
   model3dRegenerateWarning:
     "Regenerating takes the current head offline until the new one is ready.",
   model3dRegenFailedKept: "The last regeneration failed — the previous head was kept.",
-  model3dCaption: "Uses the person's first gallery photo. Takes a few minutes.",
+  model3dPickPhoto: "Photo to build from",
+  model3dCaption: "Takes a few minutes.",
   model3dErrorNoPhoto: "This person doesn't have a gallery photo yet — add one first.",
   model3dErrorAlreadyRunning: "A 3D portrait is already being generated.",
   model3dErrorRateLimited: "Too many attempts — try again in a minute.",
@@ -3472,7 +3473,8 @@ const nl: TranslationDict = {
     "Opnieuw genereren haalt het huidige hoofd offline totdat het nieuwe klaar is.",
   model3dRegenFailedKept:
     "De laatste keer opnieuw genereren is mislukt — het vorige hoofd is bewaard.",
-  model3dCaption: "Gebruikt de eerste foto uit de galerij van deze persoon. Duurt een paar minuten.",
+  model3dPickPhoto: "Foto om van te bouwen",
+  model3dCaption: "Duurt een paar minuten.",
   model3dErrorNoPhoto: "Deze persoon heeft nog geen foto in de galerij — voeg er eerst een toe.",
   model3dErrorAlreadyRunning: "Er wordt al een 3D-portret gegenereerd.",
   model3dErrorRateLimited: "Te veel pogingen — probeer het over een minuutje opnieuw.",
