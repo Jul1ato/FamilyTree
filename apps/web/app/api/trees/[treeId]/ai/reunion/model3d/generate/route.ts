@@ -298,7 +298,12 @@ export async function POST(
       url: callbackUrl,
       token: model3dCallbackToken(rowId, paths.model),
     },
-    options: { motion: "Look_In_My_Eyes", saturationSkipThreshold: 0.18 },
+    // Colorize is skipped only when the photo carries a real SPREAD of
+    // hues (chroma std, YCbCr) — mean saturation was the first cut and
+    // it misread sepia: Laurentia's tinted scan measured 0.353 "colour"
+    // and came out of the pipeline still brown. Calibration: her sepia
+    // scan 12.4, a neutral B&W 5.3, a genuinely colour photo 33.
+    options: { motion: "Look_In_My_Eyes", colorSkipThreshold: 20 },
   };
 
   try {
