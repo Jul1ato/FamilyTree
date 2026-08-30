@@ -48,6 +48,7 @@ import type { RelationDetails } from "@/lib/validation/schemas";
 import { PersonPicker } from "./PersonPicker";
 import { MedicalSection } from "./MedicalSection";
 import { PhotoGallerySection } from "./PhotoGallerySection";
+import { Model3dSection } from "./Model3dSection";
 import { FindsSection } from "./FindsSection";
 import DateInput from "./DateInput";
 import {
@@ -596,6 +597,15 @@ function PersonDrawerImpl({
               canColorize={canColorize}
               onSaved={() => setJustSaved(true)}
             />
+            {/* Generation tier of Weerzien Phase E. Same three-part gate
+                as the header's Weerzien button (deceased + eligible +
+                not restricted) plus canManagePrivacy — queuing a 3D
+                likeness of the dead is a privacy decision, so this is
+                offered to owners/admins only, unlike the button above
+                which every role gets. */}
+            {canManagePrivacy && onOpenReunion && !restricted && reunionEligible(person) ? (
+              <Model3dSection treeId={treeId} personId={person.id} />
+            ) : null}
             {/* Deceased only — the same gate the search panel and the
                 enrich route both enforce. A living person's drawer never
                 even asks whether Vondsten found anything about them. */}

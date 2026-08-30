@@ -16,9 +16,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // person's model simply isn't there and this 404s. The service role only
 // signs.
 //
-// One lookup, not two: models have no colourised-derivative shadow
-// column. preview_path objects, when they exist, get rows of their own
-// pointing at storage_path — they don't today.
+// One lookup matching either column: the artifact ZIP lives in
+// storage_path, the generation pipeline's preview PNG in preview_path,
+// and both are objects of the same row — same folder, same authority,
+// same ready-only rule.
 
 export const dynamic = "force-dynamic";
 
@@ -59,11 +60,13 @@ export async function GET(
   // on person_models pins storage_path to the row's own folder, so a
   // match also proves the segments describe the row just authorized.
   const user_db = db as unknown as SupabaseClient;
+  // Quoted values: the path holds dots and slashes, and PostgREST's
+  // or-parser should never be left to guess where a value ends.
   const { data: row } = await user_db
     .from("person_models")
     .select("id, status")
     .eq("tree_id", treeId)
-    .eq("storage_path", storagePath)
+    .or(`storage_path.eq."${storagePath}",preview_path.eq."${storagePath}"`)
     .maybeSingle();
   if (!row || row.status !== "ready") {
     return NextResponse.json({ error: "not found" }, { status: 404 });

@@ -204,6 +204,16 @@ export const reunionTtsCharsDailyLimit = makeLimiter("reunion-tts-chars", 20_000
 // provider bill is not a guard at all.
 export const reunionStreamSessionRateLimit = makeLimiter("reunion-stream", 4, 10 * 60);
 
+// Generating a 3D head. The per-minute bucket is a double-click guard —
+// the route also answers 409 while a job is in flight, so three a minute
+// is already more than a person can legitimately start. The daily bucket
+// is the GPU-money guard and is keyed by TREE, colorize-style: a head
+// costs ~$0.05–0.12 of T4 time, so 20 a day caps the archive's worst
+// case near two dollars — and Modal's own workspace spend limit sits
+// behind this as the second wall.
+export const model3dGenerateRateLimit = makeLimiter("model3d-gen", 3, 60);
+export const model3dGenerateDailyRateLimit = makeLimiter("model3d-gen-day", 20, 86_400);
+
 // Colorizing a photo. Generous on both sides because the result is
 // cached on the row forever: the second request for the same photo never
 // reaches the provider, so the realistic worst case is a family working
