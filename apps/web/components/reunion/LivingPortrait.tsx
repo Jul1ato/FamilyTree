@@ -196,12 +196,16 @@ export function LivingPortrait({
         className="ft-reunion-grain pointer-events-none absolute inset-0 opacity-[0.07]"
         style={{ backgroundImage: `url("${GRAIN}")`, backgroundRepeat: "repeat" }}
       />
+      {/* Deep enough to carry a full-viewport stage: when the 3D head is
+          up, the renderer paints the entire frame in its one flat room
+          tone, and this gradient is the only thing that turns that wall
+          into a spotlight. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse at 50% 45%, transparent 38%, rgba(0,0,0,0.55) 78%, rgba(0,0,0,0.88) 100%)",
+            "radial-gradient(ellipse at 50% 42%, transparent 30%, rgba(0,0,0,0.5) 66%, rgba(0,0,0,0.92) 100%)",
         }}
       />
     </div>

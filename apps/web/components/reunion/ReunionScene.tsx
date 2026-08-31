@@ -15,14 +15,18 @@ import type { ReunionEntry } from "./useReunionChat";
 // not a tool being used, it is a room being entered. Warm neutrals over
 // the app's cool ones for the same reason.
 //
-// Layout is three stacked bands, and the order matters: the face, the
-// plaque under it, then the conversation. The name sits directly beneath
-// the portrait rather than pinned to the top of the screen — on a laptop
-// the difference is nothing, but on a large display a title against the
-// ceiling and a face floating in the middle stop being one object and
-// become two unrelated ones, which is exactly how the first build read.
+// Layout is one continuous room, not stacked bands. The stage fills the
+// whole viewport and everything else floats over it on a scrim: the
+// earlier three-band build (stage / plaque / conversation) put a hard
+// horizontal seam through the ancestor's chest wherever the stage's
+// canvas ended, and parked the face in a small box above what read as a
+// form. With the stage full-bleed the head is simply bigger, the bust
+// dissolves into the same darkness the conversation sits on, and there
+// is no edge anywhere for the eye to catch.
 
 const MAX_MESSAGE_CHARS = 4000;
+/** The composer grows with the draft up to this, then scrolls inside. */
+const COMPOSER_MAX_PX = 160;
 
 export function ReunionScene({
   name,
@@ -67,6 +71,7 @@ export function ReunionScene({
   const [draft, setDraft] = useState("");
   const [dismissed, setDismissed] = useState<string[]>([]);
   const logRef = useRef<HTMLDivElement>(null);
+  const draftRef = useRef<HTMLTextAreaElement>(null);
 
   // Follow the conversation down. Scrolls the transcript container only,
   // never the page — the page behind is locked by the overlay.
@@ -74,6 +79,16 @@ export function ReunionScene({
     const node = logRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [entries.length, busy]);
+
+  // The composer is one quiet line until the draft needs more — a fixed
+  // two-row box sitting empty is the single biggest reason the old build
+  // read as a form instead of a place to say something.
+  useEffect(() => {
+    const el = draftRef.current;
+    if (!el) return;
+    el.style.height = "0px";
+    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_PX)}px`;
+  }, [draft]);
 
   // The most recent photograph the ancestor held up, if it hasn't been
   // waved away. One at a time: two is a gallery, and there is a gallery.
@@ -100,95 +115,102 @@ export function ReunionScene({
   }
 
   return (
-    <div className="ft-reunion-enter flex h-full w-full flex-col">
-      {/* ── Stage: the room, the subject, and the plaque ──────────────── */}
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="relative min-h-0 flex-1">
-          <LivingPortrait
-            src={portraitSrc}
-            colorSrc={colorSrc}
-            alt={name}
-            speaking={speaking}
-            bloom={hasSpoken}
-          >
-            {faceLayer}
-          </LivingPortrait>
-
-          {/* Inferred colour is imagination, not record — so it says so,
-              here as well as in the gallery. Quiet enough not to compete
-              with the face, present enough that nobody discovers later
-              that the colour of their great-grandmother's coat was a
-              guess. Suppressed while the moving portrait is up: that
-              layer is not the colourised still. */}
-          {colorSrc && hasSpoken && !faceLayer ? (
-            <span className="pointer-events-none absolute bottom-4 right-5 z-10 rounded-sm bg-black/35 px-2 py-0.5 text-[9.5px] uppercase tracking-[0.12em] text-amber-100/45">
-              {t("photoAiColorBadge")}
-            </span>
-          ) : null}
-
-          {latestPhoto ? (
-            <PhotoDrift
-              photo={latestPhoto}
-              onDismiss={() => setDismissed((prev) => [...prev, latestPhoto.id])}
-            />
-          ) : null}
-        </div>
-
-        {/* The plaque. Flanking rules on the years rather than a bare
-            line of tracked-out digits: on black, unbounded small caps
-            dissolve into the background instead of terminating. */}
-        <div className="pointer-events-none relative shrink-0 px-6 pb-1 pt-4 text-center">
-          <h2 className="ft-reunion-title font-serif text-[clamp(20px,2.3vw,30px)] leading-tight tracking-[0.13em] text-amber-50/90">
-            {name}
-          </h2>
-          {years ? (
-            <p className="ft-reunion-title mt-2.5 flex items-center justify-center gap-3.5 text-[11px] tracking-[0.3em] text-amber-100/45">
-              <span aria-hidden="true" className="h-px w-7 bg-amber-100/20" />
-              {years}
-              <span aria-hidden="true" className="h-px w-7 bg-amber-100/20" />
-            </p>
-          ) : null}
-        </div>
+    <div className="ft-reunion-enter relative h-full w-full overflow-hidden">
+      {/* ── Stage: the whole room ─────────────────────────────────────── */}
+      <div className="absolute inset-0">
+        <LivingPortrait
+          src={portraitSrc}
+          colorSrc={colorSrc}
+          alt={name}
+          speaking={speaking}
+          bloom={hasSpoken}
+        >
+          {faceLayer}
+        </LivingPortrait>
       </div>
 
-      {/* ── Conversation ─────────────────────────────────────────────────
-          On a scrim so the text stays legible over whatever the
-          photograph happens to be. */}
-      <div className="relative z-10 shrink-0 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pb-6 pt-7 sm:px-8">
-        <div className="mx-auto w-full max-w-2xl">
-          {/* The ribbon. Not dismissible, not collapsible, not a tooltip
-              — a portrayal a family half-believes is worse than one they
-              enjoy knowing what it is. Held to a narrow measure and
-              allowed to wrap: run out to the full column width and this
-              becomes a thin system banner, which is precisely the thing
-              people have learned to stop reading. */}
-          <div className="mb-5 flex flex-col items-center">
-            <span
-              aria-hidden="true"
-              className="mb-4 h-px w-full max-w-[11rem] bg-gradient-to-r from-transparent via-amber-100/20 to-transparent"
-            />
-            <p className="max-w-md text-center text-[10px] uppercase leading-[1.8] tracking-[0.13em] text-amber-100/40">
-              {t("reunionRibbon")}
-            </p>
+      {/* A breath of shadow along the ceiling, so the close control and a
+          drifting photograph always sit on something dark no matter how
+          bright the photograph behind them is. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-28 bg-gradient-to-b from-black/55 to-transparent"
+      />
+
+      {/* Inferred colour is imagination, not record — so it says so,
+          here as well as in the gallery. Quiet enough not to compete
+          with the face, present enough that nobody discovers later
+          that the colour of their great-grandmother's coat was a
+          guess. Suppressed while the moving portrait is up: that
+          layer is not the colourised still. */}
+      {colorSrc && hasSpoken && !faceLayer ? (
+        <span className="pointer-events-none absolute right-5 top-[4.5rem] z-20 rounded-sm bg-black/35 px-2 py-0.5 text-[9.5px] uppercase tracking-[0.12em] text-amber-100/45">
+          {t("photoAiColorBadge")}
+        </span>
+      ) : null}
+
+      {latestPhoto ? (
+        <PhotoDrift
+          photo={latestPhoto}
+          onDismiss={() => setDismissed((prev) => [...prev, latestPhoto.id])}
+        />
+      ) : null}
+
+      {/* ── Everything spoken and typed, floating over the dark ───────── */}
+      <div className="absolute inset-x-0 bottom-0 z-10">
+        {/* The scrim rises well above the content so the bust fades into
+            it instead of ending at it — the seam the old layout had. Text
+            only ever sits in the ≥90% band at the bottom. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 -top-56 bottom-0"
+          style={{
+            background:
+              "linear-gradient(to top, #000 0%, rgba(0,0,0,0.96) 34%, rgba(0,0,0,0.78) 58%, rgba(0,0,0,0.38) 80%, transparent 100%)",
+          }}
+        />
+
+        <div className="relative mx-auto flex w-full max-w-2xl flex-col px-4 pb-[max(1.1rem,env(safe-area-inset-bottom))] sm:px-8">
+          {/* The plaque — directly beneath the face, never pinned to the
+              ceiling: on a large display a title against the top edge and
+              a face in the middle stop being one object. */}
+          <div className="pointer-events-none mb-4 text-center">
+            <h2 className="ft-reunion-title font-serif text-[clamp(19px,2vw,27px)] leading-tight tracking-[0.14em] text-amber-50/95 [text-shadow:0_2px_28px_rgba(0,0,0,0.9)]">
+              {name}
+            </h2>
+            {years ? (
+              <p className="ft-reunion-title mt-2 flex items-center justify-center gap-3.5 text-[10.5px] tracking-[0.32em] text-amber-100/50">
+                <span
+                  aria-hidden="true"
+                  className="h-px w-8 bg-gradient-to-r from-transparent to-amber-100/30"
+                />
+                {years}
+                <span
+                  aria-hidden="true"
+                  className="h-px w-8 bg-gradient-to-l from-transparent to-amber-100/30"
+                />
+              </p>
+            ) : null}
           </div>
 
           {/* min-h so the composer holds its place while the first reply
               is still coming — without it the whole block jumps upward
-              the moment the greeting lands. */}
+              the moment the greeting lands. The mask melts the oldest
+              visible line into the scrim instead of clipping it. */}
           <div
             ref={logRef}
             role="log"
             aria-live="polite"
             aria-label={t("reunionTranscriptLabel")}
-            className="max-h-[30vh] min-h-[3.25rem] space-y-4 overflow-y-auto pr-1"
+            className="max-h-[26vh] min-h-[3.25rem] space-y-4 overflow-y-auto pr-1 [mask-image:linear-gradient(to_bottom,transparent_0,black_2.25rem)]"
           >
             {entries.map((entry) => (
               <p
                 key={entry.id}
                 className={
                   entry.role === "user"
-                    ? "ml-auto max-w-[80%] rounded-2xl rounded-br-sm bg-neutral-800/80 px-3.5 py-2 text-[13px] leading-relaxed text-neutral-200"
-                    : "max-w-[88%] whitespace-pre-wrap text-[15.5px] leading-[1.75] text-amber-50/95"
+                    ? "ml-auto max-w-[78%] rounded-2xl rounded-br-md border border-white/[0.06] bg-white/[0.07] px-3.5 py-2 text-[13px] leading-relaxed text-neutral-100/90"
+                    : "max-w-[92%] whitespace-pre-wrap font-serif text-[16px] leading-[1.8] text-amber-50/95"
                 }
               >
                 {entry.text}
@@ -222,13 +244,15 @@ export function ReunionScene({
             ) : null}
           </div>
 
-          {/* One field with the button inside it. A detached button
-              beside a textarea reads as a form; this reads as a place to
-              say something. */}
-          <div className="mt-4 rounded-xl border border-amber-100/15 bg-white/[0.04] transition-colors focus-within:border-amber-100/35 focus-within:bg-white/[0.06]">
+          {/* One field with the send inside it. Glass over the scene
+              rather than a boxed form; the arrow is the whole button —
+              a labelled "Send" next to a dead ancestor's name is an app
+              speaking in a room that shouldn't sound like one. */}
+          <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.06] shadow-[0_12px_48px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-colors focus-within:border-amber-200/35 focus-within:bg-white/[0.08]">
             <div className="relative">
               <textarea
-                rows={2}
+                ref={draftRef}
+                rows={1}
                 value={draft}
                 maxLength={MAX_MESSAGE_CHARS}
                 onChange={(e) => setDraft(e.target.value)}
@@ -240,15 +264,29 @@ export function ReunionScene({
                 }}
                 placeholder={t("reunionComposerPlaceholder", { name })}
                 aria-label={t("reunionComposerPlaceholder", { name })}
-                className="block w-full resize-none bg-transparent px-4 py-3 pr-[7.5rem] text-[14px] leading-relaxed text-amber-50 outline-none placeholder:text-amber-100/25"
+                className="block w-full resize-none bg-transparent px-4 py-3 pr-14 text-[14.5px] leading-relaxed text-amber-50 outline-none placeholder:text-amber-100/30"
               />
               <button
                 type="button"
                 onClick={submit}
                 disabled={busy || draft.trim().length === 0}
-                className="absolute bottom-2.5 right-2.5 shrink-0 rounded-lg border border-amber-200/35 bg-amber-100/10 px-4 py-1.5 text-[13px] font-medium text-amber-50 transition-colors hover:bg-amber-100/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/60 disabled:opacity-25 disabled:hover:bg-amber-100/10"
+                aria-label={t("reunionSend")}
+                title={t("reunionSend")}
+                className="absolute bottom-1.5 right-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-amber-200/35 bg-amber-100/15 text-amber-100 transition-colors hover:bg-amber-100/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/60 disabled:opacity-25 disabled:hover:bg-amber-100/15"
               >
-                {busy ? t("reunionSending") : t("reunionSend")}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-4 w-4"
+                >
+                  <path d="M12 19V5" />
+                  <path d="M5 12l7-7 7 7" />
+                </svg>
               </button>
             </div>
           </div>
@@ -258,6 +296,15 @@ export function ReunionScene({
               {toolbar}
             </div>
           ) : null}
+
+          {/* The ribbon. Not dismissible, not collapsible, not a tooltip
+              — a portrayal a family half-believes is worse than one they
+              enjoy knowing what it is. It lives at the foot of the scene
+              now: permanently on screen, honest, and no longer parked in
+              the emotional centre between the face and its first words. */}
+          <p className="mx-auto mt-4 max-w-md text-center text-[9px] uppercase leading-[1.8] tracking-[0.14em] text-amber-100/30">
+            {t("reunionRibbon")}
+          </p>
         </div>
       </div>
     </div>

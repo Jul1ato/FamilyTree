@@ -35,7 +35,9 @@ const YAW_CLAMP_RAD = 0.75;
  * distance. The default frames the entire splat cloud — head, bust and
  * the empty air the prune faded out — so the face reads as distant. 0.55
  * fills the stage with the head while keeping the shoulders in frame at
- * every verified yaw; the visitor can still zoom out to 1.5×.
+ * every verified yaw; the visitor can still zoom out to 1.5×. The stage
+ * is the full viewport (ReunionScene), so the head this frames is
+ * life-size or better on a desktop display — that is the point.
  */
 const DEFAULT_DOLLY = 0.55;
 

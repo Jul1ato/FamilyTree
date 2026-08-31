@@ -20,7 +20,9 @@ export function PhotoDrift({
   const t = useT();
 
   return (
-    <figure className="ft-reunion-enter pointer-events-auto absolute bottom-6 left-6 z-10 w-52 max-w-[38vw]">
+    // Upper-left: the conversation now floats over the whole lower band
+    // of the scene, so an edge that stays clear of it is up here.
+    <figure className="ft-reunion-enter pointer-events-auto absolute left-5 top-5 z-20 w-52 max-w-[38vw]">
       <div className="relative rounded-sm bg-amber-50/90 p-2 pb-3 shadow-2xl shadow-black/60 ring-1 ring-black/20">
         <button
           type="button"
