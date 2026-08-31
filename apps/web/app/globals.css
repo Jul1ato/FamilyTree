@@ -205,6 +205,13 @@ input[type="range"] {
   50%      { opacity: 1; }
 }
 
+/* A reply arriving: the caption under the face rises out of the dark the
+ * way the title does, because it is the same kind of event. */
+@keyframes ft-reunion-line {
+  0%   { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
 /* Waiting for a reply. Three lamps rather than a spinner: a spinner is
  * something a machine does while you wait, and this is meant to be
  * someone thinking before they answer. */
@@ -247,6 +254,10 @@ input[type="range"] {
   animation: ft-reunion-think 1.3s ease-in-out infinite;
 }
 
+.ft-reunion-line {
+  animation: ft-reunion-line 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* The colour bloom (Phase D). The colourised layer sits on top of the
  * black-and-white one and fades in; slow enough to watch, which is the
  * whole point — the transition IS the moment. */
@@ -263,6 +274,7 @@ input[type="range"] {
   .ft-reunion-speaking,
   .ft-reunion-halo,
   .ft-reunion-think,
+  .ft-reunion-line,
   .ft-reunion-bloom {
     animation: none !important;
   }

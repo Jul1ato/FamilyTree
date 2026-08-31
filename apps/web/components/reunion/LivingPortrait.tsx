@@ -112,7 +112,7 @@ export function LivingPortrait({
         className="absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse at 50% 42%, #3a2f26 0%, #241d18 45%, #100c09 100%)",
+            "radial-gradient(ellipse at 50% 36%, #3a2f26 0%, #241d18 45%, #100c09 100%)",
         }}
       />
 
@@ -183,7 +183,7 @@ export function LivingPortrait({
           className="ft-reunion-speaking pointer-events-none absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse at 50% 45%, rgba(255,214,160,0.5) 0%, rgba(255,196,120,0.12) 38%, transparent 68%)",
+              "radial-gradient(ellipse at 50% 38%, rgba(255,214,160,0.5) 0%, rgba(255,196,120,0.12) 38%, transparent 68%)",
             mixBlendMode: "screen",
           }}
         />
@@ -205,7 +205,7 @@ export function LivingPortrait({
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse at 50% 42%, transparent 30%, rgba(0,0,0,0.5) 66%, rgba(0,0,0,0.92) 100%)",
+            "radial-gradient(ellipse at 50% 38%, transparent 30%, rgba(0,0,0,0.5) 66%, rgba(0,0,0,0.92) 100%)",
         }}
       />
     </div>
