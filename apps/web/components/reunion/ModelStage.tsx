@@ -40,6 +40,14 @@ const YAW_CLAMP_RAD = 0.75;
  * life-size or better on a desktop display — that is the point.
  */
 const DEFAULT_DOLLY = 0.55;
+/**
+ * How far the canvas is lifted, in % of the stage height. The SDK centres
+ * the splat cloud — whose midpoint is the neck — so unlifted, the face
+ * sits at ~60% down the viewport, straight into the conversation's scrim
+ * (calibrated on Dirk's 2026-08-31 screenshot). 20 raises the eyes to
+ * roughly the classic portrait line at ~40%.
+ */
+const STAGE_LIFT_PCT = 20;
 
 interface IdleExpression {
   names: string[];
@@ -241,19 +249,44 @@ export function ModelStage({
     // in refs precisely so this effect runs once.
   }, [src, onFail, onReady]);
 
+  const fade = [
+    // Fade in only once the head is actually drawing: before that the
+    // stage shows the sepia room, which reads as the entrance beat
+    // rather than as a broken image.
+    ready ? "opacity-100" : "opacity-0",
+    "transition-opacity duration-700",
+  ].join(" ");
+
   return (
-    <div
-      ref={containerRef}
-      className={[
-        "absolute inset-0",
-        // Fade in only once the head is actually drawing: before that the
-        // stage shows the sepia room, which reads as the entrance beat
-        // rather than as a broken image.
-        ready ? "opacity-100" : "opacity-0",
-        "transition-opacity duration-700",
-      ].join(" ")}
-      aria-hidden="true"
-    />
+    <>
+      {/* The SDK frames the splat cloud around its own centre — the neck,
+          not the eyes — so on the full-viewport stage the face lands in
+          the lower half, exactly where the conversation's scrim rises,
+          and drowns behind the name. Lifting the whole canvas puts the
+          face in the portrait position (eyes ~40% down) and lets the
+          bust, not the face, be what dissolves into the dark. */}
+      <div
+        ref={containerRef}
+        className={["absolute inset-0", fade].join(" ")}
+        style={{ transform: `translate3d(0, -${STAGE_LIFT_PCT}%, 0)` }}
+        aria-hidden="true"
+      />
+      {/* The hem: the lift drags the canvas's bottom edge up into view,
+          and the canvas is an opaque rectangle of room-tone — so a strip
+          of the room's own darkness dissolves that edge before the
+          scene-level scrim takes over. Tones from LivingPortrait's room
+          gradient; faded in with the canvas so the photograph underneath
+          is untouched until the head actually draws. */}
+      <div
+        aria-hidden="true"
+        className={["pointer-events-none absolute inset-x-0 bottom-0", fade].join(" ")}
+        style={{
+          top: `${100 - STAGE_LIFT_PCT - 10}%`,
+          background:
+            "linear-gradient(to bottom, rgba(16,12,9,0) 0%, rgba(16,12,9,0.95) 30%, #100c09 45%, #100c09 100%)",
+        }}
+      />
+    </>
   );
 }
 
