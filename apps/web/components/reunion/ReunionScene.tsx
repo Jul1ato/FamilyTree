@@ -170,11 +170,32 @@ export function ReunionScene({
           }}
         />
 
+        {/* The plaque, wide-screen form: a museum label in the lower-left
+            corner, out of the face's column entirely. Any centred title
+            is doomed to ride up onto the chin eventually — a short
+            transcript pulls it high, a long one pushes text over the jaw
+            (Dirk's 2026-08-31 screenshots did both). Only where there is
+            real margin beside the column (xl:); narrower screens keep the
+            centred form below. */}
+        <div className="pointer-events-none absolute bottom-10 left-10 hidden max-w-[16rem] xl:block">
+          <h2 className="ft-reunion-title font-serif text-[clamp(19px,1.6vw,26px)] leading-snug tracking-[0.12em] text-amber-50/95 [text-shadow:0_2px_28px_rgba(0,0,0,0.9)]">
+            {name}
+          </h2>
+          {years ? (
+            <p className="ft-reunion-title mt-2 flex items-center gap-3 text-[10.5px] tracking-[0.32em] text-amber-100/50">
+              {years}
+              <span
+                aria-hidden="true"
+                className="h-px w-10 bg-gradient-to-r from-amber-100/30 to-transparent"
+              />
+            </p>
+          ) : null}
+        </div>
+
         <div className="relative mx-auto flex w-full max-w-2xl flex-col px-4 pb-[max(1.1rem,env(safe-area-inset-bottom))] sm:px-8">
-          {/* The plaque — directly beneath the face, never pinned to the
-              ceiling: on a large display a title against the top edge and
-              a face in the middle stop being one object. */}
-          <div className="pointer-events-none mb-4 text-center">
+          {/* The plaque, centred form for screens without corner room —
+              directly beneath the face, never pinned to the ceiling. */}
+          <div className="pointer-events-none mb-4 text-center xl:hidden">
             <h2 className="ft-reunion-title font-serif text-[clamp(19px,2vw,27px)] leading-tight tracking-[0.14em] text-amber-50/95 [text-shadow:0_2px_28px_rgba(0,0,0,0.9)]">
               {name}
             </h2>
@@ -217,7 +238,10 @@ export function ReunionScene({
               </p>
             ))}
             {busy ? (
-              <p className="flex items-center gap-1.5 pt-1" aria-hidden="true">
+              <p
+                className="flex items-center justify-center gap-1.5 pt-1"
+                aria-hidden="true"
+              >
                 {[0, 1, 2].map((i) => (
                   <span
                     key={i}

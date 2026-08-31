@@ -38,8 +38,19 @@ const YAW_CLAMP_RAD = 0.75;
  * every verified yaw; the visitor can still zoom out to 1.5×. The stage
  * is the full viewport (ReunionScene), so the head this frames is
  * life-size or better on a desktop display — that is the point.
+ *
+ * Calibrated on a wide (16:9-ish) stage. The SDK's default framing
+ * swells the head as the window narrows — on a near-square window 0.55
+ * made the face span two-thirds of the screen and collide with the
+ * conversation — so the dolly eases off toward SQUARE_DOLLY as the
+ * stage's aspect ratio falls (screenshots of 2026-08-31).
  */
 const DEFAULT_DOLLY = 0.55;
+const SQUARE_DOLLY = 0.8;
+/** Aspect ratios ≥ this get DEFAULT_DOLLY... */
+const WIDE_ASPECT = 1.7;
+/** ...and ≤ this get SQUARE_DOLLY, interpolating linearly between. */
+const SQUARE_ASPECT = 1.05;
 /**
  * How far the canvas is lifted, in % of the stage height. The SDK centres
  * the splat cloud — whose midpoint is the neck — so unlifted, the face
@@ -206,8 +217,17 @@ export function ModelStage({
             // stamp in an empty room. Dolly in first — pinning both
             // bounds to the target distance and updating clamps the
             // camera there — then free the range around the new home.
-            controls.minDistance = d * DEFAULT_DOLLY;
-            controls.maxDistance = d * DEFAULT_DOLLY;
+            // How far in depends on the stage's shape: see DEFAULT_DOLLY.
+            const aspect =
+              container.clientWidth / Math.max(1, container.clientHeight);
+            const squareness = Math.min(
+              1,
+              Math.max(0, (WIDE_ASPECT - aspect) / (WIDE_ASPECT - SQUARE_ASPECT))
+            );
+            const dolly =
+              DEFAULT_DOLLY + (SQUARE_DOLLY - DEFAULT_DOLLY) * squareness;
+            controls.minDistance = d * dolly;
+            controls.maxDistance = d * dolly;
             controls.update?.();
             controls.minDistance = d * 0.4;
             controls.maxDistance = d * 1.5;
