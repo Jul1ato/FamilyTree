@@ -337,7 +337,7 @@ export function ReunionOverlay({
         onClick={close}
         title={t("reunionClose")}
         aria-label={t("reunionClose")}
-        className="absolute right-5 top-5 z-20 inline-flex h-9 items-center justify-center rounded-full bg-white/[0.06] px-4 text-[12px] text-white/45 transition-colors hover:bg-white/15 hover:text-white/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+        className="absolute right-5 top-5 z-30 inline-flex h-9 items-center justify-center rounded-full bg-white/[0.06] px-4 text-[12px] text-white/45 transition-colors hover:bg-white/15 hover:text-white/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
       >
         {t("reunionClose")}
       </button>

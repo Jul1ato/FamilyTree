@@ -29,6 +29,7 @@ export function ShareDialog({
   currentGensDown,
   memberRole,
   onPreviewBranch,
+  initialOpen = false,
 }: {
   treeId: string;
   persons: TreePerson[];
@@ -39,10 +40,13 @@ export function ShareDialog({
   currentGensDown: number;
   memberRole: Member["role"];
   onPreviewBranch: (rootId: string, depth: number, mode?: FilterMode) => void;
+  // Set once by the header's Tools menu (via ?open=share) to land with
+  // the dialog already open instead of requiring the toolbar click too.
+  initialOpen?: boolean;
 }) {
   const t = useT();
   const titleId = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   // A click-away must not be able to destroy a link that was just
   // minted and not yet copied. The create button sits at the bottom of
   // a tall form, and on success that form collapses to a short success

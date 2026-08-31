@@ -54,11 +54,23 @@ const SQUARE_ASPECT = 1.05;
 /**
  * How far the canvas is lifted, in % of the stage height. The SDK centres
  * the splat cloud — whose midpoint is the neck — so unlifted, the face
- * sits at ~60% down the viewport, straight into the conversation's scrim
- * (calibrated on Dirk's 2026-08-31 screenshot). 20 raises the eyes to
- * roughly the classic portrait line at ~40%.
+ * sits at ~60% down the viewport, straight into the conversation's band
+ * (calibrated on Dirk's 2026-08-31 screenshots). The lift puts the eyes
+ * on the portrait line (~38%) and the chin clear of the caption; squarer
+ * stages frame the face lower after the dolly backs off, so they lift
+ * less, on the same aspect interpolation as the dolly.
  */
-const STAGE_LIFT_PCT = 20;
+const WIDE_LIFT_PCT = 32;
+const SQUARE_LIFT_PCT = 24;
+
+/** 0 = wide stage, 1 = square-or-narrower, linear in between. */
+function stageSquareness(width: number, height: number): number {
+  const aspect = width / Math.max(1, height);
+  return Math.min(
+    1,
+    Math.max(0, (WIDE_ASPECT - aspect) / (WIDE_ASPECT - SQUARE_ASPECT))
+  );
+}
 
 interface IdleExpression {
   names: string[];
@@ -91,6 +103,14 @@ export function ModelStage({
   const containerRef = useRef<HTMLDivElement>(null);
   const speakingRef = useRef(speaking);
   const [ready, setReady] = useState(false);
+  // Measured once at mount, like the dolly at init: a mid-session window
+  // resize re-fits the SDK's canvas anyway, and chasing it here would
+  // re-animate the whole composition under the visitor.
+  const [lift] = useState(() => {
+    if (typeof window === "undefined") return WIDE_LIFT_PCT;
+    const s = stageSquareness(window.innerWidth, window.innerHeight);
+    return WIDE_LIFT_PCT + (SQUARE_LIFT_PCT - WIDE_LIFT_PCT) * s;
+  });
 
   useEffect(() => {
     speakingRef.current = speaking;
@@ -218,11 +238,9 @@ export function ModelStage({
             // bounds to the target distance and updating clamps the
             // camera there — then free the range around the new home.
             // How far in depends on the stage's shape: see DEFAULT_DOLLY.
-            const aspect =
-              container.clientWidth / Math.max(1, container.clientHeight);
-            const squareness = Math.min(
-              1,
-              Math.max(0, (WIDE_ASPECT - aspect) / (WIDE_ASPECT - SQUARE_ASPECT))
+            const squareness = stageSquareness(
+              container.clientWidth,
+              container.clientHeight
             );
             const dolly =
               DEFAULT_DOLLY + (SQUARE_DOLLY - DEFAULT_DOLLY) * squareness;
@@ -288,7 +306,7 @@ export function ModelStage({
       <div
         ref={containerRef}
         className={["absolute inset-0", fade].join(" ")}
-        style={{ transform: `translate3d(0, -${STAGE_LIFT_PCT}%, 0)` }}
+        style={{ transform: `translate3d(0, -${lift}%, 0)` }}
         aria-hidden="true"
       />
       {/* The hem: the lift drags the canvas's bottom edge up into view,
@@ -301,7 +319,7 @@ export function ModelStage({
         aria-hidden="true"
         className={["pointer-events-none absolute inset-x-0 bottom-0", fade].join(" ")}
         style={{
-          top: `${100 - STAGE_LIFT_PCT - 10}%`,
+          top: `${100 - lift - 10}%`,
           background:
             "linear-gradient(to bottom, rgba(16,12,9,0) 0%, rgba(16,12,9,0.95) 30%, #100c09 45%, #100c09 100%)",
         }}
