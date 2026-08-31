@@ -241,7 +241,11 @@ export function ReunionScene({
             role="log"
             aria-live="polite"
             aria-label={t("reunionTranscriptLabel")}
-            className="max-h-[19vh] min-h-[3.25rem] space-y-3 overflow-y-auto pr-1 [mask-image:linear-gradient(to_bottom,transparent_0,black_1.5rem)]"
+            // No fade mask at the top: with a fresh caption at scrollTop 0
+            // it dimmed the FIRST LINE of every reply, which read as a
+            // glitch, not a style (Dirk's 2026-08-31 night screenshots).
+            // The rare over-tall reply simply scrolls.
+            className="max-h-[19vh] min-h-[3.25rem] space-y-3 overflow-y-auto pr-1"
           >
             {lastReply ? (
               <p
