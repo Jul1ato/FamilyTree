@@ -272,6 +272,11 @@ interface Props {
   // read here: the drawer has no view of tree_ai_settings, and giving it
   // one would mean a settings fetch on every person switch.
   canColorize?: boolean;
+  // Set once by the header's Tools menu (via ?open=colorize|model3d) to
+  // land scrolled to a specific section instead of the top of the drawer.
+  // Consumed on mount/person-change only — the caller clears it from the
+  // URL, this prop just needs to reflect that one request.
+  scrollToSection?: "photos" | "model3d" | null;
 }
 
 function PersonDrawerImpl({
@@ -293,10 +298,35 @@ function PersonDrawerImpl({
   onReviewHint,
   onOpenReunion,
   canColorize = false,
+  scrollToSection = null,
 }: Props) {
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const photoSectionRef = useRef<HTMLDivElement | null>(null);
+  const model3dSectionRef = useRef<HTMLDivElement | null>(null);
+  // Whichever of the two the caller asked for but the drawer didn't
+  // render this time (not colorize-eligible, not reunion-eligible, …) —
+  // shown as a small inline notice instead of the request silently doing
+  // nothing.
+  const [missingSection, setMissingSection] = useState<
+    "photos" | "model3d" | null
+  >(null);
+
+  useEffect(() => {
+    if (!scrollToSection || !person) return;
+    const ref =
+      scrollToSection === "photos" ? photoSectionRef : model3dSectionRef;
+    if (ref.current) {
+      ref.current.scrollIntoView({ behavior: "smooth", block: "start" });
+      setMissingSection(null);
+    } else {
+      setMissingSection(scrollToSection);
+    }
+    // Person-keyed as well as section-keyed: navigating Tools → Colorize
+    // while already on someone else's drawer must still scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollToSection, person?.id]);
   // Mirrors the person form's dirty state so leaving edit mode — via
   // Klaar, the × or Escape — can't quietly drop typed-but-unsaved work.
   const [formDirty, setFormDirty] = useState(false);
@@ -590,13 +620,15 @@ function PersonDrawerImpl({
             {/* Lazy-loaded per person like the two above, and mounted by the
                 drawer rather than by ReadView/EditForm so switching modes
                 doesn't remount it and re-fetch the gallery. */}
-            <PhotoGallerySection
-              treeId={treeId}
-              personId={person.id}
-              editing={editing}
-              canColorize={canColorize}
-              onSaved={() => setJustSaved(true)}
-            />
+            <div ref={photoSectionRef}>
+              <PhotoGallerySection
+                treeId={treeId}
+                personId={person.id}
+                editing={editing}
+                canColorize={canColorize}
+                onSaved={() => setJustSaved(true)}
+              />
+            </div>
             {/* Generation tier of Weerzien Phase E. Same three-part gate
                 as the header's Weerzien button (deceased + eligible +
                 not restricted) plus canManagePrivacy — queuing a 3D
@@ -604,11 +636,18 @@ function PersonDrawerImpl({
                 offered to owners/admins only, unlike the button above
                 which every role gets. */}
             {canManagePrivacy && onOpenReunion && !restricted && reunionEligible(person) ? (
-              <Model3dSection
-                treeId={treeId}
-                personId={person.id}
-                onOpenReunion={() => onOpenReunion(person.id)}
-              />
+              <div ref={model3dSectionRef}>
+                <Model3dSection
+                  treeId={treeId}
+                  personId={person.id}
+                  onOpenReunion={() => onOpenReunion(person.id)}
+                />
+              </div>
+            ) : null}
+            {missingSection ? (
+              <p className="border-t border-neutral-100 px-4 py-3 text-sm text-neutral-500">
+                {t("navToolNotAvailable")}
+              </p>
             ) : null}
             {/* Deceased only — the same gate the search panel and the
                 enrich route both enforce. A living person's drawer never
