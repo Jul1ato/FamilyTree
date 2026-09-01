@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { useT } from "@/lib/i18n/context";
 import { AccountMenu } from "@/components/AccountMenu";
 import { useHeaderMenu } from "@/components/nav/use-header-menu";
+import { PersonPickerDialog } from "@/components/nav/PersonPickerDialog";
 
 interface Props {
   treeId: string;
@@ -15,6 +17,21 @@ interface Props {
   canManageMembers: boolean;
   canAdmin: boolean;
   canViewRecords: boolean;
+  // Share/Weerzien gate — same role check tree-v6/[personId]/page.tsx
+  // uses for canManagePrivacy, computed once here in the layout.
+  canManagePrivacy: boolean;
+  // Gates the AI section of the Tools menu (Ask AI / Colorize). A coarse
+  // role check, not the tree's real AI-config gate (that also depends on
+  // tree_ai_settings + provider config, which would cost a query on every
+  // page load to know up front) — the destination page applies the real
+  // gate same as it always has, this just decides whether to bother
+  // linking there at all.
+  canEdit: boolean;
+  // Who "Open tree" / "Print" / "Share" / the AI tools land on when the
+  // current page has no person of its own in the URL (Records, Members,
+  // …). Null only for a genuinely empty tree, which has nobody to land on
+  // — the person-dependent rows hide themselves in that case.
+  defaultPersonId: string | null;
   trashCount: number;
 }
 
@@ -37,6 +54,9 @@ export function TreeNav({
   canManageMembers,
   canAdmin,
   canViewRecords,
+  canManagePrivacy,
+  canEdit,
+  defaultPersonId,
   trashCount,
 }: Props) {
   const t = useT();
@@ -45,6 +65,13 @@ export function TreeNav({
 
   const isActive = (path: string) =>
     pathname === path || pathname.startsWith(`${path}/`);
+
+  // Prefer the person already in view (pages under /tree-v6/{personId})
+  // over the tree's default — the whole point of the Tools menu is that
+  // Print/Share/Colorize act on what you're already looking at, not on
+  // some other person, when there's a choice.
+  const personIdMatch = pathname?.match(/\/tree-v6\/([^/?]+)/);
+  const effectivePersonId = personIdMatch ? personIdMatch[1] : defaultPersonId;
 
   const recordsHref = `${base}/records`;
   const healthHref = `${base}/health`;
@@ -62,6 +89,14 @@ export function TreeNav({
 
   return (
     <div className="flex items-center gap-1">
+      <ToolsMenu
+        base={base}
+        treeId={treeId}
+        canManagePrivacy={canManagePrivacy}
+        canEdit={canEdit}
+        effectivePersonId={effectivePersonId}
+      />
+
       {canViewRecords ? (
         <Link
           href={recordsHref}
@@ -246,6 +281,136 @@ function ManageMenu({
           {row(trashHref, t("navTrash"), { badge: trashCount })}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// Everything MyHeritage-style: launchers for the tools that used to live
+// only inside one specific page (the canvas toolbar, a person's drawer) —
+// reachable from wherever you are in the tree instead. Rows that act on a
+// person link straight to `effectivePersonId` (the one in the current URL,
+// falling back to the tree's default) rather than opening a picker first —
+// a picker is only needed for the one row that doesn't already have a
+// person in mind ("Search a person").
+function ToolsMenu({
+  base,
+  treeId,
+  canManagePrivacy,
+  canEdit,
+  effectivePersonId,
+}: {
+  base: string;
+  treeId: string;
+  canManagePrivacy: boolean;
+  canEdit: boolean;
+  effectivePersonId: string | null;
+}) {
+  const t = useT();
+  const router = useRouter();
+  const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } =
+    useHeaderMenu();
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  function row(
+    href: string,
+    label: string,
+    opts?: { newTab?: boolean }
+  ) {
+    return (
+      <Link
+        key={href}
+        href={href}
+        role="menuitem"
+        onClick={() => setOpen(false)}
+        {...(opts?.newTab ? { target: "_blank", rel: "noopener" } : {})}
+        className={MENU_ROW}
+      >
+        {label}
+      </Link>
+    );
+  }
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={onTriggerKeyDown}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`flex items-center gap-1 ${PILL}`}
+      >
+        {t("navTools")}
+        <Chevron open={open} />
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          aria-label={t("navTools")}
+          className="absolute left-0 top-full z-30 mt-1.5 w-64 rounded-md border border-neutral-200 bg-white py-1 shadow-[0_10px_30px_-8px_rgba(15,23,42,0.18),0_2px_6px_-2px_rgba(15,23,42,0.08)] ring-1 ring-black/5"
+        >
+          {effectivePersonId
+            ? row(`${base}/tree-v6/${effectivePersonId}`, t("navOpenTree"))
+            : null}
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setPickerOpen(true);
+            }}
+            className={MENU_ROW}
+          >
+            {t("navSearchPerson")}
+          </button>
+
+          {effectivePersonId
+            ? row(`${base}/print/${effectivePersonId}`, t("navPrint"), {
+                newTab: true,
+              })
+            : null}
+          {effectivePersonId && canManagePrivacy
+            ? row(`${base}/tree-v6/${effectivePersonId}?open=share`, t("navShare"))
+            : null}
+
+          <div className="border-t border-neutral-100 my-1" />
+
+          {/* Always creates a NEW tree from the file — there is no
+              import-into-this-tree flow (merging GEDCOM data into an
+              existing tree safely is its own, much bigger feature). */}
+          {row("/trees/import", t("navImportGedcom"))}
+
+          {canEdit && effectivePersonId ? (
+            <>
+              <div className="border-t border-neutral-100 my-1" />
+              {row(`${base}/tree-v6/${effectivePersonId}?open=ask-ai`, t("navAskAi"))}
+              {row(
+                `${base}/tree-v6/${effectivePersonId}?open=colorize`,
+                t("navColorize")
+              )}
+              {canManagePrivacy
+                ? row(
+                    `${base}/tree-v6/${effectivePersonId}?open=model3d`,
+                    t("navWeerzien")
+                  )
+                : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
+      <PersonPickerDialog
+        treeId={treeId}
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onSelect={(personId) => {
+          setPickerOpen(false);
+          router.push(`${base}/tree-v6/${personId}`);
+        }}
+      />
     </div>
   );
 }

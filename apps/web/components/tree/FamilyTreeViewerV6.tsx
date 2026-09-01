@@ -792,6 +792,18 @@ export function FamilyTreeViewerV6({
       ? clampGens(String(share.gensDown), GENS_DOWN_MIN, GENS_DOWN_MAX, DEFAULT_GENS_DOWN)
       : DEFAULT_GENS_DOWN;
   });
+  // ?open=share|ask-ai|colorize|model3d — the header Tools menu's way of
+  // landing here with a dialog/section already open instead of just the
+  // person. Read once, the same one-time-initializer idiom as mode/gensUp/
+  // gensDown above; consumed and cleared by the effect below rather than
+  // re-derived every render, so navigating to a different person
+  // afterwards doesn't keep re-triggering it.
+  const [pendingOpen, setPendingOpen] = useState<string | null>(
+    () => searchParams?.get("open") ?? null
+  );
+  const drawerScrollToSection: "photos" | "model3d" | null =
+    pendingOpen === "colorize" ? "photos" : pendingOpen === "model3d" ? "model3d" : null;
+  const openShareOnMount = pendingOpen === "share";
   // Write the three back on change. replaceState rather than router.push:
   // the layout is already recomputing from state, so a navigation would
   // only re-run the page for a result that is already on screen — and it
@@ -897,6 +909,32 @@ export function FamilyTreeViewerV6({
     if (matchesMobileLayout()) setPeekOpen(true);
   }, []);
   const closeAi = useCallback(() => setAiOpen(false), []);
+  // Acts on ?open=… once. Declared after the mobile-collapse effect above
+  // (and runs after it, same commit) so an explicit "open=colorize" etc.
+  // from the nav wins over that effect's default mobile drawer-collapse —
+  // "ask-ai" mirrors the toolbar button's own open logic exactly.
+  useEffect(() => {
+    if (!pendingOpen) return;
+    if (pendingOpen === "ask-ai" && !share) {
+      setAiOpen(true);
+      setDrawerOpen(false);
+      setPeekOpen(false);
+    } else if (pendingOpen === "colorize" || pendingOpen === "model3d") {
+      setDrawerOpen(true);
+      setPeekOpen(false);
+    }
+    // "share" needs no state here — ShareDialog reads openShareOnMount.
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("open");
+      window.history.replaceState(null, "", url);
+    }
+    setPendingOpen(null);
+    // Deliberately mount-only: pendingOpen is a one-time snapshot of the
+    // URL this component was navigated to with, not a value to react to
+    // on every change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // The tree's AI ceiling + providers, seeded from the server prop and
   // updated in place when the mode popup's admin section saves a change
   // — so every reader of it (this component, the chat panel, the records
@@ -3892,6 +3930,7 @@ export function FamilyTreeViewerV6({
                   setGensDown(depth);
                   if (rootId !== currentFocusId) navigateToFocus(rootId);
                 }}
+                initialOpen={openShareOnMount}
               />
             ) : null}
 
@@ -4456,6 +4495,7 @@ export function FamilyTreeViewerV6({
           canColorize={
             !share && canEdit && treeAi.colorizeEnabled && reunionProviders.replicate
           }
+          scrollToSection={drawerScrollToSection}
         />
         </>
       ) : null}
