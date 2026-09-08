@@ -11,6 +11,10 @@ const en = {
 
   // Header / nav
   navBackToTrees: "← trees",
+  navTree: "Tree",
+  navMembers: "Members",
+  navMenu: "Menu",
+  navTreeNavigation: "Tree navigation",
   navMembersInvite: "Members & invites",
   navManage: "Manage",
   navTrash: "Trash",
@@ -1797,6 +1801,10 @@ const nl: TranslationDict = {
 
   // Header / nav
   navBackToTrees: "← bomen",
+  navTree: "Stamboom",
+  navMembers: "Leden",
+  navMenu: "Menu",
+  navTreeNavigation: "Stamboomnavigatie",
   navMembersInvite: "Leden & uitnodigen",
   navManage: "Beheer",
   navTrash: "Prullenbak",

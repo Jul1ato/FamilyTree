@@ -18,13 +18,6 @@ export function useHeaderMenu() {
   useEffect(() => {
     if (!open) return;
 
-    const items = () =>
-      Array.from(
-        containerRef.current?.querySelectorAll<HTMLElement>(
-          '[role="menuitem"]'
-        ) ?? []
-      );
-
     // pointerdown, not mousedown: on iOS a touch that starts a scroll
     // never synthesizes mouse events, so a mousedown listener leaves the
     // menu hanging open over content moving behind it.
@@ -44,7 +37,7 @@ export function useHeaderMenu() {
         setOpen(false);
         return;
       }
-      const list = items();
+      const list = visibleItems();
       if (!list.length) return;
       const active = document.activeElement;
       const idx = list.indexOf(active as HTMLElement);
@@ -71,18 +64,20 @@ export function useHeaderMenu() {
     };
   }, [open]);
 
+  // Responsive menu rows remain mounted; skip hidden links for keyboard focus.
+  function visibleItems() {
+    return Array.from(
+      containerRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
+    ).filter((item) => item.getClientRects().length > 0);
+  }
+
   function focusFirstItem() {
-    const list = containerRef.current?.querySelectorAll<HTMLElement>(
-      '[role="menuitem"]'
-    );
-    list?.[0]?.focus();
+    visibleItems()[0]?.focus();
   }
 
   function focusLastItem() {
-    const list = containerRef.current?.querySelectorAll<HTMLElement>(
-      '[role="menuitem"]'
-    );
-    if (list?.length) list[list.length - 1]?.focus();
+    const list = visibleItems();
+    list[list.length - 1]?.focus();
   }
 
   function onTriggerKeyDown(e: React.KeyboardEvent) {

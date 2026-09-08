@@ -9,9 +9,7 @@ import { serviceSupabase } from "@/lib/supabase/service";
 import { isTreeMember } from "@/lib/auth/member-gate";
 import { getT } from "@/lib/i18n/server";
 import { treeRoleLabel } from "@/lib/i18n/role-label";
-import { canManageMembers } from "@/lib/auth/member-perms";
 import { memberAvatarUrl } from "@/lib/members/profiles";
-import { defaultFocusPersonId } from "@/lib/tree/fetch";
 import { TreeNav } from "@/components/nav/TreeNav";
 import { RequestAccessButton } from "./RequestAccessButton";
 
@@ -135,16 +133,12 @@ export default async function TreeLayout({
   // Tree row + trash count come from the Next.js data cache. Both are
   // scoped to the tree, tagged, and invalidated by the relevant
   // mutation paths (rename → tree:{id}, delete/restore → trash:{id}).
-  const [tree, trashCount, { data: profile }, defaultPersonId] = await Promise.all([
+  const [tree, trashCount, { data: profile }] = await Promise.all([
     cachedTreeRow(treeId, user.id),
     cachedTrashCount(treeId, user.id),
     // Self row, uncached like membership above: it's a <5ms self-select
     // and the header must reflect a photo change the moment it's saved.
     db.from("profiles").select("display_name, avatar_path").eq("id", user.id).maybeSingle(),
-    // Who the header's Tools menu lands on when a page (e.g. Records,
-    // Members) has no person of its own in the URL. Same resolver
-    // tree-v6/page.tsx and health/page.tsx already redirect to.
-    defaultFocusPersonId(treeId),
   ]);
 
   if (!tree) notFound();
@@ -153,12 +147,6 @@ export default async function TreeLayout({
     membership.role === "owner" || tree.owner_id === user.id;
   const displayRole = isTreeOwner ? "owner" : membership.role;
   const roleLabel = treeRoleLabel(t, displayRole);
-  // Matches tree-v6/[personId]/page.tsx's canManagePrivacy exactly — Share
-  // and Weerzien are gated the same way here as they are on the canvas.
-  const canManagePrivacy =
-    membership.role === "owner" || membership.role === "admin";
-  const canEdit = membership.role !== "viewer";
-
   // h-dvh + a scrolling children pane, rather than min-h-screen: the
   // tree pages used to size themselves with `position: fixed` and a
   // hardcoded `top-[50px]`, which is a guess at this header's height.
@@ -223,16 +211,12 @@ export default async function TreeLayout({
           userId={user.id}
           accountName={profile?.display_name ?? null}
           accountAvatarUrl={memberAvatarUrl(profile?.avatar_path ?? null)}
-          canManageMembers={canManageMembers(displayRole)}
           canAdmin={
             membership.role === "owner" ||
             membership.role === "admin" ||
             isTreeOwner
           }
           canViewRecords={membership.role !== "viewer"}
-          canManagePrivacy={canManagePrivacy}
-          canEdit={canEdit}
-          defaultPersonId={defaultPersonId}
           trashCount={trashCount}
         />
       </header>
