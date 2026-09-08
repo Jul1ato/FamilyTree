@@ -2,6 +2,10 @@ export type Locale = "nl" | "en";
 
 // English is the canonical shape — Dutch must have exactly the same keys.
 const en = {
+  presenceOnline: "Online",
+  presenceOnlineHint: "Active in the app within the last 90 seconds",
+  presenceUnknown: "Last seen unavailable",
+  presenceLastSeen: "Last seen {date}",
   // Meta
   appName: "Family Tree",
   appDescription: "Interactive, multi-tenant family tree",
@@ -1792,6 +1796,10 @@ const en = {
 type TranslationDict = { [K in keyof typeof en]: string };
 
 const nl: TranslationDict = {
+  presenceOnline: "Online",
+  presenceOnlineHint: "In de afgelopen 90 seconden actief in de app",
+  presenceUnknown: "Laatst gezien niet beschikbaar",
+  presenceLastSeen: "Laatst gezien {date}",
   // Meta
   appName: "Stamboom",
   appDescription: "Interactieve, multi-gebruiker stamboom",

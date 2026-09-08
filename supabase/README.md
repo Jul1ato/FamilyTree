@@ -86,3 +86,17 @@ Two hardening options are gated behind Supabase Pro and fail with an
   time-box, inactivity timeout). No app-side equivalent — these would
   need Pro. Refresh-token reuse detection, which matters more, is
   available and enabled.
+
+## Member last seen
+
+Apply `00216_member_presence.sql` before deploying the last-seen UI. The app
+records a server-timestamped heartbeat every 30 seconds for signed-in users
+while the page is visible. The member roster and profile pages poll every
+30 seconds; “Online” means a heartbeat in the last 90 seconds. Closing a tab
+or losing connection therefore expires naturally, including with multiple tabs.
+Older visits display a relative time or a local date and time. No historical
+visits are inferred: users without a heartbeat show “Last seen unavailable”.
+
+Presence is app-wide and readable only through a tree-membership-gated RPC.
+Clients cannot write timestamps directly or submit another user's ID.
+`tests/member_presence.sql` checks these boundaries in a scratch database.
