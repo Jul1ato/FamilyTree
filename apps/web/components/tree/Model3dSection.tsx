@@ -323,9 +323,9 @@ export function Model3dSection({
               type="button"
               onClick={() => (showGrid ? openPicker("action") : generate())}
               disabled={pending}
-              className={btnPrimaryCls}
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-neutral-200 px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {pending ? <Spinner size="xs" tone="white" /> : null}
+              {pending ? <Spinner size="xs" tone="neutral" /> : null}
               {t("model3dGenerate")}
             </button>
           ) : inProgress ? (
