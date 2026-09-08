@@ -476,17 +476,12 @@ function PersonDrawerImpl({
               {t("saved")}
             </span>
           ) : null}
-          {/* Before Edit, because it is what someone came to this page
-              for on an ancestor. Amber stays deliberate — Weerzien is a
-              doorway out of the app's normal surface, and amber is that
-              surface's house colour — but the button now matches its
-              siblings' height, padding and elevation instead of sitting
-              short and unbordered like a status badge. */}
+          {/* Meet is an optional action; keep it quieter than Edit. */}
           {onOpenReunion && !restricted && reunionEligible(person) ? (
             <button
               type="button"
               onClick={() => onOpenReunion(person.id)}
-              className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-medium text-amber-900 shadow-sm transition-colors hover:border-amber-300 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-1"
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1"
             >
               <svg
                 aria-hidden="true"
