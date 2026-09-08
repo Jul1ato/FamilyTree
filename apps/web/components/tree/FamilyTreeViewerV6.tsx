@@ -754,6 +754,13 @@ export function FamilyTreeViewerV6({
     packingParam === "on" || packingParam === "off" ? packingParam : undefined;
   const [serverFocusedId, setServerFocusedId] = useState(focusedId);
   const [currentFocusId, setCurrentFocusId] = useState(focusedId);
+  // Inspecting a card must not change the root used by the layout worker.
+  const [inspectedPersonId, setInspectedPersonId] = useState<string | null>(null);
+  const selectedPersonId = inspectedPersonId ?? currentFocusId;
+  const selectedPersonIdRef = useRef(selectedPersonId);
+  useEffect(() => {
+    selectedPersonIdRef.current = selectedPersonId;
+  }, [selectedPersonId]);
   // Visit trail — the breadcrumb behind the "Back to …" control. Oldest
   // first, person in view last. `trailRef` mirrors it so
   // `navigateToFocus` can read the current trail without taking it as a
@@ -993,7 +1000,7 @@ export function FamilyTreeViewerV6({
   // it means "the one I'm looking at right now". Reads the ref rather
   // than closing over currentFocusId so the callback stays stable.
   const openRecordsForFocus = useCallback(() => {
-    setRecordsFocusId(currentFocusIdRef.current);
+    setRecordsFocusId(selectedPersonIdRef.current);
     setRecordsOpen(true);
   }, []);
   // Same hoisting rule as above: an inline object literal at the drawer's
@@ -1063,6 +1070,7 @@ export function FamilyTreeViewerV6({
   // bug — defense-in-depth on top of `navigateToFocus`'s explicit clear
   // and the `effectiveHoveredFamily` validation memo below).
   if (focusedId !== serverFocusedId) {
+    setInspectedPersonId(null);
     setServerFocusedId(focusedId);
     setCurrentFocusId(focusedId);
     setHoveredFamily(null);
@@ -1085,6 +1093,7 @@ export function FamilyTreeViewerV6({
   // `setCurrentFocusId`; the worker recomputes layout for it.
   const navigateToFocus = useCallback(
     (personId: string) => {
+      setInspectedPersonId(null);
       setHoveredFamily(null);
       setPinnedFamily(null);
       // While the AI panel has the right-hand slot, clicking a card
@@ -1126,6 +1135,16 @@ export function FamilyTreeViewerV6({
     [treeId, share]
   );
 
+  const inspectPerson = useCallback((personId: string) => {
+    setInspectedPersonId(personId);
+    setHoveredFamily(null);
+    setPinnedFamily(null);
+    if (!aiOpenRef.current) {
+      if (matchesMobileLayout()) setPeekOpen(true);
+      else setDrawerOpen(true);
+    }
+  }, []);
+
   // Sync `currentFocusId` when the user navigates with the browser
   // back/forward buttons. `pushState` doesn't fire popstate, but the
   // browser's back/forward does — we read the personId out of the URL
@@ -1133,6 +1152,7 @@ export function FamilyTreeViewerV6({
   // unexpected URL shapes.
   useEffect(() => {
     const onPopState = (e: PopStateEvent) => {
+      setInspectedPersonId(null);
       const parts = window.location.pathname.split("/");
       const id = parts[parts.length - 1];
       if (!id || id.length !== 36) {
@@ -1947,11 +1967,11 @@ export function FamilyTreeViewerV6({
         .map((id) => base.indexes.personById.get(id))
         .filter((p): p is TreePerson => Boolean(p));
     return {
-      parents: map(base.indexes.parentsOf.get(currentFocusId)),
-      partners: map(base.indexes.partnersOf.get(currentFocusId)),
-      children: map(base.indexes.childrenOf.get(currentFocusId)),
+      parents: map(base.indexes.parentsOf.get(selectedPersonId)),
+      partners: map(base.indexes.partnersOf.get(selectedPersonId)),
+      children: map(base.indexes.childrenOf.get(selectedPersonId)),
     };
-  }, [base, currentFocusId]);
+  }, [base, selectedPersonId]);
 
   // Hoisted out of the memo body: useT() hands back a fresh closure every
   // render, so depending on `t` itself would recompute the search on every
@@ -3085,9 +3105,9 @@ export function FamilyTreeViewerV6({
         SLOT.CARD_W * slackFactor,
         SLOT.CARD_H * slackFactor
       );
-      if (bestId) navigateToFocus(bestId);
+      if (bestId) inspectPerson(bestId);
     },
-    [layoutState, animateTo, navigateToFocus]
+    [layoutState, animateTo, inspectPerson]
   );
 
   // Depend on the edges array directly so a layout result that produces
@@ -3386,11 +3406,11 @@ export function FamilyTreeViewerV6({
 
   const canvasFocus = useMemo(() => {
     if (!layoutState) return null;
-    const n = layoutState.layout.nodes.get(currentFocusId);
+    const n = layoutState.layout.nodes.get(selectedPersonId);
     if (!n) return null;
     const slotPad = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
     return { x: n.x + slotPad, y: n.y };
-  }, [layoutState, currentFocusId]);
+  }, [layoutState, selectedPersonId]);
 
   // Memoized viewport-culled card list. The loop iterates every node in
   // the layout (~13k for a large tree), so re-running it on every
@@ -3506,8 +3526,8 @@ export function FamilyTreeViewerV6({
           left={c.left}
           top={c.top}
           person={c.person}
-          focused={c.id === currentFocusId}
-          onFocus={navigateToFocus}
+          focused={c.id === selectedPersonId}
+          onFocus={inspectPerson}
           hintCount={hintCount}
           hintCountLabel={
             hintCount ? t("findsCountBadge", { count: hintCount }) : undefined
@@ -3520,8 +3540,8 @@ export function FamilyTreeViewerV6({
   }, [
     layoutState,
     base,
-    currentFocusId,
-    navigateToFocus,
+    selectedPersonId,
+    inspectPerson,
     hintCounts,
     t,
     viewVer,
@@ -3604,6 +3624,7 @@ export function FamilyTreeViewerV6({
   }
 
   const focusedPerson = base.indexes.personById.get(currentFocusId);
+  const selectedPerson = base.indexes.personById.get(selectedPersonId);
   // The records overlay's focus, in the same shape records/page.tsx
   // already builds server-side. `!hidden` is an explicit check, not just
   // reliance on RLS — an owner CAN read a hidden person, and this is the
@@ -4383,7 +4404,7 @@ export function FamilyTreeViewerV6({
           </button>
         </div>
 
-        {!drawerOpen && focusedPerson ? (
+        {!drawerOpen && selectedPerson ? (
           <button
             type="button"
             onClick={() => {
@@ -4405,7 +4426,7 @@ export function FamilyTreeViewerV6({
 
         <ViewportControls
           scaleDisplay={scaleDisplay}
-          lifted={peekOpen && !drawerOpen && !aiOpen && !!focusedPerson}
+          lifted={peekOpen && !drawerOpen && !aiOpen && !!selectedPerson}
           onCenter={centerOnFocus}
           onFit={fitToScreen}
           onZoomOut={() => zoomBy(0.8)}
@@ -4443,9 +4464,9 @@ export function FamilyTreeViewerV6({
         />
       ) : null}
 
-      {peekOpen && !drawerOpen && !aiOpen && focusedPerson ? (
+      {peekOpen && !drawerOpen && !aiOpen && selectedPerson ? (
         <PersonPeekBar
-          person={focusedPerson}
+          person={selectedPerson}
           onDetails={() => {
             setPeekOpen(false);
             setDrawerOpen(true);
@@ -4467,7 +4488,7 @@ export function FamilyTreeViewerV6({
         />
         <PersonDrawer
           treeId={treeId}
-          person={focusedPerson ?? null}
+          person={selectedPerson ?? null}
           relations={drawerRelations}
           allPersons={base.payload.persons}
           indexes={base.indexes}
@@ -4475,6 +4496,7 @@ export function FamilyTreeViewerV6({
           restricted={!!share}
           shareContext={drawerShareContext}
           onFocus={navigateToFocus}
+          onCenterPerson={navigateToFocus}
           onClose={closeDrawer}
           onPatchPerson={patchPerson}
           onPatchRelations={patchRelations}
@@ -4503,7 +4525,7 @@ export function FamilyTreeViewerV6({
       {!share && aiOpen ? (
         <AiChatPanel
           treeId={treeId}
-          focusedPersonId={currentFocusId}
+          focusedPersonId={selectedPersonId}
           persons={base.payload.persons}
           canEdit={canEdit}
           onClose={closeAi}
