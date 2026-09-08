@@ -237,6 +237,7 @@ interface Props {
   // that one share's code.
   shareContext?: { code: string; showNotes: boolean };
   onFocus: (id: string) => void;
+  onCenterPerson?: (id: string) => void;
   onClose: () => void;
   onPatchPerson: (updated: TreePerson) => void;
   onPatchRelations: (add: TreeRelation[], remove: TreeRelation[]) => void;
@@ -289,6 +290,7 @@ function PersonDrawerImpl({
   restricted = false,
   shareContext,
   onFocus,
+  onCenterPerson,
   onClose,
   onPatchPerson,
   onPatchRelations,
@@ -442,6 +444,15 @@ function PersonDrawerImpl({
     // row. Same element either way — the drawer's heavy edit state must
     // survive a breakpoint crossing, so no portal/remount.
     <aside className="fixed inset-x-0 bottom-0 z-40 flex h-[85dvh] w-full flex-col rounded-t-2xl border-t border-neutral-200 bg-white pb-safe shadow-2xl md:static md:inset-x-auto md:bottom-auto md:z-auto md:h-full md:w-[360px] md:shrink-0 md:rounded-none md:border-l md:border-t-0 md:pb-0 md:shadow-none">
+      {onCenterPerson ? (
+        <button
+          type="button"
+          onClick={() => onCenterPerson(person.id)}
+          className="shrink-0 border-b border-neutral-200 px-4 py-2 text-left text-xs font-medium text-blue-700 hover:bg-blue-50"
+        >
+          {t("centerTreeOnPerson")}
+        </button>
+      ) : null}
       <header className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
         <div className="min-w-0">
           <div className="truncate text-[15px] font-semibold tracking-tight text-neutral-900">
