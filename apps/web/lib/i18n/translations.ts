@@ -953,6 +953,7 @@ const en = {
   toolbarInView: "In view",
   toolbarPersonsShown: "{count} persons",
   toolbarGenerationsShown: "{count} generations",
+  centerTreeOnPerson: "Center tree on this person",
   toolbarCenter: "Center",
   toolbarCenterTitle:
     "Move the view back to the person in view, without changing the zoom",
@@ -2736,6 +2737,7 @@ const nl: TranslationDict = {
   toolbarInView: "In beeld",
   toolbarPersonsShown: "{count} personen",
   toolbarGenerationsShown: "{count} generaties",
+  centerTreeOnPerson: "Centreer de stamboom op deze persoon",
   toolbarCenter: "Centreren",
   toolbarCenterTitle:
     "Zet de weergave terug op de persoon in beeld, zonder de zoom te wijzigen",
