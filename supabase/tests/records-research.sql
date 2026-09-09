@@ -1,6 +1,20 @@
 \set ON_ERROR_STOP on
 begin;
 create function pg_temp.assert(ok boolean,msg text) returns void language plpgsql as $$begin if ok is distinct from true then raise exception '%',msg;end if;end$$;
+-- Reproduce hosted Supabase's direct default EXECUTE grants, not just PUBLIC.
+select pg_temp.assert(not exists(
+ select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='public' and (p.proname like 'research_%' or p.proname in ('records_commit','records_place','records_assert_draft','records_finish_draft','records_log_hint_approval'))
+ and has_function_privilege('anon',p.oid,'EXECUTE')
+),'anonymous role can invoke Records functions');
+select pg_temp.assert(not exists(
+ select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='public' and p.proname in ('research_claim_job','research_reserve','research_checkpoint','research_start','research_cancel','research_schedule_watch')
+ and has_function_privilege('authenticated',p.oid,'EXECUTE')
+),'browser role can invoke private worker functions');
+set role anon;
+do $$begin begin perform research_cancel('bbbbbbbb-0000-4000-8000-000000000001');raise exception 'anonymous cancellation was allowed';exception when insufficient_privilege then null;end;end$$;
+reset role;
 insert into auth.users(id,email) values('11111111-1111-4111-8111-111111111111','owner@records.test'),('22222222-2222-4222-8222-222222222222','viewer@records.test'),('33333333-3333-4333-8333-333333333333','outside@records.test');
 insert into trees(id,name,owner_id) values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Records test','11111111-1111-4111-8111-111111111111');
 insert into memberships(tree_id,user_id,role) values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','22222222-2222-4222-8222-222222222222','viewer');
@@ -14,6 +28,7 @@ set request.jwt.claim.sub='22222222-2222-4222-8222-222222222222';
 select pg_temp.assert((select count(*) from research_investigations)=1,'member cannot read research');
 do $$begin begin perform records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','viewer','{}');raise exception 'viewer wrote tree';exception when insufficient_privilege then null;end;end$$;
 set request.jwt.claim.sub='11111111-1111-4111-8111-111111111111';
+do $$begin begin perform research_cancel('bbbbbbbb-0000-4000-8000-000000000001');raise exception 'browser cancellation bypassed route';exception when insufficient_privilege then null;end;end$$;
 select jsonb_build_object('persons',jsonb_build_array(jsonb_build_object('ref','p1','kind','match','id','aaaaaaaa-0000-4000-8000-000000000001','expectedUpdatedAt',(select updated_at from persons where id='aaaaaaaa-0000-4000-8000-000000000001'),'fields','{"name":"Jan Example","birthPlace":"Delft"}'::jsonb,'overwrite','[]'::jsonb)),
  'relations','[]'::jsonb,'events','[]'::jsonb,'source','{"title":"Birth certificate","citation":"Archive, register 1, folio 2","url":"https://example.test/1"}'::jsonb) as payload \gset
 select records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','same-request',:'payload'::jsonb) as result \gset
