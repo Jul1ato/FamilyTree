@@ -1,0 +1,24 @@
+name: Collaboration notification delivery
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: collaboration-delivery
+  cancel-in-progress: false
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deliver pending in-app notifications
+        env:
+          DIGEST_SITE_URL: ${{ secrets.DIGEST_SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          status=$(curl --silent --show-error --max-time 65 \
+            --output response.json --write-out '%{http_code}' \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "${DIGEST_SITE_URL}/api/cron/collaboration")
+          cat response.json
+          test "$status" = 200

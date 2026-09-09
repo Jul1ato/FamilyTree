@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { InboxLink } from "@/components/collaboration/Inbox";
 import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/context";
 import { AccountMenu } from "@/components/AccountMenu";
@@ -107,6 +108,7 @@ export function TreeNav({
         trashHref={trashHref}
       />
 
+      <InboxLink treeId={treeId}/>
       <AccountMenu
         email={email}
         userId={userId}

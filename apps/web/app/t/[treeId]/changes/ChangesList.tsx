@@ -1,5 +1,14 @@
 "use client";
 
+import {
+  HistoryCollaboration,
+  ChangeCollaboration,
+  useHistorySummaries,
+} from "@/components/collaboration/HistoryCollaboration";
+import {
+  useCollaboration,
+  useCollaborationLabels,
+} from "@/components/collaboration/Provider";
 import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useLocale, useT } from "@/lib/i18n/context";
@@ -8,15 +17,31 @@ import {
   relationKindLabel,
   EMPTY_VALUE,
 } from "@/lib/changes/field-labels";
-import { actorName, sentenceLabel, sentenceTemplate } from "@/lib/changes/sentence";
+import {
+  actorName,
+  sentenceLabel,
+  sentenceTemplate,
+} from "@/lib/changes/sentence";
 import { revertibleKeys } from "@/lib/changes/revert";
 import { groupBursts } from "@/lib/changes/bursts";
 import type { ChangeBurst, ChangeFeedItem } from "@/lib/changes/bursts";
-import { dayHeading, groupByDay, relativeTime, useLocalTime } from "@/lib/changes/time";
+import {
+  dayHeading,
+  groupByDay,
+  relativeTime,
+  useLocalTime,
+} from "@/lib/changes/time";
 import type { ChangeRow, DeletedPersonState } from "@/lib/changes/types";
 import { RevertButton } from "./RevertButton";
 
-export function ChangesList({
+export function ChangesList(props: Parameters<typeof ChangesListContent>[0]) {
+  return (
+    <HistoryCollaboration treeId={props.treeId} rows={props.rows}>
+      <ChangesListContent {...props} />
+    </HistoryCollaboration>
+  );
+}
+function ChangesListContent({
   treeId,
   rows,
   personId,
@@ -55,6 +80,9 @@ export function ChangesList({
   const t = useT();
   const { locale } = useLocale();
   const local = useLocalTime();
+  const enabled = useCollaboration();
+  const collaborationText = useCollaborationLabels();
+  const summaries = useHistorySummaries();
 
   if (rows.length === 0) {
     if (hasActiveFilters) {
@@ -77,11 +105,57 @@ export function ChangesList({
     );
   }
 
-  const items = groupBursts(rows);
+  const summaryByChange = new Map(summaries.map((s) => [s.changeId, s]));
+  const byDiscussion = new Map<string, ChangeRow[]>();
+  for (const row of rows) {
+    const summary = summaryByChange.get(row.id);
+    if (summary) {
+      const group = byDiscussion.get(summary.discussionId) ?? [];
+      group.push(row);
+      byDiscussion.set(summary.discussionId, group);
+    }
+  }
+  const protectedIds = new Set(
+    summaries
+      .filter(
+        (s) =>
+          s.explanation ||
+          s.replyCount ||
+          (byDiscussion.get(s.discussionId)?.length ?? 0) > 1,
+      )
+      .map((s) => s.changeId),
+  );
+  type DisplayItem =
+    | ChangeFeedItem
+    | { kind: "discussion"; id: string; rows: ChangeRow[] };
+  const emitted = new Set<string>();
+  const items: DisplayItem[] = [];
+  for (const item of groupBursts(rows, enabled ? protectedIds : undefined)) {
+    const summary =
+      item.kind === "single" ? summaryByChange.get(item.row.id) : undefined;
+    const grouped = summary
+      ? byDiscussion.get(summary.discussionId)
+      : undefined;
+    if (summary && grouped && grouped.length > 1) {
+      if (!emitted.has(summary.discussionId)) {
+        items.push({
+          kind: "discussion",
+          id: summary.discussionId,
+          rows: grouped,
+        });
+        emitted.add(summary.discussionId);
+      }
+    } else items.push(item);
+  }
   const groups = groupByDay(
     items,
-    (item) => (item.kind === "single" ? item.row.created_at : item.leader.created_at),
-    local
+    (item) =>
+      item.kind === "discussion"
+        ? item.rows[0].created_at
+        : item.kind === "single"
+          ? item.row.created_at
+          : item.leader.created_at,
+    local,
   );
 
   return (
@@ -101,18 +175,52 @@ export function ChangesList({
           </h3>
 
           <ul className="overflow-hidden rounded-md border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            {group.rows.map((item) => (
-              <Item
-                key={item.kind === "single" ? item.row.id : item.leader.id}
-                item={item}
-                treeId={treeId}
-                personId={personId}
-                activeActor={activeActor}
-                canWrite={canWrite}
-                deletedState={deletedState}
-                avatarUrls={avatarUrls}
-              />
-            ))}
+            {group.rows.map((item) =>
+              item.kind === "discussion" ? (
+                <li key={item.id} className="border-b border-neutral-100 p-4">
+                  <details>
+                    <summary className="cursor-pointer text-sm font-medium">
+                      {collaborationText.changes} ({item.rows.length}) ·{" "}
+                      {summaryByChange
+                        .get(item.rows[0].id)
+                        ?.explanation?.slice(0, 240) ||
+                        collaborationText.discussion}
+                    </summary>
+                    <Link
+                      className="my-2 inline-block text-xs underline"
+                      href={`/t/${treeId}/discussions/${item.id}`}
+                    >
+                      {collaborationText.discussion}
+                    </Link>
+                    <ul>
+                      {item.rows.map((row) => (
+                        <Item
+                          key={row.id}
+                          item={{ kind: "single", row }}
+                          treeId={treeId}
+                          personId={personId}
+                          activeActor={activeActor}
+                          canWrite={canWrite}
+                          deletedState={deletedState}
+                          avatarUrls={avatarUrls}
+                        />
+                      ))}
+                    </ul>
+                  </details>
+                </li>
+              ) : (
+                <Item
+                  key={item.kind === "single" ? item.row.id : item.leader.id}
+                  item={item}
+                  treeId={treeId}
+                  personId={personId}
+                  activeActor={activeActor}
+                  canWrite={canWrite}
+                  deletedState={deletedState}
+                  avatarUrls={avatarUrls}
+                />
+              ),
+            )}
           </ul>
         </section>
       ))}
@@ -143,8 +251,12 @@ function Item({
         row={item.row}
         treeId={treeId}
         canWrite={canWrite}
-        deletedState={item.row.person_id ? deletedState[item.row.person_id] : undefined}
-        avatarUrl={item.row.person_id ? (avatarUrls[item.row.person_id] ?? null) : null}
+        deletedState={
+          item.row.person_id ? deletedState[item.row.person_id] : undefined
+        }
+        avatarUrl={
+          item.row.person_id ? (avatarUrls[item.row.person_id] ?? null) : null
+        }
         personId={personId}
         activeActor={activeActor}
       />
@@ -186,6 +298,7 @@ function Row({
 }) {
   return (
     <li
+      id={`change-${row.id}`}
       className={`flex gap-3 border-b border-neutral-100 px-4 py-3 last:border-b-0 ${
         indent ? "bg-neutral-50/60 pl-8" : ""
       }`}
@@ -200,7 +313,13 @@ function Row({
         </div>
         <Details row={row} treeId={treeId} deletedState={deletedState} />
         <RowActions row={row} treeId={treeId} canWrite={canWrite} />
-        <QuickFilters row={row} treeId={treeId} personId={personId} activeActor={activeActor} />
+        <ChangeCollaboration treeId={treeId} row={row} />
+        <QuickFilters
+          row={row}
+          treeId={treeId}
+          personId={personId}
+          activeActor={activeActor}
+        />
       </div>
     </li>
   );
@@ -249,7 +368,11 @@ function BurstRow({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <p className="min-w-0 break-words text-sm text-neutral-800">
-              <Sentence row={burst.leader} treeId={treeId} avatarUrl={leaderAvatar} />
+              <Sentence
+                row={burst.leader}
+                treeId={treeId}
+                avatarUrl={leaderAvatar}
+              />
             </p>
             <Timestamp iso={burst.leader.created_at} />
           </div>
@@ -257,7 +380,9 @@ function BurstRow({
             row={displayRow}
             treeId={treeId}
             deletedState={
-              burst.leader.person_id ? deletedState[burst.leader.person_id] : undefined
+              burst.leader.person_id
+                ? deletedState[burst.leader.person_id]
+                : undefined
             }
           />
           <button
@@ -266,24 +391,32 @@ function BurstRow({
             aria-expanded={expanded}
             className="mt-1.5 text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-800"
           >
-            {expanded ? t("changesBurstHide") : t("changesBurstShow", { count: earlierCount })}
+            {expanded
+              ? t("changesBurstHide")
+              : t("changesBurstShow", { count: earlierCount })}
           </button>
         </div>
       </li>
       {expanded
-        ? [...burst.rows].reverse().map((row) => (
-            <Row
-              key={row.id}
-              row={row}
-              treeId={treeId}
-              canWrite={canWrite}
-              deletedState={row.person_id ? deletedState[row.person_id] : undefined}
-              avatarUrl={row.person_id ? (avatarUrls[row.person_id] ?? null) : null}
-              personId={personId}
-              activeActor={activeActor}
-              indent
-            />
-          ))
+        ? [...burst.rows]
+            .reverse()
+            .map((row) => (
+              <Row
+                key={row.id}
+                row={row}
+                treeId={treeId}
+                canWrite={canWrite}
+                deletedState={
+                  row.person_id ? deletedState[row.person_id] : undefined
+                }
+                avatarUrl={
+                  row.person_id ? (avatarUrls[row.person_id] ?? null) : null
+                }
+                personId={personId}
+                activeActor={activeActor}
+                indent
+              />
+            ))
         : null}
     </>
   );
@@ -317,8 +450,12 @@ function Sentence({
     <span className="font-medium text-neutral-900">{actorName(row, t)}</span>
   );
 
-  const person = <PersonRef row={row} treeId={treeId} which="person" avatarUrl={avatarUrl} />;
-  const related = <PersonRef row={row} treeId={treeId} which="related" avatarUrl={null} />;
+  const person = (
+    <PersonRef row={row} treeId={treeId} which="person" avatarUrl={avatarUrl} />
+  );
+  const related = (
+    <PersonRef row={row} treeId={treeId} which="related" avatarUrl={null} />
+  );
   // Kept capitalised: it lands inside parentheses ("a life event
   // (Baptism)"), which sidesteps the article problem entirely — "a
   // alias event" and "a event event" were both reachable before.
@@ -364,7 +501,9 @@ function PersonRef({
 
   // A person the log says was just deleted has no page to link to.
   const deleted =
-    which === "person" && row.entity_type === "person" && row.action === "delete";
+    which === "person" &&
+    row.entity_type === "person" &&
+    row.action === "delete";
 
   const avatar =
     which === "person" && avatarUrl && !broken ? (
@@ -428,8 +567,7 @@ function Details({
           href={`/t/${treeId}/trash`}
           className="mt-1 inline-block text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-800"
         >
-          {t("changesDeletedRestoreHint")}{" "}
-          <span aria-hidden>→</span>
+          {t("changesDeletedRestoreHint")} <span aria-hidden>→</span>
         </Link>
       );
     }
@@ -445,7 +583,9 @@ function Details({
           {t("changesDeletedRestored")} <span aria-hidden>→</span>
         </Link>
       ) : (
-        <p className="mt-1 text-xs text-neutral-500">{t("changesDeletedRestored")}</p>
+        <p className="mt-1 text-xs text-neutral-500">
+          {t("changesDeletedRestored")}
+        </p>
       );
     }
     if (deletedState === "gone") {
@@ -491,7 +631,9 @@ function Details({
   }
 
   const kindChip =
-    row.entity_type === "relation" ? relationKindLabel(row.entity_label, t) : null;
+    row.entity_type === "relation"
+      ? relationKindLabel(row.entity_label, t)
+      : null;
 
   const diff = readableDiff(row.changes, t, row.entity_type);
   if (diff.length === 0 && !kindChip) return null;
@@ -509,7 +651,10 @@ function Details({
         </span>
       ) : null}
       {diff.map((d) => (
-        <span key={d.field} className="min-w-0 break-words text-xs text-neutral-600">
+        <span
+          key={d.field}
+          className="min-w-0 break-words text-xs text-neutral-600"
+        >
           <span className="text-neutral-500">{d.label}:</span>{" "}
           {d.markerOnly ? (
             <span className="italic text-neutral-500">
@@ -576,16 +721,10 @@ function RowActions({
   // things get dropped too (an unmapped column, a clipped value), and
   // blaming those on notes and photos would be a plain untruth.
   const partial = Object.values(row.changes ?? {}).some(
-    (entry) => (entry as { changed?: boolean } | null)?.changed === true
+    (entry) => (entry as { changed?: boolean } | null)?.changed === true,
   );
 
-  return (
-    <RevertButton
-      treeId={treeId}
-      changeId={row.id}
-      partial={partial}
-    />
-  );
+  return <RevertButton treeId={treeId} changeId={row.id} partial={partial} />;
 }
 
 /**
@@ -661,7 +800,11 @@ function ActorAvatar({ row }: { row: ChangeRow }) {
   // "removed" in words, so the dot is a glance-level reinforcement, not
   // a second source of truth a screen reader needs to announce.
   const actionDot =
-    row.action === "insert" ? "bg-emerald-500" : row.action === "delete" ? "bg-red-500" : null;
+    row.action === "insert"
+      ? "bg-emerald-500"
+      : row.action === "delete"
+        ? "bg-red-500"
+        : null;
 
   return (
     <span

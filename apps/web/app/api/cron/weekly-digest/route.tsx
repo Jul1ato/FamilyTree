@@ -1,3 +1,4 @@
+import { collaborationLabels } from "@/lib/collaboration/labels";
 import { NextResponse, type NextRequest } from "next/server";
 import { render } from "@react-email/render";
 import DigestEmail from "@/emails/DigestEmail";
@@ -116,10 +117,16 @@ export async function GET(req: NextRequest) {
     // Loud 500 rather than a quiet skip: a deployment that lost the
     // secret would otherwise look like a week with no changes.
     logger.error("weekly-digest: CRON_SECRET is not set");
-    return NextResponse.json({ ok: false, error: "not_configured" }, { status: 500 });
+    return NextResponse.json(
+      { ok: false, error: "not_configured" },
+      { status: 500 },
+    );
   }
   if (!cronSecretOk(req.headers.get("authorization"), expected)) {
-    return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { ok: false, error: "unauthorized" },
+      { status: 401 },
+    );
   }
 
   const dryRun = req.nextUrl.searchParams.get("dryRun") === "1";
@@ -147,14 +154,25 @@ export async function GET(req: NextRequest) {
   if (sinceParam || untilParam) {
     if (!sinceParam || !untilParam || !onlyTree) {
       return NextResponse.json(
-        { ok: false, error: "bad_window", detail: "since, until and tree are all required together" },
-        { status: 400 }
+        {
+          ok: false,
+          error: "bad_window",
+          detail: "since, until and tree are all required together",
+        },
+        { status: 400 },
       );
     }
     const since = new Date(sinceParam);
     const until = new Date(untilParam);
-    if (Number.isNaN(since.getTime()) || Number.isNaN(until.getTime()) || since >= until) {
-      return NextResponse.json({ ok: false, error: "bad_window" }, { status: 400 });
+    if (
+      Number.isNaN(since.getTime()) ||
+      Number.isNaN(until.getTime()) ||
+      since >= until
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "bad_window" },
+        { status: 400 },
+      );
     }
     manualWindow = { since, until };
   }
@@ -173,13 +191,18 @@ export async function GET(req: NextRequest) {
     !process.env.DIGEST_UNSUB_SECRET ? "DIGEST_UNSUB_SECRET" : null,
     // Only for a real run — a dry run renders and sends nothing.
     !dryRun && !process.env.RESEND_API_KEY ? "RESEND_API_KEY" : null,
-    !dryRun && !process.env.NEXT_PUBLIC_SITE_URL ? "NEXT_PUBLIC_SITE_URL" : null,
+    !dryRun && !process.env.NEXT_PUBLIC_SITE_URL
+      ? "NEXT_PUBLIC_SITE_URL"
+      : null,
   ].filter((v): v is string => v !== null);
   if (missing.length > 0) {
-    logger.error({ missing }, "weekly-digest: refusing to run under-configured");
+    logger.error(
+      { missing },
+      "weekly-digest: refusing to run under-configured",
+    );
     return NextResponse.json(
       { ok: false, error: "not_configured", missing },
-      { status: 500 }
+      { status: 500 },
     );
   }
 
@@ -191,11 +214,14 @@ export async function GET(req: NextRequest) {
     svc = serviceSupabase();
   } catch (err) {
     logger.error({ err }, "weekly-digest: no service-role client");
-    return NextResponse.json({ ok: false, error: "not_configured" }, { status: 500 });
+    return NextResponse.json(
+      { ok: false, error: "not_configured" },
+      { status: 500 },
+    );
   }
 
   const origin = normalizeAppOrigin(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
+    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   );
 
   // Every tree, oldest first for a stable order — the same enumeration
@@ -209,7 +235,10 @@ export async function GET(req: NextRequest) {
   const { data: treeRows, error: treesErr } = await query;
   if (treesErr) {
     logger.error({ err: treesErr }, "weekly-digest: tree scan failed");
-    return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
+    return NextResponse.json(
+      { ok: false, error: "query_failed" },
+      { status: 500 },
+    );
   }
   const trees = (treeRows ?? []) as Array<{ id: string; name: string }>;
 
@@ -222,7 +251,10 @@ export async function GET(req: NextRequest) {
     settingsByTree = await fetchAllTreeEmailSettings(svc);
   } catch (err) {
     logger.error({ err }, "weekly-digest: settings read failed");
-    return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
+    return NextResponse.json(
+      { ok: false, error: "query_failed" },
+      { status: 500 },
+    );
   }
 
   const results: TreeResult[] = [];
@@ -248,7 +280,9 @@ export async function GET(req: NextRequest) {
     // quieter moment, and a preview of an email it will never receive is
     // a misleading answer.
     const window =
-      manualWindow && tree.id === onlyTree ? manualWindow : cadenceWindow(frequency, Date.now());
+      manualWindow && tree.id === onlyTree
+        ? manualWindow
+        : cadenceWindow(frequency, Date.now());
     if (!window) {
       results.push({ ...blank, reason: "disabled", window: null });
       continue;
@@ -325,7 +359,13 @@ async function digestOneTree(args: {
   const { svc, tree, since, until, roles, origin, dryRun, onSample } = args;
   const treeId = tree.id;
   const treeName = tree.name;
-  const base: TreeResult = { treeId, treeName, changes: 0, sent: 0, skipped: 0 };
+  const base: TreeResult = {
+    treeId,
+    treeName,
+    changes: 0,
+    sent: 0,
+    skipped: 0,
+  };
 
   // Cheapest disqualifier first, and the one that matters most now that
   // the dispatch is daily: has this period already been mailed? The
@@ -350,7 +390,10 @@ async function digestOneTree(args: {
     .select("user_id, role")
     .eq("tree_id", treeId);
   if (memberErr) throw new Error(memberErr.message);
-  const members = (memberRows ?? []) as Array<{ user_id: string; role: string }>;
+  const members = (memberRows ?? []) as Array<{
+    user_id: string;
+    role: string;
+  }>;
   // Counted over everyone, not over the addressed roles: a family of
   // five that has narrowed the digest to its owner is still a family.
   if (members.length < MIN_MEMBERS) {
@@ -361,7 +404,7 @@ async function digestOneTree(args: {
   // owner-heal that trees.owner_id gets in the UI is not applied here,
   // for the same reason the privileged check below reads the raw role.
   const addressed = members.filter((m) =>
-    roles.includes(m.role as TreeRoleName)
+    roles.includes(m.role as TreeRoleName),
   );
   if (addressed.length === 0) {
     return { ...base, reason: "no_recipients" };
@@ -381,7 +424,27 @@ async function digestOneTree(args: {
   // change_log scan used to do by never enumerating the tree: without
   // it, every quiet tree would write a sent_count=0 ledger row and burn
   // an admin lookup per member, every morning.
-  if (privilegedRows.length === 0) {
+  const { error: deliveryError } = await svc.rpc("collaboration_deliver", {
+    p_limit: 1000,
+    p_tree: treeId,
+  });
+  if (deliveryError) throw new Error("Collaboration delivery unavailable");
+  const { data: collaborationRows, error: collaborationError } = await svc.rpc(
+    "collaboration_digest",
+    {
+      p_tree: treeId,
+      p_since: since.toISOString(),
+      p_until: until.toISOString(),
+    },
+  );
+  if (collaborationError) throw new Error("Collaboration digest unavailable");
+  const collaborationCounts = new Map<string, number>(
+    (collaborationRows ?? []).map((r: { user_id: string; updates: number }) => [
+      r.user_id,
+      Number(r.updates),
+    ]),
+  );
+  if (privilegedRows.length === 0 && collaborationCounts.size === 0) {
     return { ...base, reason: "no_changes" };
   }
 
@@ -413,11 +476,13 @@ async function digestOneTree(args: {
     .in("id", profileIds);
   if (profileErr) throw new Error(profileErr.message);
   const profiles = new Map(
-    ((profileRows ?? []) as Array<{
-      id: string;
-      locale: string;
-      digest_opt_out: boolean;
-    }>).map((p) => [p.id, p])
+    (
+      (profileRows ?? []) as Array<{
+        id: string;
+        locale: string;
+        digest_opt_out: boolean;
+      }>
+    ).map((p) => [p.id, p]),
   );
 
   const recipients: Recipient[] = [];
@@ -431,14 +496,19 @@ async function digestOneTree(args: {
     const privileged = member.role === "owner" || member.role === "admin";
     // Nothing this member is allowed to see changed — a "0 changes"
     // email is worse than no email.
-    if (!privileged && plainRows.length === 0) {
+    if (
+      !privileged &&
+      plainRows.length === 0 &&
+      !collaborationCounts.get(member.user_id)
+    ) {
       skipped += 1;
       continue;
     }
     // profiles has no email column by design (0026): auth.users is the
     // only source, and it's one admin call per member. N is a family.
-    const { data: authUser, error: authErr } =
-      await svc.auth.admin.getUserById(member.user_id);
+    const { data: authUser, error: authErr } = await svc.auth.admin.getUserById(
+      member.user_id,
+    );
     // A blip here would silently cost this member their digest, and the
     // ledger row below would say the tree was done. Fail the tree.
     if (authErr) throw new Error(authErr.message);
@@ -472,14 +542,15 @@ async function digestOneTree(args: {
     for (const locale of locales) {
       // Leave room to actually send afterwards; an email that arrives
       // beats an opening that never got written.
-      if (Date.now() + AI_CALL_ESTIMATE_MS + sendEstimateMs > args.deadline) break;
+      if (Date.now() + AI_CALL_ESTIMATE_MS + sendEstimateMs > args.deadline)
+        break;
       try {
         const input = buildDigestSummaryInput(
           plainRows,
           locale,
           treeName,
           { since, until },
-          actorNames
+          actorNames,
         );
         // Locale-independent: nothing survived the filters, so there is
         // nothing to summarize in any language.
@@ -509,14 +580,17 @@ async function digestOneTree(args: {
         r.privileged ? privilegedRows : plainRows,
         r.locale,
         treeName,
-        { actorNames, aiSummary: aiByLocale.get(r.locale) ?? null, hintsCount }
+        { actorNames, aiSummary: aiByLocale.get(r.locale) ?? null, hintsCount },
       );
       contentCache.set(key, content);
     }
     return content;
   };
 
-  const mailable = recipients.filter((r) => contentFor(r).total > 0);
+  const mailable = recipients.filter(
+    (r) =>
+      contentFor(r).total > 0 || (collaborationCounts.get(r.userId) ?? 0) > 0,
+  );
   skipped += recipients.length - mailable.length;
 
   // Claim the period only if the whole tree fits in what's left of this
@@ -525,11 +599,17 @@ async function digestOneTree(args: {
   // all. Leaving it unclaimed instead means a later dispatch picks it up
   // whole — the window is calendar-anchored, so every run inside the
   // period computes the identical key.
-  const estimatedMs = mailable.length * (SEND_SPACING_MS + PER_SEND_ESTIMATE_MS);
+  const estimatedMs =
+    mailable.length * (SEND_SPACING_MS + PER_SEND_ESTIMATE_MS);
   if (!dryRun && mailable.length > args.remainingBudget) {
     // `ai` reports what was SPENT, not what was sent: a summary that was
     // generated and then not mailed still cost the run a model call.
-    return { ...base, skipped, reason: "run_cap_reached", ai: aiByLocale.size > 0 };
+    return {
+      ...base,
+      skipped,
+      reason: "run_cap_reached",
+      ai: aiByLocale.size > 0,
+    };
   }
   if (!dryRun && Date.now() + estimatedMs > args.deadline) {
     return { ...base, skipped, reason: "out_of_time", ai: aiByLocale.size > 0 };
@@ -549,7 +629,7 @@ async function digestOneTree(args: {
           period_start: since.toISOString(),
           period_end: until.toISOString(),
         },
-        { onConflict: "tree_id,period_end", ignoreDuplicates: true }
+        { onConflict: "tree_id,period_end", ignoreDuplicates: true },
       )
       .select("id");
     if (runErr) throw new Error(runErr.message);
@@ -562,6 +642,62 @@ async function digestOneTree(args: {
   let sent = 0;
 
   for (const recipient of mailable) {
+    // The run may spend minutes preparing summaries. Recheck membership and
+    // opt-out immediately before rendering any recipient's email.
+    const [
+      { data: liveMember, error: memberError },
+      { data: liveProfile, error: profileError },
+    ] = await Promise.all([
+      svc
+        .from("memberships")
+        .select("role")
+        .eq("tree_id", treeId)
+        .eq("user_id", recipient.userId)
+        .maybeSingle(),
+      svc
+        .from("profiles")
+        .select("digest_opt_out")
+        .eq("id", recipient.userId)
+        .maybeSingle(),
+    ]);
+    if (memberError || profileError)
+      throw new Error("Digest recipient recheck failed");
+    if (
+      !liveMember ||
+      liveProfile?.digest_opt_out ||
+      !roles.includes(liveMember.role as TreeRoleName) ||
+      (liveMember.role === "owner" || liveMember.role === "admin") !==
+        recipient.privileged
+    ) {
+      skipped += 1;
+      continue;
+    }
+    const { data: liveUpdates, error: updatesError } = await svc.rpc(
+      "collaboration_digest",
+      {
+        p_tree: treeId,
+        p_since: since.toISOString(),
+        p_until: until.toISOString(),
+      },
+    );
+    if (updatesError)
+      throw new Error("Digest collaboration visibility recheck failed");
+    collaborationCounts.set(
+      recipient.userId,
+      Number(
+        (liveUpdates ?? []).find(
+          (r: { user_id: string; updates: number }) =>
+            r.user_id === recipient.userId,
+        )?.updates ?? 0,
+      ),
+    );
+    if (
+      !contentFor(recipient).total &&
+      !collaborationCounts.get(recipient.userId)
+    ) {
+      skipped += 1;
+      continue;
+    }
     const content = contentFor(recipient);
     const ctaUrl = `${origin}/t/${treeId}/changes`;
     const hintsUrl = `${origin}/t/${treeId}/records`;
@@ -569,16 +705,38 @@ async function digestOneTree(args: {
     const element = (
       <DigestEmail
         appName={APP_NAME[recipient.locale]}
-        preheader={content.preheader}
-        headline={content.headline}
-        intro={content.intro}
+        preheader={
+          content.total
+            ? content.preheader
+            : collaborationLabels(recipient.locale).digestIntro
+        }
+        headline={
+          content.total
+            ? content.headline
+            : collaborationLabels(recipient.locale).digest
+        }
+        intro={
+          content.total
+            ? content.intro
+            : collaborationLabels(recipient.locale).digestIntro
+        }
         ai={content.ai ?? undefined}
-        countsLine={content.countsLine}
+        countsLine={content.total ? content.countsLine : ""}
+        collaborationLine={
+          collaborationCounts.get(recipient.userId)
+            ? `${collaborationLabels(recipient.locale).digest}: ${collaborationCounts.get(recipient.userId)}`
+            : undefined
+        }
+        collaborationUrl={`${origin}/t/${treeId}/inbox`}
         actorsLine={content.actorsLine}
         lines={content.lines}
         moreLine={content.moreLine}
-        cta={content.cta}
-        ctaUrl={ctaUrl}
+        cta={
+          content.total
+            ? content.cta
+            : collaborationLabels(recipient.locale).inbox
+        }
+        ctaUrl={content.total ? ctaUrl : `${origin}/t/${treeId}/inbox`}
         hintsLine={content.hintsLine}
         hintsCta={content.hintsCta}
         hintsUrl={hintsUrl}
@@ -605,7 +763,9 @@ async function digestOneTree(args: {
     // and this loop keeps going for everyone else.
     const result = await sendEmail({
       to: recipient.email,
-      subject: content.subject,
+      subject: content.total
+        ? content.subject
+        : `${treeName} — ${collaborationLabels(recipient.locale).digest}`,
       html,
       text,
       headers: {
@@ -619,7 +779,7 @@ async function digestOneTree(args: {
       skipped += 1;
       logger.warn(
         { treeId, reason: result.reason },
-        "weekly-digest: send skipped"
+        "weekly-digest: send skipped",
       );
     }
     if (SEND_SPACING_MS > 0) {
@@ -671,16 +831,16 @@ async function digestOneTree(args: {
  */
 async function resolveActorNames(
   svc: ReturnType<typeof serviceSupabase>,
-  rows: ChangeRow[]
+  rows: ChangeRow[],
 ): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   const unresolved = [
     ...new Set(
       rows
         .filter((r): r is ChangeRow & { actor_id: string } =>
-          Boolean(r.actor_id && !r.actor_name)
+          Boolean(r.actor_id && !r.actor_name),
         )
-        .map((r) => r.actor_id)
+        .map((r) => r.actor_id),
     ),
   ];
   if (unresolved.length === 0) return names;
@@ -713,7 +873,7 @@ async function fetchRows(
   treeId: string,
   since: Date,
   until: Date,
-  privileged: boolean
+  privileged: boolean,
 ): Promise<ChangeRow[]> {
   const { data, error } = await svc.rpc("list_tree_changes_for_digest", {
     p_tree_id: treeId,

@@ -1,3 +1,4 @@
+import { ExplanationSchema, type Explanation } from "@/lib/collaboration/types";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   updatePerson,
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: Promise<{ personId: string }> }
+  { params }: { params: Promise<{ personId: string }> },
 ) {
   const crossSite = rejectCrossSite(req);
   if (crossSite) return crossSite;
@@ -28,8 +29,12 @@ export async function PATCH(
   const { personId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(personId)) {
     return NextResponse.json(
-      { ok: false, error: "validation", message: "Invalid person id." } satisfies UpdatePersonResult,
-      { status: 400 }
+      {
+        ok: false,
+        error: "validation",
+        message: "Invalid person id.",
+      } satisfies UpdatePersonResult,
+      { status: 400 },
     );
   }
 
@@ -43,8 +48,12 @@ export async function PATCH(
     : await limitByIp(personUpdateRateLimit, getClientIp(req.headers));
   if (!rlOk) {
     return NextResponse.json(
-      { ok: false, error: "unknown", message: "Too many updates. Slow down." } satisfies UpdatePersonResult,
-      { status: 429, headers: { "Retry-After": "60" } }
+      {
+        ok: false,
+        error: "unknown",
+        message: "Too many updates. Slow down.",
+      } satisfies UpdatePersonResult,
+      { status: 429, headers: { "Retry-After": "60" } },
     );
   }
 
@@ -52,6 +61,7 @@ export async function PATCH(
     treeId?: string;
     expectedUpdatedAt?: string;
     edits?: PersonEdits;
+    explanation?: Explanation;
   }>(req);
   if (!parsedBody.ok) return parsedBody.response;
   const body = parsedBody.data;
@@ -66,16 +76,25 @@ export async function PATCH(
         error: "validation",
         message: "treeId, expectedUpdatedAt, and edits are required.",
       } satisfies UpdatePersonResult,
-      { status: 400 }
+      { status: 400 },
     );
   }
 
+  if (
+    body.explanation !== undefined &&
+    !ExplanationSchema.safeParse(body.explanation).success
+  )
+    return NextResponse.json(
+      { ok: false, error: "validation", message: "Invalid explanation" },
+      { status: 400 },
+    );
   try {
     const result = await updatePerson(
       treeId,
       personId,
       expectedUpdatedAt,
-      body.edits
+      body.edits,
+      body.explanation,
     );
     const status = result.ok
       ? 200
@@ -94,7 +113,7 @@ export async function PATCH(
         error: "unknown",
         message: err instanceof Error ? err.message : "Update failed.",
       } satisfies UpdatePersonResult,
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

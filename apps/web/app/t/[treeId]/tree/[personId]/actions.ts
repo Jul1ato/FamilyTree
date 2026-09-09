@@ -1,4 +1,7 @@
 "use server";
+import { explainedMutation } from "@/lib/collaboration/mutation";
+import { ExplanationSchema, type Explanation } from "@/lib/collaboration/types";
+
 
 import { revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -91,14 +94,15 @@ function placeSaveRefusal(
 }
 
 export type UpdatePersonResult =
-  | { ok: true; updatedAt: string }
+  | { ok: true; updatedAt: string; discussionId?: string }
   | { ok: false; error: "conflict" | "validation" | "forbidden" | "unknown"; message: string };
 
 export async function updatePerson(
   treeId: string,
   personId: string,
   expectedUpdatedAt: string,
-  edits: PersonEdits
+  edits: PersonEdits,
+  explanation?: Explanation
 ): Promise<UpdatePersonResult> {
   const parsed = PersonEditsSchema.safeParse(edits);
   if (!parsed.success) {
@@ -164,7 +168,8 @@ export async function updatePerson(
   // The RLS write policy requires the caller to be owner/admin/editor.
   // An unauthorized user's update silently affects 0 rows — we
   // distinguish that from a genuine conflict by re-fetching after.
-  const { data: updated, error } = await db
+  const explained = explanation ? await explainedMutation(db, treeId, "person.update", {id:personId,expectedUpdatedAt,patch:updatePayload}, explanation) : null;
+  const plainResult = explained ? null : await db
     .from("persons")
     .update(updatePayload)
     .eq("id", personId)
@@ -172,6 +177,8 @@ export async function updatePerson(
     .eq("updated_at", expectedUpdatedAt)
     .select("id, updated_at")
     .maybeSingle();
+  const updated = explained ? explained.data?.[0] : plainResult?.data;
+  const error = explained ? explained.error : plainResult?.error;
 
   if (error) {
     logger.error({ err: error, treeId, personId }, "updatePerson failed");
@@ -202,7 +209,7 @@ export async function updatePerson(
     };
   }
 
-  return { ok: true, updatedAt: updated.updated_at as string };
+  return { ok: true, updatedAt: updated.updated_at as string, ...(explained?.discussionId ? {discussionId:explained.discussionId}: {}) };
 }
 
 // ─── Bulk hide ────────────────────────────────────────────────────────
@@ -286,14 +293,21 @@ export async function bulkHidePersons(
 // only owners/editors of the tree can delete.
 
 export type DeletePersonResult =
-  | { ok: true }
+  | { ok: true; discussionId?: string }
   | { ok: false; error: "forbidden" | "not_found" | "unknown"; message: string };
 
 export async function deletePerson(
   treeId: string,
-  personId: string
+  personId: string,
+  explanation?: Explanation
 ): Promise<DeletePersonResult> {
   const db = await createSupabaseServerClient();
+  if (explanation) {
+    if (!ExplanationSchema.safeParse(explanation).success) return {ok:false,error:"unknown",message:"Invalid explanation"};
+    const {data:receipt,error:receiptError} = await db.rpc("collaboration_api",{p_tree:treeId,p_action:"receipt",p_data:{operationId:explanation.operationId}});
+    if(receiptError) return {ok:false,error:"unknown",message:"Could not verify the previous operation. Please try again."};
+    if(receipt && receipt.rows?.some((row:{id:string})=>row.id===personId)) return {ok:true,discussionId:receipt.discussionId};
+  }
 
   // Snapshot first — the relations table cascades, so once we fire the
   // persons DELETE we lose the edges forever. Save them to the audit
@@ -351,6 +365,7 @@ export async function deletePerson(
   const { data: auditInserted, error: auditErr } = await db
     .from("deletion_audit")
     .insert({
+      ...(explanation ? {id:explanation.operationId}: {}),
       tree_id: treeId,
       original_person_id: personId,
       person_name: personRow.name ?? "",
@@ -362,6 +377,11 @@ export async function deletePerson(
     .select("id")
     .single();
   if (auditErr) {
+    if(explanation && auditErr.code === "23505") {
+      const {data:receipt}=await db.rpc("collaboration_api",{p_tree:treeId,p_action:"receipt",p_data:{operationId:explanation.operationId}});
+      if(receipt?.rows?.some((row:{id:string})=>row.id===personId)) return {ok:true,discussionId:receipt.discussionId};
+      return {ok:false,error:"unknown",message:"This deletion is still being confirmed. Refresh before trying again."};
+    }
     // Refuse to delete if we can't snapshot — better to fail than to
     // silently lose the ability to restore. RLS denial becomes 42501.
     if (auditErr.code === "42501") {
@@ -488,16 +508,8 @@ export async function deletePerson(
   // Content-Range header, or a connection that dies after the statement
   // has already committed, both surface as `count: null` — which
   // `(count ?? 0) === 0` cannot tell apart from "matched nothing".
-  const {
-    data: deletedRows,
-    error,
-    count,
-  } = await db
-    .from("persons")
-    .delete({ count: "exact" })
-    .eq("id", personId)
-    .eq("tree_id", treeId)
-    .select("id");
+  const explainedDelete = explanation ? await explainedMutation(db,treeId,"person.delete",{id:personId},explanation) : null;
+  const {data:deletedRows,error,count} = explainedDelete ?? await db.from("persons").delete({count:"exact"}).eq("id",personId).eq("tree_id",treeId).select("id");
 
   const deleteConfirmed = (deletedRows?.length ?? 0) > 0 || (count ?? 0) > 0;
 
@@ -586,7 +598,7 @@ export async function deletePerson(
 
   revalidateTag(`trash:${treeId}`);
   revalidateTag(`dashboard:${treeId}`);
-  return { ok: true };
+  return { ok: true, ...(explainedDelete?.discussionId ? {discussionId:explainedDelete.discussionId}: {}) };
 }
 
 // Restore a previously-deleted person from the deletion_audit table.
@@ -1476,7 +1488,7 @@ export async function emptyTrash(treeId: string): Promise<EmptyTrashResult> {
 export type RelationKind = "partner" | "parent_child" | "lives_with";
 
 export type RelationMutationResult =
-  | { ok: true }
+  | { ok: true; discussionId?: string }
   | {
       ok: false;
       error: "self_loop" | "duplicate" | "cycle" | "forbidden" | "validation" | "unknown";
@@ -1487,7 +1499,8 @@ export async function addRelation(
   treeId: string,
   person1Id: string,
   person2Id: string,
-  kind: RelationKind
+  kind: RelationKind,
+  explanation?: Explanation
 ): Promise<RelationMutationResult> {
   if (person1Id === person2Id) {
     return { ok: false, error: "self_loop", message: "A person can't relate to themselves." };
@@ -1531,7 +1544,8 @@ export async function addRelation(
     }
   }
 
-  const { error } = await db.from("relations").insert({
+  const explained = explanation ? await explainedMutation(db,treeId,"relation.insert",{person1_id:p1,person2_id:p2,kind},explanation) : null;
+  const { error } = explained ?? await db.from("relations").insert({
     tree_id: treeId,
     person1_id: p1,
     person2_id: p2,
@@ -1558,14 +1572,15 @@ export async function addRelation(
   }
 
   revalidateTag(`dashboard:${treeId}`);
-  return { ok: true };
+  return { ok: true, ...(explained?.discussionId ? {discussionId:explained.discussionId}: {}) };
 }
 
 export async function removeRelation(
   treeId: string,
   person1Id: string,
   person2Id: string,
-  kind: RelationKind
+  kind: RelationKind,
+  explanation?: Explanation
 ): Promise<RelationMutationResult> {
   const db = await createSupabaseServerClient();
 
@@ -1577,7 +1592,8 @@ export async function removeRelation(
     if (p1 > p2) [p1, p2] = [p2, p1];
   }
 
-  const { error, count } = await db
+  const explained = explanation ? await explainedMutation(db,treeId,"relation.delete",{person1_id:p1,person2_id:p2,kind},explanation) : null;
+  const { error, count } = explained ?? await db
     .from("relations")
     .delete({ count: "exact" })
     .eq("tree_id", treeId)
@@ -1604,7 +1620,7 @@ export async function removeRelation(
   }
 
   revalidateTag(`dashboard:${treeId}`);
-  return { ok: true };
+  return { ok: true, ...(explained?.discussionId ? {discussionId:explained.discussionId}: {}) };
 }
 
 // Mark (or unmark) a partner relation as ended — divorce/separation.
@@ -1619,7 +1635,8 @@ export async function setRelationEnded(
   person2Id: string,
   ended: boolean,
   endDateRaw?: string,
-  endPlace?: string
+  endPlace?: string,
+  explanation?: Explanation
 ): Promise<RelationMutationResult> {
   const parsed = RelationEndedSchema.safeParse({ ended, endDateRaw, endPlace });
   if (!parsed.success) {
@@ -1640,9 +1657,7 @@ export async function setRelationEnded(
       : ({ ok: true, placeId: null } as PlaceResolution);
   const placeId = resolvedEndPlace.ok ? resolvedEndPlace.placeId : null;
 
-  const { error, count } = await db
-    .from("relations")
-    .update({
+  const patch = {
       is_ended: parsed.data.ended,
       end_date_raw: parsed.data.ended ? parsed.data.endDateRaw || null : null,
       end_place_id: placeId,
@@ -1652,7 +1667,11 @@ export async function setRelationEnded(
       // has to refuse: nothing the user typed is lost either way.
       end_place_text:
         parsed.data.ended && !placeId ? parsed.data.endPlace?.trim() ?? "" : "",
-    }, { count: "exact" })
+    };
+  const explained = explanation ? await explainedMutation(db,treeId,"relation.update",{person1_id:p1,person2_id:p2,kind:"partner",patch},explanation) : null;
+  const { error, count } = explained ?? await db
+    .from("relations")
+    .update(patch, { count: "exact" })
     .eq("tree_id", treeId)
     .eq("person1_id", p1)
     .eq("person2_id", p2)
@@ -1677,7 +1696,7 @@ export async function setRelationEnded(
   }
 
   revalidateTag(`dashboard:${treeId}`);
-  return { ok: true };
+  return { ok: true, ...(explained?.discussionId ? {discussionId:explained.discussionId}: {}) };
 }
 
 // Full partner-relation editor: type, marriage date + place, and the
@@ -1703,7 +1722,8 @@ export async function updateRelationDetails(
   person1Id: string,
   person2Id: string,
   details: RelationDetails,
-  dirty: RelationDetailField[]
+  dirty: RelationDetailField[],
+  explanation?: Explanation
 ): Promise<RelationMutationResult> {
   const parsed = RelationDetailsSchema.safeParse(details);
   if (!parsed.success) {
@@ -1772,7 +1792,8 @@ export async function updateRelationDetails(
 
   if (Object.keys(patch).length === 0) return { ok: true };
 
-  const { error, count } = await db
+  const explained = explanation ? await explainedMutation(db,treeId,"relation.update",{person1_id:p1,person2_id:p2,kind:"partner",patch},explanation) : null;
+  const { error, count } = explained ?? await db
     .from("relations")
     .update(patch, { count: "exact" })
     .eq("tree_id", treeId)
@@ -1800,7 +1821,7 @@ export async function updateRelationDetails(
   }
 
   revalidateTag(`dashboard:${treeId}`);
-  return { ok: true };
+  return { ok: true, ...(explained?.discussionId ? {discussionId:explained.discussionId}: {}) };
 }
 
 // ─── Create + link a brand-new person ─────────────────────────────────
@@ -1830,7 +1851,7 @@ export type CreatedPerson = {
 };
 
 export type CreateAndLinkResult =
-  | { ok: true; newPersonId: string; person: CreatedPerson }
+  | { ok: true; newPersonId: string; person: CreatedPerson; discussionId?:string }
   | {
       ok: false;
       error:
@@ -1849,7 +1870,8 @@ export async function createPersonAndLink(
   newPerson: {
     name: string;
     gender: "M" | "V" | "X";
-  }
+  },
+  explanation?: Explanation
 ): Promise<CreateAndLinkResult> {
   const parsedNew = CreatePersonSchema.safeParse(newPerson);
   if (!parsedNew.success) {
@@ -1868,8 +1890,9 @@ export async function createPersonAndLink(
   // voornamen in the drawer.
   const { firstName, middleName, surname } = splitFullName(name);
 
+  const explained = explanation ? await explainedMutation(db,treeId,"person.createLinked",{anchorId:anchorPersonId,role,person:{name,first_name:firstName,middle_name:middleName,surname,gender:newPerson.gender}},explanation) : null;
   // Create the person.
-  const { data: created, error: insertErr } = await db
+  const plainCreated = explained ? null : await db
     .from("persons")
     .insert({
       tree_id: treeId,
@@ -1882,6 +1905,8 @@ export async function createPersonAndLink(
     })
     .select("id, name, first_name, surname, gender, updated_at")
     .single();
+  const created = explained ? explained.data?.[0] : plainCreated?.data;
+  const insertErr = explained ? explained.error : plainCreated?.error;
 
   if (insertErr) {
     if (insertErr.code === "42501") {
@@ -1900,7 +1925,9 @@ export async function createPersonAndLink(
   //  - "child":  newPerson is the child of anchor    → (new, anchor)
   //  - "partner": symmetric; addRelation canonicalizes.
   let linkResult: RelationMutationResult;
-  if (role === "parent") {
+  if (explained) {
+    linkResult = {ok:true};
+  } else if (role === "parent") {
     linkResult = await addRelation(treeId, anchorPersonId, newPersonId, "parent_child");
   } else if (role === "child") {
     linkResult = await addRelation(treeId, newPersonId, anchorPersonId, "parent_child");
@@ -1931,6 +1958,7 @@ export async function createPersonAndLink(
   return {
     ok: true,
     newPersonId,
+    ...(explained?.discussionId ? {discussionId:explained.discussionId}: {}),
     person: {
       id: newPersonId,
       name: row.name ?? name,
@@ -2225,7 +2253,8 @@ export type CreateLifeEventResult =
 export async function createLifeEvent(
   treeId: string,
   personId: string,
-  edits: LifeEventEdits
+  edits: LifeEventEdits,
+  explanation?: Explanation
 ): Promise<CreateLifeEventResult> {
   const parsed = LifeEventEditsSchema.safeParse(edits);
   if (!parsed.success) {
@@ -2239,11 +2268,14 @@ export async function createLifeEvent(
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
   const writable = await buildWritePayload(db, treeId, edits);
 
-  const { data, error } = await db
+  const explained = explanation ? await explainedMutation(db,treeId,"event.insert",{personId,patch:writable},explanation) : null;
+  const plainResult = explained ? null : await db
     .from("life_events")
     .insert({ ...writable, tree_id: treeId, person_id: personId })
     .select("id")
     .single();
+  const data = explained ? explained.data?.[0] : plainResult?.data;
+  const error = explained ? explained.error : plainResult?.error;
 
   if (error) {
     if (error.code === "42501") {
@@ -2280,7 +2312,8 @@ export async function updateLifeEvent(
   treeId: string,
   eventId: string,
   expectedUpdatedAt: string,
-  edits: LifeEventEdits
+  edits: LifeEventEdits,
+  explanation?: Explanation
 ): Promise<UpdateLifeEventResult> {
   const parsed = LifeEventEditsSchema.safeParse(edits);
   if (!parsed.success) {
@@ -2294,7 +2327,8 @@ export async function updateLifeEvent(
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
   const writable = await buildWritePayload(db, treeId, edits);
 
-  const { data: updated, error } = await db
+  const explained = explanation ? await explainedMutation(db,treeId,"event.update",{id:eventId,expectedUpdatedAt,patch:writable},explanation) : null;
+  const plainResult = explained ? null : await db
     .from("life_events")
     .update(writable)
     .eq("id", eventId)
@@ -2302,6 +2336,8 @@ export async function updateLifeEvent(
     .eq("updated_at", expectedUpdatedAt)
     .select("id")
     .maybeSingle();
+  const updated = explained ? explained.data?.[0] : plainResult?.data;
+  const error = explained ? explained.error : plainResult?.error;
 
   if (error) {
     logger.error({ err: error, treeId, eventId }, "updateLifeEvent failed");
@@ -2353,11 +2389,13 @@ export type DeleteLifeEventResult =
 
 export async function deleteLifeEvent(
   treeId: string,
-  eventId: string
+  eventId: string,
+  explanation?: Explanation
 ): Promise<DeleteLifeEventResult> {
   const db = (await createSupabaseServerClient()) as unknown as SupabaseClient;
 
-  const { error, count } = await db
+  const explained = explanation ? await explainedMutation(db,treeId,"event.delete",{id:eventId},explanation) : null;
+  const { error, count } = explained ?? await db
     .from("life_events")
     .delete({ count: "exact" })
     .eq("id", eventId)
