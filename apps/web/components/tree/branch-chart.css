@@ -217,6 +217,7 @@
 }
 
 @media screen {
+  .chart-print-output { display: none; }
   body:has(.print-doc) {
     background: #e8e6e3;
   }

@@ -40,6 +40,7 @@ export interface PrintToolbarPdf {
 
 export function PrintToolbar({
   printLabel,
+  showPrint = true,
   printTip,
   backHref,
   backLabel,
@@ -52,6 +53,7 @@ export function PrintToolbar({
   downloadErrorLabel,
 }: {
   printLabel: string;
+  showPrint?: boolean;
   /** Shown as a tooltip on the Print button — the one piece of print-
    *  dialog advice worth keeping now that a real download exists. */
   printTip?: string;
@@ -97,21 +99,21 @@ export function PrintToolbar({
   return (
     <div className="print-hide print-aside">
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-[13px] shadow-sm">
-        <button
+        {showPrint ? <button
           type="button"
           onClick={() => window.print()}
           title={printTip}
           className="rounded-md bg-neutral-900 px-3.5 py-1.5 font-medium text-white hover:bg-neutral-700"
         >
           {printLabel}
-        </button>
+        </button> : null}
 
         {pdf ? (
           <button
             type="button"
             onClick={download}
             disabled={busy}
-            className="rounded-md border border-neutral-300 bg-white px-3.5 py-1.5 font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-60"
+            className="rounded-md bg-neutral-900 px-3.5 py-1.5 font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
           >
             {busy ? downloadBusyLabel : downloadLabel}
           </button>
