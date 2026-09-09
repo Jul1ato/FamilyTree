@@ -16,6 +16,7 @@ import { render, screen, cleanup } from "@testing-library/react";
 import type { MemberProfile } from "@/lib/members/profiles";
 
 vi.mock("@/lib/i18n/context", () => ({
+  useLocale: () => ({ locale: "en" }),
   useT: () => (key: string, vars?: Record<string, unknown>) =>
     vars ? `${key}:${JSON.stringify(vars)}` : key,
 }));
