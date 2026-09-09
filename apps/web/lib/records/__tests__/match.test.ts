@@ -97,7 +97,7 @@ describe("matchPerson", () => {
       [person()]
     );
     expect(candidates).toHaveLength(0);
-    expect(suggestion).toEqual({ kind: "create" });
+    expect(suggestion).toEqual({ kind: "unresolved" });
   });
 
   it("tolerates a two-year drift, which the records themselves have", () => {
@@ -129,7 +129,7 @@ describe("matchPerson", () => {
     expect(candidates).toHaveLength(2);
     // Both are above the threshold; neither is the answer.
     expect(candidates[0].score).toBeGreaterThanOrEqual(SUGGEST_MIN);
-    expect(suggestion).toEqual({ kind: "create" });
+    expect(suggestion).toEqual({ kind: "unresolved" });
   });
 
   it("skips a person the document does not name", () => {

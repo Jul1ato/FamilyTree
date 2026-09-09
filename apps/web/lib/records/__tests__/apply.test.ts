@@ -8,14 +8,8 @@ import type {
   ReviewPlan,
 } from "../plan";
 
-// The applier is the only thing in this feature that writes. What is
-// tested here is the shape of what it asks for — creation order, which
-// relations it does NOT duplicate, what it refuses to overwrite, and that
-// one item failing does not take the rest of the certificate with it.
-//
-// Every server action is mocked. That is the point: the real ones are
-// covered by their own RLS and the drawer's tests, and re-testing them
-// here would only prove that the mocks were written twice.
+// The browser applier submits one atomic approval. Database rollback, permissions,
+// and concurrency are exercised by supabase/tests/records-research.sql.
 
 const addRelation = vi.fn();
 const createLifeEvent = vi.fn();
@@ -286,176 +280,23 @@ describe("defaultSelections", () => {
 });
 
 describe("applyReviewPlan", () => {
-  it("creates a person attached to the one already resolved, not standalone", async () => {
-    const p = plan({
-      persons: [
-        item("p1", {
-          suggestion: { kind: "match", personId: "existing-1" },
-          candidates: [candidate("existing-1")],
-        }),
-        item("p2", { suggestion: { kind: "create" }, displayName: "Hendrik de Groot" }),
-      ],
-      relations: [
-        // p2 is the PARENT of p1.
-        { kind: "parent_child", person1Ref: "p1", person2Ref: "p2", note: "", marriageDateRaw: "", marriagePlace: "" },
-      ],
-    });
-    const summary = await applyReviewPlan(TREE, p, defaultSelections(p, "review"));
-
-    expect(createStandalonePerson).not.toHaveBeenCalled();
-    expect(createPersonAndLink).toHaveBeenCalledWith(
-      TREE,
-      "existing-1",
-      "parent",
-      { name: "Hendrik de Groot", gender: "M" }
-    );
-    // The edge was written by the creation, so it is not written again.
-    expect(addRelation).not.toHaveBeenCalled();
-    expect(summary.failed).toBe(0);
-  });
-
-  it("falls back to a standalone person when nothing anchors them", async () => {
-    const p = plan({
-      persons: [item("p3", { displayName: "Anna Wilterdink", role: "witness" })],
-    });
-    await applyReviewPlan(TREE, p, defaultSelections(p, "review"));
-    expect(createStandalonePerson).toHaveBeenCalledWith(TREE, {
-      name: "Anna Wilterdink",
-      gender: "M",
-    });
-  });
-
-  it("writes an edge between two people who were both already in the tree", async () => {
-    const p = plan({
-      persons: [
-        item("p1", {
-          suggestion: { kind: "match", personId: "a" },
-          candidates: [candidate("a")],
-        }),
-        item("p2", {
-          suggestion: { kind: "match", personId: "b" },
-          candidates: [candidate("b")],
-        }),
-      ],
-      relations: [
-        { kind: "parent_child", person1Ref: "p1", person2Ref: "p2", note: "", marriageDateRaw: "", marriagePlace: "" },
-      ],
-    });
-    await applyReviewPlan(TREE, p, defaultSelections(p, "review"));
-    expect(addRelation).toHaveBeenCalledWith(TREE, "a", "b", "parent_child");
-  });
-
-  it("treats an edge that already exists as success", async () => {
-    addRelation.mockResolvedValue({
-      ok: false,
-      error: "duplicate",
-      message: "That relation already exists.",
-    });
-    const p = plan({
-      persons: [
-        item("p1", { suggestion: { kind: "match", personId: "a" }, candidates: [candidate("a")] }),
-        item("p2", { suggestion: { kind: "match", personId: "b" }, candidates: [candidate("b")] }),
-      ],
-      relations: [
-        { kind: "parent_child", person1Ref: "p1", person2Ref: "p2", note: "", marriageDateRaw: "", marriagePlace: "" },
-      ],
-    });
-    const summary = await applyReviewPlan(TREE, p, defaultSelections(p, "review"));
-    expect(summary.failed).toBe(0);
-    expect(summary.results.some((r) => r.kind === "relation" && r.status === "applied")).toBe(true);
-  });
-
-  it("records the marriage on a partner edge when the record is the marriage", async () => {
-    const p = plan({
-      persons: [
-        item("p1", { suggestion: { kind: "match", personId: "a" }, candidates: [candidate("a")] }),
-        item("p2", { suggestion: { kind: "match", personId: "b" }, candidates: [candidate("b")] }),
-      ],
-      relations: [
-        {
-          kind: "partner",
-          person1Ref: "p1",
-          person2Ref: "p2",
-          note: "",
-          marriageDateRaw: "12-03-1897",
-          marriagePlace: "Aalten",
-        },
-      ],
-    });
-    await applyReviewPlan(TREE, p, defaultSelections(p, "review"));
-    expect(updateRelationDetails).toHaveBeenCalledWith(
-      TREE,
-      "a",
-      "b",
-      expect.objectContaining({
-        relationshipType: "married",
-        marriageDateRaw: "12-03-1897",
-        marriagePlace: "Aalten",
-      }),
-      ["relationshipType", "marriageDateRaw", "marriagePlace"]
-    );
-  });
-
-  it("keeps going when one item fails", async () => {
-    createLifeEvent
-      .mockResolvedValueOnce({ ok: false, error: "unknown", message: "nope" })
-      .mockResolvedValueOnce({ ok: true });
-    const p = plan({
-      persons: [item("p1")],
-      events: [
-        { personRef: "p1", eventKind: "baptism", eventDateRaw: "", placeText: "", profession: "", residence: "", info: "" },
-        { personRef: "p1", eventKind: "profession", eventDateRaw: "", placeText: "", profession: "wagenmaker", residence: "", info: "" },
-      ],
-    });
-    const summary = await applyReviewPlan(TREE, p, defaultSelections(p, "review"));
-    expect(createLifeEvent).toHaveBeenCalledTimes(2);
-    expect(summary.failed).toBe(1);
-    expect(summary.applied).toBeGreaterThan(0);
-  });
-
-  it("cites everyone it touched, once each", async () => {
-    const p = plan({
-      persons: [
-        item("p1", { suggestion: { kind: "match", personId: "a" }, candidates: [candidate("a")] }),
-        item("p2"),
-      ],
-    });
-    await applyReviewPlan(TREE, p, defaultSelections(p, "review"));
-    expect(createSourceWithCitations).toHaveBeenCalledWith(TREE, {
-      title: "Doopinschrijving",
-      citation: "…",
-      url: "",
-      scanId: "scan-1",
-      // p2 had no edge to hang off, so they arrived standalone.
-      personIds: ["a", "solo-1"],
-    });
-  });
-
-  it("writes nothing at all for a person the reviewer skipped", async () => {
-    const p = plan({ persons: [item("p1")] });
-    const selections = defaultSelections(p, "review");
-    selections.persons.p1 = { decision: { kind: "skip" }, overwrite: [] };
-    const summary = await applyReviewPlan(TREE, p, selections);
+  it("commits the whole selection in one authenticated request", async () => {
+    const summary = { results: [{kind:"source",name:"Record",status:"applied"}], applied:1,skipped:0,failed:0,resolved:{},treeChanged:true,sourceId:"source-1" };
+    const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({ok:true,summary})});
+    vi.stubGlobal("fetch",fetcher);
+    const p=plan({persons:[item("p1")]});
+    expect(await applyReviewPlan(TREE,p,defaultSelections(p,"review"))).toEqual(summary);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0]).toBe(`/api/trees/${TREE}/records/approve`);
     expect(createPersonAndLink).not.toHaveBeenCalled();
-    expect(createStandalonePerson).not.toHaveBeenCalled();
     expect(createSourceWithCitations).not.toHaveBeenCalled();
-    expect(summary.resolved).toEqual({});
   });
-
-  it("reports a lost update instead of swallowing it", async () => {
-    mockFetch({ updateOk: false });
-    const p = plan({
-      persons: [
-        item("p1", {
-          suggestion: { kind: "match", personId: "a" },
-          candidates: [candidate("a")],
-          fieldUpdates: { birthPlace: "Aalten" },
-        }),
-      ],
-    });
-    const summary = await applyReviewPlan(TREE, p, defaultSelections(p, "review"));
-    const fields = summary.results.find((r) => r.kind === "fields");
-    expect(fields?.status).toBe("failed");
-    expect(fields?.message).toContain("Someone else");
+  it("does not attempt partial fallback writes when approval fails", async () => {
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:false,json:async()=>({ok:false,error:"stale_review"})}));
+    const p=plan({persons:[item("p1")]});
+    const result=await applyReviewPlan(TREE,p,defaultSelections(p,"review"));
+    expect(result.applied).toBe(0);expect(result.failed).toBe(1);expect(result.treeChanged).toBe(false);
+    expect(result.results[0].message).toBe("stale_review");
+    expect(createStandalonePerson).not.toHaveBeenCalled();
   });
 });

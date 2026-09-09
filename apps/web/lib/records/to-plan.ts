@@ -43,8 +43,7 @@ export interface ToPlanInput {
   persons: readonly TreePerson[];
   /**
    * Feature B only: the person the search was run for. Their ref is
-   * resolved to this id without going through the matcher — we already
-   * know who we were looking for, and re-deriving it could disagree.
+   * retained for compatibility. Search focus never overrides identity evidence.
    */
   pinned?: { ref: string; personId: string };
   /** The scanned original, when a provider published one. */
@@ -183,9 +182,11 @@ function fieldsFrom(p: ExtractedPerson): ProposedPersonFields {
 /** Dates agree when they name the same year; text is compared folded. */
 function sameValue(field: keyof ProposedPersonFields, a: string, b: string): boolean {
   if (field === "birthDateRaw" || field === "deathDateRaw") {
-    const ya = yearOf(a);
-    const yb = yearOf(b);
-    if (ya !== null && yb !== null) return ya === yb;
+    const canonical = (v: string) => v.replace(/^(\d{2})-(\d{2})-(\d{4})$/, "$3-$2-$1");
+    const x = canonical(a.trim()), y = canonical(b.trim());
+    if (/^\d{4}(-\d{2}){0,2}$/.test(x) && /^\d{4}(-\d{2}){0,2}$/.test(y)) {
+      return x === y || x.startsWith(y + "-") || y.startsWith(x + "-");
+    }
   }
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
@@ -198,7 +199,7 @@ function sameValue(field: keyof ProposedPersonFields, a: string, b: string): boo
  * "the tree says nothing" about a field we simply haven't read would put
  * a false reassurance in front of the reviewer.
  */
-function conflictsAgainst(
+export function conflictsAgainst(
   fields: ProposedPersonFields,
   person: TreePerson
 ): FieldConflict[] {
@@ -225,7 +226,7 @@ function conflictsAgainst(
   return out;
 }
 
-function snapshotOf(person: TreePerson): PersonSnapshot {
+export function snapshotOf(person: TreePerson): PersonSnapshot {
   return {
     name: person.name ?? "",
     firstName: person.firstName ?? "",
@@ -301,14 +302,7 @@ export function sourceFrom(
 // ── The mapper ───────────────────────────────────────────────────────
 
 export function extractionToPlan(input: ToPlanInput): ReviewPlan {
-  const { record, provenance, persons, pinned, archiveScan } = input;
-
-  // Ids already spoken for. Seeded with the pinned person so nobody else
-  // on the same document can be matched to them — two names on one page
-  // are two people, and collapsing them is the failure that produces a
-  // father married to himself.
-  const taken = new Set<string>();
-  if (pinned) taken.add(pinned.personId);
+  const { record, provenance, persons, archiveScan } = input;
 
   // Built once: a 13k-person tree makes this the difference between one
   // pass and one pass per name on the certificate.
@@ -318,39 +312,6 @@ export function extractionToPlan(input: ToPlanInput): ReviewPlan {
 
   for (const p of record.persons) {
     const fieldUpdates = fieldsFrom(p);
-
-    if (pinned && p.ref === pinned.ref) {
-      const person = byId.get(pinned.personId);
-      const candidate: MatchCandidate | null = person
-        ? {
-            personId: person.id,
-            name: person.name || "N.N.",
-            birth: person.birth,
-            death: person.death,
-            birthPlace: person.birthPlace,
-            score: 100,
-            reasons: [],
-            conflicts: conflictsAgainst(fieldUpdates, person),
-            snapshot: snapshotOf(person),
-          }
-        : null;
-      items.push({
-        ref: p.ref,
-        role: p.role,
-        displayName: p.name || "N.N.",
-        gender: p.gender,
-        confidence: p.confidence,
-        notes: p.notes,
-        fieldUpdates,
-        candidates: candidate ? [candidate] : [],
-        suggestion: candidate
-          ? { kind: "match", personId: candidate.personId }
-          : { kind: "skip" },
-        unambiguous:
-          !!candidate && candidate.conflicts.length === 0 && p.confidence !== "low",
-      });
-      continue;
-    }
 
     const target: MatchTarget = {
       name: p.name,
@@ -362,7 +323,7 @@ export function extractionToPlan(input: ToPlanInput): ReviewPlan {
       deathDateRaw: p.deathDateRaw,
       deathPlace: p.deathPlace,
     };
-    const { candidates: raw, suggestion } = matchPerson(target, persons, taken);
+    const { candidates: raw, suggestion } = matchPerson(target, persons);
 
     const candidates: MatchCandidate[] = [];
     for (const c of raw) {
@@ -379,7 +340,6 @@ export function extractionToPlan(input: ToPlanInput): ReviewPlan {
       });
     }
 
-    if (suggestion.kind === "match") taken.add(suggestion.personId);
 
     const suggested =
       suggestion.kind === "match"

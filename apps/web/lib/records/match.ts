@@ -262,7 +262,7 @@ export function matchPerson(
   const suggestion: PersonDecision =
     best && best.score >= SUGGEST_MIN && !contested
       ? { kind: "match", personId: best.personId }
-      : { kind: "create" };
+      : { kind: "unresolved" };
 
   return { candidates, suggestion };
 }

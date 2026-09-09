@@ -173,11 +173,11 @@ describe("extractionToPlan", () => {
     });
     const plan = extractionToPlan({ record: shaky, provenance: scan, persons: [] });
     const witness = plan.persons.find((p) => p.ref === "p3")!;
-    expect(witness.suggestion).toEqual({ kind: "create" });
+    expect(witness.suggestion).toEqual({ kind: "unresolved" });
     expect(witness.unambiguous).toBe(false);
   });
 
-  it("never lets two people on one document resolve to the same person", () => {
+  it("retains repeated mentions as candidates without greedily assigning distinct identities", () => {
     const twins = normalizeExtractedRecord({
       ...record(),
       persons: [
@@ -224,10 +224,10 @@ describe("extractionToPlan", () => {
       persons: [person()],
     });
     const matched = plan.persons.filter((p) => p.suggestion.kind === "match");
-    expect(matched).toHaveLength(1);
+    expect(matched).toHaveLength(2);
   });
 
-  it("pins the searched person without consulting the matcher", () => {
+  it("does not treat the focus of a search as identity evidence", () => {
     const plan = extractionToPlan({
       record: record(),
       provenance: { kind: "provider", provider: "openarch", url: "https://x", externalId: "e1" },
@@ -235,17 +235,10 @@ describe("extractionToPlan", () => {
       pinned: { ref: "p2", personId: "99999999-9999-9999-9999-999999999999" },
     });
     const father = plan.persons.find((p) => p.ref === "p2")!;
-    expect(father.suggestion).toEqual({
-      kind: "match",
-      personId: "99999999-9999-9999-9999-999999999999",
-    });
-    // And nobody else on the record may claim them.
-    const others = plan.persons.filter((p) => p.ref !== "p2");
-    for (const item of others) {
-      expect(item.candidates.map((c) => c.personId)).not.toContain(
-        "99999999-9999-9999-9999-999999999999"
-      );
-    }
+    expect(father.suggestion).toEqual({ kind: "unresolved" });
+    expect(father.candidates.some(c => c.score === 100 && c.reasons.length === 0)).toBe(false);
+    const subject = plan.persons.find(p => p.ref === "p1")!;
+    expect(subject.candidates.map(c => c.personId)).toContain("99999999-9999-9999-9999-999999999999");
   });
 
   it("carries a marriage date onto the partner edge, but only a storable one", () => {

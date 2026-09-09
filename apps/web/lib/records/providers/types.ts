@@ -17,6 +17,7 @@
 import type { ProviderId } from "../ai-settings";
 import type { ArchiveScan, ExtractedRecord } from "../extraction";
 import logger from "@/lib/logger";
+import { acquireArchiveSlot } from "./rate-limit";
 
 export interface ProviderQuery {
   surname: string;
@@ -26,6 +27,7 @@ export interface ProviderQuery {
   yearTo: number | null;
   place: string;
   eventType: "birth" | "marriage" | "death" | "any";
+  start?: number;
 }
 
 export interface ProviderHit {
@@ -105,6 +107,7 @@ export async function fetchJson(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    if (["api.openarch.nl", "api.openarchieven.nl"].includes(new URL(url).hostname)) await acquireArchiveSlot();
     const res = await fetch(url, {
       ...init,
       signal: controller.signal,

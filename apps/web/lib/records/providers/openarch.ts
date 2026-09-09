@@ -11,7 +11,6 @@ import {
   type OpenarchSearchDoc,
 } from "./openarch-client";
 import {
-  PROVIDER_MAX_HITS,
   type ProviderHit,
   type ProviderQuery,
   type RecordProvider,
@@ -87,7 +86,7 @@ export const openarchProvider: RecordProvider = {
     const name = [query.firstName, query.surname].filter(Boolean).join(" ").trim();
     if (!name) return [];
 
-    const docs = await searchRecords({ name, numberShow: RAW_FETCH_COUNT });
+    const docs = await searchRecords({ name, numberShow: RAW_FETCH_COUNT, start: query.start, eventPlace: query.place, sort: 4 });
 
     const hits: ProviderHit[] = [];
     const seen = new Set<string>();
@@ -110,7 +109,7 @@ export const openarchProvider: RecordProvider = {
         // keep_record hydrates the one the model chose; see hydrate below.
         record: null,
       });
-      if (hits.length >= PROVIDER_MAX_HITS) break;
+
     }
     return hits;
   },

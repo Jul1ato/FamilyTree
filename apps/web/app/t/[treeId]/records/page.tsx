@@ -95,7 +95,7 @@ export default async function RecordsPage({
   if (role !== "owner" && role !== "admin" && role !== "editor") notFound();
 
   return (
-    <main className="mx-auto max-w-3xl p-6">
+    <main className="mx-auto max-w-[1500px] p-4 sm:p-6">
       <div className="mb-6 flex items-baseline justify-between gap-3">
         <h2 className="text-xl font-semibold">{t("recPageTitle")}</h2>
         <Link
