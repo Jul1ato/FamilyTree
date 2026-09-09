@@ -25,10 +25,17 @@ export async function dispatchJob(jobId: string) {
     .maybeSingle();
   if (error || !job) throw new ResearchError("job_not_found", 503);
   if (!["queued", "running"].includes(job.status)) return;
-  await new Client({ token: process.env.QSTASH_TOKEN! }).publishJSON({
+  await new Client({
+    token: process.env.QSTASH_TOKEN!,
+    baseUrl: process.env.QSTASH_URL,
+    retry: { retries: 1 },
+  }).publishJSON({
     url: url.href,
     body: { jobId, generation: job.generation },
     retries: 3,
+    headers: process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+      ? { "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET }
+      : undefined,
   });
   // Scheduling is best effort. The due DB row survives publish failures and recovery republishes it.
   await serviceSupabase()

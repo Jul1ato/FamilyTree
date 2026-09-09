@@ -380,3 +380,19 @@ describe("complete — per-request timeout and retries", () => {
     expect(anthropicCreate.mock.calls[0][1]).toEqual({ timeout: 5_000 });
   });
 });
+
+describe("budgeted model routing", () => {
+  test("omits server-selected fallbacks when disabled by the caller", async () => {
+    anthropicCreate.mockResolvedValue(anthropicReply("done"));
+    await complete({ ...BASE_REQ, serverFallback: false }, "records");
+    const sent = anthropicCreate.mock.calls[0][0];
+    expect(sent).not.toHaveProperty("fallbacks");
+    expect(sent).not.toHaveProperty("betas");
+  });
+  test("uses the priced OpenAI snapshot for a failed primary attempt", async () => {
+    anthropicCreate.mockRejectedValue(new APIConnectionError({ message: "timeout" }));
+    openaiCreate.mockResolvedValue(openaiReply("done"));
+    await complete({ ...BASE_REQ, openaiModel: "gpt-5.1-2025-11-13", maxRetries: 0 }, "records");
+    expect(openaiCreate).toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-5.1-2025-11-13" }), expect.objectContaining({ maxRetries: 0 }));
+  });
+});

@@ -52,6 +52,10 @@ export interface CompleteRequest {
   jsonSchema?: Record<string, unknown>;
   /** Anthropic model override — defaults to AI_MODEL. */
   model?: string;
+  /** Pin the backup model when the caller reserves a specific cost bound. */
+  openaiModel?: string;
+  /** Disable unpriced server-selected models for budgeted research. */
+  serverFallback?: boolean;
   /** Wrap system as a cached content block on the Anthropic path (the
    *  shape reunion and chat both need). No OpenAI equivalent — ignored
    *  there, the string is simply sent as the system message. */
@@ -182,8 +186,9 @@ async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> 
   const message = await anthropic.beta.messages.create({
     model: req.model ?? AI_MODEL,
     max_tokens: req.maxTokens,
-    betas: [...AI_BETAS],
-    fallbacks: "default",
+    ...(req.serverFallback === false
+      ? {}
+      : { betas: [...AI_BETAS], fallbacks: "default" as const }),
     system: req.cacheSystem
       ? [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }]
       : req.system,
@@ -244,7 +249,7 @@ function toOpenAIContent(
 async function completeOpenAI(req: CompleteRequest): Promise<CompleteResult> {
   const openai = getOpenAI();
   const completion = await openai.chat.completions.create({
-    model: openaiModel(),
+    model: req.openaiModel ?? openaiModel(),
     max_completion_tokens: req.maxTokens,
     ...(req.effort ? { reasoning_effort: req.effort } : {}),
     ...(req.jsonSchema
