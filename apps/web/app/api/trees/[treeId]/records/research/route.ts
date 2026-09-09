@@ -11,6 +11,7 @@ import {
 import { ApprovalInput } from "@/lib/records/research/approval";
 import { readResearchSettings } from "@/lib/records/research/settings";
 import { browseTranscriptions } from "@/lib/records/research/transcriptions";
+import { readResearchIndex } from "@/lib/records/research/index";
 import { COLLECTIONS } from "@/lib/records/research/catalog";
 import {
   SearchQuery,
@@ -70,30 +71,14 @@ export async function GET(
       });
     }
     if (!id) {
-      const { data, error } = await db
-        .from("research_investigations")
-        .select("id,title,person_id,status,revision,updated_at")
-        .eq("tree_id", treeId)
-        .order("updated_at", { ascending: false })
-        .limit(50);
-      if (error) throw new ResearchError("research_unavailable", 503);
-      const query = url.searchParams.get("people");
-      let persons: Array<{ id: string; name: string; birth: string | null }> =
-        [];
-      if (query !== null) {
-        const ctx = await contextFor(db, treeId);
-        persons = ctx.persons
-          .filter((p) => p.name.toLowerCase().includes(query.toLowerCase()))
-          .slice(0, 30)
-          .map((p) => ({ id: p.id, name: p.name, birth: p.birth }));
-      }
       return Response.json({
         ok: true,
-        enabled: true,
-        investigations: data,
         collections: COLLECTIONS,
-        queueConfigured: queueConfigured(),
-        persons,
+        ...(await readResearchIndex(
+          db,
+          treeId,
+          url.searchParams.get("people"),
+        )),
       });
     }
     const i = await readInvestigation(db, treeId, id);

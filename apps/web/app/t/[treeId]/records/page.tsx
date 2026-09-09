@@ -1,3 +1,4 @@
+import { readResearchBootstrap } from "@/lib/records/research/index";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -34,7 +35,7 @@ interface FocusPerson {
 async function resolveFocusAndHints(
   db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   treeId: string,
-  personId: string | undefined
+  personId: string | undefined,
 ): Promise<{ focus: FocusPerson | null; initialHints: HintListItem[] | null }> {
   let focus: FocusPerson | null = null;
   if (personId && UUID_RE.test(personId)) {
@@ -47,9 +48,12 @@ async function resolveFocusAndHints(
       .eq("id", personId)
       .eq("tree_id", treeId)
       .maybeSingle();
-    const row = person as
-      | { id: string; name: string | null; alive: boolean | null; hidden: boolean | null }
-      | null;
+    const row = person as {
+      id: string;
+      name: string | null;
+      alive: boolean | null;
+      hidden: boolean | null;
+    } | null;
     if (row && !row.hidden) {
       focus = {
         id: row.id,
@@ -60,7 +64,10 @@ async function resolveFocusAndHints(
   }
 
   const scopedPersonId = focus?.deceased ? focus.id : null;
-  const result = await listNewHints(db, treeId, { personId: scopedPersonId, limit: 50 });
+  const result = await listNewHints(db, treeId, {
+    personId: scopedPersonId,
+    limit: 50,
+  });
   return { focus, initialHints: result.ok ? result.hints : null };
 }
 
@@ -82,16 +89,18 @@ export default async function RecordsPage({
   const user = session?.user;
   if (!user) notFound();
 
-  // Role, AI settings, and the focus/finds lookup share nothing with
-  // each other — three sequential round trips collapsed into one wait.
+  // Role, AI settings, focus/finds, and research bootstrap load together.
+  // The complete Records layout is ready before the page is rendered.
   // The role check still gates the render below; running it alongside
   // reads that a non-editor's response will just discard costs nothing,
   // since RLS (not this check) is what actually protects the data.
-  const [role, settings, { focus, initialHints }] = await Promise.all([
-    getMembershipRole(treeId, user.id),
-    cachedTreeAiSettings(treeId, user.id),
-    resolveFocusAndHints(db, treeId, personId),
-  ]);
+  const [role, settings, { focus, initialHints }, initialResearch] =
+    await Promise.all([
+      getMembershipRole(treeId, user.id),
+      cachedTreeAiSettings(treeId, user.id),
+      resolveFocusAndHints(db, treeId, personId),
+      readResearchBootstrap(db, treeId),
+    ]);
   if (role !== "owner" && role !== "admin" && role !== "editor") notFound();
 
   return (
@@ -116,6 +125,7 @@ export default async function RecordsPage({
         focus={focus}
         initialHintId={hintId && UUID_RE.test(hintId) ? hintId : null}
         initialHints={initialHints}
+        initialResearch={initialResearch}
       />
     </main>
   );

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/context";
+import type { ResearchBootstrap } from "@/lib/records/research/index";
 import type { ApplyMode, ProviderId } from "@/lib/records/ai-settings";
 import type { ReviewPlan } from "@/lib/records/plan";
 import type { ApplySummary } from "@/lib/records/apply";
@@ -88,6 +89,8 @@ interface Props {
    *  lands. Null means the server read failed; FindsPanel falls back to
    *  fetching client-side exactly as it always has. */
   initialHints?: HintListItem[] | null;
+  /** Server-loaded research state prevents replacing the initial layout after hydration. */
+  initialResearch?: ResearchBootstrap;
   /** Set when hosted inside RecordsOverlay: hides the standalone page's
    *  back-to-person link, which would otherwise navigate away from a
    *  dialog that is already sitting on top of the tree. */
@@ -137,13 +140,16 @@ export function RecordsWorkspace({
   initialMode,
   initialHintId,
   initialHints,
+  initialResearch,
   embedded = false,
   reviewOnly = false,
   onApplied,
 }: Props) {
   const t = useT();
-  const [researchReady, setResearchReady] = useState(false);
-  const researchReadyRef = useRef(false);
+  const [researchReady, setResearchReady] = useState(
+    initialResearch?.enabled ?? false,
+  );
+  const researchReadyRef = useRef(initialResearch?.enabled ?? false);
   const researchReadiness = useCallback((ready: boolean) => {
     researchReadyRef.current = ready;
     setResearchReady(ready);
@@ -321,6 +327,7 @@ export function RecordsWorkspace({
       <ResearchWorkspace
         treeId={treeId}
         focus={focus}
+        initialResearch={initialResearch}
         onReady={researchReadiness}
         incoming={incoming}
       />

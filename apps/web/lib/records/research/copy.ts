@@ -1,12 +1,12 @@
 export const researchCopy = {
   en: {
-    title: "Your research desk",
+    title: "Archive research",
     intro: "Follow the evidence. Build the family.",
     description:
-      "Ask a question, explore original records, and review each proposed addition together.",
-    question: "What would you like to discover?",
+      "Search historical archives with AI, compare source evidence, and review proposed additions to your tree. Each investigation keeps its sources and findings together.",
+    question: "What do you want to find in the archives?",
     placeholder:
-      "Who were her parents, and which records establish the connection?",
+      "Find her birth or marriage record to establish who her parents were.",
     start: "Start investigation",
     person: "Ancestor (recorded as deceased)",
     choose: "Search for an ancestor",
@@ -89,12 +89,13 @@ export const researchCopy = {
     translation: "Translation & interpretation",
   },
   nl: {
-    title: "Je onderzoeksbureau",
+    title: "Archiefonderzoek",
     intro: "Volg de bronnen. Bouw de familie.",
     description:
-      "Stel een vraag, ontdek originele akten en bekijk elke voorgestelde aanvulling samen.",
-    question: "Wat wil je ontdekken?",
-    placeholder: "Wie waren haar ouders, en welke akten bewijzen het verband?",
+      "Doorzoek historische archieven met AI, vergelijk brongegevens en beoordeel voorgestelde aanvullingen op je stamboom. Elk onderzoek bewaart de bronnen en bevindingen bij elkaar.",
+    question: "Wat wil je in de archieven vinden?",
+    placeholder:
+      "Zoek haar geboorte- of huwelijksakte om vast te stellen wie haar ouders waren.",
     start: "Onderzoek starten",
     person: "Voorouder (geregistreerd als overleden)",
     choose: "Zoek een voorouder",
