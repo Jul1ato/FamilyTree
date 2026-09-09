@@ -1,4 +1,5 @@
 import "server-only";
+import { indexedHits } from "../branches/index-search";
 import { fetchJson } from "../providers/types";
 import {
   searchRecordsPage,
@@ -19,7 +20,7 @@ export function safeUrl(value: unknown): string {
   }
 }
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-export async function searchArchive(
+async function searchLiveArchive(
   query: SearchQuery,
   enabled: ProviderId[],
 ): Promise<SearchPage> {
@@ -173,5 +174,43 @@ export async function searchArchive(
     status: "complete",
     warnings: [],
     facets: {},
+  };
+}
+
+/** Local metadata supplements live retrieval; combined counts are never advertised as exhaustive. */
+export async function searchArchive(
+  query: SearchQuery,
+  enabled: ProviderId[],
+): Promise<SearchPage> {
+  if (!enabled.includes(query.mode === "trees" ? "wikitree" : "openarch"))
+    throw new Error("provider_disabled");
+  const cached = await indexedHits(query);
+  let live: SearchPage;
+  try {
+    live = await searchLiveArchive(query, enabled);
+  } catch (error) {
+    if (!cached.length) throw error;
+    return {
+      hits: cached,
+      total: null,
+      next: null,
+      status: "partial",
+      warnings: [
+        "Live archive unavailable. Results cover only the selected local metadata collection.",
+      ],
+      facets: {},
+    };
+  }
+  const fresh = cached.filter((h) => !live.hits.some((x) => x.key === h.key));
+  if (!fresh.length) return live;
+  return {
+    ...live,
+    hits: [...live.hits, ...fresh],
+    total: null,
+    status: "partial",
+    warnings: [
+      ...live.warnings,
+      "Includes additional results from selected local metadata; live pagination remains available.",
+    ],
   };
 }

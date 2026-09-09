@@ -516,6 +516,28 @@ export async function POST(
         throw new ResearchError("stale_evidence_version", 409);
       if (!previous?.plan || (c.action === "correct" && !c.text?.trim()))
         throw new ResearchError("correction_reason_required");
+      if (previous.superseded && c.action === "refresh") {
+        const refreshed = await hydrateEvidence(
+          { ...previous.hit, record: null, indexedAt: undefined },
+          context.persons,
+        );
+        evidence = {
+          ...refreshed,
+          version: previous.version + 1,
+          derivedFrom: previous.id,
+        };
+        state.assessments = state.assessments.filter(
+          (a) => a.evidenceId !== previous.id,
+        );
+        const saved = await checkpoint(
+          i,
+          state,
+          "source_refreshed",
+          { evidenceId: previous.id },
+          { evidence, actorId: user.id },
+        );
+        return Response.json({ ok: true, investigation: saved });
+      }
       const record = structuredClone(previous.plan.record);
       for (const change of c.corrections ?? []) {
         const person = record.persons.find((p) => p.ref === change.ref);

@@ -1,5 +1,7 @@
 # Records research: implementation and rollout
 
+Update: the subsequent [branch-discovery pilot](branch-discovery.md) adds multi-source review, journaled undo, bounded opt-in discovery, and selected-collection indexing. Its migration and validation requirements are additive to this runbook. The historical completion ledger below is not a claim that the new pilot has passed independent genealogy evaluation.
+
 Status: enabled production pilot, 2026-09-09. This is a substantial first implementation of the product and technical plans, **not completion of every flagship acceptance gate**. Hosted migration and service commissioning are recorded below. Commercial archive agreements and expert validation remain outstanding.
 
 ## What the branch implements

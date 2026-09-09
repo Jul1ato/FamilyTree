@@ -6,12 +6,24 @@ export const SearchQuery = z
   .object({
     text: z.string().trim().min(1).max(300),
     mode: z.enum(["records", "fulltext", "trees"]).default("records"),
-    archive: z.string().max(50).describe("Holding archive code from retrieved metadata; empty means all archives. Never use the provider name openarch or Open Archives here.").default(""),
+    archive: z
+      .string()
+      .max(50)
+      .describe(
+        "Holding archive code from retrieved metadata; empty means all archives. Never use the provider name openarch or Open Archives here.",
+      )
+      .default(""),
     sourceType: z.string().max(100).default(""),
     place: z.string().max(100).default(""),
     birthPlace: z.string().max(100).default(""),
     role: z.string().max(80).default(""),
-    country: z.string().max(3).describe("ISO country code, e.g. NL or BE; empty string means no country filter.").default(""),
+    country: z
+      .string()
+      .max(3)
+      .describe(
+        "ISO country code, e.g. NL or BE; empty string means no country filter.",
+      )
+      .default(""),
     yearFrom: z.number().int().min(1000).max(2200).nullable().default(null),
     yearTo: z.number().int().min(1000).max(2200).nullable().default(null),
     archiveNumber: z.string().max(80).default(""),
@@ -28,6 +40,7 @@ export const SearchQuery = z
   );
 export type SearchQuery = z.infer<typeof SearchQuery>;
 export interface SearchHit extends ProviderHit {
+  indexedAt?: string;
   key: string;
   archive: string;
   origin: "index" | "transcription" | "external_tree";
@@ -42,6 +55,7 @@ export interface SearchPage {
   facets: Record<string, unknown[]>;
 }
 export interface Evidence {
+  superseded?: boolean;
   id: string;
   hit: SearchHit;
   plan: ReviewPlan | null;
@@ -68,6 +82,7 @@ export const Assessment = z.object({
 });
 export type Assessment = z.infer<typeof Assessment>;
 export interface ResearchState {
+  watchScan?: { jobId: string; pending: SearchQuery[]; freshKeys: string[] };
   hits: SearchHit[];
   searches: Array<{
     query: SearchQuery;

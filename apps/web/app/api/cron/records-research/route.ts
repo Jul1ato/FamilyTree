@@ -1,3 +1,7 @@
+import {
+  scheduleDiscoveries,
+  prepareFinishedBranches,
+} from "@/lib/records/branches/automatic";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { cronSecretOk } from "@/lib/digest/cron-auth";
 import {
@@ -16,6 +20,13 @@ export async function GET(req: Request) {
   const db = serviceSupabase(),
     now = new Date().toISOString();
   let dispatched = 0;
+  let branchRecoveryFailed = false;
+  try {
+    await prepareFinishedBranches();
+    await scheduleDiscoveries();
+  } catch {
+    branchRecoveryFailed = true;
+  }
   const { data: watches, error: watchError } = await db
     .from("research_watches")
     .select("*")
@@ -45,5 +56,12 @@ export async function GET(req: Request) {
       /* Remains due for the next recovery sweep. */
     }
   }
-  return Response.json({ ok: true, dispatched });
+  return Response.json(
+    {
+      ok: !branchRecoveryFailed,
+      dispatched,
+      ...(branchRecoveryFailed ? { error: "branch_recovery_failed" } : {}),
+    },
+    { status: branchRecoveryFailed ? 503 : 200 },
+  );
 }

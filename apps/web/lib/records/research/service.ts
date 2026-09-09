@@ -67,7 +67,10 @@ export async function hydrateEvidence(
       }));
     return evidence;
   }
-  const hydrated = await openarchProvider.hydrate?.(hit);
+  const hydrated =
+    hit.indexedAt && hit.record
+      ? { record: hit.record, archiveScan: null }
+      : await openarchProvider.hydrate?.(hit);
   if (!hydrated) throw new ResearchError("record_unavailable", 503);
   const plan = extractionToPlan({
     record: hydrated.record,
@@ -142,13 +145,18 @@ export async function evidenceFor(
   for (let start = 0; start < 10000; start += 100) {
     const { data, error } = await db
       .from("research_evidence")
-      .select("id,data")
+      .select("id,data,superseded")
       .eq("investigation_id", investigationId)
       .order("created_at")
       .order("id")
       .range(start, start + 99);
     if (error) throw new ResearchError("evidence_unavailable", 503);
-    evidence.push(...(data ?? []).map((row) => row.data as Evidence));
+    evidence.push(
+      ...(data ?? []).map(
+        (row) =>
+          ({ ...row.data, superseded: row.superseded === true }) as Evidence,
+      ),
+    );
     if ((data?.length ?? 0) < 100) return evidence;
   }
   throw new ResearchError("investigation_too_large_export_and_split", 409);
