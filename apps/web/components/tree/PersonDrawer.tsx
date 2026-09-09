@@ -444,100 +444,115 @@ function PersonDrawerImpl({
     // row. Same element either way — the drawer's heavy edit state must
     // survive a breakpoint crossing, so no portal/remount.
     <aside className="fixed inset-x-0 bottom-0 z-40 flex h-[85dvh] w-full flex-col rounded-t-2xl border-t border-neutral-200 bg-white pb-safe shadow-2xl md:static md:inset-x-auto md:bottom-auto md:z-auto md:h-full md:w-[360px] md:shrink-0 md:rounded-none md:border-l md:border-t-0 md:pb-0 md:shadow-none">
-      {onCenterPerson ? (
-        <button
-          type="button"
-          onClick={() => onCenterPerson(person.id)}
-          className="shrink-0 border-b border-neutral-200 px-4 py-2 text-left text-xs font-medium text-blue-700 hover:bg-blue-50"
-        >
-          {t("centerTreeOnPerson")}
-        </button>
-      ) : null}
-      <header className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
-        <div className="min-w-0">
-          <div className="truncate text-[15px] font-semibold tracking-tight text-neutral-900">
-            {person.name || t("unnamed")}
+      <header className="shrink-0 border-b border-neutral-200 px-4 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="truncate text-[15px] font-semibold tracking-tight text-neutral-900">
+              {person.name || t("unnamed")}
+            </div>
+            <div className="truncate text-xs text-neutral-500">
+              {genderLabel}
+              {person.nickname ? ` · "${person.nickname}"` : null}
+            </div>
           </div>
-          <div className="truncate text-xs text-neutral-500">
-            {genderLabel}
-            {person.nickname ? ` · "${person.nickname}"` : null}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {/* One switch for the whole panel: everything below is
-              read-only until this is pressed, then every section — person
-              fields, life events, medical, relations — turns editable at
-              once. It does NOT save. Each section keeps its own Save, the
-              way a settings page does, so a change is committed where it
-              was made; this button only leaves edit mode. */}
-          {justSaved && !formDirty ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
-              <CheckIcon className="h-3.5 w-3.5" />
-              {t("saved")}
-            </span>
-          ) : null}
-          {/* Meet is an optional action; keep it quieter than Edit. */}
-          {onOpenReunion && !restricted && reunionEligible(person) ? (
-            <button
-              type="button"
-              onClick={() => onOpenReunion(person.id)}
-              className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1"
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.6}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-3.5 w-3.5 shrink-0"
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* One switch for the whole panel: everything below is
+                read-only until this is pressed, then every section — person
+                fields, life events, medical, relations — turns editable at
+                once. It does NOT save. Each section keeps its own Save, the
+                way a settings page does, so a change is committed where it
+                was made; this button only leaves edit mode. */}
+            {justSaved && !formDirty ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
+                <CheckIcon className="h-3.5 w-3.5" />
+                {t("saved")}
+              </span>
+            ) : null}
+            {/* Meet is an optional action; keep it quieter than Edit. */}
+            {onOpenReunion && !restricted && reunionEligible(person) ? (
+              <button
+                type="button"
+                onClick={() => onOpenReunion(person.id)}
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1"
               >
-                <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.6" />
-                <circle cx="8" cy="6.6" r="1.7" />
-                <path d="M4.4 12.4c.5-1.9 2-2.9 3.6-2.9s3.1 1 3.6 2.9" />
-              </svg>
-              {t("reunionMeetShort")}
-            </button>
-          ) : null}
-          {restricted ? null : (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-3.5 w-3.5 shrink-0"
+                >
+                  <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.6" />
+                  <circle cx="8" cy="6.6" r="1.7" />
+                  <path d="M4.4 12.4c.5-1.9 2-2.9 3.6-2.9s3.1 1 3.6 2.9" />
+                </svg>
+                {t("reunionMeetShort")}
+              </button>
+            ) : null}
+            {restricted ? null : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (editing && formDirty) {
+                    setLeaveIntent("exitEdit");
+                    return;
+                  }
+                  setJustSaved(false);
+                  setLeaveIntent(null);
+                  setEditing((v) => !v);
+                }}
+                disabled={person.notes === null}
+                className={btnSecondaryCls}
+              >
+                {editing ? (
+                  <CheckIcon className="h-3.5 w-3.5 text-neutral-400" />
+                ) : (
+                  <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />
+                )}
+                {editing ? t("done") : t("edit")}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 if (editing && formDirty) {
-                  setLeaveIntent("exitEdit");
+                  setLeaveIntent("closeDrawer");
                   return;
                 }
-                setJustSaved(false);
-                setLeaveIntent(null);
-                setEditing((v) => !v);
+                onClose();
               }}
-              disabled={person.notes === null}
-              className={btnSecondaryCls}
+              aria-label="Close"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
             >
-              {editing ? (
-                <CheckIcon className="h-3.5 w-3.5 text-neutral-400" />
-              ) : (
-                <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />
-              )}
-              {editing ? t("done") : t("edit")}
+              <CloseIcon className="h-4 w-4" />
             </button>
-          )}
+          </div>
+        </div>
+        {onCenterPerson ? (
           <button
             type="button"
-            onClick={() => {
-              if (editing && formDirty) {
-                setLeaveIntent("closeDrawer");
-                return;
-              }
-              onClose();
-            }}
-            aria-label="Close"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
+            onClick={() => onCenterPerson(person.id)}
+            className="mt-3 inline-flex min-h-9 max-w-full items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-left text-xs font-medium leading-snug text-neutral-600 hover:border-neutral-300 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2"
           >
-            <CloseIcon className="h-4 w-4" />
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              strokeLinecap="round"
+              className="h-4 w-4 shrink-0 text-neutral-500"
+            >
+              <circle cx="10" cy="10" r="5.5" />
+              <circle cx="10" cy="10" r="1.5" />
+              <path d="M10 2v3M10 15v3M2 10h3M15 10h3" />
+            </svg>
+            <span>{t("centerTreeOnPerson")}</span>
           </button>
-        </div>
+        ) : null}
       </header>
 
       {/* Leave guard. Only reachable by asking to leave edit mode with
