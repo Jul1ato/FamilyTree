@@ -10,7 +10,7 @@ it("reserves before a call and pins every billable attempt", async () => {
   expect(reserve).toHaveBeenCalledWith(researchCallReservation(request));
   expect(complete).toHaveBeenCalledWith(expect.objectContaining({
     model: "claude-sonnet-5", openaiModel: "gpt-5.1-2025-11-13",
-    serverFallback: false, strictSchema: true, cacheSystem: false, maxRetries: 0, timeoutMs: 18000,
+    serverFallback: false, strictSchema: true, cacheSystem: false, maxRetries: 0, timeoutMs: 35000,
   }), "test");
 });
 it("does not call a provider after a failed reservation", async () => {

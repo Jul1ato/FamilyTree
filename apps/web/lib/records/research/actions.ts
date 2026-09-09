@@ -42,8 +42,25 @@ export function groundedDecision(state: ResearchState, evidence: Evidence[]) {
   for (const record of evidence.slice(-2)) {
     if (!record.plan) continue;
     const reference = { ...unused, evidenceId: z.literal(record.id) };
-    if (record.plan.persons.some((p) => p.candidates.length)) {
-      variants.push(z.object({ ...reference, action: z.literal("assess"), assessments: z.array(Assessment).min(1).max(20) }));
+    const mentions = record.plan.persons.slice(0, 12);
+    if (mentions.some((p) => p.candidates.length)) {
+      // Mirror the evidence window in the prompt. IDs are choices from the
+      // supplied source, never free-form strings the model must reproduce.
+      const claimIds = record.claims.slice(0, 100).map((c) => c.id);
+      const citations = claimIds.length ? z.array(z.enum(claimIds)).min(1).max(30) : z.array(z.string()).max(0);
+      const comparisons = mentions.map((mention) => {
+        const ids = mention.candidates.slice(0, 8).map((c) => c.personId);
+        const candidate = ids.length ? z.enum(ids) : null;
+        return Assessment.extend({
+          mentionRef: z.literal(mention.ref),
+          candidateId: candidate ? candidate.nullable() : z.null(),
+          alternatives: candidate ? z.array(candidate).max(10) : z.array(z.string()).max(0),
+          evidenceIds: citations,
+          status: claimIds.length ? Assessment.shape.status : z.enum(["conflicting", "insufficient"]),
+        });
+      });
+      const comparison = comparisons.length === 1 ? comparisons[0] : z.union([comparisons[0], comparisons[1], ...comparisons.slice(2)]);
+      variants.push(z.object({ ...reference, action: z.literal("assess"), assessments: z.array(comparison).min(1).max(20) }));
     }
     if (record.plan.record.transcript) {
       variants.push(z.object({ ...reference, action: z.literal("translate"), translation: z.string().min(1).max(12000), language: z.enum(["nl", "en", "de", "fr"]) }));

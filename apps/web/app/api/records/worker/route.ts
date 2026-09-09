@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { verifyDelivery } from "@/lib/records/research/runtime";
 import { runResearchStep } from "@/lib/records/research/engine";
-export const maxDuration = 60;
+// Two bounded 35-second provider attempts plus archive I/O fit below the
+// 180-second database lease. Fluid compute supports this on the current plan.
+export const maxDuration = 120;
 export async function POST(req: Request) {
   const body = await req.text();
   if (

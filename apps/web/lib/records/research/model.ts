@@ -39,6 +39,6 @@ export async function budgetedResearchCompletion(
     strictSchema: true,
     cacheSystem: false,
     maxRetries: 0,
-    timeoutMs: 18000,
+    timeoutMs: 35000,
   }, site);
 }
