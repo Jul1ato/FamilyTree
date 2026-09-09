@@ -331,14 +331,14 @@ export function ResearchWorkspace({
   return (
     <section
       aria-label={t.title}
-      className="mb-6 overflow-hidden rounded-md border border-neutral-200 bg-white"
+      className="mb-8 overflow-hidden rounded-2xl border border-stone-200 bg-[#f8f7f3] shadow-sm"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-200 px-4 py-5 sm:px-6">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-emerald-950/10 bg-emerald-950 px-6 py-8 text-white sm:px-9 sm:py-10">
         <div>
-          <h3 className="text-lg font-semibold tracking-tight text-neutral-900">
+          <h3 className="font-serif text-3xl tracking-tight text-white sm:text-4xl">
             {t.title}
           </h3>
-          <p className="mt-1 max-w-xl text-sm leading-relaxed text-neutral-500">
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-emerald-100">
             {t.description}
           </p>
         </div>
@@ -348,7 +348,7 @@ export function ResearchWorkspace({
           </button>
         )}
       </header>
-      <div className="mx-auto max-w-4xl p-4 sm:p-6">
+      <div className="mx-auto max-w-4xl p-4 sm:p-8">
         {(active || tab === "catalog") && (
           <button
             className="mb-5 inline-flex min-h-10 items-center gap-2 rounded-md text-sm text-neutral-600 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-neutral-400"
@@ -372,7 +372,7 @@ export function ResearchWorkspace({
         {!active && tab !== "catalog" ? (
           <div className="mx-auto max-w-xl">
             <form
-              className="space-y-5"
+              className="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7"
               onSubmit={(e) => {
                 e.preventDefault();
                 const name = personName;
@@ -461,8 +461,9 @@ export function ResearchWorkspace({
                 />
               </label>
               <button className={primary} disabled={busy}>
-                {busy ? t.busy : t.continue}
+                {busy ? t.busy : t.continue} <span aria-hidden="true">→</span>
               </button>
+              <p className="text-xs leading-6 text-stone-500">{locale === "nl" ? "Bronnen, voorgestelde takken, tijdlijn en notities verschijnen in je onderzoek. Jij beslist wat aan de stamboom wordt toegevoegd." : "Evidence, proposed branches, a timeline, and notes are available inside your investigation. You decide what gets added to the tree."}</p>
             </form>
             {list.length > 0 && (
               <details className="mt-8 border-t border-neutral-200 pt-4">
@@ -502,7 +503,7 @@ export function ResearchWorkspace({
           <>
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="text-lg font-semibold tracking-tight text-neutral-900">
+                <h3 className="font-serif text-3xl tracking-tight text-white sm:text-4xl">
                   {current.title}
                 </h3>
                 <p className="mt-1 text-xs text-neutral-500">

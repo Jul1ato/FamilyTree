@@ -104,18 +104,18 @@ export default async function RecordsPage({
   if (role !== "owner" && role !== "admin" && role !== "editor") notFound();
 
   return (
-    <main className="mx-auto max-w-[1500px] p-4 sm:p-6">
-      <div className="mb-6 flex items-baseline justify-between gap-3">
-        <h2 className="text-xl font-semibold">{t("recPageTitle")}</h2>
+    <main className="mx-auto max-w-[1320px] px-4 py-8 sm:px-8 sm:py-10">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="font-serif text-3xl tracking-tight text-emerald-950 sm:text-4xl">{t("recPageTitle")}</h2>
         <Link
           href={`/t/${treeId}/tree-v6`}
-          className="shrink-0 text-sm text-neutral-500 underline"
+          className="shrink-0 rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-medium text-stone-600 hover:border-emerald-300 hover:text-emerald-900"
         >
-          {t("backToTree")}
+          <span aria-hidden="true" className="mr-2">←</span>{t("backToTree")}
         </Link>
       </div>
 
-      <p className="mb-6 text-sm text-neutral-600">{t("recPageIntro")}</p>
+      <p className="mb-8 max-w-3xl text-sm leading-7 text-stone-500">{t("recPageIntro")}</p>
 
       <RecordsWorkspace
         treeId={treeId}
