@@ -111,7 +111,7 @@ beforeEach(() => {
     error: null,
   }));
   mocks.complete.mockResolvedValue({
-    text: JSON.stringify(action),
+    text: JSON.stringify({ decision: action }),
     usage: {},
     refusal: null,
   });
@@ -165,11 +165,11 @@ describe("bounded background orchestration", () => {
   });
   it("preserves an archive outage as an incomplete attempt and checkpoints before dispatch", async () => {
     mocks.complete.mockResolvedValue({
-      text: JSON.stringify({
+      text: JSON.stringify({ decision: {
         ...action,
         action: "search",
         query: { text: "Jan" },
-      }),
+      } }),
       usage: {},
     });
     mocks.search.mockRejectedValue(new Error("outage"));
@@ -192,7 +192,8 @@ describe("bounded background orchestration", () => {
 it("restricts AI archive filters to source-grounded institution codes", async () => {
   await runResearchStep("job", 0);
   const req = mocks.complete.mock.calls[0][0];
-  const querySchema = req.jsonSchema.properties.query.anyOf.find((s: { type: string }) => s.type === "object");
-  expect(querySchema.properties.archive).toMatchObject({ enum: [""] });
-  expect(req.jsonSchema.properties.action.enum).toEqual(["search", "finish"]);
+  const variants = req.jsonSchema.properties.decision.anyOf;
+  const search = variants.find((s: { properties: { action: { const: string } } }) => s.properties.action.const === "search");
+  expect(search.properties.query.properties.archive).toMatchObject({ enum: [""] });
+  expect(variants.map((s: { properties: { action: { const: string } } }) => s.properties.action.const)).toEqual(["search", "finish"]);
 });
