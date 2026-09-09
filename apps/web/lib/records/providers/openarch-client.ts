@@ -112,7 +112,7 @@ export function parseSearchDocs(body: unknown): OpenarchSearchDoc[] {
       eventDateRaw: eventDateFromParts(row.eventdate),
       place: Array.isArray(row.eventplace)
         ? row.eventplace.filter((p): p is string => typeof p === "string").join(", ")
-        : "",
+        : str(row.eventplace),
       sourceType: str(row.sourcetype),
       url: str(row.url),
     });
@@ -120,18 +120,35 @@ export function parseSearchDocs(body: unknown): OpenarchSearchDoc[] {
   return out;
 }
 
-export async function searchRecords(params: {
-  name: string;
-  numberShow: number;
-}): Promise<OpenarchSearchDoc[]> {
-  const qs = new URLSearchParams({
-    name: params.name,
-    number_show: String(params.numberShow),
-    start: "0",
-    lang: "nl",
-  });
-  const body = await fetchJson(`${SEARCH_URL}?${qs.toString()}`, ua());
-  return body ? parseSearchDocs(body) : [];
+export interface RecordSearchParams {
+  name: string; numberShow: number; start?: number; archiveCode?: string;
+  sourceType?: string; eventPlace?: string; birthPlace?: string;
+  relationType?: string; countryCode?: string; sort?: number;
+}
+
+export async function searchRecordsPage(params: RecordSearchParams): Promise<{
+  docs: OpenarchSearchDoc[]; total: number | null; next: number | null;
+}> {
+  const size = Math.max(1, Math.min(100, Math.floor(params.numberShow)));
+  const start = Math.max(0, Math.floor(params.start ?? 0));
+  const qs = new URLSearchParams({ name: params.name, number_show: String(size), start: String(start), lang: "nl" });
+  for (const [key, value] of Object.entries({ archive_code: params.archiveCode, sourcetype: params.sourceType,
+    eventplace: params.eventPlace, birthplace: params.birthPlace, relationtype: params.relationType,
+    country_code: params.countryCode, sort: params.sort })) {
+    if (value !== undefined && value !== "") qs.set(key, String(value));
+  }
+  const body = await fetchJson(`${SEARCH_URL}?${qs}`, ua());
+  if (!body || typeof body !== "object" || !("response" in body)) throw new Error("archive_unavailable");
+  const response = (body as { response: { number_found?: unknown; docs?: unknown } }).response;
+  if (!response || !Array.isArray(response.docs)) throw new Error("archive_invalid_response");
+  const docs = parseSearchDocs(body);
+  const total = typeof response.number_found === "number" ? response.number_found : null;
+  const consumed = response.docs.length;
+  return { docs, total, next: consumed && (total === null ? consumed >= size : start + consumed < total) ? start + consumed : null };
+}
+
+export async function searchRecords(params: RecordSearchParams): Promise<OpenarchSearchDoc[]> {
+  return (await searchRecordsPage(params)).docs;
 }
 
 // ── match.json — every record mentioning a name+birthyear ─────────────
@@ -170,7 +187,7 @@ export function parseMatchDocs(body: unknown): OpenarchMatchDoc[] {
       eventType: str(row.eventtype),
       place: Array.isArray(row.eventplace)
         ? row.eventplace.filter((p): p is string => typeof p === "string").join(", ")
-        : "",
+        : str(row.eventplace),
       sourceType: str(row.sourcetype),
       url: uri,
     });

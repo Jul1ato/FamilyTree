@@ -115,6 +115,7 @@ export interface FieldConflict {
 
 export type PersonDecision =
   | { kind: "match"; personId: string }
+  | { kind: "unresolved" }
   | { kind: "create" }
   | { kind: "skip" };
 
@@ -137,12 +138,7 @@ export interface ReviewPersonItem {
   candidates: MatchCandidate[];
   /** What the matcher recommends; the panel pre-selects it. */
   suggestion: PersonDecision;
-  /**
-   * True when this item is safe to apply with nobody watching: a
-   * confident match or a clean create, no conflicting fields, and the
-   * transcription itself was not flagged low-confidence. The only thing
-   * `auto` mode is allowed to touch.
-   */
+  /** Legacy ranking metadata. It does not authorize automatic tree changes. */
   unambiguous: boolean;
 }
 

@@ -1,0 +1,1298 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocale, useT } from "@/lib/i18n/context";
+import {
+  claimLabel,
+  mentionLabel,
+  compareEvidenceDates,
+} from "@/lib/records/research/presentation";
+import { personRoleLabel } from "@/lib/records/labels";
+import { researchCopy } from "@/lib/records/research/copy";
+import {
+  SearchQuery,
+  type Investigation,
+  type Evidence,
+} from "@/lib/records/research/contracts";
+import type { ReviewPlan } from "@/lib/records/plan";
+import type { ApplySelections } from "@/lib/records/apply";
+import { researchHtml, researchPacket } from "@/lib/records/research/export";
+import { COLLECTIONS } from "@/lib/records/research/catalog";
+import { CollectionBrowser } from "./CollectionBrowser";
+import { RecordReviewPanel } from "./RecordReviewPanel";
+import { RecordScanUploader } from "./RecordScanUploader";
+import { ReviewDialog } from "./ReviewDialog";
+
+type Draft = {
+  id: string;
+  evidence_id: string;
+  hint_id?: string | null;
+  plan: ReviewPlan;
+  status: string;
+  selections: ApplySelections | null;
+  version: number;
+};
+type Detail = {
+  investigation: Investigation;
+  evidence: Evidence[];
+  drafts: Draft[];
+  jobs: Array<{
+    id: string;
+    status: string;
+    error: string | null;
+    searches: number;
+    hydrations: number;
+    models: number;
+    reserved_cents: number;
+  }>;
+  steps: Array<{ id: string; kind: string; data: unknown; created_at: string }>;
+  watch: { enabled: boolean } | null;
+  checks: Array<{ kind: string; detail: string }>;
+};
+const field =
+  "w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100";
+const button =
+  "rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-medium hover:bg-neutral-50 disabled:cursor-wait disabled:opacity-50";
+const primary =
+  "rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50";
+export function ResearchWorkspace({
+  treeId,
+  focus,
+  onReady,
+  incoming,
+}: {
+  treeId: string;
+  focus: { id: string; name: string; deceased: boolean } | null;
+  onReady?: (ready: boolean) => void;
+  incoming?: { requestId: string; plan: ReviewPlan; hintId?: string } | null;
+}) {
+  const { locale } = useLocale(),
+    t = researchCopy[locale === "nl" ? "nl" : "en"];
+  const translate = useT();
+  const endpoint = `/api/trees/${treeId}/records/research`;
+  const [enabled, setEnabled] = useState(false),
+    [queue, setQueue] = useState(false),
+    [list, setList] = useState<
+      Array<Pick<Investigation, "id" | "title" | "status">>
+    >([]);
+  const [active, setActive] = useState<string | null>(null),
+    [detail, setDetail] = useState<Detail | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [goal, setGoal] = useState(""),
+    [person, setPerson] = useState(focus?.deceased ? focus.id : ""),
+    [personTerm, setPersonTerm] = useState(""),
+    [people, setPeople] = useState<
+      Array<{ id: string; name: string; birth: string | null }>
+    >([]);
+  const [tab, setTab] = useState("search"),
+    [query, setQuery] = useState(() =>
+      SearchQuery.parse({ text: focus?.deceased ? focus.name : "*" }),
+    ),
+    [text, setText] = useState(focus?.deceased ? focus.name : ""),
+    [note, setNote] = useState(""),
+    [message, setMessage] = useState(""),
+    [selected, setSelected] = useState<string | null>(null),
+    [review, setReview] = useState<Draft | null>(null);
+  const activeRef = useRef(active);
+  const detailRef = useRef(detail);
+  const lock = useRef(false);
+  const imported = useRef<string | null>(null);
+  const draftVersions = useRef(new Map<string, number>());
+  const draftSaves = useRef(Promise.resolve());
+  const loadList = useCallback(async () => {
+    const res = await fetch(endpoint, { cache: "no-store" });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error);
+    setEnabled(body.enabled === true);
+    onReady?.(body.enabled === true);
+    setQueue(body.queueConfigured === true);
+    setList(body.investigations ?? []);
+  }, [endpoint, onReady]);
+  const load = useCallback(
+    async (id: string) => {
+      const res = await fetch(`${endpoint}?id=${encodeURIComponent(id)}`, {
+        cache: "no-store",
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+      if (activeRef.current === id) {
+        detailRef.current = body;
+        setDetail(body);
+      }
+      return body as Detail;
+    },
+    [endpoint],
+  );
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(() => {
+      void loadList().catch(() => {
+        if (live) setError(t.error);
+      });
+    }, 0);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [loadList, t.error]);
+  useEffect(() => {
+    if (!active) return;
+    let stopped = false,
+      timer: ReturnType<typeof setTimeout>;
+    let interval = 2000;
+    async function poll() {
+      if (stopped) return;
+      if (document.hidden) {
+        timer = setTimeout(poll, 8000);
+        return;
+      }
+      try {
+        await load(active!);
+        interval = Math.min(12000, interval * 1.3);
+      } catch {
+        if (!stopped) setError(t.error);
+        interval = 12000;
+      }
+      if (!stopped) timer = setTimeout(poll, interval);
+    }
+    void poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [active, load, t.error]);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetch(`${endpoint}?people=${encodeURIComponent(personTerm)}`, {
+        signal: controller.signal,
+      })
+        .then((r) => r.json())
+        .then((b) => setPeople(b.persons ?? []))
+        .catch(() => {});
+    }, 300);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [enabled, personTerm, endpoint]);
+  async function command(action: string, extra: Record<string, unknown> = {}) {
+    if (lock.current) return null;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const current = detailRef.current?.investigation;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          id: current?.id,
+          revision: current?.revision,
+          ...extra,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+      if (body.investigation) {
+        const id = body.investigation.id;
+        activeRef.current = id;
+        setActive(id);
+        await load(id);
+      } else if (current) await load(current.id);
+      await loadList();
+      return body;
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message.includes("stale")
+          ? t.conflict
+          : t.error,
+      );
+      return null;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (
+      !incoming ||
+      !enabled ||
+      busy ||
+      imported.current === incoming.requestId
+    )
+      return;
+    const timer = setTimeout(() => {
+      if (imported.current === incoming.requestId) return;
+      imported.current = incoming.requestId;
+      void (async () => {
+        const created = await command("create", {
+          requestId: incoming.requestId,
+          text: incoming.plan.source.title || t.question,
+          personId: focus?.deceased ? focus.id : null,
+          hintId: incoming.hintId,
+        });
+        if (created) {
+          const saved = await command("import", {
+            plan: incoming.plan,
+            hintId: incoming.hintId,
+          });
+          if (saved) setTab("branch");
+        }
+      })();
+    }, 0);
+    return () => clearTimeout(timer);
+    // An incoming record is a one-shot navigation request, not a render-derived state update.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming, enabled, busy]);
+
+  function open(id: string) {
+    activeRef.current = id;
+    setActive(id);
+    setDetail(null);
+    detailRef.current = null;
+    setSelected(null);
+    setNote("");
+    setError("");
+  }
+  async function search(start = 0) {
+    const parsed = SearchQuery.safeParse({ ...query, text, start });
+    if (!parsed.success) {
+      setError(t.error);
+      return;
+    }
+    await command("search", { query: parsed.data });
+  }
+  function download(format: "json" | "html") {
+    if (!detail) return;
+    const data =
+      format === "json"
+        ? JSON.stringify(
+            researchPacket(detail.investigation, detail.evidence),
+            null,
+            2,
+          )
+        : researchHtml(detail.investigation, detail.evidence);
+    const url = URL.createObjectURL(
+      new Blob([data], {
+        type:
+          format === "json" ? "application/json" : "text/html;charset=utf-8",
+      }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `research-${detail.investigation.id}.${format}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const current = detail?.investigation,
+    source =
+      detail?.evidence.find((e) => e.id === selected) ??
+      detail?.evidence.at(-1);
+  const running =
+    detail?.jobs.some((j) => ["queued", "running"].includes(j.status)) ?? false;
+  const last = current?.state.searches.at(-1);
+  if (!enabled)
+    return error ? (
+      <p role="status" className="mb-4 text-sm text-neutral-600">
+        {error}
+      </p>
+    ) : null;
+  return (
+    <section
+      aria-label={t.title}
+      className="mb-8 overflow-hidden rounded-2xl border border-neutral-200 bg-stone-50 shadow-sm"
+    >
+      <header className="border-b border-emerald-950/10 bg-emerald-950 px-5 py-7 text-white sm:px-7">
+        <p className="text-xs font-semibold uppercase tracking-[.18em] text-emerald-200">
+          {t.title}
+        </p>
+        <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">{t.intro}</h2>
+        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-emerald-100">
+          {t.description}
+        </p>
+      </header>
+      <div className="grid lg:grid-cols-[215px_minmax(0,1fr)]">
+        <aside className="border-b border-neutral-200 bg-white p-4 lg:border-b-0 lg:border-r">
+          <button
+            className={`${button} w-full`}
+            onClick={() => {
+              setActive(null);
+              activeRef.current = null;
+              setDetail(null);
+              detailRef.current = null;
+              setGoal("");
+            }}
+          >
+            {t.start}
+          </button>
+          <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+            {t.resume}
+          </h3>
+          <div className="flex gap-2 overflow-x-auto lg:block lg:space-y-2">
+            {list.map((i) => (
+              <button
+                key={i.id}
+                onClick={() => open(i.id)}
+                className={`min-w-40 rounded-xl p-3 text-left text-sm lg:w-full ${active === i.id ? "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200" : "hover:bg-neutral-50"}`}
+              >
+                <span className="block font-medium">{i.title}</span>
+                <span className="mt-1 block text-xs text-neutral-500">
+                  {["queued", "running"].includes(i.status)
+                    ? t.busy
+                    : i.status === "complete"
+                      ? t.ready
+                      : t.saved}
+                </span>
+              </button>
+            ))}
+          </div>
+          <button
+            className="mt-4 text-sm text-emerald-800 underline"
+            onClick={() => setTab("catalog")}
+          >
+            {t.catalog}
+          </button>
+        </aside>
+        <div className="min-w-0 p-4 sm:p-6">
+          {error && (
+            <p
+              role="alert"
+              className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              {error}
+            </p>
+          )}
+          {!active && tab !== "catalog" ? (
+            <form
+              className="mx-auto max-w-xl space-y-4 py-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void command("create", {
+                  text: goal,
+                  personId: person || null,
+                  requestId: crypto.randomUUID(),
+                });
+              }}
+            >
+              <label className="block text-sm font-medium">
+                {t.question}
+                <textarea
+                  required
+                  maxLength={300}
+                  value={goal}
+                  onChange={(e) => setGoal(e.target.value)}
+                  placeholder={t.placeholder}
+                  className={`${field} mt-2 min-h-28`}
+                />
+              </label>
+              <label className="block text-sm">
+                {t.person}
+                <input
+                  placeholder={t.choose}
+                  value={personTerm}
+                  onChange={(e) => setPersonTerm(e.target.value)}
+                  className={`${field} mt-2`}
+                />
+                <select
+                  value={person}
+                  onChange={(e) => setPerson(e.target.value)}
+                  className={`${field} mt-2`}
+                >
+                  <option value="">{t.manual}</option>
+                  {focus?.deceased &&
+                    !people.some((p) => p.id === focus.id) && (
+                      <option value={focus.id}>{focus.name}</option>
+                    )}
+                  {people.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} {p.birth ?? ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className={primary} disabled={busy}>
+                {busy ? t.busy : t.start}
+              </button>
+            </form>
+          ) : null}
+          {active && !detail ? <p role="status">{t.loading}</p> : null}
+          {current && (
+            <>
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-xl font-semibold text-neutral-900">
+                    {current.title}
+                  </h3>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    {t.updated}:{" "}
+                    {new Date(current.updated_at).toLocaleString(locale)}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button className={button} onClick={() => download("html")}>
+                    {t.export} HTML
+                  </button>
+                  <button className={button} onClick={() => download("json")}>
+                    JSON
+                  </button>
+                </div>
+              </div>
+              <nav
+                aria-label={t.title}
+                className="mb-5 flex gap-1 overflow-x-auto border-b border-neutral-200 pb-2"
+              >
+                {(
+                  [
+                    "search",
+                    "evidence",
+                    "branch",
+                    "timeline",
+                    "notes",
+                    "history",
+                    "catalog",
+                  ] as const
+                ).map((key) => (
+                  <button
+                    key={key}
+                    aria-current={tab === key ? "page" : undefined}
+                    onClick={() => {
+                      setTab(key);
+                      if (key === "notes") setNote(current.state.notes);
+                    }}
+                    className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm ${tab === key ? "bg-emerald-100 font-medium text-emerald-950" : "text-neutral-600 hover:bg-white"}`}
+                  >
+                    {t[key]}
+                  </button>
+                ))}
+              </nav>
+            </>
+          )}
+          {tab === "catalog" && (
+            <div>
+              <CollectionBrowser
+                treeId={treeId}
+                onChoose={(archive, archiveNumber, inventory) => {
+                  setQuery({
+                    ...query,
+                    mode: "fulltext",
+                    archive,
+                    archiveNumber,
+                    inventory,
+                  });
+                  setTab("search");
+                }}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                {COLLECTIONS.map((c) => (
+                  <article
+                    key={c.id}
+                    className="rounded-xl border bg-white p-4"
+                  >
+                    <h3 className="font-semibold">{c.name}</h3>
+                    <p className="mt-1 text-xs text-neutral-500">{c.region}</p>
+                    <p className="mt-3 text-sm">{c.coverage}</p>
+                    <p className="mt-2 text-xs text-neutral-500">{c.rights}</p>
+                    <p className="mt-3 text-xs font-medium text-emerald-800">
+                      {c.access === "available"
+                        ? c.capabilities.join(" · ")
+                        : t.inaccessible}
+                    </p>
+                    <a
+                      className="mt-2 block text-sm underline"
+                      href={c.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {t.original}
+                    </a>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+          {current && detail && (
+            <>
+              {tab === "search" && (
+                <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+                  <div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void search();
+                      }}
+                      className="space-y-3"
+                    >
+                      <label className="block text-sm font-medium">
+                        {t.text}
+                        <input
+                          required
+                          value={text}
+                          onChange={(e) => setText(e.target.value)}
+                          className={`${field} mt-1`}
+                        />
+                      </label>
+                      <div className="flex gap-2">
+                        <select
+                          aria-label={t.type}
+                          value={query.mode}
+                          onChange={(e) =>
+                            setQuery({
+                              ...query,
+                              mode: e.target.value as SearchQuery["mode"],
+                            })
+                          }
+                          className={field}
+                        >
+                          <option value="records">{t.keywords}</option>
+                          <option value="fulltext">{t.fulltext}</option>
+                          <option value="trees">{t.trees}</option>
+                        </select>
+                        <button disabled={busy || running} className={primary}>
+                          {t.search}
+                        </button>
+                      </div>
+                      <details>
+                        <summary className="cursor-pointer text-sm text-emerald-900">
+                          {t.advanced}
+                        </summary>
+                        <div className="mt-3 grid grid-cols-2 gap-3">
+                          {(
+                            [
+                              "place",
+                              "birthPlace",
+                              "archive",
+                              "sourceType",
+                              "role",
+                              "country",
+                              "archiveNumber",
+                              "inventory",
+                            ] as const
+                          ).map((k) => (
+                            <label key={k} className="text-xs">
+                              {k === "sourceType" ? t.type : t[k]}
+                              <input
+                                value={query[k]}
+                                onChange={(e) =>
+                                  setQuery({ ...query, [k]: e.target.value })
+                                }
+                                className={`${field} mt-1`}
+                              />
+                            </label>
+                          ))}
+                          {(["yearFrom", "yearTo"] as const).map((k) => (
+                            <label key={k} className="text-xs">
+                              {k === "yearFrom" ? t.from : t.to}
+                              <input
+                                type="number"
+                                min={1000}
+                                max={2200}
+                                value={query[k] ?? ""}
+                                onChange={(e) =>
+                                  setQuery({
+                                    ...query,
+                                    [k]: e.target.value
+                                      ? Number(e.target.value)
+                                      : null,
+                                  })
+                                }
+                                className={`${field} mt-1`}
+                              />
+                            </label>
+                          ))}
+                          <label className="text-xs">
+                            {t.sort}
+                            <select
+                              className={field}
+                              value={query.sort}
+                              onChange={(e) =>
+                                setQuery({
+                                  ...query,
+                                  sort: Number(e.target.value),
+                                })
+                              }
+                            >
+                              <option value={4}>↑ {t.timeline}</option>
+                              <option value={-4}>↓ {t.timeline}</option>
+                              <option value={1}>{t.person}</option>
+                              <option value={5}>{t.place}</option>
+                            </select>
+                          </label>
+                        </div>
+                      </details>
+                    </form>
+                    {last && (
+                      <p
+                        className="my-4 text-xs text-neutral-600"
+                        role="status"
+                      >
+                        {last.status !== "complete"
+                          ? t.partial
+                          : last.count === 0
+                            ? t.none
+                            : `${last.count} · ${last.query.text}`}
+                      </p>
+                    )}
+                    <div className="mt-4 space-y-3">
+                      {!current.state.hits.length && (
+                        <p className="rounded-xl border border-dashed p-5 text-sm text-neutral-500">
+                          {t.empty}
+                        </p>
+                      )}
+                      {current.state.hits
+                        .slice()
+                        .reverse()
+                        .map((h) => (
+                          <article
+                            key={h.key}
+                            className="rounded-xl border border-neutral-200 bg-white p-4"
+                          >
+                            <p className="text-xs font-medium text-emerald-800">
+                              {h.archive} · {h.dateRaw}
+                            </p>
+                            <h4 className="mt-1 font-semibold">{h.title}</h4>
+                            <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+                              {h.snippet}
+                            </p>
+                            <div className="mt-3 flex flex-wrap gap-3">
+                              <button
+                                className={button}
+                                disabled={busy || running}
+                                onClick={() =>
+                                  void command("hydrate", {
+                                    hitKey: h.key,
+                                  }).then((b) => {
+                                    if (b) setTab("evidence");
+                                  })
+                                }
+                              >
+                                {h.origin === "index" ? t.read : t.inspect}
+                              </button>
+                              {h.url && (
+                                <a
+                                  className="self-center text-sm underline"
+                                  href={h.url}
+                                  rel="noreferrer"
+                                  target="_blank"
+                                >
+                                  {t.original}
+                                </a>
+                              )}
+                            </div>
+                          </article>
+                        ))}
+                    </div>
+                    {last?.next !== null && last?.next !== undefined && (
+                      <button
+                        className={`${button} mt-4`}
+                        disabled={busy || running}
+                        onClick={() => {
+                          setQuery(last.query);
+                          setText(last.query.text);
+                          void command("search", {
+                            query: { ...last.query, start: last.next },
+                          });
+                        }}
+                      >
+                        {t.more}
+                      </button>
+                    )}
+                  </div>
+                  <aside className="self-start rounded-xl border border-emerald-100 bg-emerald-50/70 p-4">
+                    <h4 className="font-semibold text-emerald-950">
+                      {t.research}
+                    </h4>
+                    <div
+                      className="mt-3 max-h-80 space-y-3 overflow-y-auto"
+                      aria-live="polite"
+                    >
+                      {current.state.messages.slice(-8).map((m, index) => (
+                        <p
+                          key={index}
+                          className={`rounded-lg p-3 text-sm leading-relaxed ${m.role === "user" ? "bg-white" : "text-emerald-950"}`}
+                        >
+                          {m.text}
+                        </p>
+                      ))}
+                    </div>
+                    <textarea
+                      aria-label={t.question}
+                      className={`${field} mt-3`}
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      maxLength={3000}
+                    />
+                    <button
+                      className={`${button} mt-2`}
+                      disabled={busy || running || !message.trim()}
+                      onClick={() =>
+                        void command("message", { text: message }).then((b) => {
+                          if (b) setMessage("");
+                        })
+                      }
+                    >
+                      {t.send}
+                    </button>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {running ? (
+                        <button
+                          className={button}
+                          disabled={busy}
+                          onClick={() => void command("cancel")}
+                        >
+                          {t.cancel}
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            className={primary}
+                            disabled={busy || !queue || !current.person_id}
+                            onClick={() =>
+                              void command("run", {
+                                tier: "standard",
+                                requestId: crypto.randomUUID(),
+                              })
+                            }
+                          >
+                            {t.run}
+                          </button>
+                          <button
+                            className={button}
+                            disabled={busy || !queue || !current.person_id}
+                            onClick={() =>
+                              void command("run", {
+                                tier: "deep",
+                                requestId: crypto.randomUUID(),
+                              })
+                            }
+                          >
+                            {t.deep}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <p className="mt-3 text-xs leading-relaxed text-neutral-600">
+                      {!queue
+                        ? t.queue
+                        : !current.person_id
+                          ? t.noSelection
+                          : t.budget}
+                    </p>
+                    {detail.jobs[0] && (
+                      <p className="mt-3 text-xs" role="status">
+                        {detail.jobs[0].status === "partial"
+                          ? t.partial
+                          : running
+                            ? t.busy
+                            : t.saved}{" "}
+                        · {detail.jobs[0].searches} {t.search.toLowerCase()} · $
+                        {(detail.jobs[0].reserved_cents / 100).toFixed(2)}
+                      </p>
+                    )}
+                    <label className="mt-4 flex gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={detail.watch?.enabled ?? false}
+                        disabled={
+                          busy || running || !queue || !current.person_id
+                        }
+                        onChange={(e) =>
+                          void command("watch", { enabled: e.target.checked })
+                        }
+                      />
+                      {t.watch}
+                    </label>
+                  </aside>
+                </div>
+              )}
+              {tab === "evidence" && (
+                <div className="grid gap-4 xl:grid-cols-[210px_minmax(0,1fr)]">
+                  <div className="space-y-2">
+                    {detail.evidence.map((e) => (
+                      <button
+                        key={e.id}
+                        className={`${button} w-full text-left ${source?.id === e.id ? "border-emerald-600" : ""}`}
+                        onClick={() => setSelected(e.id)}
+                      >
+                        {e.hit.title}
+                      </button>
+                    ))}
+                    <details className="mt-4">
+                      <summary className="cursor-pointer text-sm text-emerald-800">
+                        {t.upload}
+                      </summary>
+                      <RecordScanUploader
+                        treeId={treeId}
+                        onExtracted={(plan) => {
+                          void command("import", { plan });
+                        }}
+                      />
+                    </details>
+                  </div>
+                  <article className="min-w-0 rounded-xl border bg-white p-5">
+                    {source ? (
+                      <>
+                        <h3 className="text-lg font-semibold">
+                          {source.hit.title}
+                        </h3>
+                        <p className="mt-1 text-xs text-neutral-500">
+                          {source.hit.archive} · {source.hit.locator}
+                        </p>
+                        {source.hit.url && (
+                          <a
+                            className="mt-3 inline-block text-sm text-emerald-800 underline"
+                            href={source.hit.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {t.original}
+                          </a>
+                        )}
+                        {source.plan?.archiveScan?.viewerUrl && (
+                          <a
+                            className="ml-3 text-sm underline"
+                            href={source.plan.archiveScan.viewerUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {t.source}
+                          </a>
+                        )}
+                        <h4 className="mt-5 text-sm font-semibold">
+                          {t.source}
+                        </h4>
+                        <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap font-sans text-sm leading-relaxed">
+                          {source.plan?.record.transcript || source.hit.snippet}
+                        </pre>
+                        {!source.plan && (
+                          <p className="mt-3 text-sm text-amber-900">
+                            {t.sourceOnly}
+                          </p>
+                        )}
+                        {current.state.translations
+                          ?.filter((x) => x.evidenceId === source.id)
+                          .map((x) => (
+                            <section
+                              key={x.language}
+                              className="mt-4 rounded-lg border border-emerald-200 p-4"
+                            >
+                              <h4 className="text-sm font-semibold">
+                                {t.translation} · {x.language}
+                              </h4>
+                              <pre className="mt-2 whitespace-pre-wrap font-sans text-sm">
+                                {x.text}
+                              </pre>
+                            </section>
+                          ))}
+                        {source.plan && (
+                          <details className="mt-4">
+                            <summary className="cursor-pointer text-sm text-emerald-800">
+                              {locale === "nl"
+                                ? "Lezing corrigeren (origineel blijft bewaard)"
+                                : "Correct reading (original is preserved)"}
+                            </summary>
+                            <form
+                              key={source.id}
+                              className="mt-3 space-y-3"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                const form = new FormData(event.currentTarget);
+                                const fields = new Set([
+                                  "name",
+                                  "firstName",
+                                  "surname",
+                                  "birthDateRaw",
+                                  "deathDateRaw",
+                                  "birthPlace",
+                                  "deathPlace",
+                                  "occupation",
+                                  "residence",
+                                  "ageAtRecord",
+                                ]);
+                                const corrections = source.claims
+                                  .filter((c) => fields.has(c.field))
+                                  .map((c, n) => ({
+                                    ref: c.ref,
+                                    field: c.field,
+                                    value: String(
+                                      form.get(`claim-${n}`) ?? c.original,
+                                    ),
+                                  }))
+                                  .filter((c) =>
+                                    source.claims.some(
+                                      (old) =>
+                                        old.ref === c.ref &&
+                                        old.field === c.field &&
+                                        old.original !== c.value,
+                                    ),
+                                  );
+                                void command("correct", {
+                                  evidenceId: source.id,
+                                  text: String(form.get("reason") ?? ""),
+                                  transcript: String(
+                                    form.get("transcript") ?? "",
+                                  ),
+                                  corrections,
+                                }).then((b) => {
+                                  if (b) setSelected(null);
+                                });
+                              }}
+                            >
+                              <label className="block text-xs">
+                                {t.source}
+                                <textarea
+                                  name="transcript"
+                                  defaultValue={source.plan.record.transcript}
+                                  className={`${field} mt-1 min-h-32`}
+                                  maxLength={40000}
+                                />
+                              </label>
+                              {source.claims
+                                .filter((c) =>
+                                  [
+                                    "name",
+                                    "firstName",
+                                    "surname",
+                                    "birthDateRaw",
+                                    "deathDateRaw",
+                                    "birthPlace",
+                                    "deathPlace",
+                                    "occupation",
+                                    "residence",
+                                    "ageAtRecord",
+                                  ].includes(c.field),
+                                )
+                                .map((c, n) => (
+                                  <label key={c.id} className="block text-xs">
+                                    {mentionLabel(source, c.ref)} ·{" "}
+                                    {claimLabel(c.field, locale)}
+                                    <input
+                                      name={`claim-${n}`}
+                                      defaultValue={c.original}
+                                      maxLength={200}
+                                      className={`${field} mt-1`}
+                                    />
+                                  </label>
+                                ))}
+                              <label className="block text-xs">
+                                {locale === "nl"
+                                  ? "Reden voor de correctie"
+                                  : "Reason for correction"}
+                                <input
+                                  name="reason"
+                                  required
+                                  maxLength={1000}
+                                  className={`${field} mt-1`}
+                                />
+                              </label>
+                              <button
+                                disabled={busy || running}
+                                className={button}
+                              >
+                                {t.save}
+                              </button>
+                            </form>
+                          </details>
+                        )}
+                        {source.plan?.record.confidenceNote && (
+                          <p className="mt-3 text-sm">
+                            {t.uncertainty}: {source.plan.record.confidenceNote}
+                          </p>
+                        )}
+                        <details className="mt-4">
+                          <summary className="cursor-pointer text-sm font-medium">
+                            {t.evidence} ({source.claims.length})
+                          </summary>
+                          <dl className="mt-2 space-y-2">
+                            {source.claims.map((c) => (
+                              <div
+                                id={c.id}
+                                key={c.id}
+                                className="rounded bg-stone-50 p-2 text-xs"
+                              >
+                                <dt className="font-semibold">
+                                  {mentionLabel(source, c.ref)} ·{" "}
+                                  {claimLabel(c.field, locale)}
+                                </dt>
+                                <dd>{c.original}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </details>
+                        {current.state.assessments
+                          .filter((a) => a.evidenceId === source.id)
+                          .map((a) => (
+                            <div
+                              key={a.mentionRef}
+                              className="mt-4 rounded-lg bg-emerald-50 p-4"
+                            >
+                              <h4 className="text-sm font-semibold">
+                                {t.assessment} · {t[a.status]}
+                              </h4>
+                              <p className="mt-2 text-sm">{a.explanation}</p>
+                              {a.conflicts.map((c, n) => (
+                                <p
+                                  key={n}
+                                  className="mt-2 text-sm text-amber-900"
+                                >
+                                  {c}
+                                </p>
+                              ))}
+                              <p className="mt-2 text-sm">{a.nextQuestion}</p>
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                {a.evidenceIds.map((id) => (
+                                  <a
+                                    className="text-xs underline"
+                                    key={id}
+                                    href={`#${id}`}
+                                  >
+                                    {id.split(":").slice(1).join(" / ")}
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                      </>
+                    ) : (
+                      <p className="text-sm text-neutral-500">{t.select}</p>
+                    )}
+                  </article>
+                </div>
+              )}
+              {tab === "branch" && (
+                <div className="space-y-4">
+                  {!detail.drafts.length && (
+                    <p className="text-sm text-neutral-500">{t.noDraft}</p>
+                  )}
+                  {detail.drafts.map((d) => (
+                    <article
+                      key={d.id}
+                      className="rounded-xl border bg-white p-5"
+                    >
+                      <h3 className="font-semibold">{d.plan.source.title}</h3>
+                      <p className="mt-1 text-xs text-neutral-500">
+                        {d.plan.source.citation}
+                      </p>
+                      <ul className="my-4 grid gap-2 sm:grid-cols-2">
+                        {d.plan.persons.map((p) => (
+                          <li
+                            key={p.ref}
+                            className="rounded-lg border-l-2 border-emerald-600 bg-stone-50 p-3 text-sm"
+                          >
+                            <b>{p.displayName}</b>
+                            <span className="ml-2 text-neutral-500">
+                              {personRoleLabel(p.role, translate)}
+                            </span>
+                            <p className="mt-1 text-xs text-neutral-500">
+                              {t.unresolved}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                      {d.plan.relations.map((r, n) => (
+                        <p key={n} className="mb-1 text-sm">
+                          {
+                            d.plan.persons.find((p) => p.ref === r.person1Ref)
+                              ?.displayName
+                          }{" "}
+                          →{" "}
+                          {r.kind === "parent_child"
+                            ? locale === "nl"
+                              ? "ouder"
+                              : "parent"
+                            : locale === "nl"
+                              ? "partner"
+                              : "partner"}{" "}
+                          →{" "}
+                          {
+                            d.plan.persons.find((p) => p.ref === r.person2Ref)
+                              ?.displayName
+                          }
+                        </p>
+                      ))}
+                      {d.status === "stale" ? (
+                        <div className="mt-4 text-sm text-amber-900">
+                          <p>{t.stale}</p>
+                          <button
+                            className={`${button} mt-2`}
+                            disabled={busy || running}
+                            onClick={() =>
+                              void command("refresh", {
+                                evidenceId: d.evidence_id,
+                              })
+                            }
+                          >
+                            {locale === "nl"
+                              ? "Opnieuw beoordelen"
+                              : "Refresh assessment"}
+                          </button>
+                        </div>
+                      ) : d.status === "approved" ? (
+                        <p className="mt-4 text-sm text-emerald-800">
+                          {t.applied}
+                        </p>
+                      ) : (
+                        <div className="mt-4 flex gap-2">
+                          <button
+                            className={primary}
+                            disabled={running}
+                            onClick={() => {
+                              draftVersions.current.set(
+                                d.id,
+                                Math.max(
+                                  d.version,
+                                  draftVersions.current.get(d.id) ?? 0,
+                                ),
+                              );
+                              setReview(d);
+                            }}
+                          >
+                            {t.review}
+                          </button>
+                          <button
+                            className={button}
+                            disabled={busy || running}
+                            onClick={() =>
+                              void command("defer", { draftId: d.id })
+                            }
+                          >
+                            {t.defer}
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+              {tab === "timeline" && (
+                <ol className="space-y-4 border-l-2 border-emerald-200 pl-5">
+                  {detail.evidence
+                    .slice()
+                    .sort(compareEvidenceDates)
+                    .map((e) => (
+                      <li key={e.id} className="rounded-lg bg-white p-4">
+                        <span className="text-xs font-semibold text-emerald-800">
+                          {e.hit.dateRaw || "—"} · {e.hit.place}
+                        </span>
+                        <p className="mt-1 text-sm">{e.hit.title}</p>
+                        <button
+                          className="mt-2 text-sm underline"
+                          onClick={() => {
+                            setSelected(e.id);
+                            setTab("evidence");
+                          }}
+                        >
+                          {t.inspect}
+                        </button>
+                      </li>
+                    ))}
+                  {detail.checks.length > 0 && (
+                    <li>
+                      <h4 className="font-semibold">{t.check}</h4>
+                      <p className="mt-2 text-sm">{t.chronology}</p>
+                    </li>
+                  )}
+                </ol>
+              )}
+              {tab === "notes" && (
+                <div>
+                  <label className="text-sm font-medium">
+                    {t.notes}
+                    <textarea
+                      className={`${field} mt-3 min-h-64`}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      maxLength={10000}
+                    />
+                  </label>
+                  <button
+                    className={`${primary} mt-3`}
+                    disabled={busy || running}
+                    onClick={() => void command("note", { text: note })}
+                  >
+                    {t.save}
+                  </button>
+                </div>
+              )}
+              {tab === "history" && (
+                <ol className="space-y-3">
+                  {current.state.searches.map((s, n) => (
+                    <li
+                      key={n}
+                      className="rounded-lg border bg-white p-4 text-sm"
+                    >
+                      <b>{s.query.text}</b>
+                      <p className="mt-1 text-xs text-neutral-500">
+                        {s.query.mode} · {s.query.place} ·{" "}
+                        {s.query.yearFrom ?? ""}–{s.query.yearTo ?? ""} ·{" "}
+                        {s.count} {t.evidence.toLowerCase()}
+                      </p>
+                      {s.status !== "complete" && (
+                        <p className="mt-2 text-amber-900">{t.partial}</p>
+                      )}
+                    </li>
+                  ))}
+                  {current.state.outcome && (
+                    <li className="rounded-lg bg-emerald-50 p-4 text-sm">
+                      {current.state.outcome}
+                    </li>
+                  )}
+                </ol>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {review && (
+        <ReviewDialog title={t.review} onClose={() => setReview(null)}>
+          <RecordReviewPanel
+            key={review.id}
+            treeId={treeId}
+            plan={review.plan}
+            modeCeiling="review"
+            draftId={review.id}
+            hintId={review.hint_id ?? undefined}
+            savedSelections={review.selections ?? undefined}
+            onDraftChange={(selections) => {
+              const id = review.id;
+              draftSaves.current = draftSaves.current
+                .catch(() => {})
+                .then(async () => {
+                  const i = detailRef.current?.investigation;
+                  if (!i) return;
+                  const response = await fetch(endpoint, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "draft",
+                      id: i.id,
+                      revision: i.revision,
+                      draftId: id,
+                      draftVersion: draftVersions.current.get(id) ?? 1,
+                      selections,
+                    }),
+                  });
+                  const body = await response.json();
+                  if (!response.ok) throw new Error(body.error);
+                  draftVersions.current.set(id, body.version);
+                })
+                .catch((error) => {
+                  setError(t.conflict);
+                  throw error;
+                });
+              return draftSaves.current;
+            }}
+            onDone={(summary) => {
+              if (summary.failed === 0) {
+                setReview(null);
+                if (active) void load(active);
+              }
+            }}
+          />
+        </ReviewDialog>
+      )}
+    </section>
+  );
+}

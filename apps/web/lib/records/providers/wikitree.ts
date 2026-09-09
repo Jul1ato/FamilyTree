@@ -91,7 +91,7 @@ export const wikitreeProvider: RecordProvider = {
     });
 
     const body = await fetchJson(`${SEARCH_URL}?${params.toString()}`);
-    if (!body) return [];
+    if (!body) throw new Error("wikitree_unavailable");
 
     const hits: ProviderHit[] = [];
     for (const raw of asRows(body).slice(0, PROVIDER_MAX_HITS)) {

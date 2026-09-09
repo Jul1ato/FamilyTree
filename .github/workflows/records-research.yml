@@ -1,0 +1,24 @@
+name: Records research recovery
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/10 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: records-research-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: vars.RECORDS_RESEARCH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch due research steps and watches
+        env:
+          SITE_URL: ${{ secrets.DIGEST_SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$SITE_URL" && test -n "$CRON_SECRET"
+          curl --fail-with-body --silent --show-error --max-time 65 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_URL/api/cron/records-research"

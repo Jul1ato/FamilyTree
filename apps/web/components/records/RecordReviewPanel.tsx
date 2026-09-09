@@ -42,19 +42,15 @@ import type { ProposedPersonFields } from "@/lib/ai/proposals";
 // same way, because from the family's point of view they are the same
 // question: is this us, and what does it add?
 //
-// The mode switcher in the header is the Shift+Tab of this app. It starts
-// at whatever the tree's setting says and can always be moved to
-// something MORE cautious; `auto` only appears when the tree allows it.
-// Nothing here writes the choice back — a reviewer who wants one careful
-// afternoon should not be redefining the tree's default by having it.
-//
-// Three modes, one applier. `confirm_each` walks the person cards one at
-// a time, `review` shows the checklist and applies once, `auto` applies
-// the unambiguous subset the moment the plan lands and leaves the rest on
-// screen. All three call applyReviewPlan in the reader's own session.
+// Legacy automatic links now open explicit review. Every selected change and its
+// citation is committed by one authenticated transaction.
 
 interface Props {
   treeId: string;
+  draftId?: string;
+  hintId?: string;
+  savedSelections?: ApplySelections;
+  onDraftChange?: (selections: ApplySelections) => void | Promise<void>;
   plan: ReviewPlan;
   /** From tree_ai_settings — the default AND the ceiling. */
   modeCeiling: ApplyMode;
@@ -75,70 +71,98 @@ type Phase = "review" | "applying" | "done";
 
 export function RecordReviewPanel({
   treeId,
+  draftId,
+  hintId,
+  savedSelections,
+  onDraftChange,
   plan,
-  modeCeiling,
+  modeCeiling: requestedCeiling,
   initialMode,
   scanUrl,
   fromHint,
   onDone,
 }: Props) {
   const t = useT();
+  const modeCeiling = requestedCeiling === "auto" ? "review" : requestedCeiling;
   const [mode, setMode] = useState<ApplyMode>(() =>
-    clampMode(initialMode ?? modeCeiling, modeCeiling)
+    clampMode(initialMode ?? modeCeiling, modeCeiling),
   );
-  const [selections, setSelections] = useState<ApplySelections>(() =>
-    defaultSelections(plan, clampMode(initialMode ?? modeCeiling, modeCeiling))
+  const [selections, setSelections] = useState<ApplySelections>(
+    () =>
+      savedSelections ??
+      defaultSelections(
+        plan,
+        clampMode(initialMode ?? modeCeiling, modeCeiling),
+      ),
   );
-  const [source, setSource] = useState<ReviewSource>(plan.source);
+  const [source, setSource] = useState<ReviewSource>(
+    savedSelections?.source ?? plan.source,
+  );
   const [phase, setPhase] = useState<Phase>("review");
   const [progress, setProgress] = useState<ApplyItemResult[]>([]);
   const [summary, setSummary] = useState<ApplySummary | null>(null);
   const [step, setStep] = useState(0);
   const [showTranscript, setShowTranscript] = useState(false);
-  /**
-   * A ref, not state: this only ever guards the effect below, and putting
-   * it in state would re-render the whole panel to record a fact nothing
-   * renders.
-   */
-  const autoRan = useRef(false);
-
   const modes = useMemo(() => allowedModes(modeCeiling), [modeCeiling]);
   const autoCount = useMemo(() => autoApplicableCount(plan), [plan]);
+
+  const pendingDraft = useRef<ApplySelections | null>(null);
+  const draftCallback = useRef(onDraftChange);
 
   const run = useCallback(
     async (chosen: ApplySelections) => {
       setPhase("applying");
+      pendingDraft.current = null;
+      try {
+        await draftCallback.current?.({ ...chosen, source });
+      } catch {
+        setPhase("review");
+        return; // The workspace exposes the save conflict; no stale approval follows.
+      }
       setProgress([]);
       const result = await applyReviewPlan(
         treeId,
         plan,
-        { ...chosen, source: chosen.source ? source : null },
-        { onProgress: (item) => setProgress((prev) => [...prev, item]) }
+        { ...chosen, source },
+        {
+          draftId,
+          hintId,
+          onProgress: (item) => setProgress((prev) => [...prev, item]),
+        },
       );
       setSummary(result);
       setPhase("done");
       onDone?.(result);
     },
-    [treeId, plan, source, onDone]
+    [treeId, draftId, hintId, plan, source, onDone],
   );
 
-  // Auto mode applies without being asked — that is the whole point of it
-  // — but only the unambiguous subset, and only once per plan.
-  //
-  // Deferred by a tick rather than fired from the effect body. The
-  // applier's first act is to move this component into its "applying"
-  // phase, and doing that synchronously inside an effect cascades a
-  // render before the browser has painted anything: the reviewer would
-  // watch a progress list appear for a record they never saw. One tick
-  // later, they see what was found and then see it applied.
   useEffect(() => {
-    if (mode !== "auto" || autoRan.current || phase !== "review") return;
-    if (autoCount === 0) return;
-    autoRan.current = true;
-    const id = setTimeout(() => void run(defaultSelections(plan, "auto")), 0);
-    return () => clearTimeout(id);
-  }, [mode, phase, autoCount, plan, run]);
+    draftCallback.current = onDraftChange;
+  }, [onDraftChange]);
+  useEffect(() => {
+    if (phase !== "review") return;
+    pendingDraft.current = { ...selections, source };
+    const timer = setTimeout(() => {
+      const latest = pendingDraft.current;
+      pendingDraft.current = null;
+      if (latest)
+        void Promise.resolve(draftCallback.current?.(latest)).catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [selections, source, phase]);
+  useEffect(
+    () => () => {
+      // Closing the dialog must not discard an edit made during the debounce window.
+      const latest = pendingDraft.current;
+      pendingDraft.current = null;
+      if (latest)
+        void Promise.resolve(draftCallback.current?.(latest)).catch(() => {});
+    },
+    [],
+  );
 
+  // Records always require explicit human approval, including legacy auto links.
   function switchMode(next: ApplyMode) {
     const safe = clampMode(next, modeCeiling);
     setMode(safe);
@@ -151,8 +175,27 @@ export function RecordReviewPanel({
       ...prev,
       persons: {
         ...prev.persons,
-        [ref]: { ...(prev.persons[ref] ?? { decision: { kind: "skip" }, overwrite: [] }), ...next },
+        [ref]: {
+          ...(prev.persons[ref] ?? {
+            decision: { kind: "skip" },
+            overwrite: [],
+          }),
+          ...next,
+        },
       },
+      source,
+      relations:
+        next.decision?.kind === "skip"
+          ? prev.relations.filter(
+              (i) =>
+                plan.relations[i].person1Ref !== ref &&
+                plan.relations[i].person2Ref !== ref,
+            )
+          : prev.relations,
+      events:
+        next.decision?.kind === "skip"
+          ? prev.events.filter((i) => plan.events[i].personRef !== ref)
+          : prev.events,
     }));
   }
 
@@ -169,7 +212,7 @@ export function RecordReviewPanel({
   }
 
   const chosenCount = Object.values(selections.persons).filter(
-    (s) => s.decision.kind !== "skip"
+    (s) => s.decision.kind !== "skip",
   ).length;
 
   // ── Applying / done ─────────────────────────────────────────────────
@@ -193,12 +236,18 @@ export function RecordReviewPanel({
                       : "text-neutral-400"
                 }
               >
-                {item.status === "applied" ? "✓" : item.status === "failed" ? "✕" : "–"}
+                {item.status === "applied"
+                  ? "✓"
+                  : item.status === "failed"
+                    ? "✕"
+                    : "–"}
               </span>
               <span className="min-w-0 text-neutral-700">
                 {resultSentence(item, t)}
                 {item.message ? (
-                  <span className="block text-xs text-red-700">{item.message}</span>
+                  <span className="block text-xs text-red-700">
+                    {item.message}
+                  </span>
                 ) : null}
               </span>
             </li>
@@ -217,7 +266,9 @@ export function RecordReviewPanel({
             {/* Sources sit outside change_log (the 0047 decision), so the
                 undo the rest of this enjoys does not cover the citation.
                 Saying so beats letting somebody discover it. */}
-            <p className="text-xs text-neutral-500">{t("recSourceNotUndoable")}</p>
+            <p className="text-xs text-neutral-500">
+              {t("recSourceNotUndoable")}
+            </p>
             <Link
               href={`/t/${treeId}/changes`}
               className="inline-block text-xs text-neutral-600 underline"
@@ -243,13 +294,17 @@ export function RecordReviewPanel({
             <h3 className="text-sm font-semibold text-neutral-900">
               {recordTypeLabel(plan.record.recordType, t)}
               {plan.record.placeText ? ` — ${plan.record.placeText}` : ""}
-              {plan.record.recordDateRaw ? `, ${plan.record.recordDateRaw}` : ""}
+              {plan.record.recordDateRaw
+                ? `, ${plan.record.recordDateRaw}`
+                : ""}
             </h3>
             <p className="mt-0.5 text-xs text-neutral-500">
               {t("recFoundVia", {
                 provider: providerLabel(
-                  plan.provenance.kind === "scan" ? "scan" : plan.provenance.provider,
-                  t
+                  plan.provenance.kind === "scan"
+                    ? "scan"
+                    : plan.provenance.provider,
+                  t,
                 ),
               })}
               {plan.provenance.kind === "provider" && plan.provenance.url ? (
@@ -297,7 +352,9 @@ export function RecordReviewPanel({
 
         <p className="mt-2 text-xs text-neutral-500">
           {applyModeDescription(mode, t)}
-          {mode === "auto" ? ` ${t("recModeAutoCount", { count: autoCount })}` : ""}
+          {mode === "auto"
+            ? ` ${t("recModeAutoCount", { count: autoCount })}`
+            : ""}
         </p>
 
         {plan.record.transcript ? (
@@ -333,7 +390,10 @@ export function RecordReviewPanel({
             key={item.ref}
             item={item}
             selection={
-              selections.persons[item.ref] ?? { decision: { kind: "skip" }, overwrite: [] }
+              selections.persons[item.ref] ?? {
+                decision: { kind: "skip" },
+                overwrite: [],
+              }
             }
             onChange={(next) => setPerson(item.ref, next)}
           />
@@ -352,7 +412,9 @@ export function RecordReviewPanel({
           </button>
           <button
             type="button"
-            onClick={() => setStep((s) => Math.min(plan.persons.length - 1, s + 1))}
+            onClick={() =>
+              setStep((s) => Math.min(plan.persons.length - 1, s + 1))
+            }
             disabled={step >= plan.persons.length - 1}
             className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-700 disabled:opacity-40"
           >
@@ -376,6 +438,14 @@ export function RecordReviewPanel({
                   <input
                     type="checkbox"
                     checked={selections.relations.includes(i)}
+                    disabled={
+                      !selections.persons[relation.person1Ref] ||
+                      !selections.persons[relation.person2Ref] ||
+                      selections.persons[relation.person1Ref].decision.kind ===
+                        "skip" ||
+                      selections.persons[relation.person2Ref].decision.kind ===
+                        "skip"
+                    }
                     onChange={() => toggleIndex("relations", i)}
                     className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
                   />
@@ -390,7 +460,10 @@ export function RecordReviewPanel({
                           two: nameOf(plan, relation.person2Ref),
                         })}
                     {relation.marriageDateRaw ? (
-                      <span className="text-neutral-500"> · {relation.marriageDateRaw}</span>
+                      <span className="text-neutral-500">
+                        {" "}
+                        · {relation.marriageDateRaw}
+                      </span>
                     ) : null}
                   </span>
                 </label>
@@ -412,13 +485,24 @@ export function RecordReviewPanel({
                   <input
                     type="checkbox"
                     checked={selections.events.includes(i)}
+                    disabled={
+                      !selections.persons[event.personRef] ||
+                      selections.persons[event.personRef].decision.kind ===
+                        "skip"
+                    }
                     onChange={() => toggleIndex("events", i)}
                     className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
                   />
                   <span>
-                    {eventKindLabel(event.eventKind, t)} — {nameOf(plan, event.personRef)}
+                    {eventKindLabel(event.eventKind, t)} —{" "}
+                    {nameOf(plan, event.personRef)}
                     <span className="text-neutral-500">
-                      {[event.eventDateRaw, event.placeText, event.profession, event.residence]
+                      {[
+                        event.eventDateRaw,
+                        event.placeText,
+                        event.profession,
+                        event.residence,
+                      ]
                         .filter(Boolean)
                         .map((s) => ` · ${s}`)
                         .join("")}
@@ -456,27 +540,16 @@ export function RecordReviewPanel({
             maxLength={2048}
           />
         </div>
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-[13px] text-neutral-800">
-          <input
-            type="checkbox"
-            checked={selections.source !== null}
-            onChange={(e) =>
-              setSelections((prev) => ({
-                ...prev,
-                source: e.target.checked ? source : null,
-              }))
-            }
-            className="h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
-          />
+        <p className="mt-3 text-[13px] text-neutral-700">
           {t("recSourceWrite")}
-        </label>
+        </p>
       </section>
 
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => void run(selections)}
-          disabled={chosenCount === 0}
+          disabled={chosenCount === 0 || !source.title.trim()}
           className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {t("recApply", { count: chosenCount })}
@@ -542,17 +615,19 @@ function PersonCard({
   const chosen = selection.decision;
   const activeCandidate =
     chosen.kind === "match"
-      ? item.candidates.find((c) => c.personId === chosen.personId) ?? null
+      ? (item.candidates.find((c) => c.personId === chosen.personId) ?? null)
       : null;
 
   const fieldEntries = Object.entries(item.fieldUpdates).filter(
-    ([, v]) => v !== undefined && v !== null && v !== ""
+    ([, v]) => v !== undefined && v !== null && v !== "",
   ) as Array<[keyof ProposedPersonFields, string | boolean]>;
 
   return (
     <article className="rounded-lg border border-neutral-200 bg-white p-4">
       <div className="flex flex-wrap items-baseline gap-2">
-        <h4 className="text-sm font-semibold text-neutral-900">{item.displayName}</h4>
+        <h4 className="text-sm font-semibold text-neutral-900">
+          {item.displayName}
+        </h4>
         <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">
           {personRoleLabel(item.role, t)}
         </span>
@@ -590,7 +665,9 @@ function PersonCard({
             key={candidate.personId}
             candidate={candidate}
             groupName={`decision-${item.ref}`}
-            checked={chosen.kind === "match" && chosen.personId === candidate.personId}
+            checked={
+              chosen.kind === "match" && chosen.personId === candidate.personId
+            }
             onSelect={() =>
               onChange({
                 decision: { kind: "match", personId: candidate.personId },
@@ -605,7 +682,9 @@ function PersonCard({
             type="radio"
             name={`decision-${item.ref}`}
             checked={chosen.kind === "create"}
-            onChange={() => onChange({ decision: { kind: "create" }, overwrite: [] })}
+            onChange={() =>
+              onChange({ decision: { kind: "create" }, overwrite: [] })
+            }
             className="h-4 w-4 accent-neutral-900"
           />
           {t("recCreateNew")}
@@ -615,7 +694,9 @@ function PersonCard({
             type="radio"
             name={`decision-${item.ref}`}
             checked={chosen.kind === "skip"}
-            onChange={() => onChange({ decision: { kind: "skip" }, overwrite: [] })}
+            onChange={() =>
+              onChange({ decision: { kind: "skip" }, overwrite: [] })
+            }
             className="h-4 w-4 accent-neutral-900"
           />
           {t("recSkip")}
@@ -627,7 +708,9 @@ function PersonCard({
           <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
             {t("recConflicts")}
           </p>
-          <p className="mt-0.5 text-xs text-amber-900">{t("recConflictsHelp")}</p>
+          <p className="mt-0.5 text-xs text-amber-900">
+            {t("recConflictsHelp")}
+          </p>
           <ul className="mt-2 space-y-1">
             {activeCandidate.conflicts.map((conflict) => (
               <li key={conflict.field}>
@@ -639,7 +722,9 @@ function PersonCard({
                       onChange({
                         overwrite: e.target.checked
                           ? [...selection.overwrite, conflict.field]
-                          : selection.overwrite.filter((f) => f !== conflict.field),
+                          : selection.overwrite.filter(
+                              (f) => f !== conflict.field,
+                            ),
                       })
                     }
                     className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900"
@@ -648,7 +733,8 @@ function PersonCard({
                     <span className="text-neutral-500">
                       {personFieldLabel(conflict.field, t)}:{" "}
                     </span>
-                    {conflict.current} <span aria-hidden>→</span> {conflict.proposed}
+                    {conflict.current} <span aria-hidden>→</span>{" "}
+                    {conflict.proposed}
                   </span>
                 </label>
               </li>
@@ -729,7 +815,7 @@ function nameOf(plan: ReviewPlan, ref: string): string {
 
 function resultSentence(
   item: ApplyItemResult,
-  t: ReturnType<typeof useT>
+  t: ReturnType<typeof useT>,
 ): string {
   switch (item.kind) {
     case "person_create":

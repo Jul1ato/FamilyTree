@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/context";
@@ -8,10 +8,10 @@ import type { ApplyMode, ProviderId } from "@/lib/records/ai-settings";
 import type { ReviewPlan } from "@/lib/records/plan";
 import type { ApplySummary } from "@/lib/records/apply";
 import type { HintListItem } from "@/lib/records/hint-display";
-import { decideHint } from "@/app/t/[treeId]/records/actions";
 import { RecordScanUploader, errorText } from "./RecordScanUploader";
 import { FindsPanel } from "./FindsPanel";
 import { ReviewDialog } from "./ReviewDialog";
+import { ResearchWorkspace } from "./ResearchWorkspace";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 // RecordReviewPanel and EnrichPanel are dynamic: the review queue starts
@@ -28,7 +28,10 @@ import { Skeleton } from "@/components/ui/Skeleton";
 // RecordReviewPanel's fallback now renders INSIDE the review dialog, so
 // the first open is never an empty shell either.
 const RecordReviewPanel = dynamic(
-  () => import("./RecordReviewPanel").then((m) => ({ default: m.RecordReviewPanel })),
+  () =>
+    import("./RecordReviewPanel").then((m) => ({
+      default: m.RecordReviewPanel,
+    })),
   {
     loading: () => (
       <div className="space-y-4">
@@ -36,11 +39,11 @@ const RecordReviewPanel = dynamic(
         <Skeleton className="h-64" />
       </div>
     ),
-  }
+  },
 );
 const EnrichPanel = dynamic(
   () => import("./EnrichPanel").then((m) => ({ default: m.EnrichPanel })),
-  { loading: () => <Skeleton className="h-32" /> }
+  { loading: () => <Skeleton className="h-32" /> },
 );
 
 // The records page, minus the server's half.
@@ -139,6 +142,17 @@ export function RecordsWorkspace({
   onApplied,
 }: Props) {
   const t = useT();
+  const [researchReady, setResearchReady] = useState(false);
+  const researchReadyRef = useRef(false);
+  const researchReadiness = useCallback((ready: boolean) => {
+    researchReadyRef.current = ready;
+    setResearchReady(ready);
+  }, []);
+  const [incoming, setIncoming] = useState<{
+    requestId: string;
+    plan: ReviewPlan;
+    hintId?: string;
+  } | null>(null);
   const [queue, setQueue] = useState<QueuedPlan[]>([]);
   const [active, setActive] = useState(0);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -146,9 +160,11 @@ export function RecordsWorkspace({
   // so the dialog can open on the click and show the wait, instead of
   // the click looking like it did nothing for several seconds.
   const [resolving, setResolving] = useState<string | null>(null);
-  const [resolveError, setResolveError] = useState<
-    { code?: string; message: string; hintId: string } | null
-  >(null);
+  const [resolveError, setResolveError] = useState<{
+    code?: string;
+    message: string;
+    hintId: string;
+  } | null>(null);
   // Nulled whenever the reviewer closes the dialog, so a resolve that
   // lands afterwards still queues the plan (the resume bar shows it)
   // but never yanks the dialog back open over whatever they moved on to.
@@ -158,7 +174,9 @@ export function RecordsWorkspace({
   // to drop a row from the inbox; nothing applied, or a decideHint
   // failure, leaves a hint's id out of this set and its row visible,
   // which is the truth.
-  const [acceptedHintIds, setAcceptedHintIds] = useState<Set<string>>(new Set());
+  const [acceptedHintIds, setAcceptedHintIds] = useState<Set<string>>(
+    new Set(),
+  );
 
   // Derived, not stored: a hint is "in review" exactly when some queue
   // entry still points at it, so this can never drift from the queue
@@ -179,20 +197,12 @@ export function RecordsWorkspace({
   // which answers 409 for a find someone else already handled.
   const autoResolved = useRef<string | null>(null);
   useEffect(() => {
-    if (!aiConfigured || !initialHintId) return;
+    if (!initialHintId) return;
     if (autoResolved.current === initialHintId) return;
     autoResolved.current = initialHintId;
     void beginReview(initialHintId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialHintId, aiConfigured]);
-
-  if (!aiConfigured) {
-    return (
-      <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
-        {t("aiNotConfigured")}
-      </p>
-    );
-  }
+  }, [initialHintId]);
 
   // `added` is built OUTSIDE the updater on purpose: deriving it inside
   // would run twice under StrictMode, and for a counter like `nextKey`
@@ -205,10 +215,20 @@ export function RecordsWorkspace({
     plans: ReviewPlan[],
     scanUrl: string | null,
     hintId?: string,
-    open = true
+    open = true,
   ) {
     if (plans.length === 0) return;
-    const added = plans.map((plan) => ({ plan, scanUrl, key: nextKey++, hintId }));
+    if (researchReadyRef.current && plans.length === 1) {
+      setIncoming({ requestId: crypto.randomUUID(), plan: plans[0], hintId });
+      setReviewOpen(false);
+      return;
+    }
+    const added = plans.map((plan) => ({
+      plan,
+      scanUrl,
+      key: nextKey++,
+      hintId,
+    }));
     setQueue((prev) => {
       setActive(prev.length);
       return [...prev, ...added];
@@ -272,9 +292,11 @@ export function RecordsWorkspace({
       const res = await fetch(`/api/trees/${treeId}/hints/${hintId}/resolve`, {
         method: "POST",
       });
-      const body = (await res.json().catch(() => null)) as
-        | { ok?: boolean; error?: string; plan?: ReviewPlan }
-        | null;
+      const body = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        plan?: ReviewPlan;
+      } | null;
       if (!body || body.ok !== true || !body.plan) {
         const message = errorText(t, body?.error, res.status);
         if (wantsDialog.current === hintId) {
@@ -296,6 +318,15 @@ export function RecordsWorkspace({
 
   return (
     <div className="space-y-5">
+      <ResearchWorkspace
+        treeId={treeId}
+        focus={focus}
+        onReady={researchReadiness}
+        incoming={incoming}
+      />
+      {!aiConfigured && (
+        <p className="text-sm text-neutral-600">{t("aiNotConfigured")}</p>
+      )}
       {queue.length > 0 && !reviewOpen ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
           <span>
@@ -313,7 +344,7 @@ export function RecordsWorkspace({
         </div>
       ) : null}
 
-      {!reviewOnly ? (
+      {aiConfigured && !reviewOnly && !researchReady ? (
         <RecordScanUploader
           treeId={treeId}
           hintPersonId={focus?.id ?? null}
@@ -321,7 +352,12 @@ export function RecordsWorkspace({
         />
       ) : null}
 
-      {!reviewOnly && focus && focus.deceased && availableProviders.length > 0 ? (
+      {aiConfigured &&
+      !reviewOnly &&
+      !researchReady &&
+      focus &&
+      focus.deceased &&
+      availableProviders.length > 0 ? (
         <EnrichPanel
           treeId={treeId}
           personId={focus.id}
@@ -356,7 +392,9 @@ export function RecordsWorkspace({
               it was pressed to clear. */}
           {resolving ? (
             <div className="space-y-4" role="status" aria-live="polite">
-              <p className="text-[13px] text-neutral-600">{t("recResolveLoading")}</p>
+              <p className="text-[13px] text-neutral-600">
+                {t("recResolveLoading")}
+              </p>
               <Skeleton className="h-40" />
               <Skeleton className="h-64" />
             </div>
@@ -371,7 +409,9 @@ export function RecordsWorkspace({
                     or a person no longer in the tree, will answer the
                     same way forever — a button that promises otherwise
                     just wastes the reviewer's time. */}
-                {PERMANENT_RESOLVE_ERRORS.has(resolveError.code ?? "") ? null : (
+                {PERMANENT_RESOLVE_ERRORS.has(
+                  resolveError.code ?? "",
+                ) ? null : (
                   <button
                     type="button"
                     onClick={() => void beginReview(resolveError.hintId)}
@@ -393,71 +433,59 @@ export function RecordsWorkspace({
 
           {!resolving && !resolveError && current ? (
             <>
-          {queue.length > 1 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs uppercase tracking-wide text-neutral-500">
-                {t("recQueue")}
-              </span>
-              {queue.map((entry, i) => (
-                <button
-                  key={entry.key}
-                  type="button"
-                  onClick={() => setActive(i)}
-                  className={[
-                    "rounded-md border px-2.5 py-1 text-xs",
-                    i === active
-                      ? "border-neutral-900 bg-neutral-900 text-white"
-                      : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50",
-                  ].join(" ")}
-                >
-                  {i + 1}
-                </button>
-              ))}
-            </div>
-          ) : null}
+              {queue.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs uppercase tracking-wide text-neutral-500">
+                    {t("recQueue")}
+                  </span>
+                  {queue.map((entry, i) => (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      onClick={() => setActive(i)}
+                      className={[
+                        "rounded-md border px-2.5 py-1 text-xs",
+                        i === active
+                          ? "border-neutral-900 bg-neutral-900 text-white"
+                          : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50",
+                      ].join(" ")}
+                    >
+                      {i + 1}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
 
-          <RecordReviewPanel
-            // Remounts on a new plan, so no ticked box survives from the
-            // record before it.
-            key={current.key}
-            treeId={treeId}
-            plan={current.plan}
-            modeCeiling={modeCeiling}
-            initialMode={initialMode}
-            scanUrl={current.scanUrl}
-            fromHint={!!current.hintId}
-            onDone={(summary) => {
-              /* The panel stays on its summary; the queue entry goes when
+              <RecordReviewPanel
+                // Remounts on a new plan, so no ticked box survives from the
+                // record before it.
+                key={current.key}
+                treeId={treeId}
+                plan={current.plan}
+                modeCeiling={modeCeiling}
+                initialMode={initialMode}
+                scanUrl={current.scanUrl}
+                fromHint={!!current.hintId}
+                hintId={current.hintId}
+                onDone={(summary) => {
+                  /* The panel stays on its summary; the queue entry goes when
                  the reviewer moves on. */
-              onApplied?.(summary);
-              // A hint-sourced plan that was actually applied is the
-              // acceptance — there is no separate confirm step. Nothing
-              // applied (everything skipped) leaves the hint 'new', same
-              // as if the reviewer had put it aside without opening it.
-              // Only recorded as accepted once decideHint actually
-              // resolves ok — never optimistically, so a failure here
-              // leaves the row visible and in-review rather than quietly
-              // dropping it while the hint is still 'new' in the database.
-              const hintId = current.hintId;
-              if (hintId && summary.applied > 0) {
-                void decideHint(treeId, hintId, "accepted", summary.sourceId).then(
-                  (result) => {
-                    if (result.ok) {
-                      setAcceptedHintIds((prev) => new Set(prev).add(hintId));
-                    }
+                  onApplied?.(summary);
+                  if (summary.hintId && summary.applied > 0) {
+                    setAcceptedHintIds((prev) =>
+                      new Set(prev).add(summary.hintId!),
+                    );
                   }
-                );
-              }
-            }}
-          />
+                }}
+              />
 
-          <button
-            type="button"
-            onClick={dropActive}
-            className="text-xs text-neutral-500 underline"
-          >
-            {t("recDismissPlan")}
-          </button>
+              <button
+                type="button"
+                onClick={dropActive}
+                className="text-xs text-neutral-500 underline"
+              >
+                {t("recDismissPlan")}
+              </button>
             </>
           ) : null}
         </ReviewDialog>
@@ -468,7 +496,8 @@ export function RecordsWorkspace({
           href={`/t/${treeId}/tree-v6/${focus.id}`}
           className="block text-xs text-neutral-500 underline"
         >
-          {t("recBackToPerson", { name: focus.name })} <span aria-hidden>→</span>
+          {t("recBackToPerson", { name: focus.name })}{" "}
+          <span aria-hidden>→</span>
         </Link>
       ) : null}
     </div>
