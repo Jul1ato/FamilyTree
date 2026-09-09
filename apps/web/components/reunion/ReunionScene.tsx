@@ -41,6 +41,7 @@ export function ReunionScene({
   onSend,
   onRetry,
   faceLayer,
+  faceReady,
   toolbar,
 }: {
   name: string;
@@ -65,6 +66,7 @@ export function ReunionScene({
    * conversation included.
    */
   faceLayer?: React.ReactNode;
+  faceReady?: boolean;
   /** Voice/face controls, injected so the scene stays layer-agnostic. */
   toolbar?: React.ReactNode;
 }) {
@@ -146,6 +148,7 @@ export function ReunionScene({
           alt={name}
           speaking={speaking}
           bloom={hasSpoken}
+          faceReady={faceReady}
         >
           {faceLayer}
         </LivingPortrait>

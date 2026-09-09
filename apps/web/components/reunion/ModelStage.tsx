@@ -27,7 +27,7 @@ import { useEffect, useRef, useState } from "react";
 /** Everything the SDK needs is inside the artifact ZIP except this. */
 const IDLE_EXPRESSION_URL = "/reunion/idle-expression.json";
 /** A model that hasn't drawn in this long is not going to. */
-const LOAD_WATCHDOG_MS = 45_000;
+const LOAD_WATCHDOG_MS = 120_000;
 /** The offline yaw sweep verified ±43°; breakup starts near 50°. */
 const YAW_CLAMP_RAD = 0.75;
 /**
@@ -128,7 +128,16 @@ export function ModelStage({
       failed = true;
       onFail();
     };
-    const watchdog = window.setTimeout(fail, LOAD_WATCHDOG_MS);
+    let watchdog = window.setTimeout(fail, LOAD_WATCHDOG_MS);
+    const noteProgress = () => {
+      if (dead || failed) return;
+      window.clearTimeout(watchdog);
+      watchdog = window.setTimeout(fail, LOAD_WATCHDOG_MS);
+    };
+    // getInstance resolves before addSplatScene finishes. Only the SDK's
+    // final loadProgress callback proves the splats have actually loaded.
+    let finishLoading: (() => void) | undefined;
+    const loaded = new Promise<void>((resolve) => { finishLoading = resolve; });
 
     let idle: IdleExpression | null = null;
     let idleMouth: boolean[] = [];
@@ -163,7 +172,7 @@ export function ModelStage({
       try {
         const [mod, idleRes] = await Promise.all([
           import("gaussian-splat-renderer-for-lam"),
-          fetch(IDLE_EXPRESSION_URL).then((r) => (r.ok ? r.json() : null)),
+          fetch(IDLE_EXPRESSION_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         ]);
         if (dead) return;
         if (idleRes && Array.isArray(idleRes.names)) {
@@ -184,13 +193,18 @@ export function ModelStage({
         ).GaussianSplatRenderer.getInstance(container, src, {
           getChatState: () => (speakingRef.current ? "Responding" : "Idle"),
           getExpressionData,
+          downloadProgress: noteProgress,
+          loadProgress: (progress: number) => {
+            noteProgress();
+            if (progress === 1) finishLoading?.();
+          },
           // The exact tone of LivingPortrait's radial-gradient centre, so
           // the canvas sits invisibly in the stage it covers; the frame's
           // own vignette darkens the corners above us.
           backgroundColor: "0x3a2f26",
           alpha: 1.0,
         });
-        if (dead) {
+        if (dead || failed) {
           renderer?.dispose?.();
           return;
         }
@@ -253,8 +267,8 @@ export function ModelStage({
         };
         clamp();
 
-        // Proof of life is a canvas in the container — the renderer
-        // appends one on successful construction. No canvas, no face.
+        // A canvas exists even while the splat scene is still loading.
+        // Keep the watchdog running until the completion callback arrives.
         const canvas = container.querySelector("canvas");
         if (!canvas) {
           console.warn("[ModelStage] renderer produced no canvas");
@@ -263,6 +277,8 @@ export function ModelStage({
           return;
         }
         canvas.addEventListener("webglcontextlost", fail);
+        await loaded;
+        if (dead || failed) return;
 
         window.clearTimeout(watchdog);
         setReady(true);
