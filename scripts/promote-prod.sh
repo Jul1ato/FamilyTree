@@ -72,7 +72,7 @@ try:
         print("NONE"); raise SystemExit
     dep = get(f"https://api.vercel.com/v13/deployments/{dep_id}?teamId={team}")
     meta = dep.get("meta") or {}
-    print(meta.get("githubCommitSha") or "UNKNOWN")
+    print(meta.get("githubCommitSha") or meta.get("gitCommitSha") or "UNKNOWN")
 except urllib.error.HTTPError:
     print("NONE")
 PY
