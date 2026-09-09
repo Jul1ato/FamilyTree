@@ -290,6 +290,14 @@ export async function runResearchStep(jobId: string, generation: number) {
     const recentEvidence = evidence.slice(-2).map((e) => ({
       id: e.id,
       origin: e.hit.origin,
+      source: {
+        title: e.hit.title,
+        url: e.hit.url,
+        locator: e.hit.locator,
+        recordType: e.plan?.record.recordType ?? e.hit.eventType,
+        date: e.plan?.record.recordDateRaw || e.hit.dateRaw,
+        place: e.plan?.record.placeText || e.hit.place,
+      },
       transcript: e.plan?.record.transcript.slice(0, 8000) ?? null,
       claims: e.claims.slice(0, 100),
       mentions: e.plan?.persons.slice(0, 12).map((p) => ({
