@@ -1,3 +1,4 @@
+import { MemberPresence, MemberPresenceProvider } from "./MemberPresence";
 import Link from "next/link";
 import { getT, getLocale } from "@/lib/i18n/server";
 import { MemberAvatar } from "@/components/members/MemberAvatar";
@@ -33,6 +34,7 @@ export async function MemberRoster({
   });
 
   return (
+    <MemberPresenceProvider treeId={treeId}>
     <section>
       <h3 className="text-sm font-semibold text-neutral-900">
         {t("profileRosterTitle")}
@@ -62,6 +64,7 @@ export async function MemberRoster({
                     {roleLabel(m.role, t)} ·{" "}
                     {t("joined", { date: dateFmt.format(new Date(m.addedAt)) })}
                   </span>
+                  <MemberPresence userId={m.userId} />
                 </span>
                 <span aria-hidden className="shrink-0 text-neutral-300">
                   →
@@ -72,5 +75,6 @@ export async function MemberRoster({
         })}
       </ul>
     </section>
+    </MemberPresenceProvider>
   );
 }

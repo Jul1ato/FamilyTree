@@ -45,7 +45,24 @@ jobs:
       # leaves the app, and the trash path is the only thing standing
       # between a delete and permanent loss.
       - name: Security regression tests
-        run: npx vitest run tests/security tests/import tests/export tests/trash
+        run: npx vitest run tests/security tests/import tests/export tests/trash tests/collaboration lib/changes/__tests__ lib/digest/__tests__
+
+  collaboration-db:
+    name: Collaboration database and concurrency tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install PostgreSQL for an isolated test cluster
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql
+          for candidate in /usr/lib/postgresql/*/bin; do
+            if [ -x "$candidate/initdb" ]; then
+              echo "COLLABORATION_PG_BIN=$candidate" >> "$GITHUB_ENV"
+            fi
+          done
+      - name: Apply migrations and exercise permissions, retries, and concurrency
+        run: python3 apps/web/scripts/test-collaboration-db.py
 
   # The parsers are separate packages with their own tsconfigs and deps.
   # Without this job, a Dependabot bump there passes CI while breaking the

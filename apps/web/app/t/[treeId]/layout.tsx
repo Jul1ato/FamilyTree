@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CollaborationProvider } from "@/components/collaboration/Provider";
 import { notFound, redirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -37,7 +38,7 @@ async function cachedTreeRow(treeId: string, userId: string) {
       return data as { id: string; name: string; owner_id: string } | null;
     },
     [`tree-meta:${treeId}`],
-    { tags: [`tree:${treeId}`] }
+    { tags: [`tree:${treeId}`] },
   )();
 }
 
@@ -54,7 +55,7 @@ async function cachedTrashCount(treeId: string, userId: string) {
       return count ?? 0;
     },
     [`trash-count:${treeId}`],
-    { tags: [`trash:${treeId}`] }
+    { tags: [`trash:${treeId}`] },
   )();
 }
 
@@ -138,13 +139,19 @@ export default async function TreeLayout({
     cachedTrashCount(treeId, user.id),
     // Self row, uncached like membership above: it's a <5ms self-select
     // and the header must reflect a photo change the moment it's saved.
-    db.from("profiles").select("display_name, avatar_path").eq("id", user.id).maybeSingle(),
+    db
+      .from("profiles")
+      .select("display_name, avatar_path")
+      .eq("id", user.id)
+      .maybeSingle(),
   ]);
 
   if (!tree) notFound();
+  const { data: collaborationEnabled } = await db.rpc("collaboration_enabled", {
+    t: treeId,
+  });
 
-  const isTreeOwner =
-    membership.role === "owner" || tree.owner_id === user.id;
+  const isTreeOwner = membership.role === "owner" || tree.owner_id === user.id;
   const displayRole = isTreeOwner ? "owner" : membership.role;
   const roleLabel = treeRoleLabel(t, displayRole);
   // h-dvh + a scrolling children pane, rather than min-h-screen: the
@@ -157,70 +164,73 @@ export default async function TreeLayout({
   // can be any height it likes and the page below always starts exactly
   // under it.
   return (
-    <div className="flex h-dvh flex-col print:h-auto">
-      {/* print:hidden — the print page lives under this layout so it
+    <CollaborationProvider key={treeId} enabled={collaborationEnabled === true}>
+      <div className="flex h-dvh flex-col print:h-auto">
+        {/* print:hidden — the print page lives under this layout so it
           inherits the membership gate, and app chrome on a sheet of paper
           is just ink. */}
-      {/* Below sm the header must stay ONE row — a wrapped header plus the
+        {/* Below sm the header must stay ONE row — a wrapped header plus the
           toolbar would eat half a phone viewport before the tree renders.
           Back collapses to a chevron, the badge hides (it's still in the
           account menu context), and the h1 truncates. The max(...) padding
           folds in the notch/home-indicator safe areas (viewportFit: cover)
           without losing the normal 1rem/0.75rem when the insets are 0. */}
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-200 bg-white pb-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:flex-wrap print:hidden">
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-wrap sm:gap-3">
-          <Link
-            href="/trees"
-            prefetch={true}
-            aria-label={t("navBackToTrees")}
-            className="shrink-0 text-sm text-neutral-500 hover:text-neutral-900"
-          >
-            <span className="hidden sm:inline">{t("navBackToTrees")}</span>
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              className="h-5 w-5 sm:hidden"
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-200 bg-white pb-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:flex-wrap print:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-wrap sm:gap-3">
+            <Link
+              href="/trees"
+              prefetch={true}
+              aria-label={t("navBackToTrees")}
+              className="shrink-0 text-sm text-neutral-500 hover:text-neutral-900"
             >
-              <path
-                d="M12.5 4.5 7 10l5.5 5.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+              <span className="hidden sm:inline">{t("navBackToTrees")}</span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                className="h-5 w-5 sm:hidden"
+              >
+                <path
+                  d="M12.5 4.5 7 10l5.5 5.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </Link>
+            <h1 className="min-w-0 truncate text-base font-semibold">
+              {tree.name}
+            </h1>
+            <span
+              className="hidden items-center rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-xs font-medium text-neutral-800 sm:inline-flex"
+              title={t("yourRole")}
+            >
+              {t("yourRoleBadge", { role: roleLabel })}
+            </span>
+            {membership.role === "viewer" ? (
+              <RequestAccessButton
+                treeId={treeId}
+                initialPending={hasPendingAccessRequest}
               />
-            </svg>
-          </Link>
-          <h1 className="min-w-0 truncate text-base font-semibold">{tree.name}</h1>
-          <span
-            className="hidden items-center rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-xs font-medium text-neutral-800 sm:inline-flex"
-            title={t("yourRole")}
-          >
-            {t("yourRoleBadge", { role: roleLabel })}
-          </span>
-          {membership.role === "viewer" ? (
-            <RequestAccessButton
-              treeId={treeId}
-              initialPending={hasPendingAccessRequest}
-            />
-          ) : null}
-        </div>
-        <TreeNav
-          treeId={treeId}
-          email={user.email ?? ""}
-          userId={user.id}
-          accountName={profile?.display_name ?? null}
-          accountAvatarUrl={memberAvatarUrl(profile?.avatar_path ?? null)}
-          canAdmin={
-            membership.role === "owner" ||
-            membership.role === "admin" ||
-            isTreeOwner
-          }
-          canViewRecords={membership.role !== "viewer"}
-          trashCount={trashCount}
-        />
-      </header>
-      {/* min-h-0 so a tall child can't stretch the flex item past the
+            ) : null}
+          </div>
+          <TreeNav
+            treeId={treeId}
+            email={user.email ?? ""}
+            userId={user.id}
+            accountName={profile?.display_name ?? null}
+            accountAvatarUrl={memberAvatarUrl(profile?.avatar_path ?? null)}
+            canAdmin={
+              membership.role === "owner" ||
+              membership.role === "admin" ||
+              isTreeOwner
+            }
+            canViewRecords={membership.role !== "viewer"}
+            trashCount={trashCount}
+          />
+        </header>
+        {/* min-h-0 so a tall child can't stretch the flex item past the
           viewport; overflow-y-auto so ordinary pages (settings, members,
           changes…) scroll here instead of scrolling the document, which
           keeps the header on screen. Full-bleed pages like the tree
@@ -229,9 +239,10 @@ export default async function TreeLayout({
           print:overflow-visible — paper has no scrollbar. A chart taller
           than the window would otherwise print as its first screenful
           and nothing else, which looks like a complete page. */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible">
-        {children}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible">
+          {children}
+        </div>
       </div>
-    </div>
+    </CollaborationProvider>
   );
 }

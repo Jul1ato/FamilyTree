@@ -77,7 +77,10 @@ function sameBurst(a: ChangeRow, b: ChangeRow): boolean {
  * skipped over, so a burst always reads as one uninterrupted stretch of
  * editing rather than "everything Anna touched today, scattered".
  */
-export function groupBursts(rows: ChangeRow[]): ChangeFeedItem[] {
+export function groupBursts(
+  rows: ChangeRow[],
+  excludedIds?: ReadonlySet<string>,
+): ChangeFeedItem[] {
   const out: ChangeFeedItem[] = [];
   let run: ChangeRow[] = [];
 
@@ -103,9 +106,16 @@ export function groupBursts(rows: ChangeRow[]): ChangeFeedItem[] {
     const prev = run[run.length - 1];
     const withinWindow =
       prev !== undefined &&
-      new Date(prev.created_at).getTime() - new Date(row.created_at).getTime() <=
+      new Date(prev.created_at).getTime() -
+        new Date(row.created_at).getTime() <=
         BURST_WINDOW_MS;
-    if (prev && withinWindow && sameBurst(prev, row)) {
+    if (
+      prev &&
+      withinWindow &&
+      !excludedIds?.has(prev.id) &&
+      !excludedIds?.has(row.id) &&
+      sameBurst(prev, row)
+    ) {
       run.push(row);
     } else {
       flush();

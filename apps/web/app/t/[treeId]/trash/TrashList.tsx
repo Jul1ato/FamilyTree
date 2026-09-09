@@ -1,4 +1,5 @@
 "use client";
+import { PersonCollaboration } from "@/components/collaboration/PersonCollaboration";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -35,7 +36,9 @@ export function TrashList({
   const [entries, setEntries] = useState(entriesProp);
   const [prevEntriesProp, setPrevEntriesProp] = useState(entriesProp);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkPending, setBulkPending] = useState<"restore" | "delete" | null>(null);
+  const [bulkPending, setBulkPending] = useState<"restore" | "delete" | null>(
+    null,
+  );
   const [, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +60,7 @@ export function TrashList({
   // can never become action targets.
   const selectedCount = useMemo(
     () => entries.reduce((n, e) => (selected.has(e.id) ? n + 1 : n), 0),
-    [entries, selected]
+    [entries, selected],
   );
   const allSelected = entries.length > 0 && selectedCount === entries.length;
   const someSelected = selectedCount > 0 && !allSelected;
@@ -81,7 +84,7 @@ export function TrashList({
     setSelected((prev) =>
       prev.size === entries.length
         ? new Set()
-        : new Set(entries.map((e) => e.id))
+        : new Set(entries.map((e) => e.id)),
     );
   }
 
@@ -127,7 +130,11 @@ export function TrashList({
             ? `${skippedRelations} relatie${skippedRelations === 1 ? "" : "s"}`
             : `${skippedRelations} relation${skippedRelations === 1 ? "" : "s"}`;
         setMessage(
-          t("restoredAllWithSkipped", { restored, skipped: skippedRelations, relations: rels })
+          t("restoredAllWithSkipped", {
+            restored,
+            skipped: skippedRelations,
+            relations: rels,
+          }),
         );
       } else {
         setMessage(t("restoredCountOk", { count: restored }));
@@ -238,9 +245,7 @@ export function TrashList({
                 onClick={() => !bulkPending && toggleOne(e.id)}
                 className={[
                   "group flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors",
-                  isChecked
-                    ? "bg-neutral-50/80"
-                    : "hover:bg-neutral-50/60",
+                  isChecked ? "bg-neutral-50/80" : "hover:bg-neutral-50/60",
                   bulkPending ? "pointer-events-none opacity-60" : "",
                 ].join(" ")}
               >
@@ -255,6 +260,11 @@ export function TrashList({
                   <div className="truncate text-sm font-medium text-neutral-800">
                     {e.person_name || t("unnamed")}
                   </div>
+                  <PersonCollaboration
+                    treeId={treeId}
+                    personId={e.original_person_id}
+                    compact
+                  />
                   <div className="text-xs text-neutral-500">
                     {t("deleted")} {new Date(e.deleted_at).toLocaleString()} ·{" "}
                     {rels} {relWord} {t("saved")}
@@ -338,7 +348,9 @@ function Toolbar({
           </div>
         </>
       ) : (
-        <span className="text-neutral-500">{t("trashCount", { count: totalCount })}</span>
+        <span className="text-neutral-500">
+          {t("trashCount", { count: totalCount })}
+        </span>
       )}
     </div>
   );
@@ -421,7 +433,7 @@ function DeleteSelectedDialog({
   // — the user can't muscle-memory through it.
   const requiredPhrase = useMemo(
     () => t("deleteSelectedPhrase", { count }),
-    [t, count]
+    [t, count],
   );
   const phraseMatches =
     typed.trim().toLowerCase() === requiredPhrase.toLowerCase();

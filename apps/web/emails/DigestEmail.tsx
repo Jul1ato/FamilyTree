@@ -49,6 +49,8 @@ type Props = {
   intro: string;
   ai?: DigestEmailAi;
   countsLine: string;
+  collaborationLine?: string;
+  collaborationUrl?: string;
   actorsLine: string | null;
   lines: DigestEmailLine[];
   moreLine: string | null;
@@ -70,6 +72,8 @@ export default function DigestEmail({
   intro,
   ai,
   countsLine,
+  collaborationLine,
+  collaborationUrl,
   actorsLine,
   lines,
   moreLine,
@@ -142,6 +146,11 @@ export default function DigestEmail({
                 ) : null}
               </Section>
 
+              {collaborationLine && collaborationUrl ? (
+                <Section className="mb-4">
+                  <Link href={collaborationUrl}>{collaborationLine}</Link>
+                </Section>
+              ) : null}
               {lines.map((line, i) => (
                 <Section key={i} className="mb-3">
                   <Text className="m-0 text-sm leading-relaxed text-[#0F172A]">

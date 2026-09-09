@@ -53,12 +53,15 @@ export async function GET(
   }
 
   const user_db = db as unknown as SupabaseClient;
-  const { data } = await user_db
+  const { data, error } = await user_db
     .from("person_models")
     .select("status, storage_path, preview_path, error, updated_at")
     .eq("tree_id", treeId)
     .eq("person_id", personId)
     .maybeSingle();
+  if (error) {
+    return NextResponse.json({ error: "query_failed" }, { status: 500 });
+  }
   const row = data as {
     status: string;
     storage_path: string;
