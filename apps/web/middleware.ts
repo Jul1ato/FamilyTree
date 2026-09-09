@@ -95,6 +95,9 @@ const DOCUMENT_VIEWER_CSP = [
 //   * /api/trees/{id}/payload and /api/persons/{id}  (RLS-backed APIs)
 //   * /t/{id} and every sub-path                     (tree layout refresh)
 const AUTH_REFRESH_SKIP = [
+  // Queue deliveries authenticate by signature; Records APIs authenticate in-route.
+  /^\/api\/records\/worker\/?$/,
+  /^\/api\/trees\/[0-9a-f-]{36}\/records\//,
   /^\/api\/trees\/[0-9a-f-]{36}\/payload\b/,
   /^\/api\/persons\/[0-9a-f-]{36}\b/,
   // Undo from the change feed — same treatment as the person update it
