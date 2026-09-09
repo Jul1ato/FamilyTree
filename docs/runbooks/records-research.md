@@ -1,6 +1,6 @@
 # Records research: implementation and rollout
 
-Status: implementation branch, 2026-09-09. This is a substantial first implementation of the product and technical plans, **not completion of every flagship acceptance gate**. No production migration, external account configuration, commercial archive agreement, or expert validation is implied by a Git push.
+Status: production commissioning, 2026-09-09. This is a substantial first implementation of the product and technical plans, **not completion of every flagship acceptance gate**. Hosted migration and service commissioning are recorded below. Commercial archive agreements and expert validation remain outstanding.
 
 ## What the branch implements
 
@@ -15,7 +15,7 @@ Status: implementation branch, 2026-09-09. This is a substantial first implement
 
 ## Hosted migration record — 2026-09-09
 
-Applied to linked Supabase project `epbnjakpfvjfpzhnmszw`, matching this checkout's application URL. The repository deployment runbook identifies this as the shared staging/production database. Applied only the Records migrations; no application deployment or background-service activation was performed.
+Applied to linked Supabase project `epbnjakpfvjfpzhnmszw`, matching this checkout's application URL. The repository deployment runbook identifies this as the shared staging/production database. Applied only the Records migrations. Application and background-service activation are recorded separately below.
 
 - `202609090002_records_research.sql`: Records schema and transactional approval.
 - `202609090003_records_function_permissions.sql`: explicit function grants for hosted Supabase's default privileges.
@@ -62,10 +62,10 @@ The next implementation milestone is multi-source identity groups and atomic bra
 3. Configure shared Redis using the app's existing Redis variables. All Open Archives requests, including legacy calls, now use a common three-per-second gate; missing or unhealthy Redis fails closed. Verify provider settings against both enabled and disabled adapters.
 4. Configure `QSTASH_URL` from the regional console, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, and `RECORDS_WORKER_URL=https://<staging-host>/api/records/worker`. The exact public URL participates in signature verification. Provide the existing service-role Supabase configuration and AI provider configuration through the deployment secret store.
 5. Set `RECORDS_MODEL_CALL_CEILING_CENTS=30` for the priced policy in `lib/records/research/model.ts`. Each call reserves its own conservative bound (not the entire operator ceiling), including both a potentially billed primary timeout and the backup call. The policy pins Sonnet 5 and GPT-5.1 (2025-11-13), disables server-selected fallbacks/cache writes/SDK retries, bounds input including schema to 64,000 UTF-8 bytes plus overhead and output to 3,200 tokens. Reprice this policy before changing models or when prices change; actual token usage is retained for comparison. No confidence promotion is authorized by configuring a model.
-6. Configure existing `CRON_SECRET` and the scheduled recovery workflow's `DIGEST_SITE_URL`/`CRON_SECRET` secrets. The workflow also needs repository variable `RECORDS_RESEARCH_ENABLED=true`; its scheduled trigger operates from the default branch after merge. Preview/feature-branch pushes do not activate it. The cron route is `/api/cron/records-research`.
+6. Configure a dedicated `RECORDS_CRON_SECRET` and a QStash schedule delivering an authenticated GET to `/api/cron/records-research` every ten minutes. Keep the alternative GitHub recovery workflow disabled while this schedule operates. If switching to GitHub, configure its `DIGEST_SITE_URL`/`CRON_SECRET` secrets and repository variable `RECORDS_RESEARCH_ENABLED=true`; scheduled triggers run from the default branch.
 7. Enable the application flag on staging. Exercise the checks below. Only enable a production pilot after staging delivery/recovery, permissions, costs and real-source behavior have been validated. Wider launch remains gated by the product plan.
 
-At implementation time the QStash variables, worker URL, model-cost ceiling and feature flag were not configured in this checkout. No credentials were created or external services enabled by this task.
+QStash credentials, regional URL, destination URLs, dedicated recovery credential and a 30-cent model-call ceiling are configured in Vercel Preview and Production. Staging and production share a database, so staging research must return to disabled after commissioning.
 
 ## Staging acceptance checks
 
@@ -102,7 +102,7 @@ The database harness creates and removes an isolated native PostgreSQL 16 cluste
 - Current worker context supports at most 20,000 eligible persons/40,000 relationships. Larger cases fail explicitly. Research JSON is bounded; large investigations should be split instead of losing old findings.
 - Full-transcript first-pass AI reading is bounded to the first 30,000 characters and labels truncation. The complete provider transcript remains saved. This is not complete multi-page handwriting recognition.
 - The first workspace uses backoff polling and loads eligible tree context for detail checks; incremental version polling and large-tree performance work remain.
-- Turn `RECORDS_RESEARCH_ENABLED=false` to stop new workspace/worker research, and disable the recovery workflow variable. Jobs remain durable. Pause external queue delivery if necessary. To stop a particular run, use cancellation; disabling a flag cannot recall an external request already in flight.
+- Turn `RECORDS_RESEARCH_ENABLED=false` to stop new workspace/worker research, and pause the QStash recovery schedule (or disable the workflow variable if using GitHub). Jobs remain durable. Pause external queue delivery if necessary. To stop a particular run, use cancellation; disabling a flag cannot recall an external request already in flight.
 - Keep the additive schema when rolling back application code. Do not drop evidence or undo approved genealogy data to roll back the feature. Use the existing reviewed history/revert workflow for a genuinely incorrect accepted change.
 - Do not advertise partner collections as integrated, retrieval rankings as probabilities, or this branch as globally validated. The product plan's ambition and acceptance gates remain in force.
 
@@ -113,3 +113,17 @@ The first staging probe exposed a session redirect on the signed worker route. T
 The cost policy uses the published [Sonnet 5 prices](https://platform.claude.com/docs/en/about-claude/pricing) and [GPT-5.1 prices](https://developers.openai.com/api/docs/models/gpt-5.1), checked on 2026-09-09. Both provider attempts are reserved before calling either provider; failed and ambiguous attempts retain their reservations. The operator ceiling is 30 cents per complete call, with smaller requests reserving less. Standard/deep and daily limits remain enforced transactionally.
 
 Because staging and production share a database, keep staging background research disabled after acceptance. Only production should operate the recovery scheduler. QStash can deliver an authenticated GET to `/api/cron/records-research` every ten minutes; use the dedicated `RECORDS_CRON_SECRET` as a forwarded Authorization header (the existing `CRON_SECRET` is also accepted for compatibility). Keep the GitHub recovery variable disabled while this schedule is active to avoid duplicate schedulers. A feature-branch push alone does not enable scheduled GitHub Actions.
+
+## Live service commissioning — 2026-09-09
+
+The EU QStash queue is used for signed, retried delivery of durable research steps; it does not perform matching or store the genealogical archive. Schedule `familytree-records-recovery` delivers an authenticated GET to the production recovery route every ten minutes. No paid plan was purchased.
+
+Vercel functions use `fra1`. Real Open Archives requests timed out from the previous US function region; the same requests succeeded from the EU region. The build machine may still run in `iad1`; the deployed function region is the relevant setting. Preview deployment protection stays enabled, with a destination-header bypass for signed queue deliveries.
+
+The configured Anthropic organization currently rejects requests as disabled. OpenAI fallback `gpt-5.1-2025-11-13` successfully performs research. Both provider attempts remain covered by the cost reservation. Each has a 35-second timeout; the worker has a 120-second duration below its 180-second database lease. The project has Fluid compute enabled, which supports this duration on the existing plan. Restore the Anthropic account separately if the primary provider is desired.
+
+Live commissioning exposed unsupported archive filters and incomplete model actions. Source-grounded archive codes, strict structured output and action-dependent schemas now require actual retrieved identifiers and the fields needed for each action. A failed production trial was rolled back and recovery paused before the final correction; empty assessments and invented claim, mention or candidate identifiers are now rejected by the model response schema as well as server validation. The model schema mirrors the same bounded evidence window supplied in the prompt. A direct live assessment of the previously failing record passed the server citation validator.
+
+Verified using one disposable synthetic account and tree: real archive search and indexed-record hydration, signed queue dispatch, protected-preview delivery, authenticated application operations, duplicate terminal-job delivery, membership revocation before delivery, cancellation, and expired-lease recovery. The AI did not add people, relationships, sources or approvals. These are operational checks, not evidence of genealogical accuracy.
+
+The release integrates the latest collaboration changes from `origin/main`. Its hosted UUID follow-up now uses version `202609090004`, because `202609090003` is already registered for Records function permissions in the shared database. Both histories are preserved; do not reuse a migration version across feature branches.
