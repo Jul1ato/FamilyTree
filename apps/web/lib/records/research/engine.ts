@@ -361,7 +361,7 @@ export async function runResearchStep(jobId: string, generation: number) {
       ...i.state.hits.filter((h) => h.provider === "openarch").map((h) => parseRecordUri(h.externalId)?.archiveCode ?? ""),
     ])];
     const groundedAction = Action.extend({
-      query: SearchQuery.safeExtend({ archive: z.enum(archiveCodes) }).nullable(),
+      query: SearchQuery.safeExtend({ archive: z.enum(archiveCodes).default("") }).nullable(),
     });
     const answer = await budgetedResearchCompletion(
       {
