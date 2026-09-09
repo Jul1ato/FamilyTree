@@ -1449,6 +1449,9 @@ const en = {
   fieldLinkedRelation: "Linked relationship",
 
   // ── Records: scans, external searches, AI settings ──
+  navPhotos: "Photos",
+  photosMine: "My photos",
+  photosPortraits: "3D portraits",
   navRecords: "Records",
   drawerScanRecord: "Scan a record for this person",
   drawerFindRecords: "Find records for this person",
@@ -3208,6 +3211,9 @@ const nl: TranslationDict = {
   fieldLinkedRelation: "Gekoppelde relatie",
 
   // ── Akten: scans, externe zoekopdrachten, AI-instellingen ──
+  navPhotos: "Foto’s",
+  photosMine: "Mijn foto’s",
+  photosPortraits: "3D-portretten",
   navRecords: "Akten",
   drawerScanRecord: "Scan een akte voor deze persoon",
   drawerFindRecords: "Zoek akten voor deze persoon",

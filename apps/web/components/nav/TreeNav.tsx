@@ -74,6 +74,8 @@ export function TreeNav({
         {t("navTree")}
       </Link>
 
+      <PhotosMenu treeId={treeId} active={isActive(`${base}/photos`)} />
+
       {canViewRecords ? (
         <Link
           href={recordsHref}
@@ -265,4 +267,19 @@ function Chevron({ open }: { open: boolean }) {
       />
     </svg>
   );
+}
+
+function PhotosMenu({ treeId, active }: { treeId: string; active: boolean }) {
+  const t = useT();
+  const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } = useHeaderMenu();
+  return <div ref={containerRef} className="relative shrink-0">
+    <button ref={triggerRef} type="button" onClick={() => setOpen(!open)} onKeyDown={onTriggerKeyDown}
+      aria-haspopup="menu" aria-expanded={open} className={`flex items-center gap-1 ${PILL} ${active ? PILL_ACTIVE : ""}`}>
+      {t("navPhotos")}<Chevron open={open} />
+    </button>
+    {open && <div role="menu" aria-label={t("navPhotos")} className="absolute right-0 top-full z-30 mt-1.5 w-48 rounded-md border border-neutral-200 bg-white py-1 shadow-lg">
+      <Link role="menuitem" href={`/t/${treeId}/photos`} onClick={() => setOpen(false)} className={MENU_ROW}>{t("photosMine")}</Link>
+      <Link role="menuitem" href={`/t/${treeId}/photos?view=portraits`} onClick={() => setOpen(false)} className={MENU_ROW}>{t("photosPortraits")}</Link>
+    </div>}
+  </div>;
 }
