@@ -90,7 +90,7 @@ export function PersonCollaboration({
             </p>
           </div>
           <button
-            className={`${quietButton} shrink-0 !text-xs ${following ? "bg-emerald-50 !text-emerald-800" : "border border-neutral-200"}`}
+            className={`${quietButton} shrink-0 !text-xs ${following ? "bg-neutral-50 !text-neutral-800" : "border border-neutral-200"}`}
             disabled={busy}
             aria-label={following ? t.unfollow : t.follow}
             aria-pressed={following}
@@ -140,7 +140,7 @@ export function PersonCollaboration({
           </p>
         )}
         {loaded && items.length === 0 && (
-          <div className="rounded-xl bg-neutral-50 p-3">
+          <div className="rounded-md bg-neutral-50 p-3">
             <p className="text-xs font-medium text-neutral-600">
               {t.noDiscussions}
             </p>
@@ -158,7 +158,7 @@ export function PersonCollaboration({
               >
                 <span className="flex min-w-0 flex-col gap-1">
                   <span
-                    className={`text-xs font-medium ${d.resolved ? "text-emerald-700" : "text-neutral-700"}`}
+                    className={`text-xs font-medium ${d.resolved ? "text-neutral-700" : "text-neutral-700"}`}
                   >
                     {d.resolved ? t.resolved : t.discussion}
                   </span>
