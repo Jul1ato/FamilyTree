@@ -13,7 +13,7 @@ it("accepts the dedicated recovery secret and preserves the existing cron creden
   }
 });
 it("rejects missing, malformed and incorrect credentials", async () => {
-  for (const authorization of ["", "records-only-secret", "Bearer wrong"]) {
+  for (const authorization of ["", "Basic records-only-secret", "Bearer wrong"]) {
     expect((await GET(new Request("https://example.test/api/cron/records-research", { headers: { authorization } }))).status).toBe(401);
   }
 });

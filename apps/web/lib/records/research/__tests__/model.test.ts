@@ -30,3 +30,12 @@ it("rejects unbounded input and an insufficient operator ceiling before reservin
   await expect(budgetedResearchCompletion(request, "test", reserve)).rejects.toThrow("model_cost_ceiling_exceeded");
   expect(reserve).not.toHaveBeenCalled(); expect(complete).not.toHaveBeenCalled();
 });
+
+ it("exports every archive sort restriction to the model schema", async () => {
+  const { z } = await import("zod");
+  const { SearchQuery } = await import("../contracts");
+  const schema = z.toJSONSchema(SearchQuery);
+  const sort = (schema.properties as Record<string, { enum: number[] }>).sort;
+  expect(sort.enum).toEqual([-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6]);
+  expect(SearchQuery.safeParse({ text: "Jan", sort: 0 }).success).toBe(false);
+ });
