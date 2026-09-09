@@ -370,3 +370,6 @@ export const forgotPasswordDedupe = {
     }
   },
 };
+
+export const collaborationReadRateLimit = makeLimiter("collaboration-read", 180, 60);
+export const collaborationWriteRateLimit = makeLimiter("collaboration-write", 40, 60);

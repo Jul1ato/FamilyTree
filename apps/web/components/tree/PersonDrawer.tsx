@@ -1,4 +1,6 @@
 "use client";
+import { ExplanationField, useExplanation } from "@/components/collaboration/ExplanationField";
+import { PersonCollaboration } from "@/components/collaboration/PersonCollaboration";
 
 import {
   memo,
@@ -682,6 +684,7 @@ function PersonDrawerImpl({
             ) : null}
           </>
         )}
+        <PersonCollaboration key={`collaboration-${person.id}`} treeId={treeId} personId={person.id}/>
         <RelationsSection
           treeId={treeId}
           person={person}
@@ -1647,6 +1650,7 @@ function EditForm({
     }),
     [person, canManagePrivacy]
   );
+  const explanation = useExplanation();
   const [form, setForm] = useState<PersonEdits>(initial);
   // Shallow field-by-field compare — cheaper than JSON.stringify on every
   // keystroke (notes can be kilobytes). All PersonEdits fields are
@@ -1705,7 +1709,7 @@ function EditForm({
     // action — the select had to be changed by hand.
     if (burial.kind === "") {
       if (!burialEvent) return null;
-      const result = await deleteLifeEvent(treeId, burialEvent.id);
+      const result = await deleteLifeEvent(treeId, burialEvent.id, explanation.context({burialEvent:burialEvent.id,remove:true}));
       if (!result.ok && result.error !== "not_found") return result.message;
       personEvents.applyDeleted(burialEvent.id);
       return null;
@@ -1724,7 +1728,7 @@ function EditForm({
     };
 
     if (!burialEvent) {
-      const result = await createLifeEvent(treeId, person.id, edits);
+      const result = await createLifeEvent(treeId, person.id, edits, explanation.context({personId:person.id,edits,event:true}));
       if (!result.ok) return result.message;
       personEvents.applySaved(result.event, null);
       return null;
@@ -1733,7 +1737,8 @@ function EditForm({
       treeId,
       burialEvent.id,
       burialEvent.updatedAt ?? "",
-      edits
+      edits,
+      explanation.context({event:burialEvent.id,edits})
     );
     if (!result.ok) {
       if (result.error === "conflict") await personEvents.refetch();
@@ -1786,6 +1791,7 @@ function EditForm({
               treeId,
               expectedUpdatedAt: person.updatedAt,
               edits: form,
+              explanation: explanation.context({id:person.id,expected:person.updatedAt,form}),
             }),
           });
           let result: UpdatePersonResult;
@@ -1853,6 +1859,7 @@ function EditForm({
         // Confirmation lives in the save bar, not the panel header: the
         // bar is by definition on screen when you press its button, and
         // two "saved" badges for one click reads as a glitch.
+        explanation.reset();
         setSavedFlash(true);
       } catch {
         setError(t("treeErrorBody"));
@@ -2140,6 +2147,7 @@ function EditForm({
           been saved. Once you scroll into Life events the bar releases
           with the rest of the form — from there on, those sections'
           own Save buttons are the ones that apply. */}
+      <div className="px-4"><ExplanationField value={explanation.text} onChange={explanation.setText} disabled={pending}/></div>
       <div className="sticky bottom-0 z-10 space-y-2 border-t border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur-sm">
         {error ? <FormError>{error}</FormError> : null}
 
@@ -2492,6 +2500,7 @@ function DeletePersonButton({
 }) {
   const router = useRouter();
   const t = useT();
+  const explanation = useExplanation();
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
@@ -2523,7 +2532,7 @@ function DeletePersonButton({
     if (!namesMatch || pending) return;
     startTransition(async () => {
       setError(null);
-      const result = await deletePerson(treeId, personId);
+      const result = await deletePerson(treeId, personId, explanation.context({personId}));
       if (!result.ok) {
         setError(result.message);
         return;
@@ -2594,6 +2603,7 @@ function DeletePersonButton({
                 placeholder={requiredName}
               />
             </label>
+            <ExplanationField value={explanation.text} onChange={explanation.setText} disabled={pending}/>
             {error ? (
               <div className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
                 {error}
@@ -2717,6 +2727,7 @@ function RelationsSection({
   onSaved: () => void;
 }) {
   const t = useT();
+  const explanation = useExplanation();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [secondParentPrompt, setSecondParentPrompt] = useState<SecondParentPrompt | null>(null);
@@ -2800,7 +2811,7 @@ function RelationsSection({
       return;
     }
     startTransition(async () => {
-      const result = await addRelation(treeId, prompt.childId, partnerId, "parent_child");
+      const result = await addRelation(treeId, prompt.childId, partnerId, "parent_child", explanation.context({child:prompt.childId,partnerId}));
       if (result.ok) {
         onPatchRelations([[prompt.childId, partnerId, 3, null, null, null, null, null]], []);
         finish();
@@ -2821,8 +2832,9 @@ function RelationsSection({
   function handleAdd(otherId: string, kind: RelationKind) {
     setError(null);
     startTransition(async () => {
-      const result = await addRelation(treeId, person.id, otherId, kind);
+      const result = await addRelation(treeId, person.id, otherId, kind, explanation.context({otherId,kind}));
       if (!result.ok) { setError(result.message); return; }
+      explanation.reset();
       // partner is symmetric — canonicalize the same way the server does.
       let p1 = person.id, p2 = otherId;
       if (kind === "partner" && p1 > p2) [p1, p2] = [p2, p1];
@@ -2836,8 +2848,9 @@ function RelationsSection({
   function handleAddParent(otherId: string) {
     startTransition(async () => {
       setError(null);
-      const result = await addRelation(treeId, person.id, otherId, "parent_child");
+      const result = await addRelation(treeId, person.id, otherId, "parent_child", explanation.context({otherId,direction:"parent"}));
       if (!result.ok) { setError(result.message); return; }
+      explanation.reset();
       onPatchRelations([[person.id, otherId, 3, null, null, null, null, null]], []);
     });
   }
@@ -2845,8 +2858,9 @@ function RelationsSection({
   function handleAddChild(otherId: string) {
     startTransition(async () => {
       setError(null);
-      const result = await addRelation(treeId, otherId, person.id, "parent_child");
+      const result = await addRelation(treeId, otherId, person.id, "parent_child", explanation.context({otherId,direction:"child"}));
       if (!result.ok) { setError(result.message); return; }
+      explanation.reset();
       onPatchRelations([[otherId, person.id, 3, null, null, null, null, null]], []);
       const candidates = candidatePartnersFor(otherId);
       if (candidates.length > 0) {
@@ -2872,8 +2886,9 @@ function RelationsSection({
   ) {
     startTransition(async () => {
       setError(null);
-      const result = await createPersonAndLink(treeId, person.id, role, { name, gender });
+      const result = await createPersonAndLink(treeId, person.id, role, { name, gender }, explanation.context({role,name,gender,create:true}));
       if (!result.ok) { setError(result.message); return; }
+      explanation.reset();
       // The new person exists in the database but in no payload the
       // canvas is holding, and nothing below refetches one: focus moves
       // by pushState, and router.refresh() — which used to sit here —
@@ -2911,8 +2926,9 @@ function RelationsSection({
       let p2 = otherId;
       if (kind === "parent_child" && role === "child") { p1 = otherId; p2 = person.id; }
       if ((kind === "partner" || kind === "lives_with") && p1 > p2) [p1, p2] = [p2, p1];
-      const result = await removeRelation(treeId, p1, p2, kind);
+      const result = await removeRelation(treeId, p1, p2, kind, explanation.context({p1,p2,kind,remove:true}));
       if (!result.ok) { setError(result.message); return; }
+      explanation.reset();
       onPatchRelations([], [[p1, p2, kindCode(kind), null, null, null, null, null]]);
     });
   }
@@ -2932,9 +2948,11 @@ function RelationsSection({
         person.id,
         partnerId,
         details,
-        dirtyFields
+        dirtyFields,
+        explanation.context({partnerId,details,dirtyFields})
       );
       if (!result.ok) { setError(result.message); return; }
+      explanation.reset();
       onPatchRelations(
         [[
           p1,
@@ -2955,6 +2973,7 @@ function RelationsSection({
   return (
     <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
       <SectionHeader>{t("relationsSection")}</SectionHeader>
+      {!restricted && <ExplanationField value={explanation.text} onChange={explanation.setText} disabled={pending}/>}
 
       {error ? (
         <div className="mb-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
