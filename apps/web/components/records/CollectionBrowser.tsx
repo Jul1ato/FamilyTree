@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useLocale } from "@/lib/i18n/context";
+import { researchButton, researchField } from "./research-styles";
 import { researchCopy } from "@/lib/records/research/copy";
 interface Browse {
   level: number;
@@ -46,12 +47,12 @@ export function CollectionBrowser({
     }
   }
   return (
-    <section className="mb-5 rounded-xl border border-emerald-200 bg-white p-4">
+    <section className="mb-5 rounded-md border border-neutral-200 bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{t.fulltext} · Open Archives</h3>
         <button
           disabled={busy}
-          className="rounded-lg border px-3 py-2 text-sm"
+          className={researchButton}
           onClick={() => void load()}
         >
           {busy ? t.busy : t.catalog}
@@ -76,7 +77,7 @@ export function CollectionBrowser({
             {number && <span>{number}</span>}
           </nav>
           <input
-            className="mt-3 w-full rounded-lg border px-3 py-2 text-sm"
+            className={`${researchField} mt-3`}
             aria-label={t.search}
             placeholder={t.search}
             value={filter}
@@ -96,7 +97,7 @@ export function CollectionBrowser({
                 >
                   <button
                     disabled={busy}
-                    className="text-left text-sm text-emerald-900 hover:underline"
+                    className="text-left text-sm text-neutral-700 hover:text-neutral-950 hover:underline focus-visible:outline-2 focus-visible:outline-neutral-400"
                     onClick={() =>
                       result.level === 1
                         ? void load(i.id)
