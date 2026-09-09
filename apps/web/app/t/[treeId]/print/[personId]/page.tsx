@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { serviceSupabase } from "@/lib/supabase/service";
-import { fetchRawPayload } from "@/lib/tree/fetch";
+import { fetchPrintPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { buildPrintModel } from "@/lib/tree/print-model";
 import { buildPrintDocument, isPrintPaper } from "@/lib/tree/print-document";
@@ -63,7 +62,10 @@ export default async function PrintPage({
   const t = await getT();
   const locale = await getLocale();
 
-  const payload = await fetchRawPayload(db, treeId, false);
+  const [payload, { data: tree }] = await Promise.all([
+    fetchPrintPayload(db, treeId),
+    db.from("trees").select("name").eq("id", treeId).maybeSingle(),
+  ]);
   if (payload.persons.length === 0) notFound();
 
   const focusedId = payload.persons.some(p => p.id === one(sp.person)) ? one(sp.person)! : personId;
@@ -85,7 +87,7 @@ export default async function PrintPage({
 
   const view = `view=${mode}&gensUp=${gensUp}&gensDown=${gensDown}`;
   const backHref = `/t/${treeId}/tree-v6/${personId}?${view}`;
-  const options = <PrintOptions locale={locale} action={`/t/${treeId}/print/${personId}`} persons={payload.persons.map(p => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))} values={{ chart, person: focusedId, title, view: mode, gensUp: String(gensUp), gensDown: String(gensDown), paper, style, facts, orientation, size }} />;
+  const options = <PrintOptions key={JSON.stringify(sp)} locale={locale} action={`/t/${treeId}/print/${personId}`} persons={payload.persons.map(p => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))} values={{ chart, person: focusedId, title, view: mode, gensUp: String(gensUp), gensDown: String(gensDown), paper, style, facts, orientation, size }} />;
 
   if (model.kind !== "ok") {
     return (
@@ -117,14 +119,6 @@ export default async function PrintPage({
       </div>
     );
   }
-
-  // Read with the service client and cached by the tree layout already —
-  // one more round-trip here is cheaper than threading it down.
-  const { data: tree } = await serviceSupabase()
-    .from("trees")
-    .select("name")
-    .eq("id", treeId)
-    .maybeSingle();
 
   const doc = buildPrintDocument({
     t,
