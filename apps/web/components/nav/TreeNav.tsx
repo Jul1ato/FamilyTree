@@ -84,6 +84,9 @@ export function TreeNav({
           {t("navRecords")}
         </Link>
       ) : null}
+      <Link href={`${base}/insights`} aria-current={isActive(`${base}/insights`) ? "page" : undefined} className={`hidden sm:inline-flex ${PILL} ${isActive(`${base}/insights`) ? PILL_ACTIVE : ""}`}>
+        {t("navInsights")}
+      </Link>
       <Link
         href={membersHref}
         prefetch={true}
@@ -213,6 +216,7 @@ function ManageMenu({
           <div className="sm:hidden">
             {row(treeHref, t("navTree"))}
             {canViewRecords ? row(recordsHref, t("navRecords")) : null}
+            {row(`/t/${treeId}/insights`, t("navInsights"))}
             {row(membersHref, t("navMembers"))}
             <div className="my-1 border-t border-neutral-100" />
           </div>

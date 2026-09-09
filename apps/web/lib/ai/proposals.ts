@@ -126,6 +126,8 @@ export interface AiChatTurn {
 }
 
 export interface AiChatResponse {
+  /** Server-computed charts returned by the optional Insights context. */
+  charts?: import("@/lib/insights/ai").InsightChart[];
   ok: true;
   /** Set when the model declined; `text` is then a fixed apology. */
   refusal?: boolean;

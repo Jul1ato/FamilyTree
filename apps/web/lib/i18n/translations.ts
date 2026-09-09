@@ -16,6 +16,7 @@ const en = {
   // Header / nav
   navBackToTrees: "← trees",
   navTree: "Tree",
+  navInsights: "Insights",
   navMembers: "Members",
   navMenu: "Menu",
   navTreeNavigation: "Tree navigation",
@@ -1813,6 +1814,7 @@ const nl: TranslationDict = {
   // Header / nav
   navBackToTrees: "← bomen",
   navTree: "Stamboom",
+  navInsights: "Inzichten",
   navMembers: "Leden",
   navMenu: "Menu",
   navTreeNavigation: "Stamboomnavigatie",

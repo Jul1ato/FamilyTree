@@ -38,6 +38,9 @@ jobs:
       - name: ESLint
         run: npm run lint
 
+      - name: Family Insights and AI regression tests
+        run: npx vitest run lib/insights/__tests__ lib/ai/__tests__/chat-tools.test.ts lib/ai/__tests__/tool-fallback.test.ts lib/ai/__tests__/complete.test.ts
+
       # tests/import, tests/export and tests/trash are here rather than in
       # a separate job because they guard the same thing this workflow
       # exists for: the import path is where untrusted files become

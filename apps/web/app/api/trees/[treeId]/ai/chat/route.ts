@@ -1,3 +1,7 @@
+import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableTool";
+import { querySchema } from "@/lib/insights/types";
+import { loadDivorces } from "@/lib/insights/server";
+import { buildInsightsTools, INSIGHTS_PROMPT, type InsightChart } from "@/lib/insights/ai";
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
@@ -53,6 +57,7 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface Body {
+  insights?: unknown;
   message?: unknown;
   history?: unknown;
   focusedPersonId?: unknown;
@@ -81,6 +86,9 @@ export async function POST(
   // cap is enforced on the body actually read, not on Content-Length.
   const parsed = await readJsonCapped<Body>(req, 131_072);
   if (!parsed.ok) return parsed.response;
+
+  const insights = parsed.data.insights === undefined ? undefined : querySchema.safeParse(parsed.data.insights);
+  if (insights && !insights.success) return NextResponse.json({ ok: false, error: "invalid_insights" }, { status: 400 });
 
   const message = typeof parsed.data.message === "string"
     ? parsed.data.message.trim()
@@ -172,17 +180,24 @@ export async function POST(
   const indexes = buildIndexes(payload);
 
   const proposals: ProposedEdit[] = [];
-  const tools = buildChatTools({
+  const tools: BetaRunnableTool[] = buildChatTools({
     payload,
     indexes,
     treeId,
-    role,
+    role: insights ? "viewer" : role,
     db: db as unknown as SupabaseClient,
     proposals,
-  });
+  }).filter(tool => !insights || (tool.name !== "get_tree_stats" && tool.name !== "rank_persons"));
 
+  const insightCharts: InsightChart[] = [];
+  if (insights?.success) {
+    try {
+      const events = await loadDivorces(db as unknown as SupabaseClient, treeId, payload);
+      tools.push(...buildInsightsTools(payload, events, insights.data, insightCharts));
+    } catch { return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 }); }
+  }
   const locale: Locale = parsed.data.locale === "en" ? "en" : "nl";
-  const system = buildSystemPrompt(locale, role, treeName);
+  const system = buildSystemPrompt(locale, insights ? "viewer" : role, treeName) + (insights ? INSIGHTS_PROMPT : "");
 
   // History is text-only on purpose. Replaying tool_use / tool_result
   // blocks would mean trusting a client-supplied transcript of what the
@@ -256,7 +271,7 @@ export async function POST(
       "ai chat turn"
     );
 
-    return NextResponse.json({ ok: true, text: result.text, proposals, usage: result.usage });
+    return NextResponse.json({ ok: true, text: result.text, proposals, usage: result.usage, ...(insights ? { charts: insightCharts } : {}) });
   } catch (err) {
     logger.error({ err, treeId }, "ai chat: model call failed");
     return NextResponse.json({ ok: false, error: "ai_failed" }, { status: 502 });
