@@ -11,7 +11,7 @@ export const SearchQuery = z
     place: z.string().max(100).default(""),
     birthPlace: z.string().max(100).default(""),
     role: z.string().max(80).default(""),
-    country: z.string().max(3).default(""),
+    country: z.string().max(3).describe("ISO country code, e.g. NL or BE; empty string means no country filter.").default(""),
     yearFrom: z.number().int().min(1000).max(2200).nullable().default(null),
     yearTo: z.number().int().min(1000).max(2200).nullable().default(null),
     archiveNumber: z.string().max(80).default(""),

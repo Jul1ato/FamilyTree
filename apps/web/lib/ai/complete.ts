@@ -50,6 +50,8 @@ export interface CompleteRequest {
    *  schemas don't guarantee strict-mode shape, and every caller already
    *  validates the parsed JSON defensively). */
   jsonSchema?: Record<string, unknown>;
+  /** Opt in only for schemas with required fields and closed objects. */
+  strictSchema?: boolean;
   /** Anthropic model override — defaults to AI_MODEL. */
   model?: string;
   /** Pin the backup model when the caller reserves a specific cost bound. */
@@ -259,7 +261,7 @@ async function completeOpenAI(req: CompleteRequest): Promise<CompleteResult> {
             json_schema: {
               name: "response",
               schema: req.jsonSchema,
-              strict: false,
+              strict: req.strictSchema ?? false,
             },
           },
         }

@@ -396,3 +396,10 @@ describe("budgeted model routing", () => {
     expect(openaiCreate).toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-5.1-2025-11-13" }), expect.objectContaining({ maxRetries: 0 }));
   });
 });
+
+ test("requests strict structured output only when the caller opts in", async () => {
+  anthropicConfiguredMock.mockReturnValue(false);
+  openaiCreate.mockResolvedValue(openaiReply("{}"));
+  await complete({ ...BASE_REQ, strictSchema: true, jsonSchema: { type: "object", properties: {}, required: [], additionalProperties: false } }, "records");
+  expect(openaiCreate.mock.calls[0][0].response_format.json_schema.strict).toBe(true);
+ });

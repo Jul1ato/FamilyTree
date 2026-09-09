@@ -36,6 +36,7 @@ export async function budgetedResearchCompletion(
     model: "claude-sonnet-5",
     openaiModel: "gpt-5.1-2025-11-13",
     serverFallback: false,
+    strictSchema: true,
     cacheSystem: false,
     maxRetries: 0,
     timeoutMs: 18000,
