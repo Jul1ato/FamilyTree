@@ -57,7 +57,7 @@ afterEach(() => {
 it("includes research, saved cases and ancestors in server HTML without legacy panels", () => {
   const html = renderToString(workspace());
   expect(html).toContain("Archive research");
-  expect(html).toContain("What do you want to find in the archives?");
+  expect(html).toContain("Looking for something specific? (optional)");
   expect(html).toContain("Find Jan&#x27;s parents");
   expect(html).toContain("1844");
   expect(html).not.toContain("Legacy scan uploader");
@@ -71,6 +71,7 @@ it("keeps the initial workspace visible without waiting for browser requests", a
   expect(screen.getByRole("region", { name: "Archive research" })).toBeTruthy();
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Saved research (1)"));
   expect(
     screen.getByRole("button", { name: /Find Jan's parents/ }),
   ).toBeTruthy();
@@ -97,6 +98,7 @@ it("restores initial ancestors when a filtered search is cleared", async () => {
     vi.fn().mockResolvedValue({ json: async () => ({ persons: [] }) }),
   );
   render(workspace());
+  fireEvent.click(screen.getByText("Choose someone else"));
   const search = screen.getByPlaceholderText("Search for an ancestor");
   fireEvent.change(search, { target: { value: "Nobody" } });
   await act(() => vi.advanceTimersByTimeAsync(400));

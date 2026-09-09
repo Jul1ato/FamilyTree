@@ -1,17 +1,44 @@
 export const researchCopy = {
   en: {
+    additionalInstructions: "Additional research instructions",
+    instructionPlaceholder: "For example: check the marriage record first.",
+    directory: "Archive directory & coverage",
+    loadingCollections: "Loading collections…",
+    continue: "Continue",
+    findFor: "Find records for",
+    changePerson: "Choose someone else",
+    deceasedOnly:
+      "Archive research is available for ancestors recorded as deceased.",
+    backToResearch: "Back to research",
+    backToStart: "All research",
+    researchTab: "Research",
+    sourcesTab: "Sources",
+    reviewTab: "Review",
+    researchHelp:
+      "AI looks for records about this ancestor and compares what it finds. Review the sources before adding anything.",
+    manualSearch: "Search archives yourself",
+    tools: "Notes, timeline & more",
+    researchOptions: "More research options",
+    instructions: "Add instructions or read previous messages",
+    standardBudget: "Up to $0.50 per research run. Findings may be incomplete.",
+    collectionHelp:
+      "Browse available archives or choose a collection to search.",
+    collectionDetails: "About this collection",
+    collectionSelected: "Selected collection",
+    browseRecords: "Browse records",
+    backOneLevel: "Back one level",
+
     title: "Archive research",
     intro: "Follow the evidence. Build the family.",
     description:
-      "Search historical archives with AI, compare source evidence, and review proposed additions to your tree. Each investigation keeps its sources and findings together.",
-    question: "What do you want to find in the archives?",
-    placeholder:
-      "Find her birth or marriage record to establish who her parents were.",
+      "Find family records with AI. You decide what gets added to your tree.",
+    question: "Looking for something specific? (optional)",
+    placeholder: "For example: a birth record or the names of their parents",
     start: "Start investigation",
-    person: "Ancestor (recorded as deceased)",
+    person: "Who are you researching?",
     choose: "Search for an ancestor",
     manual: "Manual research — no person selected",
-    resume: "Recent investigations",
+    resume: "Saved research",
     search: "Search",
     evidence: "Evidence",
     branch: "Proposed branch",
@@ -19,7 +46,7 @@ export const researchCopy = {
     notes: "Research notes",
     catalog: "Collections",
     timeline: "Timeline & places",
-    research: "Ask the researcher",
+    research: "Let AI search the archives",
     send: "Save question",
     run: "Research with AI",
     deep: "Deep research",
@@ -71,7 +98,7 @@ export const researchCopy = {
     budget:
       "Run limits: standard $0.50; deep $3. A run may stop with partial findings.",
     queue:
-      "Background research is awaiting service configuration. Manual research is available.",
+      "AI research is currently unavailable. You can still search archives yourself.",
     upload: "Read your own document",
     loading: "Loading saved research…",
     error:
@@ -89,18 +116,46 @@ export const researchCopy = {
     translation: "Translation & interpretation",
   },
   nl: {
+    additionalInstructions: "Aanvullende onderzoeksinstructies",
+    instructionPlaceholder: "Bijvoorbeeld: controleer eerst de huwelijksakte.",
+    directory: "Archieven en beschikbare bronnen",
+    loadingCollections: "Collecties laden…",
+    continue: "Verder",
+    findFor: "Zoek akten voor",
+    changePerson: "Iemand anders kiezen",
+    deceasedOnly:
+      "Archiefonderzoek is beschikbaar voor voorouders die als overleden zijn geregistreerd.",
+    backToResearch: "Terug naar het onderzoek",
+    backToStart: "Alle onderzoeken",
+    researchTab: "Onderzoek",
+    sourcesTab: "Bronnen",
+    reviewTab: "Beoordelen",
+    researchHelp:
+      "AI zoekt akten over deze voorouder en vergelijkt de vondsten. Controleer de bronnen voordat je iets toevoegt.",
+    manualSearch: "Zelf in archieven zoeken",
+    tools: "Notities, tijdlijn en meer",
+    researchOptions: "Meer onderzoeksopties",
+    instructions: "Instructies toevoegen of eerdere berichten lezen",
+    standardBudget:
+      "Maximaal $0,50 per zoekronde. Vondsten kunnen onvolledig zijn.",
+    collectionHelp:
+      "Bekijk de beschikbare archieven of kies een collectie om te doorzoeken.",
+    collectionDetails: "Over deze collectie",
+    collectionSelected: "Gekozen collectie",
+    browseRecords: "Akten bekijken",
+    backOneLevel: "Eén niveau terug",
+
     title: "Archiefonderzoek",
     intro: "Volg de bronnen. Bouw de familie.",
     description:
-      "Doorzoek historische archieven met AI, vergelijk brongegevens en beoordeel voorgestelde aanvullingen op je stamboom. Elk onderzoek bewaart de bronnen en bevindingen bij elkaar.",
-    question: "Wat wil je in de archieven vinden?",
-    placeholder:
-      "Zoek haar geboorte- of huwelijksakte om vast te stellen wie haar ouders waren.",
+      "Vind familieakten met AI. Jij bepaalt wat er aan je stamboom wordt toegevoegd.",
+    question: "Zoek je iets specifieks? (optioneel)",
+    placeholder: "Bijvoorbeeld: een geboorteakte of de namen van de ouders",
     start: "Onderzoek starten",
-    person: "Voorouder (geregistreerd als overleden)",
+    person: "Wie wil je onderzoeken?",
     choose: "Zoek een voorouder",
     manual: "Handmatig onderzoek — geen persoon gekozen",
-    resume: "Recente onderzoeken",
+    resume: "Opgeslagen onderzoek",
     search: "Zoeken",
     evidence: "Bewijsstukken",
     branch: "Voorgestelde familietak",
@@ -108,7 +163,7 @@ export const researchCopy = {
     notes: "Onderzoeksnotities",
     catalog: "Collecties",
     timeline: "Tijdlijn & plaatsen",
-    research: "Vraag het de onderzoeker",
+    research: "Laat AI de archieven doorzoeken",
     send: "Vraag bewaren",
     run: "Onderzoeken met AI",
     deep: "Diepgaand onderzoek",
@@ -162,7 +217,7 @@ export const researchCopy = {
     budget:
       "Limiet per ronde: standaard $0,50; diepgaand $3. Een ronde kan met gedeeltelijke resultaten stoppen.",
     queue:
-      "Achtergrondonderzoek wacht op de serviceconfiguratie. Handmatig onderzoek is beschikbaar.",
+      "AI-onderzoek is momenteel niet beschikbaar. Je kunt zelf in de archieven blijven zoeken.",
     upload: "Je eigen document lezen",
     loading: "Opgeslagen onderzoek laden…",
     error:
