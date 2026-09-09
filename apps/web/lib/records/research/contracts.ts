@@ -6,7 +6,7 @@ export const SearchQuery = z
   .object({
     text: z.string().trim().min(1).max(300),
     mode: z.enum(["records", "fulltext", "trees"]).default("records"),
-    archive: z.string().max(50).default(""),
+    archive: z.string().max(50).describe("Holding archive code from retrieved metadata; empty means all archives. Never use the provider name openarch or Open Archives here.").default(""),
     sourceType: z.string().max(100).default(""),
     place: z.string().max(100).default(""),
     birthPlace: z.string().max(100).default(""),
