@@ -5,9 +5,9 @@ import { fetchRawPayload } from "@/lib/tree/fetch";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { buildPrintModel } from "@/lib/tree/print-model";
 import { buildPrintDocument, isPrintPaper } from "@/lib/tree/print-document";
-import { printPageWidthPx, type PrintPaper } from "@/lib/tree/print-page";
+import { type PrintPaper } from "@/lib/tree/print-page";
 import type { FilterMode } from "@/lib/tree/pedigree-v3";
-import { BranchChartDocument } from "@/components/tree/BranchChartStatic";
+import { BranchChartDocument, BranchChartPreview } from "@/components/tree/BranchChartStatic";
 import { PrintOptions } from "@/components/tree/PrintOptions";
 import { scopePrintPayload, type PrintChart, type PrintFacts, type PrintStyle } from "@/lib/tree/print-options";
 import { PrintToolbar } from "@/components/tree/PrintToolbar";
@@ -57,7 +57,7 @@ export default async function PrintPage({
   const gensUp = gens(one(sp.gensUp), 19, 6);
   const gensDown = gens(one(sp.gensDown), 19, 6);
   const rawPaper = one(sp.paper);
-  const paper: PrintPaper = isPrintPaper(rawPaper) ? rawPaper : "a4";
+  const paper: PrintPaper = isPrintPaper(rawPaper) ? rawPaper : "sheet";
 
   const db = await createSupabaseServerClient();
   const t = await getT();
@@ -92,6 +92,7 @@ export default async function PrintPage({
       <div className="print-doc">
         {options}
         <PrintToolbar
+          showPrint={false}
           printLabel={t("printButton")}
           printTip={t("printTip")}
           backHref={backHref}
@@ -137,24 +138,25 @@ export default async function PrintPage({
     minScale: size === "large" ? 1.2 : size === "comfortable" ? 0.9 : undefined,
   });
 
+  const previewDoc = paper === "sheet" ? doc : buildPrintDocument({ t, locale, model, mode: chart === "current" ? mode : "family", paper: "sheet", treeName: (tree?.name as string | undefined) ?? "", title });
+
   return (
-    <div
-      className="print-doc"
-      style={{ "--print-aside-w": `${printPageWidthPx(doc.plan)}px` } as React.CSSProperties}
-    >
+    <div className="print-doc">
       {options}
+      <BranchChartPreview model={model} doc={previewDoc} />
       <PrintToolbar
+        showPrint={paper !== "sheet"}
         printLabel={t("printButton")}
         printTip={t("printTip")}
         backHref={backHref}
         backLabel={t("printBackToTree")}
-        sheetSummary={doc.sheetSummary}
+        sheetSummary={paper !== "sheet" ? doc.sheetSummary : undefined}
         pdf={{ model, doc, fileName: doc.fileName }}
         downloadLabel={t("printDownloadPdf")}
         downloadBusyLabel={t("printDownloadPdfBusy")}
         downloadErrorLabel={t("printDownloadPdfError")}
       />
-      <BranchChartDocument model={model} doc={doc} />
+      <div className="chart-print-output"><BranchChartDocument model={model} doc={doc} /></div>
     </div>
   );
 }

@@ -273,3 +273,18 @@ function pageSize(plan: PrintPlan): string {
   if (plan.paper === "a4") return `A4 ${plan.orientation}`;
   return `${plan.pageSizeMm.width}mm ${plan.pageSizeMm.height}mm`;
 }
+
+/** One fitted chart for the editor, independent of printer pagination. */
+export function BranchChartPreview({ model, doc }: { model: PrintModelOk; doc: PrintDocument }) {
+  const { plan } = doc;
+  return <section className="print-hide print-aside rounded-xl border border-neutral-200 bg-white p-6">
+    <h2 className="mb-5 text-center text-xl font-semibold">{doc.title}</h2>
+    <svg role="img" aria-label={doc.title} viewBox={`0 0 ${plan.chartArea.width} ${plan.chartArea.height}`} style={{ width: "100%", height: "auto", maxHeight: 560 }}>
+      <foreignObject width={plan.chartArea.width} height={plan.chartArea.height}>
+        <div style={{ position: "relative", width: plan.chartArea.width, height: plan.chartArea.height }}>
+          <Window model={model} plan={plan} sheet={plan.sheets[0]} />
+        </div>
+      </foreignObject>
+    </svg>
+  </section>;
+}
