@@ -4,6 +4,7 @@ import {
   planPrint,
   PRINT_RUNNING_HEADER_H,
   type PrintPaper,
+  type PrintOrientation,
   type PrintPlan,
 } from "./print-page";
 
@@ -39,7 +40,7 @@ export interface PrintDocument {
 }
 
 export function isPrintPaper(v: string | undefined | null): v is PrintPaper {
-  return v === "a4" || v === "sheet";
+  return v === "a4" || v === "a3" || v === "letter" || v === "sheet";
 }
 
 // The heading a reader who has never seen this app can act on. Naming
@@ -67,6 +68,9 @@ export function buildPrintDocument(opts: {
   mode: string;
   paper: PrintPaper;
   treeName: string;
+  title?: string;
+  orientation?: PrintOrientation | "auto";
+  minScale?: number;
   /** Injectable so a test isn't a function of the day it runs. */
   now?: Date;
 }): PrintDocument {
@@ -75,7 +79,7 @@ export function buildPrintDocument(opts: {
 
   const plan = planPrint(
     { width: model.width, height: model.height },
-    { paper, blocks: chartBlocks(model) }
+    { paper, blocks: chartBlocks(model), orientation: opts.orientation, minScale: opts.minScale }
   );
 
   const printedOn = new Intl.DateTimeFormat(nf, { dateStyle: "long" }).format(
@@ -110,8 +114,8 @@ export function buildPrintDocument(opts: {
             : t("printSheetOf", { n: s.index + 1, total })
         );
 
-  const hasCover = plan.paper === "a4" && plan.headerH === PRINT_RUNNING_HEADER_H;
-  const title = branchChartTitle(t, model, mode);
+  const hasCover = plan.paper !== "sheet" && plan.headerH === PRINT_RUNNING_HEADER_H;
+  const title = opts.title?.trim().slice(0, 100) || branchChartTitle(t, model, mode);
 
   let sheetSummary: string;
   if (hasCover) {

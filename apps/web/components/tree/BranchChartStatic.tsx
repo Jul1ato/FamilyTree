@@ -1,3 +1,4 @@
+import { printCardColors } from "@/lib/tree/print-options";
 import { SLOT } from "@/lib/tree/pedigree-v3";
 import { PRINT_PATH_OFFSET, type PrintModelOk } from "@/lib/tree/print-model";
 import type { PrintDocument } from "@/lib/tree/print-document";
@@ -241,6 +242,9 @@ function Window({
             c.id === model.rootId ? " is-root" : ""
           }`}
           style={{
+            backgroundColor: printCardColors(model.style, c.gender, c.id === model.rootId).background,
+            borderColor: printCardColors(model.style, c.gender, c.id === model.rootId).border,
+            borderLeftColor: printCardColors(model.style, c.gender, c.id === model.rootId).accent,
             left: (c.left - win.x) * scale,
             top: (c.top - win.y) * scale,
             width: SLOT.CARD_W * scale,
