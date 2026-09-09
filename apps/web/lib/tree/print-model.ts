@@ -1,3 +1,4 @@
+import type { PrintStyle, PrintFacts } from "./print-options";
 import type { TreeIndexes } from "./indexes";
 import {
   computePedigreeLayoutV3,
@@ -48,6 +49,7 @@ export interface PrintPathGroup {
 
 export interface PrintModelOk {
   kind: "ok";
+  style?: PrintStyle;
   cards: PrintCard[];
   paths: PrintPathGroup;
   width: number;
@@ -85,6 +87,8 @@ const SLOT_PAD = (SLOT.SLOT_W - SLOT.CARD_W) / 2;
 const MARGIN = 24;
 
 export interface BuildPrintModelOpts {
+  style?: PrintStyle;
+  facts?: PrintFacts;
   focusedId: string;
   mode: FilterMode;
   gensUp?: number;
@@ -136,7 +140,13 @@ export function buildPrintModel(
     cards.push({
       id,
       name: p.name || "",
-      dates: lifespan(p.birth, p.death),
+      dates: opts.facts === "names"
+        ? ""
+        : opts.facts === "birth"
+          ? (yearOf(p.birth) ? `* ${yearOf(p.birth)}` : "")
+          : opts.facts === "death"
+            ? (yearOf(p.death) ? `† ${yearOf(p.death)}` : "")
+            : lifespan(p.birth, p.death),
       gender: p.gender,
       left,
       top,
@@ -166,6 +176,7 @@ export function buildPrintModel(
 
   return {
     kind: "ok",
+    style: opts.style,
     cards,
     paths,
     width: Math.round(maxRight + MARGIN),

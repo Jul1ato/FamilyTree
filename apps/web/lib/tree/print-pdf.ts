@@ -1,3 +1,4 @@
+import { printCardColors } from "./print-options";
 import {
   PDFDocument,
   StandardFonts,
@@ -652,19 +653,20 @@ function drawCard(
   const topLeft = toCard(c.left, c.top);
   const yBottom = topLeft.y - height;
   const isRoot = c.id === model.rootId;
+  const colors = printCardColors(model.style, c.gender, isRoot);
 
   page.drawRectangle({
     x: topLeft.x,
     y: yBottom,
     width,
     height,
-    color: isRoot ? hex("#faf8f4") : hex("#ffffff"),
-    borderColor: isRoot ? hex("#b9b1a7") : hex("#ded9d3"),
+    color: hex(colors.background),
+    borderColor: hex(colors.border),
     borderWidth: Math.max(0.25, u(1)),
   });
 
   const accentColor =
-    c.gender === "M" ? hex("#3d5a80") : c.gender === "V" ? hex("#8c4a5e") : hex("#a8a29e");
+    hex(colors.accent);
   page.drawRectangle({
     x: topLeft.x,
     y: yBottom,

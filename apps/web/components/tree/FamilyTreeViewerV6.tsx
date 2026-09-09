@@ -3955,17 +3955,11 @@ export function FamilyTreeViewerV6({
               />
             ) : null}
 
-            {/* A plain link, opened in a new tab: the print page is a
-                server-rendered document, and the tree the user spent time
-                arranging should still be there when they come back from
-                the print dialog. It carries the current view so the paper
-                matches the screen — which is also why it stays in this
-                toolbar rather than moving to the header: the header has
-                no idea what the canvas is showing.
-
-                Quiet alongside Share here, but filled on the share page,
-                where Share and Ask AI are both gone and this is the only
-                action a visitor has. */}
+            <details className="relative" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
+              <summary className={`${TOOLBAR_GHOST_ACTION} list-none cursor-pointer`} aria-label={t("navMenu")} title={t("navMenu")}>
+                <span aria-hidden="true" className="text-lg leading-none">···</span>
+              </summary>
+              <div className="absolute right-0 top-full z-50 mt-2 min-w-48 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg">
             <a
               href={
                 share
@@ -3974,7 +3968,7 @@ export function FamilyTreeViewerV6({
               }
               target="_blank"
               rel="noopener"
-              className={share ? TOOLBAR_PRIMARY_ACTION : TOOLBAR_GHOST_ACTION}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100"
             >
               <svg
                 aria-hidden="true"
@@ -3990,8 +3984,10 @@ export function FamilyTreeViewerV6({
                 <path d="M4.6 11.4H3.4A1.4 1.4 0 0 1 2 10V7.6a1.4 1.4 0 0 1 1.4-1.4h9.2A1.4 1.4 0 0 1 14 7.6V10a1.4 1.4 0 0 1-1.4 1.4h-1.2" />
                 <path d="M4.6 9.6h6.8v3.8H4.6z" />
               </svg>
-              <span className="hidden md:inline">{t("toolbarPrint")}</span>
+              <span>{t("toolbarPrint")}</span>
             </a>
+              </div>
+            </details>
 
             {/* Opening the AI panel closes the drawer: they share the slot.
                 Absent in share mode — the chat route needs a session and

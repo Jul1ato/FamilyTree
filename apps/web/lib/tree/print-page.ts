@@ -26,7 +26,7 @@ export type PrintOrientation = "landscape" | "portrait";
 
 /** "a4" paginates onto ordinary paper; "sheet" is one page the size of
  *  the chart — a wall chart, or the PDF you attach to an email. */
-export type PrintPaper = "a4" | "sheet";
+export type PrintPaper = "a4" | "a3" | "letter" | "sheet";
 
 export interface PrintBox {
   width: number;
@@ -137,6 +137,7 @@ export const PRINT_MAX_SHEETS = 12;
 
 export interface PlanPrintOpts {
   paper?: PrintPaper;
+  orientation?: PrintOrientation | "auto";
   /** Card rectangles, in chart coordinates — cuts avoid slicing these,
    *  and a grid cell with none of them in it is not a sheet. Omitting
    *  this (the blockless callers this module has always had — tests, in
@@ -155,6 +156,12 @@ export function planPrint(
   const paper = opts.paper ?? "a4";
   if (paper === "sheet") return singleSheetPlan(content);
 
+  const dimensions = paper === "a3" ? [297, 420] : paper === "letter" ? [215.9, 279.4] : [210, 297];
+  const [short, long] = dimensions;
+  const pages: Record<PrintOrientation, PrintBox> = {
+    landscape: { width: Math.floor(long * PX_PER_MM) - 2 * MARGIN, height: Math.floor(short * PX_PER_MM) - 2 * MARGIN },
+    portrait: { width: Math.floor(short * PX_PER_MM) - 2 * MARGIN, height: Math.floor(long * PX_PER_MM) - 2 * MARGIN },
+  };
   const minScale = opts.minScale ?? PRINT_MIN_SCALE;
   const maxScale = opts.maxScale ?? PRINT_MAX_SCALE;
   const maxSheets = opts.maxSheets ?? PRINT_MAX_SHEETS;
@@ -162,7 +169,7 @@ export function planPrint(
   const xGaps = mergeSpans(blocks.map((b) => [b.x, b.x + b.width]));
   const yGaps = mergeSpans(blocks.map((b) => [b.y, b.y + b.height]));
 
-  const layoutOpts = { minScale, maxScale, maxSheets, xGaps, yGaps, blocks };
+  const layoutOpts = { minScale, maxScale, maxSheets, xGaps, yGaps, blocks, pages, orientation: opts.orientation };
 
   // Plan against the full header first. If the chart still fits on one
   // sheet with it, that is the better sheet — a cover page for a chart
@@ -183,7 +190,7 @@ export function planPrint(
   }
 
   const { orientation, scale, xCuts, yCuts, occupied } = best;
-  const area = chartArea(orientation, headerH);
+  const area = chartArea(orientation, headerH, pages);
 
   const cols = xCuts.length - 1;
   const rows = yCuts.length - 1;
@@ -214,20 +221,20 @@ export function planPrint(
     cols,
     rows,
     sheets,
-    page: PRINT_PAGE[orientation],
+    page: pages[orientation],
     chartArea: area,
     headerH,
     xCuts,
     yCuts,
     pageSizeMm:
       orientation === "landscape"
-        ? { width: A4_LONG_MM, height: A4_SHORT_MM }
-        : { width: A4_SHORT_MM, height: A4_LONG_MM },
+        ? { width: long, height: short }
+        : { width: short, height: long },
   };
 }
 
-function chartArea(orientation: PrintOrientation, headerH: number): PrintBox {
-  const page = PRINT_PAGE[orientation];
+function chartArea(orientation: PrintOrientation, headerH: number, pages = PRINT_PAGE): PrintBox {
+  const page = pages[orientation];
   return {
     width: page.width,
     height: page.height - headerH - PRINT_FOOTER_H,
@@ -272,6 +279,8 @@ function chooseLayout(
     yGaps: Array<[number, number]>;
     blocks: readonly PrintRect[];
     headerH: number;
+    pages: Record<PrintOrientation, PrintBox>;
+    orientation?: PrintOrientation | "auto";
   }
 ): Candidate {
   // The largest scale achievable at each occupied-sheet count, across
@@ -280,7 +289,8 @@ function chooseLayout(
   let widest: Candidate | null = null;
 
   for (const orientation of ["landscape", "portrait"] as const) {
-    const area = chartArea(orientation, opts.headerH);
+    if (opts.orientation && opts.orientation !== "auto" && opts.orientation !== orientation) continue;
+    const area = chartArea(orientation, opts.headerH, opts.pages);
     for (const scale of candidateScales(content, area, opts)) {
       const xCuts = cutAxis(content.width, area.width / scale, opts.xGaps);
       const yCuts = cutAxis(content.height, area.height / scale, opts.yGaps);
