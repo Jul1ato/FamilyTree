@@ -1,5 +1,6 @@
 "use client";
 
+import { HistoryNotes } from "@/components/collaboration/HistoryNotes";
 import {
   HistoryCollaboration,
   ChangeCollaboration,
@@ -180,17 +181,13 @@ function ChangesListContent({
                 <li key={item.id} className="border-b border-neutral-100 p-4">
                   <details>
                     <summary className="cursor-pointer text-sm font-medium">
-                      {collaborationText.changes} ({item.rows.length}) ·{" "}
-                      {summaryByChange
-                        .get(item.rows[0].id)
-                        ?.explanation?.slice(0, 240) ||
-                        collaborationText.discussion}
+                      {collaborationText.changes} ({item.rows.length})
                     </summary>
                     <Link
                       className="my-2 inline-block text-xs underline"
                       href={`/t/${treeId}/discussions/${item.id}`}
                     >
-                      {collaborationText.discussion}
+                      {collaborationText.viewConversation}
                     </Link>
                     <ul>
                       {item.rows.map((row) => (
@@ -207,6 +204,14 @@ function ChangesListContent({
                       ))}
                     </ul>
                   </details>
+                  {summaryByChange.get(item.rows[0].id) && (
+                    <div className="mt-3">
+                      <HistoryNotes
+                        treeId={treeId}
+                        summary={summaryByChange.get(item.rows[0].id)!}
+                      />
+                    </div>
+                  )}
                 </li>
               ) : (
                 <Item
