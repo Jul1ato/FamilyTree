@@ -159,6 +159,7 @@ describe("collaboration journey", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), {
       target: { value: "Check this source" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Mention a member" }));
     fireEvent.change(screen.getByRole("combobox"), {
       target: { value: "owner" },
     });
@@ -228,6 +229,10 @@ describe("collaboration journey", () => {
         </HistoryCollaboration>,
       ),
     );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Explain several changes" }),
+    );
     const boxes = screen.getAllByRole("checkbox");
     expect(boxes).toHaveLength(2);
     boxes.forEach((box) => fireEvent.click(box));
@@ -244,6 +249,81 @@ describe("collaboration journey", () => {
       }),
     );
     expect(push).toHaveBeenCalledWith(`/t/${TREE}/discussions/${DISCUSSION}`);
+  });
+  it("shows conversations oldest first and keeps reply tools tucked away", async () => {
+    const post = (id: string, body: string, created_at: string) => ({
+      id,
+      body,
+      created_at,
+      author_id: "owner",
+      author_name: "Builder",
+      kind: "reply" as const,
+      source_url: null,
+      mentions: [],
+      edited_at: null,
+      removed_at: null,
+    });
+    mockApi((a) =>
+      a === "members"
+        ? []
+        : {
+            ...fixture,
+            posts: [
+              post("new", "New reply", "2026-09-09T12:00:00Z"),
+              post("old", "Original explanation", "2026-09-08T12:00:00Z"),
+            ],
+          },
+    );
+    const { container } = render(
+      wrap(<DiscussionPanel treeId={TREE} discussionId={DISCUSSION} />),
+    );
+    await screen.findByRole("textbox", { name: "Reply" });
+    expect(container.querySelectorAll("article p")[0].textContent).toBe(
+      "Original explanation",
+    );
+    expect(
+      screen.queryByRole("textbox", { name: "Source link (optional)" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add a source" }));
+    expect(
+      screen.getByRole("textbox", { name: "Source link (optional)" }),
+    ).toBeTruthy();
+    expect(container.querySelector("details")?.open).toBe(false);
+  });
+  it("filters unread updates without hiding the all-updates list", async () => {
+    mockApi(() => ({
+      asOf: "2026-09-09T12:00:00Z",
+      unread: 1,
+      items: [
+        {
+          id: "unread",
+          discussion_id: DISCUSSION,
+          kind: "reply",
+          created_at: "2026-09-09T12:00:00Z",
+          read_at: null,
+          actor_name: "Anna",
+          person_name: "Unread person",
+          resolved: false,
+        },
+        {
+          id: "read",
+          discussion_id: DISCUSSION,
+          kind: "reply",
+          created_at: "2026-09-08T12:00:00Z",
+          read_at: "2026-09-09T12:00:00Z",
+          actor_name: "Pieter",
+          person_name: "Read person",
+          resolved: false,
+        },
+      ],
+    }));
+    render(wrap(<Inbox treeId={TREE} />));
+    await screen.findByText("Read person");
+    fireEvent.click(screen.getByRole("button", { name: /^Unread/ }));
+    expect(screen.queryByText("Read person")).toBeNull();
+    expect(screen.getByText("Unread person")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "All updates" }));
+    expect(screen.getByText("Read person")).toBeTruthy();
   });
   it("makes no collaboration requests when the rollout flag is off", () => {
     const fetch = vi.fn();
