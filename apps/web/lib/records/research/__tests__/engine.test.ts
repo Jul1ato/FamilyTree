@@ -194,4 +194,5 @@ it("restricts AI archive filters to source-grounded institution codes", async ()
   const req = mocks.complete.mock.calls[0][0];
   const querySchema = req.jsonSchema.properties.query.anyOf.find((s: { type: string }) => s.type === "object");
   expect(querySchema.properties.archive).toMatchObject({ enum: [""] });
+  expect(req.jsonSchema.properties.action.enum).toEqual(["search", "finish"]);
 });

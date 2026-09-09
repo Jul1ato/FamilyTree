@@ -360,7 +360,13 @@ export async function runResearchStep(jobId: string, generation: number) {
       ...i.state.searches.filter((s) => s.status === "complete").map((s) => s.query.archive),
       ...i.state.hits.filter((h) => h.provider === "openarch").map((h) => parseRecordUri(h.externalId)?.archiveCode ?? ""),
     ])];
+    const availableActions: z.infer<typeof Action>["action"][] = ["search", "finish"];
+    if (i.state.hits.some((h) => !evidence.some((e) => e.hit.key === h.key))) availableActions.push("hydrate");
+    if (evidence.some((e) => e.plan?.persons.some((p) => p.candidates.length))) availableActions.push("assess");
+    if (evidence.some((e) => e.plan?.record.transcript && !e.plan.persons.length)) availableActions.push("read");
+    if (evidence.some((e) => e.plan?.record.transcript)) availableActions.push("translate");
     const groundedAction = Action.extend({
+      action: z.enum(availableActions),
       query: SearchQuery.safeExtend({ archive: z.enum(archiveCodes).default("") }).nullable(),
     });
     const answer = await budgetedResearchCompletion(
