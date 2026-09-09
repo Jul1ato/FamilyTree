@@ -155,7 +155,7 @@ describe("second-parent question survives losing its component state", () => {
     fireEvent.click(screen.getByRole("button", { name: "yes" }));
     await flush();
 
-    expect(addRelation).toHaveBeenCalledWith(TREE_ID, "KID", "MOM", "parent_child");
+    expect(addRelation).toHaveBeenCalledWith(TREE_ID, "KID", "MOM", "parent_child", undefined);
     expect(props.onPatchRelations).toHaveBeenCalledWith(
       [["KID", "MOM", 3, null, null, null, null, null]],
       []
