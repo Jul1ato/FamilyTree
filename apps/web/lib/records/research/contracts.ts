@@ -16,11 +16,9 @@ export const SearchQuery = z
     yearTo: z.number().int().min(1000).max(2200).nullable().default(null),
     archiveNumber: z.string().max(80).default(""),
     inventory: z.string().max(80).default(""),
-    sort: z
-      .number()
-      .int()
-      .refine((n) => n !== 0 && Math.abs(n) <= 6)
-      .default(4),
+    // Literal values survive JSON Schema export, so the model sees the
+    // same allowed values as runtime validation (0 is not an archive sort).
+    sort: z.literal([-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6]).default(4),
     start: z.number().int().min(0).max(100000).default(0),
     size: z.number().int().min(1).max(50).default(20),
   })
