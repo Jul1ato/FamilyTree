@@ -97,6 +97,8 @@ export function ReunionOverlay({
   // this layer's stream.fail(): ModelStage calls it once and the ladder
   // steps back down to the photograph for the rest of the session.
   const [modelUrl, setModelUrl] = useState<string | null>(null);
+  const [modelReady, setModelReady] = useState(false);
+  const onModelReady = useCallback(() => setModelReady(true), []);
   const [modelFailed, setModelFailed] = useState(false);
   const onModelFail = useCallback(() => setModelFailed(true), []);
   useEffect(() => {
@@ -108,11 +110,11 @@ export function ReunionOverlay({
           `/api/trees/${treeId}/ai/reunion/model3d?personId=${person.id}`,
           { cache: "no-store" }
         );
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`Model lookup failed: ${res.status}`);
         const body = (await res.json()) as { url?: string | null };
         if (!cancelled && body.url) setModelUrl(body.url);
       } catch {
-        // No answer means no model, which is the common case anyway.
+        if (!cancelled) setModelFailed(true);
       }
     })();
     return () => {
@@ -384,6 +386,7 @@ export function ReunionOverlay({
           // `live`: StreamStage renders nothing without a MediaStream, and
           // an empty element here would still fade the photograph out and
           // leave a black rectangle where a face was.
+          faceReady={stream.live || modelReady}
           faceLayer={
             entered && stream.live && stream.mediaStream ? (
               <StreamStage stream={stream} />
@@ -396,6 +399,7 @@ export function ReunionOverlay({
                 src={modelUrl}
                 speaking={speech.speaking}
                 onFail={onModelFail}
+                onReady={onModelReady}
               />
             ) : null
           }
