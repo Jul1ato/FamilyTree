@@ -54,9 +54,12 @@ alter default privileges in schema public grant all on functions to anon,authent
         paths = {ROOT / name for name in tracked}
         paths.add(ROOT/"supabase/migrations/202609090002_records_research.sql")
         paths.add(ROOT/"supabase/migrations/202609090003_records_function_permissions.sql")
+        paths.add(ROOT/"supabase/migrations/202609090007_branch_discovery.sql")
+        paths.add(ROOT/"supabase/migrations/202609090008_automatic_discovery.sql")
+        paths.add(ROOT/"supabase/migrations/202609090009_archive_index.sql")
         for path in sorted(paths, key=order):
             run(psql + ["-f", str(path)])
-        for name in ("records-research.sql",):
+        for name in ("records-research.sql", "branch-discovery.sql", "branch-scheduling-index.sql"):
             run(psql + ["-f", str(ROOT/"supabase/tests"/name)])
             print(f"PASS {name}")
         run(psql, input="""
@@ -78,6 +81,28 @@ do $$begin
 end$$;
 """)
         print("PASS four concurrent approval retries")
+        run(psql,input="""
+insert into trees(id,name,owner_id) values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','Branch concurrency','11111111-1111-4111-8111-111111111111');
+insert into persons(id,tree_id,name,alive) values('aaaaaaaa-0000-4000-8000-000000000009','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','Anchor',false);
+insert into research_investigations(id,tree_id,created_by,person_id,title,context_ids) values('bbbbbbbb-0000-4000-8000-000000000009','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','11111111-1111-4111-8111-111111111111','aaaaaaaa-0000-4000-8000-000000000009','Concurrent branch',array['aaaaaaaa-0000-4000-8000-000000000009'::uuid]);
+insert into research_evidence(id,investigation_id,source_key,data) values('eeeeeeee-0000-4000-8000-000000000009','bbbbbbbb-0000-4000-8000-000000000009','concurrent-source','{}');
+select branch_save('dddddddd-0000-4000-8000-000000000009','bbbbbbbb-0000-4000-8000-000000000009',0,branch_tree_revision('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab'),branch_evidence_revision('bbbbbbbb-0000-4000-8000-000000000009'),'{}','{}','[{"evidenceId":"eeeeeeee-0000-4000-8000-000000000009","version":1,"input":{"persons":[{"ref":"new","kind":"create","fields":{"name":"One branch person","alive":false}}],"source":{"title":"One branch source"}},"relationClaims":[]}]');
+""")
+        def approve_branch(_):
+            return run(psql,input="""
+set role authenticated;
+set request.jwt.claim.sub='11111111-1111-4111-8111-111111111111';
+select branch_commit('dddddddd-0000-4000-8000-000000000009',1);
+""")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(approve_branch,range(4)))
+        run(psql,input="""
+do $$begin
+ if (select count(*) from persons where tree_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab')<>2
+ or (select count(*) from sources where tree_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab')<>1 then raise exception 'duplicate concurrent branch';end if;
+end$$;
+""")
+        print("PASS four concurrent branch approvals")
     except subprocess.CalledProcessError as error:
         print(error.stdout[-4000:] if error.stdout else "")
         print(error.stderr or "")

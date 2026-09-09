@@ -21,6 +21,7 @@ import { COLLECTIONS } from "@/lib/records/research/catalog";
 import { CollectionBrowser } from "./CollectionBrowser";
 import { RecordReviewPanel } from "./RecordReviewPanel";
 import { RecordScanUploader } from "./RecordScanUploader";
+import { BranchDiscovery } from "./BranchDiscovery";
 import { ReviewDialog } from "./ReviewDialog";
 import {
   researchField as field,
@@ -367,6 +368,7 @@ export function ResearchWorkspace({
             {error}
           </p>
         )}
+        <BranchDiscovery treeId={treeId} investigationId={active} running={running} />
         {!active && tab !== "catalog" ? (
           <div className="mx-auto max-w-xl">
             <form

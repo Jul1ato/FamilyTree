@@ -96,6 +96,7 @@ select pg_temp.assert((select count(*) from research_claim_job('cccccccc-0000-40
 select research_cancel('bbbbbbbb-0000-4000-8000-000000000001');
 select pg_temp.assert((select status='cancelled' from research_jobs where id='cccccccc-0000-4000-8000-000000000001'),'cancellation did not reach job');
 insert into research_watches(id,investigation_id,created_by,next_run_at) values('ffffffff-0000-4000-8000-000000000002','bbbbbbbb-0000-4000-8000-000000000001','11111111-1111-4111-8111-111111111111',now()-interval '1 minute');
+insert into branch_discovery_settings(tree_id,enabled,enabled_by) values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'11111111-1111-4111-8111-111111111111');
 select pg_temp.assert(research_schedule_watch('ffffffff-0000-4000-8000-000000000002') is not null,'due watch not scheduled');
 select pg_temp.assert(research_schedule_watch('ffffffff-0000-4000-8000-000000000002') is null,'watch scheduled twice');
 select pg_temp.assert((select count(*) from research_jobs where watch_run)=1,'duplicate watch job');
