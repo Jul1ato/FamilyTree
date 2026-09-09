@@ -105,7 +105,7 @@ function ActiveHistory({
       <div
         className={
           selecting
-            ? "sm:sticky sm:top-0 z-20 mb-5 rounded-2xl border border-emerald-200 bg-white p-4 text-sm shadow-sm"
+            ? "sm:sticky sm:top-0 z-20 mb-5 rounded-md border border-neutral-200 bg-white p-4 text-sm shadow-sm"
             : "mb-4 flex justify-end"
         }
       >
@@ -136,7 +136,7 @@ function ActiveHistory({
               </button>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-emerald-800">
+              <span className="text-xs font-medium text-neutral-800">
                 {t.selected}: {selected.length}
               </span>
               <span className="text-xs text-neutral-500">
@@ -245,7 +245,7 @@ function ActiveChange({ treeId, row }: { treeId: string; row: ChangeRow }) {
   return (
     <div className="mt-3 space-y-2 text-xs">
       {(summary?.explanation || summary?.sourceUrl) && (
-        <div className="rounded-r-xl border-l-2 border-emerald-600/40 bg-emerald-50/40 px-3 py-2.5">
+        <div className="rounded-r-md border-l-2 border-neutral-300 bg-neutral-50 px-3 py-2.5">
           {summary.explanation && (
             <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-600">
               {summary.explanation}
@@ -253,7 +253,7 @@ function ActiveChange({ treeId, row }: { treeId: string; row: ChangeRow }) {
           )}
           {summary.sourceUrl && (
             <a
-              className="mt-1 inline-flex min-h-7 items-center gap-1.5 text-emerald-800 hover:underline"
+              className="mt-1 inline-flex min-h-7 items-center gap-1.5 text-neutral-800 hover:underline"
               href={summary.sourceUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -266,10 +266,10 @@ function ActiveChange({ treeId, row }: { treeId: string; row: ChangeRow }) {
       )}
       <div className="flex flex-wrap items-center gap-3">
         {row.is_self && selecting && (
-          <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-emerald-50 px-2.5 text-emerald-900">
+          <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-neutral-50 px-2.5 text-neutral-900">
             <input
               type="checkbox"
-              className="h-4 w-4 accent-emerald-800"
+              className="h-4 w-4 accent-neutral-800"
               checked={selected.includes(row.id)}
               onChange={() => toggle(row.id)}
             />
@@ -278,7 +278,7 @@ function ActiveChange({ treeId, row }: { treeId: string; row: ChangeRow }) {
         )}
         {summary ? (
           <Link
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-neutral-500 hover:bg-neutral-100 hover:text-emerald-800"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
             href={`/t/${treeId}/discussions/${summary.discussionId}`}
           >
             <Icon name="chat" className="h-3.5 w-3.5" />
@@ -289,7 +289,7 @@ function ActiveChange({ treeId, row }: { treeId: string; row: ChangeRow }) {
               </span>
             )}
             {summary.resolved && (
-              <span className="ml-1 inline-flex items-center gap-1 text-emerald-700">
+              <span className="ml-1 inline-flex items-center gap-1 text-neutral-700">
                 <Icon name="check" className="h-3 w-3" />
                 {t.resolved}
               </span>
@@ -298,7 +298,7 @@ function ActiveChange({ treeId, row }: { treeId: string; row: ChangeRow }) {
         ) : (
           <button
             disabled={busy}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-neutral-500 hover:bg-neutral-100 hover:text-emerald-800 disabled:opacity-50"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-50"
             onClick={() => void open()}
           >
             <Icon name="chat" className="h-3.5 w-3.5" />

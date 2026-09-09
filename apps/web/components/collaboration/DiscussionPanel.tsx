@@ -166,7 +166,7 @@ export function DiscussionPanel({
   const subject =
     data?.changes.length === 1 ? data.changes[0].personName : null;
   return (
-    <main className="min-h-full bg-stone-50/60 px-4 py-6 sm:px-8 sm:py-10">
+    <main className="min-h-full bg-neutral-50/60 px-4 py-6 sm:px-8 sm:py-10">
       <div className="mx-auto max-w-2xl">
         <Link
           className={`${quietButton} -ml-3 mb-5`}
@@ -177,17 +177,17 @@ export function DiscussionPanel({
         </Link>
         <header className="mb-7">
           <div className="mb-3 flex items-center gap-3">
-            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">
+            <span className="text-xs font-medium text-neutral-500">
               {t.discussion}
             </span>
             {data?.resolved && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/70 px-2.5 py-1 text-xs font-medium text-emerald-800">
+              <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100/70 px-2.5 py-1 text-xs font-medium text-neutral-800">
                 <Icon name="check" className="h-3 w-3" />
                 {t.resolved}
               </span>
             )}
           </div>
-          <h1 className="break-words text-3xl font-semibold tracking-tight text-neutral-950">
+          <h1 className="break-words text-2xl font-semibold tracking-tight text-neutral-900">
             {subject ??
               (data && data.changes.length > 1
                 ? `${data.changes.length} ${t.groupedCount}`
@@ -200,7 +200,7 @@ export function DiscussionPanel({
         {error && (
           <div
             role="alert"
-            className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+            className="mb-5 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800"
           >
             {t[error as "error"] ?? t.error}
             <button
@@ -218,9 +218,9 @@ export function DiscussionPanel({
           !error && <Loading label={t.loading} />
         ) : (
           <>
-            <details className="group/changes mb-6 rounded-2xl border border-neutral-200/80 bg-white">
+            <details className="group/changes mb-6 rounded-md border border-neutral-200/80 bg-white">
               <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-500">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500">
                   <Icon name="group" />
                 </span>
                 <span className="min-w-0 flex-1 font-medium text-neutral-700">
@@ -245,7 +245,7 @@ export function DiscussionPanel({
                 {data.changes.map((c) => (
                   <li key={c.id} className="py-3 text-sm">
                     <Link
-                      className="font-medium text-neutral-800 hover:text-emerald-800 hover:underline"
+                      className="font-medium text-neutral-800 hover:text-neutral-800 hover:underline"
                       href={`/t/${treeId}/changes${c.personId ? `?person=${c.personId}` : ""}#change-${c.id}`}
                     >
                       {c.actorName ?? t.member}{" "}
@@ -256,7 +256,7 @@ export function DiscussionPanel({
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <Time value={c.createdAt} />
                       {c.recoveryState && (
-                        <span className="rounded-md bg-stone-100 px-2 py-0.5 text-xs text-stone-600">
+                        <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">
                           {t[c.recoveryState]}
                         </span>
                       )}
@@ -285,7 +285,7 @@ export function DiscussionPanel({
                 {data.canResolve && (
                   <button
                     disabled={busy}
-                    className={`${button} !text-emerald-800`}
+                    className={`${button} !text-neutral-800`}
                     onClick={async () => {
                       if (await act("resolve", { resolved: !data.resolved }))
                         await refresh();
@@ -330,7 +330,7 @@ export function DiscussionPanel({
             )}
             <form
               onSubmit={send}
-              className="mt-7 rounded-2xl border border-neutral-200 bg-white shadow-sm focus-within:border-emerald-700/40 focus-within:ring-2 focus-within:ring-emerald-700/5"
+              className="mt-7 rounded-md border border-neutral-200 bg-white shadow-sm focus-within:border-neutral-400 focus-within:ring-2 focus-within:ring-neutral-200"
             >
               {data.canExplain && (
                 <div
@@ -345,7 +345,7 @@ export function DiscussionPanel({
                       aria-pressed={explain === mode}
                       disabled={busy}
                       onClick={() => setExplain(mode)}
-                      className={`min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium ${explain === mode ? "bg-emerald-50 text-emerald-800" : "text-neutral-500 hover:bg-neutral-50"}`}
+                      className={`min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium ${explain === mode ? "bg-neutral-50 text-neutral-800" : "text-neutral-500 hover:bg-neutral-50"}`}
                     >
                       {mode ? t.explanationMode : t.reply}
                     </button>
@@ -425,7 +425,7 @@ export function DiscussionPanel({
                       onClick={() =>
                         setMentions(mentions.filter((m) => m !== id))
                       }
-                      className="inline-flex min-h-8 items-center gap-2 rounded-full bg-emerald-50 px-3 text-xs font-medium text-emerald-800"
+                      className="inline-flex min-h-8 items-center gap-2 rounded-full bg-neutral-50 px-3 text-xs font-medium text-neutral-800"
                     >
                       @{members.find((m) => m.id === id)?.name}
                       <Icon name="close" className="h-3 w-3" />
@@ -510,7 +510,7 @@ function PostCard({
     <li className="flex gap-3">
       <Avatar name={p.author_name ?? t.member} />
       <article
-        className={`min-w-0 flex-1 rounded-2xl border p-4 ${p.kind === "explanation" ? "border-emerald-100 bg-emerald-50/60" : "border-neutral-200/70 bg-white"}`}
+        className={`min-w-0 flex-1 rounded-md border p-4 ${p.kind === "explanation" ? "border-neutral-100 bg-neutral-50/60" : "border-neutral-200/70 bg-white"}`}
       >
         <header className="mb-3 flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -519,7 +519,7 @@ function PostCard({
             </strong>
             <Time value={p.created_at} />
             {p.kind === "explanation" && (
-              <span className="rounded-full bg-emerald-100/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+              <span className="rounded-full bg-neutral-100/70 px-2 py-0.5 text-[11px] font-medium text-neutral-800">
                 {t.explanation}
               </span>
             )}
@@ -538,7 +538,7 @@ function PostCard({
                 >
                   <Icon name="more" />
                 </summary>
-                <div className="absolute right-0 z-10 mt-1 w-36 rounded-xl border border-neutral-200 bg-white p-1 shadow-lg">
+                <div className="absolute right-0 z-10 mt-1 w-36 rounded-md border border-neutral-200 bg-white p-1 shadow-lg">
                   {own && (
                     <button
                       disabled={busy}
@@ -625,7 +625,7 @@ function PostCard({
             </p>
             {p.source_url && (
               <a
-                className="mt-3 inline-flex min-h-8 items-center gap-2 text-xs font-medium text-emerald-800 hover:underline"
+                className="mt-3 inline-flex min-h-8 items-center gap-2 text-xs font-medium text-neutral-800 hover:underline"
                 href={p.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -635,7 +635,7 @@ function PostCard({
               </a>
             )}
             {!!p.mentions.length && (
-              <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-800">
+              <div className="mt-2 flex flex-wrap gap-2 text-xs text-neutral-800">
                 {p.mentions.map((id) => (
                   <span key={id}>
                     @{members.find((m) => m.id === id)?.name ?? t.member}
@@ -644,7 +644,7 @@ function PostCard({
               </div>
             )}
             {confirmRemove && (
-              <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+              <div className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800">
                 <p>{t.removeConfirm}</p>
                 <div className="mt-2 flex gap-2">
                   <button

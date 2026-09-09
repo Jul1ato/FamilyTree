@@ -37,13 +37,13 @@ export function ExplanationField({
   return (
     <details
       open={expanded || undefined}
-      className="group/explanation my-3 rounded-xl border border-neutral-200/80 bg-neutral-50/60 text-sm"
+      className="group/explanation my-3 rounded-md border border-neutral-200/80 bg-neutral-50/60 text-sm"
     >
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2.5 font-medium text-neutral-600 [&::-webkit-details-marker]:hidden">
         <Icon name="chat" />
         <span>{t.addExplanation}</span>
         {value.body || value.sourceUrl ? (
-          <Icon name="check" className="ml-auto h-4 w-4 text-emerald-700" />
+          <Icon name="check" className="ml-auto h-4 w-4 text-neutral-700" />
         ) : (
           <span className="ml-auto text-xs font-normal text-neutral-500">
             {t.optionalShort}
@@ -65,7 +65,7 @@ export function ExplanationField({
               type="button"
               disabled={disabled}
               aria-pressed={value.body.split("\n").includes(t[k])}
-              className="min-h-8 rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-xs text-neutral-600 hover:border-emerald-300 hover:text-emerald-800 aria-pressed:border-emerald-200 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800 disabled:opacity-50"
+              className="min-h-8 rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-xs text-neutral-600 hover:border-neutral-300 hover:text-neutral-800 aria-pressed:border-neutral-200 aria-pressed:bg-neutral-50 aria-pressed:text-neutral-800 disabled:opacity-50"
               onClick={() => {
                 if (!value.body.split("\n").includes(t[k]))
                   onChange({

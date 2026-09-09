@@ -54,13 +54,13 @@ export function InboxLink({ treeId }: { treeId: string }) {
   return (
     <Link
       href={`/t/${treeId}/inbox`}
-      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2 py-2 text-sm hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-emerald-700"
+      className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 py-2 text-sm hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-neutral-400"
       aria-label={`${t.inbox}${data && !error ? `, ${data.unread} ${t.unread}` : ""}`}
     >
       <Icon name="inbox" />
       {t.inbox}
       {!!data?.unread && !error && (
-        <span className="ml-1 rounded-full bg-emerald-800 px-1.5 py-0.5 text-xs text-white">
+        <span className="ml-1 rounded-full bg-neutral-800 px-1.5 py-0.5 text-xs text-white">
           {data.unread}
         </span>
       )}
@@ -125,14 +125,14 @@ export function Inbox({ treeId }: { treeId: string }) {
   const visible = filter === "unread" ? items.filter((x) => !x.read_at) : items;
   if (!enabled) return <p className="p-6">{t.unavailable}</p>;
   return (
-    <main className="min-h-full bg-stone-50/60 px-4 py-8 sm:px-8 sm:py-12">
+    <main className="min-h-full bg-neutral-50/60 px-4 py-8 sm:px-8 sm:py-12">
       <div className="mx-auto max-w-5xl">
         <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">
+            <p className="mb-2 text-xs font-medium text-neutral-500">
               {t.digest}
             </p>
-            <h1 className="text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">
+            <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">
               {t.inbox}
             </h1>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-neutral-500">
@@ -158,7 +158,7 @@ export function Inbox({ treeId }: { treeId: string }) {
                   key={v}
                   aria-pressed={filter === v}
                   onClick={() => setFilter(v)}
-                  className={`min-h-10 rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-emerald-700 ${filter === v ? "bg-emerald-900 text-white" : "text-neutral-500 hover:bg-neutral-100"}`}
+                  className={`min-h-10 rounded-md px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-neutral-400 ${filter === v ? "bg-neutral-100 text-neutral-900" : "text-neutral-500 hover:bg-neutral-100"}`}
                 >
                   {v === "all" ? t.allUpdates : t.unreadTab}
                   {v === "unread" && !!data?.unread && (
@@ -172,7 +172,7 @@ export function Inbox({ treeId }: { treeId: string }) {
             {(error || writeError) && (
               <div
                 role="alert"
-                className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+                className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800"
               >
                 {t.error}
                 <button
@@ -188,12 +188,12 @@ export function Inbox({ treeId }: { treeId: string }) {
             )}
             {!data && !error && <Loading label={t.loading} />}
             {data && (
-              <div className="overflow-hidden rounded-2xl border border-neutral-200/80 bg-white shadow-sm">
+              <div className="overflow-hidden rounded-md border border-neutral-200/80 bg-white shadow-sm">
                 {visible.length === 0 ? (
                   <EmptyState title={t.caughtUp}>
                     <p>{filter === "unread" ? t.noUnread : t.emptyInbox}</p>
                     <Link
-                      className={`${quietButton} mt-4 !text-emerald-800`}
+                      className={`${quietButton} mt-4 !text-neutral-800`}
                       href={`/t/${treeId}/changes`}
                     >
                       {t.viewHistory}
@@ -205,16 +205,16 @@ export function Inbox({ treeId }: { treeId: string }) {
                     {visible.map((item) => (
                       <li
                         key={item.id}
-                        className={`relative flex items-start gap-1 p-2 ${item.read_at ? "" : "bg-emerald-50/30"}`}
+                        className={`relative flex items-start gap-1 p-2 ${item.read_at ? "" : "bg-neutral-50"}`}
                       >
                         {!item.read_at && (
                           <span
-                            className="absolute left-0 top-6 h-8 w-0.5 rounded-r bg-emerald-700"
+                            className="absolute left-0 top-6 h-8 w-0.5 rounded-r bg-neutral-700"
                             aria-label={t.unreadAccessible}
                           />
                         )}
                         <Link
-                          className="flex min-w-0 flex-1 gap-3 rounded-xl p-3 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-emerald-700 sm:p-4"
+                          className="flex min-w-0 flex-1 gap-3 rounded-md p-3 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-neutral-400 sm:p-4"
                           href={`/t/${treeId}/discussions/${item.discussion_id}`}
                           onClick={() => void read(item.id)}
                         >
@@ -242,7 +242,7 @@ export function Inbox({ treeId }: { treeId: string }) {
                             <div className="mt-2 flex flex-wrap items-center gap-2">
                               <Time value={item.created_at} />
                               {item.resolved && (
-                                <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
+                                <span className="inline-flex items-center gap-1 text-xs text-neutral-700">
                                   <Icon name="check" className="h-3 w-3" />
                                   {t.resolved}
                                 </span>
@@ -277,8 +277,8 @@ export function Inbox({ treeId }: { treeId: string }) {
               </button>
             )}
           </section>
-          <aside className="rounded-2xl bg-stone-100/70 p-6 lg:mt-14">
-            <Icon name="chat" className="mb-4 h-6 w-6 text-emerald-800" />
+          <aside className="rounded-md bg-neutral-100/70 p-6 lg:mt-14">
+            <Icon name="chat" className="mb-4 h-6 w-6 text-neutral-800" />
             <h2 className="text-sm font-semibold text-neutral-800">
               {t.inboxGuide}
             </h2>
@@ -286,7 +286,7 @@ export function Inbox({ treeId }: { treeId: string }) {
               {t.inboxGuideBody}
             </p>
             <Link
-              className="mt-4 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-emerald-800 hover:underline"
+              className="mt-4 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-neutral-800 hover:underline"
               href={`/t/${treeId}/changes`}
             >
               {t.viewHistory}
