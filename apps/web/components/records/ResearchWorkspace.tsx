@@ -610,7 +610,7 @@ export function ResearchWorkspace({
                               onChange={(e) =>
                                 setQuery({
                                   ...query,
-                                  sort: Number(e.target.value),
+                                  sort: SearchQuery.shape.sort.parse(Number(e.target.value)),
                                 })
                               }
                             >
