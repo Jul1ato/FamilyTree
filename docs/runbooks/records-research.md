@@ -1,6 +1,6 @@
 # Records research: implementation and rollout
 
-Status: production commissioning, 2026-09-09. This is a substantial first implementation of the product and technical plans, **not completion of every flagship acceptance gate**. Hosted migration and service commissioning are recorded below. Commercial archive agreements and expert validation remain outstanding.
+Status: enabled production pilot, 2026-09-09. This is a substantial first implementation of the product and technical plans, **not completion of every flagship acceptance gate**. Hosted migration and service commissioning are recorded below. Commercial archive agreements and expert validation remain outstanding.
 
 ## What the branch implements
 
@@ -127,3 +127,15 @@ Live commissioning exposed unsupported archive filters and incomplete model acti
 Verified using one disposable synthetic account and tree: real archive search and indexed-record hydration, signed queue dispatch, protected-preview delivery, authenticated application operations, duplicate terminal-job delivery, membership revocation before delivery, cancellation, and expired-lease recovery. The AI did not add people, relationships, sources or approvals. These are operational checks, not evidence of genealogical accuracy.
 
 The release integrates the latest collaboration changes from `origin/main`. Its hosted UUID follow-up now uses version `202609090004`, because `202609090003` is already registered for Records function permissions in the shared database. Both histories are preserved; do not reuse a migration version across feature branches.
+
+### Activated release and final acceptance
+
+Application release: `e4d1acbac2ba53cf7f95c8fa04974581917a6639`, including the existing collaboration and print-customization updates. The same committed source passed staging before the production rebuild. Verified production deployment `dpl_55jZtYkRHKqPF5FibJNcWARG9ASd` and staging deployment `dpl_FVYV7FmnEKeowkpimkEKqMG9dQRV`, both `READY` in `fra1`. Concurrent deployments were reconciled before the final production promotion; the combined release is pushed to `main` and `codex/records-production-release`.
+
+- Production research is enabled; staging research is disabled. Recovery schedule `familytree-records-recovery` is active, every ten minutes, targeting production only.
+- Clean combined checkout: typecheck, lint (zero errors, one existing warning), **1,899 passing tests / eight skipped**, and production build passed. The native Records and collaboration PostgreSQL suites passed, including concurrent operations and the hosted UUID regression. Migration version `202609090004` is registered for the collaboration follow-up; Records retains its original applied `202609090003` permissions version. A hosted permission recheck found zero Records functions executable by `anon`.
+- A fresh production UI case completed four AI steps: one live archive search, one full indexed record retrieval, source assessment and conclusion. It retained nine search hits and one evidence record, reserved 44 cents against the standard 50-cent limit, and finished with no job error. Source dates and places are included in the model context and citeable claims. It correctly rejected an 1844 birth record as inconsistent with the synthetic target's 1800 birth date, rather than creating an identity link.
+- A deliberately expired lease on that disposable case recovered through QStash → authenticated production cron → signed worker and completed in one model call, reserving 14 cents. Earlier live probes covered cancellation, revoked membership and duplicate terminal deliveries. Worker/cron/Records endpoints reject unauthenticated requests; the dedicated recovery credential succeeds.
+- The final disposable tree still contained exactly its one synthetic person, with zero relationships, sources or approvals. The test tree and test account were then deleted. Conservative spend audit entries were retained; uncertain provider attempts were not refunded. Temporary deployment credentials were removed from the local commissioning files.
+
+This activates the bounded research service for a production pilot. It does **not** complete the flagship ledger, establish genealogical accuracy, prove superior archive coverage, or replace human review. Broader archive integrations, joint multi-source family reconstruction, performance studies and independent expert/competitor benchmarks remain release gates for the full ambition.
