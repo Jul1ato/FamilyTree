@@ -51,7 +51,7 @@ alter default privileges in schema public grant all on sequences to authenticate
             return int(version)/10 if version in {"00085", "00095", "00215"} else int(version)
         for path in sorted((ROOT/"supabase/migrations").glob("*.sql"), key=order):
             run(psql + ["-f", str(path)])
-        for name in ("collaboration.sql", "collaboration-permissions.sql"):
+        for name in ("collaboration.sql", "collaboration-permissions.sql", "collaboration-hosted-uuid.sql"):
             run(psql + ["-f", str(ROOT/"supabase/tests"/name)])
             print(f"PASS {name}")
         # Two simultaneous writes must never exchange their explanations;

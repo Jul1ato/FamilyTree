@@ -297,17 +297,8 @@ export function DiscussionPanel({
                 )}
               </div>
             </div>
-            {hasMore && (
-              <button
-                disabled={busy}
-                className={`${button} mb-4 w-full`}
-                onClick={() => void more()}
-              >
-                {busy ? t.loading : t.more}
-              </button>
-            )}
             <ol className="space-y-5">
-              {[...data.posts].reverse().map((p) => (
+              {data.posts.map((p) => (
                 <PostCard
                   key={`${p.id}:${p.edited_at}`}
                   post={p}
@@ -323,6 +314,15 @@ export function DiscussionPanel({
                 />
               ))}
             </ol>
+            {hasMore && (
+              <button
+                disabled={busy}
+                className={`${button} mt-4 w-full`}
+                onClick={() => void more()}
+              >
+                {busy ? t.loading : t.more}
+              </button>
+            )}
             {data.posts.length === 0 && (
               <EmptyState title={t.startConversation}>
                 <p>{t.emptyDiscussion}</p>

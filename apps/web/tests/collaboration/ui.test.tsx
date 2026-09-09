@@ -269,8 +269,8 @@ describe("collaboration journey", () => {
         : {
             ...fixture,
             posts: [
-              post("new", "New reply", "2026-09-09T12:00:00Z"),
               post("old", "Original explanation", "2026-09-08T12:00:00Z"),
+              post("new", "New reply", "2026-09-09T12:00:00Z"),
             ],
           },
     );
