@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Form from "next/form";
 import type { Locale } from "@/lib/i18n/translations";
 
 export function PrintOptions({ locale, values, persons, action }: {
@@ -9,6 +10,14 @@ export function PrintOptions({ locale, values, persons, action }: {
   persons: Array<{ id: string; name: string }>;
   action: string;
 }) {
+  const [person, setPerson] = useState(values.person);
+  const [personQuery, setPersonQuery] = useState("");
+  const selectedPerson = persons.find(p => p.id === person);
+  const query = personQuery.trim().toLocaleLowerCase();
+  // Keep the DOM bounded even for archives containing tens of thousands of
+  // people. The selected person stays available while searching another name.
+  const matches = persons.filter(p => p.id !== person && (!query || p.name.toLocaleLowerCase().includes(query))).slice(0, 50);
+  const shownPersons = selectedPerson ? [selectedPerson, ...matches] : matches;
   const [chart, setChart] = useState(values.chart);
   const [printing, setPrinting] = useState(values.paper !== "sheet");
   const en = locale === "en";
@@ -22,7 +31,7 @@ export function PrintOptions({ locale, values, persons, action }: {
     return <legend className="mb-5 flex items-center gap-3 text-base font-semibold"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900 text-sm text-white">{step}</span>{title}</legend>;
   }
   const generations: Array<[string, string]> = [["99", label("All generations", "Alle generaties")], ...Array.from({ length: 19 }, (_, i): [string, string] => [String(i + 1), String(i + 1)])];
-  return <form action={action} method="get" className="print-hide print-aside rounded-2xl border border-neutral-200 bg-white p-6 sm:p-8">
+  return <Form action={action} prefetch={false} className="print-hide print-aside rounded-2xl border border-neutral-200 bg-white p-6 sm:p-8">
     <div className="mb-8"><h1 className="text-2xl font-semibold">{label("Create a family chart", "Maak een familiekaart")}</h1><p className="mt-2 text-sm text-neutral-500">{label("Choose a chart, make it yours, and save it as a PDF.", "Kies een kaart, maak hem persoonlijk en bewaar hem als PDF.")}</p></div>
     <fieldset className="mb-7 border-b border-neutral-200 pb-7">
       {heading(1, label("Choose your chart", "Kies je kaart"))}
@@ -35,7 +44,17 @@ export function PrintOptions({ locale, values, persons, action }: {
     <fieldset>
       {heading(3, label("Make it yours", "Maak hem persoonlijk"))}
       <div className="grid gap-4 sm:grid-cols-2">
-        {select("person", label("Main person", "Hoofdpersoon"), persons.map(p => [p.id, p.name || "—"]))}
+        <div>
+        <label className="text-sm font-medium text-neutral-700">{label("Find a person", "Zoek een persoon")}
+          <input type="search" value={personQuery} onChange={e => setPersonQuery(e.target.value)} placeholder={label("Search by name", "Zoek op naam")} className={field} />
+        </label>
+        <label className="mt-2 block text-sm font-medium text-neutral-700">{label("Main person", "Hoofdpersoon")}
+          <select name="person" value={person} onChange={e => setPerson(e.target.value)} className={field}>
+            {shownPersons.map(p => <option key={p.id} value={p.id}>{p.name || "—"}</option>)}
+          </select>
+        </label>
+        <p className="mt-1 text-xs text-neutral-500">{label("Up to 50 matches. Search to find anyone in the tree.", "Maximaal 50 resultaten. Zoek om iedereen in de boom te vinden.")}</p>
+      </div>
         <label className="text-sm font-medium text-neutral-700">{label("Title", "Titel")}<input name="title" maxLength={100} defaultValue={values.title} placeholder={label("Automatic title", "Automatische titel")} className={field}/></label>
         {select("facts", label("Details to include", "Gegevens op de kaart"), [["years", label("Birth & death years", "Geboorte- en sterfjaren")], ["names", label("Names only", "Alleen namen")], ["birth", label("Birth year only", "Alleen geboortejaar")], ["death", label("Death year only", "Alleen sterfjaar")]])}
         {["current", "ancestors", "hourglass"].includes(chart) ? select("gensUp", label("Ancestor generations", "Generaties voorouders"), generations) : <input type="hidden" name="gensUp" value={values.gensUp}/>}
@@ -52,5 +71,5 @@ export function PrintOptions({ locale, values, persons, action }: {
     </div>
     <input type="hidden" name="view" value={values.view}/>
     <div className="mt-6 flex items-center gap-4"><button className="rounded-lg bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-neutral-700">{label("Generate chart", "Kaart maken")}</button><a href={action} className="text-sm text-neutral-500 hover:text-neutral-900">{label("Restore defaults", "Standaardinstellingen")}</a></div>
-  </form>;
+  </Form>;
 }

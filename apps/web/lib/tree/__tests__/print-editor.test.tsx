@@ -32,3 +32,18 @@ describe("chart editor", () => {
     expect(data.get("gensDown")).toBe("6");
   });
 });
+
+it("keeps a large archive's person selector small and can select people beyond the first results", () => {
+  const persons = Array.from({ length: 13307 }, (_, i) => ({ id: `p${i}`, name: `Person ${i}` }));
+  const { container } = render(<PrintOptions locale="en" action="/chart" values={{ ...values, person: "p13000" }} persons={persons} />);
+  const select = screen.getByLabelText("Main person") as HTMLSelectElement;
+  expect(select.options.length).toBeLessThanOrEqual(51);
+  expect(select.value).toBe("p13000");
+  fireEvent.change(screen.getByLabelText("Find a person"), { target: { value: "Person 13306" } });
+  expect(select.options.length).toBe(2);
+  fireEvent.change(select, { target: { value: "p13306" } });
+  fireEvent.change(screen.getByLabelText("Find a person"), { target: { value: "no matching person" } });
+  expect(select.options.length).toBe(1);
+  expect(new FormData(container.querySelector("form")!).get("person")).toBe("p13306");
+  expect(new FormData(container.querySelector("form")!).get("view")).toBe("branch");
+});
