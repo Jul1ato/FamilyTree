@@ -49,6 +49,10 @@ function errorMessage(code: string | null, t: TranslationFn): string | null {
   switch (code) {
     case null:
       return null;
+    case "forbidden":
+      return t("model3dErrorForbidden");
+    case "unauthorized":
+      return t("model3dErrorUnauthorized");
     case "no_photo":
       return t("model3dErrorNoPhoto");
     case "already_running":
@@ -104,6 +108,8 @@ export function Model3dSection({
   // two eligible people can't flash the previous one's status or thumbnail
   // for a frame.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [presence, setPresence] = useState<Presence | null>(null);
   const [pending, startTransition] = useTransition();
   // Set only by a failed POST click (network error, or a body the presence
@@ -148,23 +154,26 @@ export function Model3dSection({
     shownPersonRef.current = personId;
     setLoadedFor(null); // eslint-disable-line react-hooks/set-state-in-effect
     setActionError(null);
+    setLoadFailed(false);
     setPicker(null);
     photosAttemptedRef.current = null;
     setPhotos([]);
     setSelectedPhotoId(null);
     (async () => {
       const data = await fetchPresence();
-      // A failed initial fetch leaves loadedFor unset, which just keeps
-      // the section invisible rather than showing a stale or guessed
-      // status for a person it never confirmed anything about.
-      if (cancelled || !data || shownPersonRef.current !== personId) return;
+      if (cancelled || shownPersonRef.current !== personId) return;
+      if (!data) {
+        setLoadFailed(true);
+        setLoadedFor(personId);
+        return;
+      }
       setPresence(data);
       setLoadedFor(personId);
     })();
     return () => {
       cancelled = true;
     };
-  }, [personId, fetchPresence]);
+  }, [personId, fetchPresence, loadAttempt]);
 
   // A stale queued/processing row is a job that died without saying so
   // (see isModelStale) — it is shown as failed below, not polled forever.
@@ -290,7 +299,19 @@ export function Model3dSection({
     });
   }
 
-  if (loadedFor !== personId || !presence) return null;
+  if (loadedFor !== personId) return null;
+  if (loadFailed) return (
+    <section className="border-t border-neutral-100 px-4 pt-3 pb-4">
+      <SectionHeader>{t("model3dSectionTitle")}</SectionHeader>
+      <p role="alert" className="text-xs text-red-700">
+        {t("reunionModelFailed")}{" "}
+        <button type="button" className="underline" onClick={() => setLoadAttempt((n) => n + 1)}>
+          {t("model3dRetry")}
+        </button>
+      </p>
+    </section>
+  );
+  if (!presence) return null;
 
   const elapsed = inProgress ? elapsedMinutes(presence.updatedAt) : null;
   const statusCopy =
@@ -416,7 +437,7 @@ export function Model3dSection({
       ) : null}
 
       {actionError ? (
-        <p className="mt-1.5 text-[11px] text-red-700">{actionError}</p>
+        <p role="alert" className="mt-1.5 text-[11px] text-red-700">{actionError}</p>
       ) : null}
 
       {/* Earns its place only in the one state with nothing else on the

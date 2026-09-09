@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
 import { getLocale, getT } from "@/lib/i18n/server";
+import { PresenceTracker } from "@/components/members/PresenceTracker";
 import { LocaleProvider } from "@/lib/i18n/context";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -73,7 +74,7 @@ export default async function RootLayout({
             }),
           }}
         />
-        <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
+        <LocaleProvider initialLocale={locale}><PresenceTracker />{children}</LocaleProvider>
       </body>
     </html>
   );

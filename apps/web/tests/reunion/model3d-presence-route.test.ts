@@ -84,6 +84,14 @@ describe("GET model3d presence", () => {
     expect(rowLookup).not.toHaveBeenCalled();
   });
 
+  it("reports a database failure instead of pretending no model exists", async () => {
+    rowLookup.mockResolvedValue({ data: null, error: { message: "database unavailable" } });
+    const GET = await route();
+    const res = await GET(request(), params());
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "query_failed" });
+  });
+
   it("no row: none/null/not-stale", async () => {
     rowLookup.mockResolvedValue({ data: null });
     const GET = await route();
