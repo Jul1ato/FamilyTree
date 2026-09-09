@@ -1,6 +1,6 @@
 # Branch discovery pilot: implementation and release gates
 
-Implemented locally on 2026-09-09. This extends the existing Records subsystem. No production migration, application deployment, paid agreement, public metadata collection activation, expert adjudication, or competitor study was performed by this implementation.
+Implemented on 2026-09-09. This extends the existing Records subsystem. The production release uses migrations 202609090007–009 because 202609090004 was already occupied by the collaboration UUID fix. All three additive migrations were applied to the linked shared staging/production database before application deployment. Public metadata collection activation, expert adjudication and competitor evaluation remain outstanding.
 
 ## Delivered behavior
 
