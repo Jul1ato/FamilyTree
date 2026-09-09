@@ -13,6 +13,17 @@ Status: implementation branch, 2026-09-09. This is a substantial first implement
 - Weekly saved-query watches with atomic scheduling. They currently check the first page of the first successful saved query and expose additional pages; they are not comprehensive incremental archive monitoring.
 - Regression tests, a native PostgreSQL integration harness, and an offline expert-evaluation gate. Synthetic fixtures test behavior and cannot establish genealogical accuracy or superiority.
 
+## Hosted migration record — 2026-09-09
+
+Applied to linked Supabase project `epbnjakpfvjfpzhnmszw`, matching this checkout's application URL. The repository deployment runbook identifies this as the shared staging/production database. Applied only the Records migrations; no application deployment or background-service activation was performed.
+
+- `202609090002_records_research.sql`: Records schema and transactional approval.
+- `202609090003_records_function_permissions.sql`: explicit function grants for hosted Supabase's default privileges.
+
+Both versions are recorded as applied in `supabase_migrations.schema_migrations`. Verified all 13 new tables have RLS enabled, no Records function is executable by `anon`, no private worker function is executable by `authenticated`, all six worker functions are executable by `service_role`, and authenticated approval remains available. The native PostgreSQL harness now reproduces hosted default function grants and tests the role boundaries as well as approval rollback and concurrency.
+
+Post-apply verification caught the hosted default EXECUTE grants immediately after the schema migration. The follow-up migration removes those direct grants before restoring each intended permission. **Always apply both migrations before exposing the feature.**
+
 ## Verification performed on the implementation branch
 
 The isolated production build passed using a separate checkout containing only Records changes and dummy public build settings. Records unit/component tests, targeted lint and the native PostgreSQL suite passed. The evaluation script's exact lower-bound boundary cases were checked independently. A real public Open Archives transcription and full-text search response were checked against the adapter contract.
@@ -46,7 +57,7 @@ The next implementation milestone is multi-source identity groups and atomic bra
 
 ## Deployment order
 
-1. Review and apply `supabase/migrations/202609090002_records_research.sql` in a staging Supabase project with the existing migrations. It is additive and transactional. The native PG harness uses minimal Supabase auth/storage stand-ins and does not replace staging Supabase validation.
+1. Review and apply `supabase/migrations/202609090002_records_research.sql` and `supabase/migrations/202609090003_records_function_permissions.sql` together in a staging Supabase project with the existing migrations. Both are already applied to the currently linked shared database (see the hosted migration record). The schema migration is additive and transactional. The native PG harness uses minimal Supabase auth/storage stand-ins and does not replace staging Supabase validation.
 2. Deploy the application commit to staging with `RECORDS_RESEARCH_ENABLED=false`. **The new atomic approval route also serves legacy Records reviews, so the migration is required even while the workspace flag is off.** Verify existing scan/hint review, citation creation and history using test records.
 3. Configure shared Redis using the app's existing Redis variables. All Open Archives requests, including legacy calls, now use a common three-per-second gate; missing or unhealthy Redis fails closed. Verify provider settings against both enabled and disabled adapters.
 4. Configure `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, and `RECORDS_WORKER_URL=https://<staging-host>/api/records/worker`. The exact public URL participates in signature verification. Provide the existing service-role Supabase configuration and AI provider configuration through the deployment secret store.
@@ -84,7 +95,7 @@ From the repository root:
 python3 apps/web/scripts/test-records-db.py
 ```
 
-The database harness creates and removes an isolated native PostgreSQL 16 cluster, applies tracked migrations plus this Records migration, and tests permissions, rollback, optimistic versions, citation/hint history, lease recovery, budget/cancellation, watch scheduling and concurrent approval retries. Set `RECORDS_PG_BIN` if the native binaries are installed elsewhere. It does not read production database credentials.
+The database harness creates and removes an isolated native PostgreSQL 16 cluster, applies tracked migrations plus both Records migrations, and tests permissions, rollback, optimistic versions, citation/hint history, lease recovery, budget/cancellation, watch scheduling and concurrent approval retries. Set `RECORDS_PG_BIN` if the native binaries are installed elsewhere. It does not read production database credentials.
 
 ## Operational limits and rollback
 

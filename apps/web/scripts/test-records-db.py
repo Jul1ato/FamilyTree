@@ -44,6 +44,7 @@ grant usage on schema public,auth,storage,extensions to authenticated,anon,servi
 grant all on all tables in schema auth,storage to service_role;
 alter default privileges in schema public grant all on tables to authenticated,service_role;
 alter default privileges in schema public grant all on sequences to authenticated,service_role;
+alter default privileges in schema public grant all on functions to anon,authenticated,service_role;
 ''')
         def order(path):
             # Three legacy "half-step" migrations precede later consumers.
@@ -52,6 +53,7 @@ alter default privileges in schema public grant all on sequences to authenticate
         tracked = run(["git", "ls-files", "supabase/migrations"], cwd=ROOT).stdout.splitlines()
         paths = {ROOT / name for name in tracked}
         paths.add(ROOT/"supabase/migrations/202609090002_records_research.sql")
+        paths.add(ROOT/"supabase/migrations/202609090003_records_function_permissions.sql")
         for path in sorted(paths, key=order):
             run(psql + ["-f", str(path)])
         for name in ("records-research.sql",):
