@@ -3931,7 +3931,7 @@ export function FamilyTreeViewerV6({
               view, not as more ways to filter it. Below md the labels
               drop and these are icon buttons beside the search box. */}
           <div className="ml-auto flex shrink-0 items-center gap-2.5">
-            <div className="flex items-center rounded-xl border border-neutral-200 bg-white p-0.5 shadow-sm">
+            <div className="flex items-center rounded-lg border border-neutral-200/60 bg-white p-0.5">
             {/* Only for people who could invite a member anyway — sharing
                 a link is the same decision as an invitation, narrower.
                 The server action re-checks both. Always visible (not
