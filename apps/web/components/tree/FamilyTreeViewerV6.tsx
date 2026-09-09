@@ -85,8 +85,8 @@ import { ShareDialog } from "@/components/tree/ShareDialog";
 import {
   TOOLBAR_ACTION_ICON,
   TOOLBAR_GHOST_ACTION,
-  TOOLBAR_GHOST_ACTIVE,
-  TOOLBAR_PRIMARY_ACTION,
+  TOOLBAR_AI_ACTION,
+  TOOLBAR_AI_ACTIVE,
 } from "@/components/tree/toolbar-action-styles";
 import {
   TreeCanvas,
@@ -3930,7 +3930,8 @@ export function FamilyTreeViewerV6({
           {/* Pushed to the far end so these read as things you DO with the
               view, not as more ways to filter it. Below md the labels
               drop and these are icon buttons beside the search box. */}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2.5">
+            <div className="flex items-center rounded-xl border border-neutral-200 bg-white p-0.5 shadow-sm">
             {/* Only for people who could invite a member anyway — sharing
                 a link is the same decision as an invitation, narrower.
                 The server action re-checks both. Always visible (not
@@ -3955,9 +3956,14 @@ export function FamilyTreeViewerV6({
               />
             ) : null}
 
-            <details className="relative" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
-              <summary className={`${TOOLBAR_GHOST_ACTION} list-none cursor-pointer`} aria-label={t("navMenu")} title={t("navMenu")}>
-                <span aria-hidden="true" className="text-lg leading-none">···</span>
+            {canManagePrivacy ? <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-neutral-200" /> : null}
+            <details className="group relative" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
+              <summary className={`${TOOLBAR_GHOST_ACTION} list-none cursor-pointer px-0 group-open:bg-neutral-100 group-open:text-neutral-900 [&::-webkit-details-marker]:hidden`} aria-label={t("navMenu")} title={t("navMenu")}>
+                <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className={TOOLBAR_ACTION_ICON}>
+                  <circle cx="3" cy="8" r="1.25" />
+                  <circle cx="8" cy="8" r="1.25" />
+                  <circle cx="13" cy="8" r="1.25" />
+                </svg>
               </summary>
               <div className="absolute right-0 top-full z-50 mt-2 min-w-48 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg">
             <a
@@ -3988,6 +3994,7 @@ export function FamilyTreeViewerV6({
             </a>
               </div>
             </details>
+            </div>
 
             {/* Opening the AI panel closes the drawer: they share the slot.
                 Absent in share mode — the chat route needs a session and
@@ -4006,10 +4013,12 @@ export function FamilyTreeViewerV6({
                     return !open;
                   });
                 }}
+                aria-label={t("aiPanelTitle")}
+                title={t("aiPanelTitle")}
                 aria-pressed={aiOpen}
                 className={[
-                  TOOLBAR_GHOST_ACTION,
-                  aiOpen ? TOOLBAR_GHOST_ACTIVE : "",
+                  TOOLBAR_AI_ACTION,
+                  aiOpen ? TOOLBAR_AI_ACTIVE : "",
                 ].join(" ")}
               >
                 <svg

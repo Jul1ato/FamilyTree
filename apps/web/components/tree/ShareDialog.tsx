@@ -88,6 +88,10 @@ export function ShareDialog({
       <button
         type="button"
         onClick={() => setOpen(true)}
+        aria-label={t("toolbarShare")}
+        title={t("toolbarShare")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         className={TOOLBAR_GHOST_ACTION}
       >
         <svg
