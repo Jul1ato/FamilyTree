@@ -10,6 +10,10 @@ import {
 } from "@testing-library/react";
 import { RecordsWorkspace } from "@/components/records/RecordsWorkspace";
 import type { ResearchBootstrap } from "../index";
+// Discovery has its own request lifecycle and component coverage.
+vi.mock("@/components/records/BranchDiscovery", () => ({
+  BranchDiscovery: () => null,
+}));
 vi.mock("@/lib/i18n/context", () => ({
   useT: () => (key: string) => key,
   useLocale: () => ({ locale: "en" }),
