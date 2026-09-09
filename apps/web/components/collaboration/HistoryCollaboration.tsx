@@ -8,6 +8,7 @@ import type { Summary } from "@/lib/collaboration/types";
 import { useCollaboration, useCollaborationLabels } from "./Provider";
 import { useExplanation } from "./ExplanationField";
 import { Icon, inputClass, primaryButton, quietButton } from "./Primitives";
+import { HistoryNotes } from "./HistoryNotes";
 const HistoryContext = createContext<{
   summaries: Summary[];
   selected: string[];
@@ -245,24 +246,11 @@ function ActiveChange({ treeId, row }: { treeId: string; row: ChangeRow }) {
   return (
     <div className="mt-3 space-y-2 text-xs">
       {(summary?.explanation || summary?.sourceUrl) && (
-        <div className="rounded-r-md border-l-2 border-neutral-300 bg-neutral-50 px-3 py-2.5">
-          {summary.explanation && (
-            <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-600">
-              {summary.explanation}
-            </p>
-          )}
-          {summary.sourceUrl && (
-            <a
-              className="mt-1 inline-flex min-h-7 items-center gap-1.5 text-neutral-800 hover:underline"
-              href={summary.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Icon name="link" className="h-3 w-3" />
-              {t.sourceLink}
-            </a>
-          )}
-        </div>
+        <HistoryNotes
+          key={`${summary.discussionId}:${summary.explanation}:${summary.sourceUrl}`}
+          treeId={treeId}
+          summary={summary}
+        />
       )}
       <div className="flex flex-wrap items-center gap-3">
         {row.is_self && selecting && (
@@ -282,7 +270,7 @@ function ActiveChange({ treeId, row }: { treeId: string; row: ChangeRow }) {
             href={`/t/${treeId}/discussions/${summary.discussionId}`}
           >
             <Icon name="chat" className="h-3.5 w-3.5" />
-            {t.discussion}
+            {summary.replyCount > 0 ? t.viewConversation : t.askQuestion}
             {summary.replyCount > 0 && (
               <span className="rounded-full bg-neutral-100 px-1.5 tabular-nums">
                 {summary.replyCount}
@@ -302,7 +290,7 @@ function ActiveChange({ treeId, row }: { treeId: string; row: ChangeRow }) {
             onClick={() => void open()}
           >
             <Icon name="chat" className="h-3.5 w-3.5" />
-            {busy ? t.loading : t.discussion}
+            {busy ? t.loading : t.askQuestion}
           </button>
         )}
       </div>

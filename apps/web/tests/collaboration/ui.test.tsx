@@ -18,6 +18,7 @@ import {
   DiscussionPanel,
   SafeText,
 } from "@/components/collaboration/DiscussionPanel";
+import { HistoryNotes } from "@/components/collaboration/HistoryNotes";
 import { Inbox } from "@/components/collaboration/Inbox";
 import {
   HistoryCollaboration,
@@ -324,6 +325,109 @@ describe("collaboration journey", () => {
     expect(screen.getByText("Unread person")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "All updates" }));
     expect(screen.getByText("Read person")).toBeTruthy();
+  });
+  it("reads full notes and corrections inside History without opening a discussion", async () => {
+    const row = { id: "change", is_self: false } as ChangeRow;
+    const longNote = "I merged the duplicate record. ".repeat(20);
+    const actions: string[] = [];
+    const note = {
+      id: "note",
+      author_id: "owner",
+      author_name: "Builder",
+      kind: "explanation",
+      body: "Original explanation",
+      source_url: "https://example.test/source",
+      mentions: [],
+      created_at: "2026-09-01T12:00:00Z",
+      edited_at: null,
+      removed_at: null,
+    };
+    mockApi((a) => {
+      actions.push(a);
+      return a === "summaries"
+        ? [
+            {
+              changeId: row.id,
+              discussionId: DISCUSSION,
+              explanation: longNote,
+              sourceUrl: null,
+              replyCount: 1,
+              resolved: false,
+            },
+          ]
+        : {
+            ...fixture,
+            posts: [
+              note,
+              {
+                ...note,
+                id: "reply",
+                kind: "reply",
+                body: "A separate question",
+              },
+              { ...note, id: "correction", body: longNote },
+            ],
+          };
+    });
+    render(
+      wrap(
+        <HistoryCollaboration treeId={TREE} rows={[row]}>
+          <ChangeCollaboration treeId={TREE} row={row} />
+        </HistoryCollaboration>,
+      ),
+    );
+    await screen.findByText("Why this changed");
+    expect(
+      screen.getByText(/I merged the duplicate record/).textContent?.length,
+    ).toBeLessThan(longNote.length);
+    fireEvent.click(screen.getByRole("button", { name: "Read notes" }));
+    await screen.findByText("Original explanation");
+    expect(screen.getByText(/I merged the duplicate record/).textContent).toBe(
+      longNote,
+    );
+    expect(screen.queryByText("A separate question")).toBeNull();
+    expect(
+      screen.getAllByRole("link", { name: "View source" })[0].getAttribute("href"),
+    ).toBe("https://example.test/source");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(push).not.toHaveBeenCalled();
+    expect(actions.every((a) => ["summaries", "discussion"].includes(a))).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close notes" }));
+    expect(screen.queryByText("Original explanation")).toBeNull();
+  });
+  it("retries loading notes without creating a discussion", async () => {
+    let fail = true;
+    const actions: string[] = [];
+    mockApi((a) => {
+      actions.push(a);
+      if (fail) {
+        fail = false;
+        throw new Error("offline");
+      }
+      return { ...fixture, posts: [] };
+    });
+    render(
+      wrap(
+        <HistoryNotes
+          treeId={TREE}
+          summary={{
+            changeId: "change",
+            discussionId: DISCUSSION,
+            explanation: "Saved context",
+            replyCount: 0,
+            resolved: false,
+          }}
+        />,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Read notes" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("No explanation was added to these changes.");
+    expect(actions).toEqual(["discussion", "discussion"]);
+    expect(push).not.toHaveBeenCalled();
   });
   it("makes no collaboration requests when the rollout flag is off", () => {
     const fetch = vi.fn();
