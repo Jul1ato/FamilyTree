@@ -14,6 +14,10 @@ export function evidenceFrom(
 ): Evidence {
   const claims: Evidence["claims"] = [];
   if (plan) {
+    for (const field of ["recordType", "recordDateRaw", "placeText", "archiveOrSource", "registrationNumber"] as const) {
+      const original = plan.record[field];
+      if (original) claims.push({ id: `${id}:record:${field}`, ref: "record", field, original, uncertainty: "source metadata" });
+    }
     for (const p of plan.record.persons)
       for (const [field, original] of Object.entries(p)) {
         if (

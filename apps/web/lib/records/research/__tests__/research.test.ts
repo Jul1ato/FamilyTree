@@ -18,6 +18,8 @@ import type { SearchHit, Investigation } from "../contracts";
 const id = "11111111-1111-4111-8111-111111111111";
 const record = normalizeExtractedRecord({
   recordType: "birth",
+  recordDateRaw: "1850-01-02",
+  placeText: "Delft",
   persons: [
     {
       ref: "p1",
@@ -231,6 +233,10 @@ describe("evidence and matching", () => {
     ).toThrow("unknown_candidate");
   });
   it("preserves original values and uncertain readings", () => {
+    expect(evidence.claims).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: `${id}:record:recordDateRaw`, original: "1850-01-02" }),
+      expect.objectContaining({ id: `${id}:record:placeText`, original: "Delft" }),
+    ]));
     expect(
       evidence.claims.find((c) => c.field === "birthDateRaw")?.original,
     ).toBe("1850");
