@@ -1,35 +1,19 @@
-// Shared styling for the tree toolbar's right-hand action cluster
-// (Share, Print / PDF, Ask AI). They used to be three identical outline
-// pills, which gave the eye nothing to anchor on — everything looked
-// equally important, so you had to read all three every time.
-//
-// A single filled primary fixed that but overcorrected: a black button
-// in this row pulled the eye on every glance at the canvas, even though
-// none of the three actions here is more important than the others they
-// are all supporting the view, not driving it. So the cluster is quiet
-// throughout; the filled treatment survives only on the public share
-// page's Print link, where Share and Ask AI are both gone and it is the
-// only action a visitor has. The Share trigger lives in ShareDialog.tsx
-// and the other two in FamilyTreeViewerV6.tsx, so the classes live here
-// rather than being copy-pasted into both and drifting.
-
+// Consistent sizing and focus treatment for the tree toolbar actions.
 const FOCUS_RING =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1";
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2";
 
-/** Supporting actions — no border, tinted only on hover. */
+const ACTION_BASE =
+  `inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-medium ${FOCUS_RING}`;
+
+/** Share and overflow sit together inside a quiet, bordered group. */
 export const TOOLBAR_GHOST_ACTION =
-  `inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 ${FOCUS_RING}`;
+  `${ACTION_BASE} text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900`;
 
-/** Ring that marks a ghost action as currently toggled on. */
-export const TOOLBAR_GHOST_ACTIVE = "bg-neutral-100 text-neutral-900";
+/** A restrained accent distinguishes the assistant from tree utilities. */
+export const TOOLBAR_AI_ACTION =
+  `${ACTION_BASE} border border-indigo-200/70 bg-indigo-50 text-indigo-700 hover:border-indigo-300 hover:bg-indigo-100`;
 
-/**
- * The filled treatment, reserved for Print / PDF on the public share
- * page — the only action a visitor there has should not be the
- * quietest button on the screen.
- */
-export const TOOLBAR_PRIMARY_ACTION =
-  `inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-2.5 py-1 text-[13px] font-medium text-white transition-colors hover:bg-neutral-800 ${FOCUS_RING}`;
+export const TOOLBAR_AI_ACTIVE =
+  "border-indigo-300 bg-indigo-100 ring-1 ring-indigo-200";
 
-/** Icon sizing shared by every action in the cluster. */
-export const TOOLBAR_ACTION_ICON = "h-3.5 w-3.5 shrink-0";
+export const TOOLBAR_ACTION_ICON = "h-4 w-4 shrink-0";
