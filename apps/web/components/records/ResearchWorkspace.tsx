@@ -13,6 +13,7 @@ import {
   type Investigation,
   type Evidence,
 } from "@/lib/records/research/contracts";
+import type { ResearchBootstrap } from "@/lib/records/research/index";
 import type { ReviewPlan } from "@/lib/records/plan";
 import type { ApplySelections } from "@/lib/records/apply";
 import { researchHtml, researchPacket } from "@/lib/records/research/export";
@@ -58,31 +59,33 @@ export function ResearchWorkspace({
   focus,
   onReady,
   incoming,
+  initialResearch,
 }: {
   treeId: string;
   focus: { id: string; name: string; deceased: boolean } | null;
   onReady?: (ready: boolean) => void;
+  initialResearch?: ResearchBootstrap;
   incoming?: { requestId: string; plan: ReviewPlan; hintId?: string } | null;
 }) {
   const { locale } = useLocale(),
     t = researchCopy[locale === "nl" ? "nl" : "en"];
   const translate = useT();
   const endpoint = `/api/trees/${treeId}/records/research`;
-  const [enabled, setEnabled] = useState(false),
-    [queue, setQueue] = useState(false),
+  const [enabled, setEnabled] = useState(initialResearch?.enabled ?? false),
+    [queue, setQueue] = useState(initialResearch?.queueConfigured ?? false),
     [list, setList] = useState<
       Array<Pick<Investigation, "id" | "title" | "status">>
-    >([]);
+    >(initialResearch?.investigations ?? []);
   const [active, setActive] = useState<string | null>(null),
     [detail, setDetail] = useState<Detail | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(initialResearch?.error ? t.error : "");
   const [goal, setGoal] = useState(""),
     [person, setPerson] = useState(focus?.deceased ? focus.id : ""),
     [personTerm, setPersonTerm] = useState(""),
     [people, setPeople] = useState<
       Array<{ id: string; name: string; birth: string | null }>
-    >([]);
+    >(initialResearch?.persons ?? []);
   const [tab, setTab] = useState("search"),
     [query, setQuery] = useState(() =>
       SearchQuery.parse({ text: focus?.deceased ? focus.name : "*" }),
@@ -106,7 +109,8 @@ export function ResearchWorkspace({
     onReady?.(body.enabled === true);
     setQueue(body.queueConfigured === true);
     setList(body.investigations ?? []);
-  }, [endpoint, onReady]);
+    if (initialResearch?.error) setError("");
+  }, [endpoint, onReady, initialResearch?.error]);
   const load = useCallback(
     async (id: string) => {
       const res = await fetch(`${endpoint}?id=${encodeURIComponent(id)}`, {
@@ -123,6 +127,8 @@ export function ResearchWorkspace({
     [endpoint],
   );
   useEffect(() => {
+    // The page already supplied this data. Embedded entry points still load it here.
+    if (initialResearch && !initialResearch.error) return;
     let live = true;
     const timer = setTimeout(() => {
       void loadList().catch(() => {
@@ -133,7 +139,7 @@ export function ResearchWorkspace({
       live = false;
       clearTimeout(timer);
     };
-  }, [loadList, t.error]);
+  }, [loadList, t.error, initialResearch]);
   useEffect(() => {
     if (!active) return;
     let stopped = false,
@@ -161,7 +167,11 @@ export function ResearchWorkspace({
     };
   }, [active, load, t.error]);
   useEffect(() => {
-    if (!enabled) return;
+    if (
+      !enabled ||
+      (personTerm === "" && initialResearch && !initialResearch.error)
+    )
+      return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       fetch(`${endpoint}?people=${encodeURIComponent(personTerm)}`, {
@@ -175,7 +185,7 @@ export function ResearchWorkspace({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [enabled, personTerm, endpoint]);
+  }, [enabled, personTerm, endpoint, initialResearch]);
   async function command(action: string, extra: Record<string, unknown> = {}) {
     if (lock.current) return null;
     lock.current = true;
@@ -396,7 +406,15 @@ export function ResearchWorkspace({
                 <input
                   placeholder={t.choose}
                   value={personTerm}
-                  onChange={(e) => setPersonTerm(e.target.value)}
+                  onChange={(e) => {
+                    setPersonTerm(e.target.value);
+                    if (
+                      !e.target.value &&
+                      initialResearch &&
+                      !initialResearch.error
+                    )
+                      setPeople(initialResearch.persons);
+                  }}
                   className={`${field} mt-2`}
                 />
                 <select
