@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { InboxLink } from "@/components/collaboration/Inbox";
+import { useInbox } from "@/components/collaboration/Inbox";
+import { useCollaborationLabels } from "@/components/collaboration/Provider";
 import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/context";
 import { AccountMenu } from "@/components/AccountMenu";
@@ -59,6 +60,7 @@ export function TreeNav({
     isActive(healthHref) ||
     isActive(`${base}/settings`) ||
     isActive(changesHref) ||
+    isActive(`${base}/inbox`) ||
     isActive(trashHref);
 
   return (
@@ -92,6 +94,7 @@ export function TreeNav({
       </Link>
 
       <ManageMenu
+        treeId={treeId}
         treeHref={treeHref}
         canAdmin={canAdmin}
         canViewRecords={canViewRecords}
@@ -108,7 +111,6 @@ export function TreeNav({
         trashHref={trashHref}
       />
 
-      <InboxLink treeId={treeId}/>
       <AccountMenu
         email={email}
         userId={userId}
@@ -121,6 +123,7 @@ export function TreeNav({
 }
 
 function ManageMenu({
+  treeId,
   treeHref,
   canAdmin,
   canViewRecords,
@@ -136,6 +139,7 @@ function ManageMenu({
   changesHref,
   trashHref,
 }: {
+  treeId: string;
   treeHref: string;
   canAdmin: boolean;
   canViewRecords: boolean;
@@ -152,13 +156,15 @@ function ManageMenu({
   trashHref: string;
 }) {
   const t = useT();
+  const labels = useCollaborationLabels();
+  const inbox = useInbox(treeId);
   const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } =
     useHeaderMenu();
 
   function row(
     href: string,
     label: string,
-    opts?: { prefetch?: boolean; badge?: number }
+    opts?: { prefetch?: boolean; badge?: number; ariaLabel?: string }
   ) {
     const isCurrent = isActive(href);
     return (
@@ -167,6 +173,7 @@ function ManageMenu({
         href={href}
         prefetch={opts?.prefetch ?? true}
         role="menuitem"
+        aria-label={opts?.ariaLabel}
         aria-current={isCurrent ? "page" : undefined}
         onClick={() => setOpen(false)}
         className={`${MENU_ROW} ${isCurrent ? MENU_ROW_ACTIVE : ""}`}
@@ -213,6 +220,11 @@ function ManageMenu({
           {row(healthHref, t("navHealth"))}
           {/* History runs an uncached query, so avoid prefetching it. */}
           {row(changesHref, t("navChanges"), { prefetch: false })}
+          {inbox.enabled ? row(`/t/${treeId}/inbox`, labels.inbox, {
+            prefetch: false,
+            badge: inbox.error ? undefined : inbox.data?.unread,
+            ariaLabel: inbox.data && !inbox.error ? `${labels.inbox}, ${inbox.data.unread} ${labels.unread}` : labels.inbox,
+          }) : null}
           {row(trashHref, t("navTrash"), { badge: trashCount })}
 
           {canAdmin ? (
