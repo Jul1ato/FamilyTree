@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "@/lib/i18n/context";
 import { researchButton, researchField } from "./research-styles";
 import { researchCopy } from "@/lib/records/research/copy";
@@ -24,39 +24,53 @@ export function CollectionBrowser({
   const [result, setResult] = useState<Browse | null>(null),
     [archive, setArchive] = useState(""),
     [number, setNumber] = useState(""),
-    [busy, setBusy] = useState(false),
+    [busy, setBusy] = useState(true),
     [error, setError] = useState(false),
     [filter, setFilter] = useState("");
-  async function load(a = "", n = "") {
-    setBusy(true);
-    setError(false);
-    try {
-      const response = await fetch(
-        `/api/trees/${treeId}/records/research?browse=1&archive=${encodeURIComponent(a)}&archiveNumber=${encodeURIComponent(n)}`,
-      );
-      const body = await response.json();
-      if (!response.ok) throw new Error();
-      setResult(body.browse);
-      setArchive(a);
-      setNumber(n);
-      setFilter("");
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const load = useCallback(
+    async (a = "", n = "") => {
+      setBusy(true);
+      setError(false);
+      try {
+        const response = await fetch(
+          `/api/trees/${treeId}/records/research?browse=1&archive=${encodeURIComponent(a)}&archiveNumber=${encodeURIComponent(n)}`,
+        );
+        const body = await response.json();
+        if (!response.ok) throw new Error();
+        setResult(body.browse);
+        setArchive(a);
+        setNumber(n);
+        setFilter("");
+      } catch {
+        setError(true);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [treeId],
+  );
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
+  }, [load]);
   return (
     <section className="mb-5 rounded-md border border-neutral-200 bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{t.fulltext} · Open Archives</h3>
-        <button
-          disabled={busy}
-          className={researchButton}
-          onClick={() => void load()}
-        >
-          {busy ? t.busy : t.catalog}
-        </button>
+        {busy && (
+          <p role="status" className="text-sm text-neutral-500">
+            {t.loadingCollections}
+          </p>
+        )}
+        {error && (
+          <button
+            disabled={busy}
+            className={researchButton}
+            onClick={() => void load(archive, number)}
+          >
+            {t.browseRecords}
+          </button>
+        )}
       </div>
       {error && (
         <p role="alert" className="mt-3 text-sm text-amber-900">
@@ -65,12 +79,32 @@ export function CollectionBrowser({
       )}
       {result && (
         <>
-          <nav className="mt-3 flex flex-wrap gap-2 text-xs">
-            <button onClick={() => void load()} className="underline">
+          {(archive || number) && (
+            <button
+              disabled={busy}
+              className={`${researchButton} mt-3`}
+              onClick={() => void (number ? load(archive) : load())}
+            >
+              <span aria-hidden="true">←</span> {t.backOneLevel}
+            </button>
+          )}
+          <nav
+            aria-label={t.catalog}
+            className="mt-3 flex flex-wrap gap-2 text-xs"
+          >
+            <button
+              disabled={busy}
+              onClick={() => void load()}
+              className="underline"
+            >
               {t.catalog}
             </button>
             {archive && (
-              <button className="underline" onClick={() => void load(archive)}>
+              <button
+                disabled={busy}
+                className="underline"
+                onClick={() => void load(archive)}
+              >
                 {archive}
               </button>
             )}
