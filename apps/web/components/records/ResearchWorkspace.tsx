@@ -21,6 +21,11 @@ import { CollectionBrowser } from "./CollectionBrowser";
 import { RecordReviewPanel } from "./RecordReviewPanel";
 import { RecordScanUploader } from "./RecordScanUploader";
 import { ReviewDialog } from "./ReviewDialog";
+import {
+  researchField as field,
+  researchButton as button,
+  researchPrimary as primary,
+} from "./research-styles";
 
 type Draft = {
   id: string;
@@ -48,12 +53,6 @@ type Detail = {
   watch: { enabled: boolean } | null;
   checks: Array<{ kind: string; detail: string }>;
 };
-const field =
-  "w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100";
-const button =
-  "rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-medium hover:bg-neutral-50 disabled:cursor-wait disabled:opacity-50";
-const primary =
-  "rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50";
 export function ResearchWorkspace({
   treeId,
   focus,
@@ -303,14 +302,13 @@ export function ResearchWorkspace({
   return (
     <section
       aria-label={t.title}
-      className="mb-8 overflow-hidden rounded-2xl border border-neutral-200 bg-stone-50 shadow-sm"
+      className="mb-6 overflow-hidden rounded-md border border-neutral-200 bg-white"
     >
-      <header className="border-b border-emerald-950/10 bg-emerald-950 px-5 py-7 text-white sm:px-7">
-        <p className="text-xs font-semibold uppercase tracking-[.18em] text-emerald-200">
+      <header className="border-b border-neutral-200 px-4 py-5 sm:px-6">
+        <h3 className="text-lg font-semibold tracking-tight text-neutral-900">
           {t.title}
-        </p>
-        <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">{t.intro}</h2>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-emerald-100">
+        </h3>
+        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-neutral-500">
           {t.description}
         </p>
       </header>
@@ -328,7 +326,7 @@ export function ResearchWorkspace({
           >
             {t.start}
           </button>
-          <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+          <h3 className="mb-2 mt-5 text-xs font-medium text-neutral-500">
             {t.resume}
           </h3>
           <div className="flex gap-2 overflow-x-auto lg:block lg:space-y-2">
@@ -336,9 +334,14 @@ export function ResearchWorkspace({
               <button
                 key={i.id}
                 onClick={() => open(i.id)}
-                className={`min-w-40 rounded-xl p-3 text-left text-sm lg:w-full ${active === i.id ? "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200" : "hover:bg-neutral-50"}`}
+                className={`w-60 shrink-0 rounded-md px-3 py-2.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-neutral-400 lg:w-full ${active === i.id ? "bg-neutral-100 text-neutral-900" : "hover:bg-neutral-50"}`}
               >
-                <span className="block font-medium">{i.title}</span>
+                <span
+                  className="line-clamp-2 break-words font-medium"
+                  title={i.title}
+                >
+                  {i.title}
+                </span>
                 <span className="mt-1 block text-xs text-neutral-500">
                   {["queued", "running"].includes(i.status)
                     ? t.busy
@@ -350,7 +353,7 @@ export function ResearchWorkspace({
             ))}
           </div>
           <button
-            className="mt-4 text-sm text-emerald-800 underline"
+            className="mt-4 text-sm text-neutral-600 underline"
             onClick={() => setTab("catalog")}
           >
             {t.catalog}
@@ -360,7 +363,7 @@ export function ResearchWorkspace({
           {error && (
             <p
               role="alert"
-              className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
+              className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800"
             >
               {error}
             </p>
@@ -423,7 +426,7 @@ export function ResearchWorkspace({
             <>
               <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-xl font-semibold text-neutral-900">
+                  <h3 className="text-lg font-semibold tracking-tight text-neutral-900">
                     {current.title}
                   </h3>
                   <p className="mt-1 text-xs text-neutral-500">
@@ -462,7 +465,7 @@ export function ResearchWorkspace({
                       setTab(key);
                       if (key === "notes") setNote(current.state.notes);
                     }}
-                    className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm ${tab === key ? "bg-emerald-100 font-medium text-emerald-950" : "text-neutral-600 hover:bg-white"}`}
+                    className={`min-h-10 whitespace-nowrap rounded-md px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-neutral-400 ${tab === key ? "bg-neutral-100 font-medium text-neutral-900" : "text-neutral-500 hover:bg-neutral-100"}`}
                   >
                     {t[key]}
                   </button>
@@ -489,13 +492,13 @@ export function ResearchWorkspace({
                 {COLLECTIONS.map((c) => (
                   <article
                     key={c.id}
-                    className="rounded-xl border bg-white p-4"
+                    className="rounded-md border border-neutral-200 bg-white p-4"
                   >
                     <h3 className="font-semibold">{c.name}</h3>
                     <p className="mt-1 text-xs text-neutral-500">{c.region}</p>
                     <p className="mt-3 text-sm">{c.coverage}</p>
                     <p className="mt-2 text-xs text-neutral-500">{c.rights}</p>
-                    <p className="mt-3 text-xs font-medium text-emerald-800">
+                    <p className="mt-3 text-xs font-medium text-neutral-600">
                       {c.access === "available"
                         ? c.capabilities.join(" · ")
                         : t.inaccessible}
@@ -555,7 +558,7 @@ export function ResearchWorkspace({
                         </button>
                       </div>
                       <details>
-                        <summary className="cursor-pointer text-sm text-emerald-900">
+                        <summary className="cursor-pointer text-sm text-neutral-900">
                           {t.advanced}
                         </summary>
                         <div className="mt-3 grid grid-cols-2 gap-3">
@@ -610,7 +613,9 @@ export function ResearchWorkspace({
                               onChange={(e) =>
                                 setQuery({
                                   ...query,
-                                  sort: SearchQuery.shape.sort.parse(Number(e.target.value)),
+                                  sort: SearchQuery.shape.sort.parse(
+                                    Number(e.target.value),
+                                  ),
                                 })
                               }
                             >
@@ -637,7 +642,7 @@ export function ResearchWorkspace({
                     )}
                     <div className="mt-4 space-y-3">
                       {!current.state.hits.length && (
-                        <p className="rounded-xl border border-dashed p-5 text-sm text-neutral-500">
+                        <p className="rounded-md border border-neutral-200 border-dashed p-5 text-sm text-neutral-500">
                           {t.empty}
                         </p>
                       )}
@@ -647,9 +652,9 @@ export function ResearchWorkspace({
                         .map((h) => (
                           <article
                             key={h.key}
-                            className="rounded-xl border border-neutral-200 bg-white p-4"
+                            className="rounded-md border border-neutral-200 bg-white p-4"
                           >
-                            <p className="text-xs font-medium text-emerald-800">
+                            <p className="text-xs font-medium text-neutral-600">
                               {h.archive} · {h.dateRaw}
                             </p>
                             <h4 className="mt-1 font-semibold">{h.title}</h4>
@@ -700,8 +705,8 @@ export function ResearchWorkspace({
                       </button>
                     )}
                   </div>
-                  <aside className="self-start rounded-xl border border-emerald-100 bg-emerald-50/70 p-4">
-                    <h4 className="font-semibold text-emerald-950">
+                  <aside className="self-start rounded-md border border-neutral-200 bg-neutral-50 p-4">
+                    <h4 className="font-semibold text-neutral-900">
                       {t.research}
                     </h4>
                     <div
@@ -711,7 +716,7 @@ export function ResearchWorkspace({
                       {current.state.messages.slice(-8).map((m, index) => (
                         <p
                           key={index}
-                          className={`rounded-lg p-3 text-sm leading-relaxed ${m.role === "user" ? "bg-white" : "text-emerald-950"}`}
+                          className={`rounded-md p-3 text-sm leading-relaxed ${m.role === "user" ? "bg-white" : "text-neutral-900"}`}
                         >
                           {m.text}
                         </p>
@@ -794,6 +799,7 @@ export function ResearchWorkspace({
                     <label className="mt-4 flex gap-2 text-xs">
                       <input
                         type="checkbox"
+                        className="accent-neutral-900"
                         checked={detail.watch?.enabled ?? false}
                         disabled={
                           busy || running || !queue || !current.person_id
@@ -813,14 +819,14 @@ export function ResearchWorkspace({
                     {detail.evidence.map((e) => (
                       <button
                         key={e.id}
-                        className={`${button} w-full text-left ${source?.id === e.id ? "border-emerald-600" : ""}`}
+                        className={`${button} w-full justify-start text-left ${source?.id === e.id ? "border-neutral-400 bg-neutral-100" : ""}`}
                         onClick={() => setSelected(e.id)}
                       >
                         {e.hit.title}
                       </button>
                     ))}
                     <details className="mt-4">
-                      <summary className="cursor-pointer text-sm text-emerald-800">
+                      <summary className="cursor-pointer text-sm text-neutral-600">
                         {t.upload}
                       </summary>
                       <RecordScanUploader
@@ -831,7 +837,7 @@ export function ResearchWorkspace({
                       />
                     </details>
                   </div>
-                  <article className="min-w-0 rounded-xl border bg-white p-5">
+                  <article className="min-w-0 rounded-md border border-neutral-200 bg-white p-5">
                     {source ? (
                       <>
                         <h3 className="text-lg font-semibold">
@@ -842,7 +848,7 @@ export function ResearchWorkspace({
                         </p>
                         {source.hit.url && (
                           <a
-                            className="mt-3 inline-block text-sm text-emerald-800 underline"
+                            className="mt-3 inline-block text-sm text-neutral-600 underline"
                             href={source.hit.url}
                             target="_blank"
                             rel="noreferrer"
@@ -876,7 +882,7 @@ export function ResearchWorkspace({
                           .map((x) => (
                             <section
                               key={x.language}
-                              className="mt-4 rounded-lg border border-emerald-200 p-4"
+                              className="mt-4 rounded-md border border-neutral-200 p-4"
                             >
                               <h4 className="text-sm font-semibold">
                                 {t.translation} · {x.language}
@@ -888,7 +894,7 @@ export function ResearchWorkspace({
                           ))}
                         {source.plan && (
                           <details className="mt-4">
-                            <summary className="cursor-pointer text-sm text-emerald-800">
+                            <summary className="cursor-pointer text-sm text-neutral-600">
                               {locale === "nl"
                                 ? "Lezing corrigeren (origineel blijft bewaard)"
                                 : "Correct reading (original is preserved)"}
@@ -1010,7 +1016,7 @@ export function ResearchWorkspace({
                               <div
                                 id={c.id}
                                 key={c.id}
-                                className="rounded bg-stone-50 p-2 text-xs"
+                                className="rounded bg-neutral-50 p-2 text-xs"
                               >
                                 <dt className="font-semibold">
                                   {mentionLabel(source, c.ref)} ·{" "}
@@ -1026,7 +1032,7 @@ export function ResearchWorkspace({
                           .map((a) => (
                             <div
                               key={a.mentionRef}
-                              className="mt-4 rounded-lg bg-emerald-50 p-4"
+                              className="mt-4 rounded-md bg-neutral-100 p-4"
                             >
                               <h4 className="text-sm font-semibold">
                                 {t.assessment} · {t[a.status]}
@@ -1069,7 +1075,7 @@ export function ResearchWorkspace({
                   {detail.drafts.map((d) => (
                     <article
                       key={d.id}
-                      className="rounded-xl border bg-white p-5"
+                      className="rounded-md border border-neutral-200 bg-white p-5"
                     >
                       <h3 className="font-semibold">{d.plan.source.title}</h3>
                       <p className="mt-1 text-xs text-neutral-500">
@@ -1079,7 +1085,7 @@ export function ResearchWorkspace({
                         {d.plan.persons.map((p) => (
                           <li
                             key={p.ref}
-                            className="rounded-lg border-l-2 border-emerald-600 bg-stone-50 p-3 text-sm"
+                            className="rounded-md border-l-2 border-neutral-400 bg-neutral-50 p-3 text-sm"
                           >
                             <b>{p.displayName}</b>
                             <span className="ml-2 text-neutral-500">
@@ -1130,7 +1136,7 @@ export function ResearchWorkspace({
                           </button>
                         </div>
                       ) : d.status === "approved" ? (
-                        <p className="mt-4 text-sm text-emerald-800">
+                        <p className="mt-4 text-sm text-neutral-600">
                           {t.applied}
                         </p>
                       ) : (
@@ -1167,13 +1173,13 @@ export function ResearchWorkspace({
                 </div>
               )}
               {tab === "timeline" && (
-                <ol className="space-y-4 border-l-2 border-emerald-200 pl-5">
+                <ol className="space-y-4 border-l-2 border-neutral-200 pl-5">
                   {detail.evidence
                     .slice()
                     .sort(compareEvidenceDates)
                     .map((e) => (
-                      <li key={e.id} className="rounded-lg bg-white p-4">
-                        <span className="text-xs font-semibold text-emerald-800">
+                      <li key={e.id} className="rounded-md bg-white p-4">
+                        <span className="text-xs font-semibold text-neutral-600">
                           {e.hit.dateRaw || "—"} · {e.hit.place}
                         </span>
                         <p className="mt-1 text-sm">{e.hit.title}</p>
@@ -1221,7 +1227,7 @@ export function ResearchWorkspace({
                   {current.state.searches.map((s, n) => (
                     <li
                       key={n}
-                      className="rounded-lg border bg-white p-4 text-sm"
+                      className="rounded-md border border-neutral-200 bg-white p-4 text-sm"
                     >
                       <b>{s.query.text}</b>
                       <p className="mt-1 text-xs text-neutral-500">
@@ -1235,7 +1241,7 @@ export function ResearchWorkspace({
                     </li>
                   ))}
                   {current.state.outcome && (
-                    <li className="rounded-lg bg-emerald-50 p-4 text-sm">
+                    <li className="rounded-md bg-neutral-100 p-4 text-sm">
                       {current.state.outcome}
                     </li>
                   )}
