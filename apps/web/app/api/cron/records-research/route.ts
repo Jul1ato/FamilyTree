@@ -7,10 +7,9 @@ import {
 } from "@/lib/records/research/runtime";
 export const maxDuration = 60;
 export async function GET(req: Request) {
-  if (
-    !process.env.CRON_SECRET ||
-    !cronSecretOk(req.headers.get("authorization"), process.env.CRON_SECRET)
-  )
+  const authorization = req.headers.get("authorization");
+  const secrets = [process.env.RECORDS_CRON_SECRET, process.env.CRON_SECRET];
+  if (!secrets.some((secret) => secret && cronSecretOk(authorization, secret)))
     return new Response("Unauthorized", { status: 401 });
   if (!researchEnabled() || !queueConfigured())
     return Response.json({ ok: true, enabled: false });
