@@ -41,6 +41,7 @@ export function LivingPortrait({
   speaking = false,
   bloom = false,
   children,
+  faceReady,
 }: {
   src: string | null;
   /** The colourised derivative, when one exists (Phase D). */
@@ -61,6 +62,7 @@ export function LivingPortrait({
   bloom?: boolean;
   /** Rendered inside the frame: the moving portrait or the 3D head. */
   children?: React.ReactNode;
+  faceReady?: boolean;
 }) {
   const reduced = useReducedMotion();
   const frameRef = useRef<HTMLDivElement>(null);
@@ -68,7 +70,7 @@ export function LivingPortrait({
   // has, the still image stays mounted underneath rather than unmounting
   // — that is what makes a mid-sentence stream failure a downgrade
   // instead of a black rectangle.
-  const hasLiveFace = !!children;
+  const hasLiveFace = !!children && (faceReady ?? true);
 
   useEffect(() => {
     if (reduced) return;

@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { MemberPresence, MemberPresenceProvider } from "@/components/members/MemberPresence";
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TranslationFn } from "@/lib/i18n/translations";
@@ -57,6 +58,9 @@ export async function ProfileCard({
             </span>
           ) : null}
         </h2>
+        <MemberPresenceProvider treeId={treeId}>
+          <MemberPresence userId={profile.userId} />
+        </MemberPresenceProvider>
         <span className="mt-1 rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
           {roleLabel(profile.role, t)}
         </span>
