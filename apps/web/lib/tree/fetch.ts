@@ -139,6 +139,19 @@ export async function fetchRawPayload(
   return normalizeTreePayload(data as RawRpcResult | null);
 }
 
+// Dedicated print projection: the same caller-owned RLS boundary, always
+// excluding hidden people, without the viewer's avatar and place data.
+export async function fetchPrintPayload(
+  db: SupabaseClient,
+  treeId: string
+): Promise<TreePayload> {
+  const { data, error } = await db.rpc("get_tree_print_payload", {
+    p_tree_id: treeId,
+  });
+  if (error) throw error;
+  return normalizeTreePayload(data as RawRpcResult | null);
+}
+
 // Server-side variant of the revalidation endpoint: the caller already
 // has a Supabase client (e.g. the API route reusing the session cookie).
 // Returns the current version, and the payload only if it has changed.
