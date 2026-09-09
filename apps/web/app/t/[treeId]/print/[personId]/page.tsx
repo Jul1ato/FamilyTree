@@ -8,6 +8,8 @@ import { buildPrintDocument, isPrintPaper } from "@/lib/tree/print-document";
 import { printPageWidthPx, type PrintPaper } from "@/lib/tree/print-page";
 import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import { BranchChartDocument } from "@/components/tree/BranchChartStatic";
+import { PrintOptions } from "@/components/tree/PrintOptions";
+import { scopePrintPayload, type PrintChart, type PrintFacts, type PrintStyle } from "@/lib/tree/print-options";
 import { PrintToolbar } from "@/components/tree/PrintToolbar";
 import { getLocale, getT } from "@/lib/i18n/server";
 import "@/components/tree/branch-chart.css";
@@ -33,7 +35,7 @@ const MODES: ReadonlySet<string> = new Set([
 
 function gens(raw: string | undefined, max: number, fallback: number): number {
   const n = Number(raw);
-  return Number.isInteger(n) && n >= 1 && n <= max ? n : fallback;
+  return Number.isInteger(n) && n >= 1 && (n <= max || n === 99) ? n : fallback;
 }
 
 export default async function PrintPage({
@@ -53,7 +55,7 @@ export default async function PrintPage({
     ? (rawMode as FilterMode)
     : "branch";
   const gensUp = gens(one(sp.gensUp), 19, 6);
-  const gensDown = gens(one(sp.gensDown), 6, 6);
+  const gensDown = gens(one(sp.gensDown), 19, 6);
   const rawPaper = one(sp.paper);
   const paper: PrintPaper = isPrintPaper(rawPaper) ? rawPaper : "a4";
 
@@ -64,22 +66,31 @@ export default async function PrintPage({
   const payload = await fetchRawPayload(db, treeId, false);
   if (payload.persons.length === 0) notFound();
 
-  const indexes = buildIndexes(payload);
+  const focusedId = payload.persons.some(p => p.id === one(sp.person)) ? one(sp.person)! : personId;
+  const chart = ["ancestors", "descendants", "hourglass", "close", "everyone"].includes(one(sp.chart) ?? "") ? one(sp.chart) as PrintChart : "current";
+  const style: PrintStyle = one(sp.style) === "sepia" ? "sepia" : one(sp.style) === "mono" ? "mono" : "classic";
+  const facts: PrintFacts = ["names", "birth", "death"].includes(one(sp.facts) ?? "") ? one(sp.facts) as PrintFacts : "years";
+  const orientation = one(sp.orientation) === "portrait" ? "portrait" : one(sp.orientation) === "landscape" ? "landscape" : "auto";
+  const size = one(sp.size) === "large" ? "large" : one(sp.size) === "comfortable" ? "comfortable" : "standard";
+  const title = one(sp.title)?.slice(0, 100) ?? "";
+  const indexes = buildIndexes(chart === "current" ? payload : scopePrintPayload(payload, focusedId, chart, gensUp, gensDown));
   const model = buildPrintModel(indexes, {
-    focusedId: personId,
-    mode,
+    focusedId,
+    mode: chart === "current" ? mode : "everyone",
+    style,
+    facts,
     gensUp,
     gensDown,
   });
 
   const view = `view=${mode}&gensUp=${gensUp}&gensDown=${gensDown}`;
   const backHref = `/t/${treeId}/tree-v6/${personId}?${view}`;
-  const paperHref = (p: PrintPaper) =>
-    `/t/${treeId}/print/${personId}?${view}&paper=${p}`;
+  const options = <PrintOptions locale={locale} action={`/t/${treeId}/print/${personId}`} persons={payload.persons.map(p => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))} values={{ chart, person: focusedId, title, view: mode, gensUp: String(gensUp), gensDown: String(gensDown), paper, style, facts, orientation, size }} />;
 
   if (model.kind !== "ok") {
     return (
       <div className="print-doc">
+        {options}
         <PrintToolbar
           printLabel={t("printButton")}
           printTip={t("printTip")}
@@ -118,9 +129,12 @@ export default async function PrintPage({
     t,
     locale,
     model,
-    mode,
+    mode: chart === "current" ? mode : chart === "descendants" ? "branch" : "family",
     paper,
     treeName: (tree?.name as string | undefined) ?? "",
+    title,
+    orientation,
+    minScale: size === "large" ? 1.2 : size === "comfortable" ? 0.9 : undefined,
   });
 
   return (
@@ -128,26 +142,12 @@ export default async function PrintPage({
       className="print-doc"
       style={{ "--print-aside-w": `${printPageWidthPx(doc.plan)}px` } as React.CSSProperties}
     >
+      {options}
       <PrintToolbar
         printLabel={t("printButton")}
         printTip={t("printTip")}
         backHref={backHref}
         backLabel={t("printBackToTree")}
-        paperLabel={t("printPaperLabel")}
-        paperOptions={[
-          {
-            href: paperHref("a4"),
-            label: t("printPaperA4"),
-            sub: t("printPaperA4Sub"),
-            active: paper === "a4",
-          },
-          {
-            href: paperHref("sheet"),
-            label: t("printPaperSheet"),
-            sub: t("printPaperSheetSub"),
-            active: paper === "sheet",
-          },
-        ]}
         sheetSummary={doc.sheetSummary}
         pdf={{ model, doc, fileName: doc.fileName }}
         downloadLabel={t("printDownloadPdf")}
