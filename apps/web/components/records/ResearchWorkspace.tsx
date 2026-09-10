@@ -1,4 +1,5 @@
 "use client";
+import { researchJobFailure } from "@/lib/records/research/job-failure";
 import { navigateResearchView, type ResearchSection } from "@/lib/records/research/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
@@ -711,6 +712,11 @@ export function ResearchWorkspace({
                           : t.saved}{" "}
                       · {detail.jobs[0].searches} {t.search.toLowerCase()} · $
                       {(detail.jobs[0].reserved_cents / 100).toFixed(2)}
+                    </p>
+                  )}
+                  {detail.jobs[0]?.error && !running && (
+                    <p role="alert" className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                      {researchJobFailure(detail.jobs[0].error, locale)}
                     </p>
                   )}
                   {current.state.messages
