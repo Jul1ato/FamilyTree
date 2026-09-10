@@ -1,4 +1,5 @@
 import "server-only";
+import { insightStage } from "./telemetry";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
@@ -17,6 +18,7 @@ export class InsightsError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code?: string,
   ) {
     super(message);
   }
@@ -40,7 +42,7 @@ export async function insightsAccess(treeId: string) {
     .eq("tree_id", treeId)
     .eq("user_id", user.id)
     .maybeSingle();
-  if (error) throw new InsightsError(500, "query_failed");
+  if (error) throw new InsightsError(500, "query_failed", error.code);
   if (!data) throw new InsightsError(403, "forbidden");
   return { db, userId: user.id };
 }
@@ -56,29 +58,14 @@ export async function loadDivorces(
       .filter((r) => r[2] === 1)
       .map((r) => relationKey(r[0], r[1])),
   );
-  const relationIds = new Map<string, string>();
-  // Paginate explicitly: Supabase's default row cap must not truncate statistics.
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await db
-      .from("relations")
-      .select("id,person1_id,person2_id")
-      .eq("tree_id", treeId)
-      .eq("kind", "partner")
-      .order("id")
-      .range(offset, offset + 999);
-    if (error) throw new InsightsError(500, "query_failed");
-    for (const r of data ?? []) {
-      const key = relationKey(r.person1_id, r.person2_id);
-      if (
-        ids.has(r.person1_id) &&
-        ids.has(r.person2_id) &&
-        visiblePairs.has(key)
-      )
-        relationIds.set(r.id, key);
-    }
-    if (!data || data.length < 1000) break;
-  }
-  const result: DivorceEvent[] = [];
+  type EventRow = {
+    id: string;
+    person_id: string | null;
+    relation_id: string | null;
+    event_date: string | null;
+  };
+  const events: EventRow[] = [];
+  // Read all events, but resolve only relations actually referenced by visible owners.
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await db
       .from("life_events")
@@ -87,21 +74,46 @@ export async function loadDivorces(
       .eq("kind", "divorce")
       .order("id")
       .range(offset, offset + 999);
-    if (error) throw new InsightsError(500, "query_failed");
+    if (error) throw new InsightsError(500, "query_failed", error.code);
     for (const e of data ?? []) {
       if (e.person_id && !ids.has(e.person_id)) continue;
-      if (e.relation_id && !relationIds.has(e.relation_id)) continue;
       if (!e.person_id && !e.relation_id) continue;
-      result.push({
-        id: e.id,
-        personId: e.person_id,
-        relationKey: e.relation_id ? relationIds.get(e.relation_id)! : null,
-        date: e.event_date,
-      });
+      events.push(e);
     }
     if (!data || data.length < 1000) break;
   }
-  return result;
+  const referencedIds = [
+    ...new Set(events.flatMap((e) => (e.relation_id ? [e.relation_id] : []))),
+  ];
+  const relationIds = new Map<string, string>();
+  // 100 UUIDs keeps URLs bounded and stays below the API's row cap.
+  for (let offset = 0; offset < referencedIds.length; offset += 100) {
+    const { data, error } = await db
+      .from("relations")
+      .select("id,person1_id,person2_id")
+      .eq("tree_id", treeId)
+      .eq("kind", "partner")
+      .in("id", referencedIds.slice(offset, offset + 100));
+    if (error) throw new InsightsError(500, "query_failed", error.code);
+    for (const r of data ?? []) {
+      const key = relationKey(r.person1_id, r.person2_id);
+      if (
+        ids.has(r.person1_id) &&
+        ids.has(r.person2_id) &&
+        visiblePairs.has(key)
+      ) {
+        relationIds.set(r.id, key);
+      }
+    }
+  }
+  return events
+    .filter((e) => !e.relation_id || relationIds.has(e.relation_id))
+    .map((e) => ({
+      id: e.id,
+      personId: e.person_id,
+      relationKey: e.relation_id ? relationIds.get(e.relation_id)! : null,
+      date: e.event_date,
+    }));
 }
 export function parseQuery(url: URL): InsightsQuery {
   try {
@@ -111,14 +123,22 @@ export function parseQuery(url: URL): InsightsQuery {
   }
 }
 export async function loadInsights(treeId: string, query: InsightsQuery) {
-  const access = await insightsAccess(treeId);
-  const payload = visiblePayload(
-    await fetchRawPayload(access.db, treeId, false),
+  const access = await insightStage("authorization", () =>
+    insightsAccess(treeId),
   );
-  const events = await loadDivorces(access.db, treeId, payload);
+  const payload = visiblePayload(
+    await insightStage("payload", () =>
+      fetchRawPayload(access.db, treeId, false),
+    ),
+  );
+  const events = await insightStage("events", () =>
+    loadDivorces(access.db, treeId, payload),
+  );
   let snapshot: Snapshot;
   try {
-    snapshot = computeSnapshot(payload, events, query);
+    snapshot = await insightStage("computation", () =>
+      computeSnapshot(payload, events, query),
+    );
   } catch {
     throw new InsightsError(400, "invalid_scope");
   }

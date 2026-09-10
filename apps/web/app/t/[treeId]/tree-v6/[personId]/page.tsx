@@ -64,7 +64,7 @@ export default async function TreeCanvasV6({
   // height and painted over it whenever the header wrapped.
   return (
     <div className="h-full overflow-hidden">
-      <link rel="preload" as="fetch" href={payloadUrl} fetchPriority="high" />
+      <link rel="preload" as="fetch" crossOrigin="anonymous" href={payloadUrl} fetchPriority="high" />
       <FamilyTreeViewerV6
         treeId={treeId}
         focusedId={personId}

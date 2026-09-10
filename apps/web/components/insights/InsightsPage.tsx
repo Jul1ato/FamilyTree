@@ -537,11 +537,12 @@ export function InsightsPage({
         "How did recorded family size change over time?",
         "Where are the biggest gaps in our records?",
       ];
-  const fallback = initial.primary.metrics
-    .filter(
-      (m) =>
-        m.included > 0 &&
-        ["birthPlace", "birthDecade", "status"].includes(m.id),
+  const fallback = [...initial.primary.metrics]
+    .filter((m) => m.included > 0)
+    .sort(
+      (a, b) =>
+        Number(["birthPlace", "birthDecade", "status"].includes(b.id)) -
+        Number(["birthPlace", "birthDecade", "status"].includes(a.id)),
     )
     .slice(0, 3)
     .map((m) => ({ metricId: m.id, angle: "distribution" as const }));
@@ -650,7 +651,12 @@ export function InsightsPage({
             <h2 className="text-lg font-semibold">
               {nl ? "Wat je stamboom laat zien" : "What your tree reveals"}
             </h2>
-            <p className="mt-1 text-sm text-neutral-600">
+            {!briefing && (
+              <p className="mt-1 text-sm font-medium text-teal-800">
+                {nl ? "Berekende samenvatting" : "Computed statistical summary"}
+              </p>
+            )}
+            <p className="mt-1 text-sm text-neutral-600" role="status">
               {briefing
                 ? nl
                   ? "Door AI geselecteerde inzichten, met controleerbare cijfers."

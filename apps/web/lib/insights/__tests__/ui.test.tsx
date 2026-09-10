@@ -7,6 +7,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import InsightsLoading from "@/app/t/[treeId]/insights/loading";
+import InsightsError from "@/app/t/[treeId]/insights/error";
 import { MetricCard, InsightsPage } from "@/components/insights/InsightsPage";
 import { LocaleProvider } from "@/lib/i18n/context";
 import { computeSnapshot } from "../engine";
@@ -112,6 +114,7 @@ describe("Insights page", () => {
     expect(
       screen.getByRole("button", { name: "Divorces & separations" }),
     ).toBeTruthy();
+    expect(screen.getByText("Computed statistical summary")).toBeTruthy();
     expect(screen.getAllByText("Recorded gender").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Ages" }));
     expect(push).toHaveBeenCalledWith(expect.stringContaining("insights?q="));
@@ -133,6 +136,67 @@ describe("Insights page", () => {
     );
     expect(screen.getAllByText("Recorded gender").length).toBeGreaterThan(0);
   });
+  it("replaces the computed summary after success and retains selections on retry", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          findings: [{ metricId: "gender", angle: "distribution" }],
+        }),
+      });
+    vi.stubGlobal("fetch", fetch);
+    render(
+      <LocaleProvider initialLocale="en">
+        <InsightsPage
+          treeId="tree"
+          initial={initial}
+          initialQuery={query}
+          people={[]}
+        />
+      </LocaleProvider>,
+    );
+    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Retry AI" })).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry AI" }));
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "AI-selected findings, backed by verifiable calculations.",
+        ),
+      ).toBeTruthy(),
+    );
+    expect(screen.queryByText("Computed statistical summary")).toBeNull();
+    expect(screen.getByText("Selection B")).toBeTruthy();
+    expect(screen.getAllByText("Recorded gender").length).toBeGreaterThan(0);
+    expect(push).not.toHaveBeenCalled();
+  });
+  it("provides computed highlights for sparse records without preferred metrics", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    render(
+      <LocaleProvider initialLocale="en">
+        <InsightsPage
+          treeId="tree"
+          initial={{
+            ...initial,
+            primary: { ...initial.primary, metrics: [metric] },
+          }}
+          initialQuery={query}
+          people={[]}
+        />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText("Computed statistical summary")).toBeTruthy();
+    expect(
+      screen.getByText("A pattern in the recorded family data."),
+    ).toBeTruthy();
+  });
   it("renders the Dutch experience and comparison controls", () => {
     vi.stubGlobal(
       "fetch",
@@ -153,5 +217,32 @@ describe("Insights page", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox"));
     expect(screen.getByText("Selectie B")).toBeTruthy();
+  });
+});
+
+describe("Insights route states", () => {
+  it("announces loading before statistics resolve", () => {
+    render(
+      <LocaleProvider initialLocale="en">
+        <InsightsLoading />
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "Loading family statistics…",
+    );
+    expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("true");
+  });
+  it("waits for an explicit retry after a failure", () => {
+    const reset = vi.fn();
+    render(
+      <LocaleProvider initialLocale="en">
+        <InsightsError error={new Error("private details")} reset={reset} />
+      </LocaleProvider>,
+    );
+    expect(reset).not.toHaveBeenCalled();
+    expect(screen.queryByText("private details")).toBeNull();
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry statistics" }));
+    expect(reset).toHaveBeenCalledTimes(1);
   });
 });
