@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { ResearchWorkspace } from "@/components/records/ResearchWorkspace";
 import { emptyState } from "../contracts";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 // Discovery has its own request lifecycle and component coverage.
 vi.mock("@/components/records/BranchDiscovery", () => ({
   BranchDiscovery: () => null,
@@ -255,4 +256,19 @@ it("uses the newly selected ancestor for a prompt-free investigation", async () 
     personId: "anna",
     text: "Find records for Anna Meijer",
   });
+});
+
+it("switches research sections without losing the open investigation", async () => {
+  const props = { treeId: "tree", focus: null, initialResearch: initial };
+  const view = render(<ResearchWorkspace {...props} section="search" />);
+  fireEvent.click(screen.getByText("Saved research (1)"));
+  fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
+  await screen.findByRole("heading", { name: "Let AI search the archives" });
+  view.rerender(<ResearchWorkspace {...props} section="notes" />);
+  expect(screen.getByRole("heading", { name: "Find Jan's parents" })).toBeTruthy();
+  expect(screen.queryByRole("navigation", { name: "Your research desk" })).toBeNull();
+  view.rerender(<ResearchWorkspace {...props} section="catalog" />);
+  expect(screen.getByRole("heading", { name: "Collections" })).toBeTruthy();
+  view.rerender(<ResearchWorkspace {...props} section="search" />);
+  expect(screen.getByRole("heading", { name: "Find Jan's parents" })).toBeTruthy();
 });

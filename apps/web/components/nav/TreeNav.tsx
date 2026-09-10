@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useInbox } from "@/components/collaboration/Inbox";
 import { useCollaborationLabels } from "@/components/collaboration/Provider";
-import { usePathname } from "next/navigation";
+import { useLocale } from "@/lib/i18n/context";
+import { researchCopy } from "@/lib/records/research/copy";
+import { RESEARCH_SECTIONS, researchView } from "@/lib/records/research/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/context";
 import { AccountMenu } from "@/components/AccountMenu";
 import { useHeaderMenu } from "@/components/nav/use-header-menu";
@@ -77,14 +80,7 @@ export function TreeNav({
       <PhotosMenu treeId={treeId} active={isActive(`${base}/photos`)} />
 
       {canViewRecords ? (
-        <Link
-          href={recordsHref}
-          prefetch={true}
-          aria-current={isActive(recordsHref) ? "page" : undefined}
-          className={`hidden sm:inline-flex ${PILL} ${isActive(recordsHref) ? PILL_ACTIVE : ""}`}
-        >
-          {t("navRecords")}
-        </Link>
+        <ResearchMenu recordsHref={recordsHref} active={isActive(recordsHref)} />
       ) : null}
       <Link href={`${base}/insights`} aria-current={isActive(`${base}/insights`) ? "page" : undefined} className={`hidden sm:inline-flex ${PILL} ${isActive(`${base}/insights`) ? PILL_ACTIVE : ""}`}>
         {t("navInsights")}
@@ -102,11 +98,9 @@ export function TreeNav({
         treeId={treeId}
         treeHref={treeHref}
         canAdmin={canAdmin}
-        canViewRecords={canViewRecords}
         trashCount={trashCount}
         active={manageActive}
         isActive={isActive}
-        recordsHref={recordsHref}
         healthHref={healthHref}
         membersHref={membersHref}
         privacyHref={privacyHref}
@@ -127,15 +121,45 @@ export function TreeNav({
   );
 }
 
+function ResearchMenu({ recordsHref, active }: { recordsHref: string; active: boolean }) {
+  const t = useT();
+  const { locale } = useLocale();
+  const copy = researchCopy[locale === "nl" ? "nl" : "en"];
+  const params = useSearchParams();
+  const selected = researchView(params.get("section") ?? (params.has("hintId") ? "records" : undefined));
+  const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } = useHeaderMenu();
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button ref={triggerRef} type="button" aria-haspopup="menu" aria-expanded={open}
+        onClick={() => setOpen(value => !value)} onKeyDown={onTriggerKeyDown}
+        className={`flex items-center gap-1 ${PILL} ${active ? PILL_ACTIVE : ""}`}>
+        {t("navResearch")}<Chevron open={open} />
+      </button>
+      {open && <div role="menu" aria-label={t("navResearch")}
+        className="absolute left-0 top-full z-30 mt-1.5 w-56 rounded-md border border-neutral-200 bg-white py-1 shadow-lg ring-1 ring-black/5">
+        {[...RESEARCH_SECTIONS, "records" as const].map(section => {
+          const query = new URLSearchParams(active ? params.toString() : "");
+          query.delete("hintId");
+          query.set("section", section);
+          const current = active && selected === section;
+          return <Link key={section} href={`${recordsHref}?${query}`} role="menuitem"
+            aria-current={current ? "page" : undefined} onClick={() => setOpen(false)}
+            className={`${MENU_ROW} ${current ? MENU_ROW_ACTIVE : ""}`}>
+            {section === "records" ? t("navRecords") : copy[section]}
+          </Link>;
+        })}
+      </div>}
+    </div>
+  );
+}
+
 function ManageMenu({
   treeId,
   treeHref,
   canAdmin,
-  canViewRecords,
   trashCount,
   active,
   isActive,
-  recordsHref,
   healthHref,
   membersHref,
   privacyHref,
@@ -147,11 +171,9 @@ function ManageMenu({
   treeId: string;
   treeHref: string;
   canAdmin: boolean;
-  canViewRecords: boolean;
   trashCount: number;
   active: boolean;
   isActive: (path: string) => boolean;
-  recordsHref: string;
   healthHref: string;
   membersHref: string;
   privacyHref: string;
@@ -217,7 +239,6 @@ function ManageMenu({
         >
           <div className="sm:hidden">
             {row(treeHref, t("navTree"))}
-            {canViewRecords ? row(recordsHref, t("navRecords")) : null}
             {row(`/t/${treeId}/insights`, t("navInsights"))}
             {row(membersHref, t("navMembers"))}
             <div className="my-1 border-t border-neutral-100" />

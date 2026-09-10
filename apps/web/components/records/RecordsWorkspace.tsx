@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ResearchView } from "@/lib/records/research/navigation";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/context";
@@ -52,6 +53,7 @@ const EnrichPanel = dynamic(
 // same direct review dialog as the tree, independently of research readiness.
 
 interface Props {
+  view?: ResearchView;
   treeId: string;
   modeCeiling: ApplyMode;
   availableProviders: ProviderId[];
@@ -98,6 +100,7 @@ let nextKey = 1;
 
 export function RecordsWorkspace({
   treeId,
+  view,
   modeCeiling,
   availableProviders,
   aiConfigured,
@@ -209,16 +212,17 @@ export function RecordsWorkspace({
 
   return (
     <div className="space-y-5">
-      {!reviewOnly && <ResearchWorkspace
+      {!reviewOnly && <div hidden={view === "records"}><ResearchWorkspace
         treeId={treeId}
         focus={focus}
+        section={view === "records" ? undefined : view}
         initialResearch={initialResearch}
         onReady={researchReadiness}
         onApplied={(summary) => {
           onApplied?.(summary);
           if (summary.hintId && summary.failed === 0) setAcceptedHintIds(prev => new Set(prev).add(summary.hintId!));
         }}
-      />}
+      /></div>}
       {!aiConfigured && (
         <p className="text-sm text-neutral-600">{t("aiNotConfigured")}</p>
       )}
@@ -239,7 +243,7 @@ export function RecordsWorkspace({
         </div>
       ) : null}
 
-      {aiConfigured && !reviewOnly && !researchReady ? (
+      {aiConfigured && !reviewOnly && (!researchReady || view === "records") && (!view || view === "records") ? (
         <RecordScanUploader
           treeId={treeId}
           hintPersonId={focus?.id ?? null}
@@ -249,7 +253,8 @@ export function RecordsWorkspace({
 
       {aiConfigured &&
       !reviewOnly &&
-      !researchReady &&
+      (!researchReady || view === "records") &&
+      (!view || view === "records") &&
       focus &&
       focus.deceased &&
       availableProviders.length > 0 ? (
@@ -268,16 +273,16 @@ export function RecordsWorkspace({
         </p>
       ) : null}
 
-      <FindsPanel
+      {(!view || view === "records") && <FindsPanel
         treeId={treeId}
         focus={focus}
-        showEmptyState={reviewOnly}
+        showEmptyState={reviewOnly || view === "records"}
         initialHints={initialHints}
         inReviewHintIds={inReviewHintIds}
         acceptedHintIds={acceptedHintIds}
         onReviewRequest={(hintId) => void beginReview(hintId)}
         onJumpToReview={jumpToReview}
-      />
+      />}
 
       {reviewHintId && <HintReviewDialog treeId={treeId} hintId={reviewHintId}
         modeCeiling={modeCeiling} initialMode={initialMode} onClose={() => setReviewHintId(null)}

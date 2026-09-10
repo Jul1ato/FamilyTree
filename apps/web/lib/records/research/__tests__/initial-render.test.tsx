@@ -11,6 +11,7 @@ import {
 import { RecordsWorkspace } from "@/components/records/RecordsWorkspace";
 import type { ResearchBootstrap } from "../index";
 // Discovery has its own request lifecycle and component coverage.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/components/records/BranchDiscovery", () => ({
   BranchDiscovery: () => null,
 }));
