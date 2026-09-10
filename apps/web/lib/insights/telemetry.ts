@@ -1,7 +1,7 @@
 import "server-only";
 import logger from "@/lib/logger";
 
-type Stage = "authorization" | "payload" | "events" | "computation" | "ai";
+type Stage = "authorization" | "payload" | "events" | "eventRelations" | "computation" | "ai";
 
 /** Log only timings and allowlisted codes, never error messages or family data. */
 export async function insightStage<T>(

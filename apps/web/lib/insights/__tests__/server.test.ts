@@ -76,6 +76,30 @@ describe("access boundary", () => {
       insightsAccess("11111111-1111-4111-8111-111111111111"),
     ).rejects.toMatchObject({ status: 403 });
   });
+  it("starts event reads while the tree payload is still loading", async () => {
+    const db = database();
+    const membership = db.from();
+    const eventQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
+    db.from.mockImplementation((table?: string) =>
+      table === "life_events" ? eventQuery : membership,
+    );
+    mocks.client.mockResolvedValue(db);
+    let resolvePayload!: (value: { persons: TreePerson[]; relations: [] }) => void;
+    mocks.payload.mockReturnValue(new Promise((resolve) => { resolvePayload = resolve; }));
+    const result = loadInsights(
+      "11111111-1111-4111-8111-111111111111", querySchema.parse({}),
+    );
+    await vi.waitFor(() => expect(eventQuery.range).toHaveBeenCalledTimes(1));
+    expect(mocks.payload).toHaveBeenCalledTimes(1);
+    resolvePayload({ persons: [person("a")], relations: [] });
+    expect((await result).snapshot.primary.people).toBe(1);
+    expect(eventQuery.range).toHaveBeenCalledTimes(1);
+  });
   it("rejects invalid query objects", () => {
     expect(() => parseQuery(new URL("https://test/?q=garbage"))).toThrow();
     expect(() =>

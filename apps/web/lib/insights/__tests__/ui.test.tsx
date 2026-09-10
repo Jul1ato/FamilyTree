@@ -117,7 +117,13 @@ describe("Insights page", () => {
     expect(screen.getByText("Computed statistical summary")).toBeTruthy();
     expect(screen.getAllByText("Recorded gender").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Ages" }));
-    expect(push).toHaveBeenCalledWith(expect.stringContaining("insights?q="));
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Ages" }).getAttribute("aria-current")).toBe("page");
+    expect(JSON.parse(new URLSearchParams(window.location.search).get("q")!).topic).toBe("ages");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Apply selection" }));
+    const applied = new URL(push.mock.calls[0][0], "https://test");
+    expect(JSON.parse(applied.searchParams.get("q")!).topic).toBe("ages");
   });
   it("retains deterministic charts and offers retry when AI fails", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
