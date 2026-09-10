@@ -46,26 +46,15 @@ export async function insightsAccess(treeId: string) {
   if (!data) throw new InsightsError(403, "forbidden");
   return { db, userId: user.id };
 }
-export async function loadDivorces(
-  db: SupabaseClient,
-  treeId: string,
-  input: TreePayload,
-): Promise<DivorceEvent[]> {
-  const payload = visiblePayload(input),
-    ids = new Set(payload.persons.map((p) => p.id));
-  const visiblePairs = new Set(
-    payload.relations
-      .filter((r) => r[2] === 1)
-      .map((r) => relationKey(r[0], r[1])),
-  );
-  type EventRow = {
-    id: string;
-    person_id: string | null;
-    relation_id: string | null;
-    event_date: string | null;
-  };
+type EventRow = {
+  id: string;
+  person_id: string | null;
+  relation_id: string | null;
+  event_date: string | null;
+};
+async function readDivorceEvents(db: SupabaseClient, treeId: string) {
   const events: EventRow[] = [];
-  // Read all events, but resolve only relations actually referenced by visible owners.
+  // Independent of the tree payload, so both reads can run concurrently.
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await db
       .from("life_events")
@@ -75,13 +64,27 @@ export async function loadDivorces(
       .order("id")
       .range(offset, offset + 999);
     if (error) throw new InsightsError(500, "query_failed", error.code);
-    for (const e of data ?? []) {
-      if (e.person_id && !ids.has(e.person_id)) continue;
-      if (!e.person_id && !e.relation_id) continue;
-      events.push(e);
-    }
+    events.push(...(data ?? []));
     if (!data || data.length < 1000) break;
   }
+  return events;
+}
+export async function loadDivorces(
+  db: SupabaseClient,
+  treeId: string,
+  input: TreePayload,
+  rows?: EventRow[],
+): Promise<DivorceEvent[]> {
+  const payload = visiblePayload(input),
+    ids = new Set(payload.persons.map((p) => p.id));
+  const visiblePairs = new Set(
+    payload.relations
+      .filter((r) => r[2] === 1)
+      .map((r) => relationKey(r[0], r[1])),
+  );
+  const events = (rows ?? (await readDivorceEvents(db, treeId))).filter(
+    (e) => (!e.person_id || ids.has(e.person_id)) && (e.person_id || e.relation_id),
+  );
   const referencedIds = [
     ...new Set(events.flatMap((e) => (e.relation_id ? [e.relation_id] : []))),
   ];
@@ -126,13 +129,13 @@ export async function loadInsights(treeId: string, query: InsightsQuery) {
   const access = await insightStage("authorization", () =>
     insightsAccess(treeId),
   );
-  const payload = visiblePayload(
-    await insightStage("payload", () =>
-      fetchRawPayload(access.db, treeId, false),
-    ),
-  );
-  const events = await insightStage("events", () =>
-    loadDivorces(access.db, treeId, payload),
+  const [rawPayload, eventRows] = await Promise.all([
+    insightStage("payload", () => fetchRawPayload(access.db, treeId, false)),
+    insightStage("events", () => readDivorceEvents(access.db, treeId)),
+  ]);
+  const payload = visiblePayload(rawPayload);
+  const events = await insightStage("eventRelations", () =>
+    loadDivorces(access.db, treeId, payload, eventRows),
   );
   let snapshot: Snapshot;
   try {

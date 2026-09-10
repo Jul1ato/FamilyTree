@@ -459,6 +459,7 @@ export function InsightsPage({
     nl = locale === "nl",
     router = useRouter(),
     [pending, startTransition] = useTransition();
+  const [activeTopic, setActiveTopic] = useState(initialQuery.topic);
   const [scope, setScope] = useState(initialQuery.scope),
     [compare, setCompare] = useState(initialQuery.compare),
     [target, setTarget] = useState<EvidenceTarget | null>(null);
@@ -567,6 +568,7 @@ export function InsightsPage({
           e.preventDefault();
           const query = querySchema.safeParse({
             ...initialQuery,
+            topic: activeTopic,
             scope,
             compare,
           });
@@ -845,9 +847,16 @@ export function InsightsPage({
           {topics.map((topic) => (
             <button
               key={topic}
-              className={`shrink-0 border-b-2 px-3 py-3 text-sm ${initialQuery.topic === topic ? "border-teal-700 font-semibold text-teal-800" : "border-transparent text-neutral-500"}`}
-              aria-current={initialQuery.topic === topic ? "page" : undefined}
-              onClick={() => navigate({ ...initialQuery, topic })}
+              className={`shrink-0 border-b-2 px-3 py-3 text-sm ${activeTopic === topic ? "border-teal-700 font-semibold text-teal-800" : "border-transparent text-neutral-500"}`}
+              aria-current={activeTopic === topic ? "page" : undefined}
+              onClick={() => {
+                // Every topic is already in the snapshot. Keep the URL shareable
+                // without a server navigation or restarting the AI briefing.
+                setActiveTopic(topic);
+                window.history.replaceState(null, "",
+                  `/t/${treeId}/insights?q=${encodeURIComponent(JSON.stringify({ ...initialQuery, topic }))}`,
+                );
+              }}
             >
               {topicLabels[topic][nl ? 1 : 0]}
             </button>
@@ -855,7 +864,7 @@ export function InsightsPage({
         </nav>
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {initial.primary.metrics
-            .filter((m) => m.topic === initialQuery.topic)
+            .filter((m) => m.topic === activeTopic)
             .map((m) => renderMetric(m))}
         </div>
       </section>
