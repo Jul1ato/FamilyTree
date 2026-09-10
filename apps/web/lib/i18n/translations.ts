@@ -1453,6 +1453,7 @@ const en = {
   photosMine: "My photos",
   photosPortraits: "3D portraits",
   navRecords: "Records",
+  navResearch: "Research",
   drawerScanRecord: "Scan a record for this person",
   drawerFindRecords: "Find records for this person",
 
@@ -3221,6 +3222,7 @@ const nl: TranslationDict = {
   photosMine: "Mijn foto’s",
   photosPortraits: "3D-portretten",
   navRecords: "Akten",
+  navResearch: "Onderzoek",
   drawerScanRecord: "Scan een akte voor deze persoon",
   drawerFindRecords: "Zoek akten voor deze persoon",
 

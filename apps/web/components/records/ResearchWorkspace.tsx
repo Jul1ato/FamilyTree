@@ -1,4 +1,6 @@
 "use client";
+import { useRouter } from "next/navigation";
+import type { ResearchSection } from "@/lib/records/research/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
 import {
@@ -57,6 +59,7 @@ type Detail = {
 };
 export function ResearchWorkspace({
   treeId,
+  section,
   focus,
   onReady,
   incoming,
@@ -64,12 +67,14 @@ export function ResearchWorkspace({
   initialResearch,
 }: {
   treeId: string;
+  section?: ResearchSection;
   focus: { id: string; name: string; deceased: boolean } | null;
   onReady?: (ready: boolean) => void;
   onApplied?: (summary: ApplySummary) => void;
   initialResearch?: ResearchBootstrap;
   incoming?: { requestId: string; plan: ReviewPlan; hintId?: string } | null;
 }) {
+  const router = useRouter();
   const { locale } = useLocale(),
     t = researchCopy[locale === "nl" ? "nl" : "en"];
   const translate = useT();
@@ -92,7 +97,7 @@ export function ResearchWorkspace({
     >(initialResearch?.persons ?? []);
   const [manualOpen, setManualOpen] = useState(false);
   const collectionReturn = useRef("search");
-  const [tab, setTab] = useState("search"),
+  const [localTab, updateTab] = useState<string>(section ?? "search"),
     [query, setQuery] = useState(() =>
       SearchQuery.parse({ text: focus?.deceased ? focus.name : "*" }),
     ),
@@ -101,6 +106,21 @@ export function ResearchWorkspace({
     [message, setMessage] = useState(""),
     [selected, setSelected] = useState<string | null>(null),
     [review, setReview] = useState<Draft | null>(null);
+  const tab = section ?? localTab;
+  function setTab(next: string) {
+    updateTab(next);
+    if (section) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("section", next);
+      router.replace(`${url.pathname}${url.search}`, { scroll: false });
+    }
+  }
+  const noteContext = tab === "notes" ? detail?.investigation.id ?? "" : "";
+  const [previousNoteContext, setPreviousNoteContext] = useState(noteContext);
+  if (previousNoteContext !== noteContext) {
+    setPreviousNoteContext(noteContext);
+    if (noteContext) setNote(detail?.investigation.state.notes ?? "");
+  }
   const activeRef = useRef(active);
   const detailRef = useRef(detail);
   const lock = useRef(false);
@@ -515,7 +535,7 @@ export function ResearchWorkspace({
             </div>
             {tab !== "catalog" && (
               <>
-                <nav
+                {!section && <nav
                   aria-label={t.title}
                   className="mb-4 grid grid-cols-3 gap-1 border-b border-neutral-200 pb-2"
                 >
@@ -538,7 +558,7 @@ export function ResearchWorkspace({
                           : ""}
                     </button>
                   ))}
-                </nav>
+                </nav>}
                 <details className="mb-5">
                   <summary className="cursor-pointer text-sm text-neutral-600">
                     {t.tools}

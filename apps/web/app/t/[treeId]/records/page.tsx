@@ -1,4 +1,5 @@
 import { readResearchBootstrap } from "@/lib/records/research/index";
+import { researchView } from "@/lib/records/research/navigation";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -76,10 +77,10 @@ export default async function RecordsPage({
   searchParams,
 }: {
   params: Promise<{ treeId: string }>;
-  searchParams: Promise<{ personId?: string; hintId?: string }>;
+  searchParams: Promise<{ personId?: string; hintId?: string; section?: string }>;
 }) {
   const { treeId } = await params;
-  const { personId, hintId } = await searchParams;
+  const { personId, hintId, section } = await searchParams;
   const t = await getT();
 
   const db = await createSupabaseServerClient();
@@ -106,7 +107,7 @@ export default async function RecordsPage({
   return (
     <main className="mx-auto max-w-[1500px] p-4 sm:p-6">
       <div className="mb-6 flex items-baseline justify-between gap-3">
-        <h2 className="text-xl font-semibold">{t("recPageTitle")}</h2>
+        <h2 className="text-xl font-semibold">{t("navResearch")}</h2>
         <Link
           href={`/t/${treeId}/tree-v6`}
           className="shrink-0 text-sm text-neutral-500 underline"
@@ -118,6 +119,7 @@ export default async function RecordsPage({
       <p className="mb-6 text-sm text-neutral-600">{t("recPageIntro")}</p>
 
       <RecordsWorkspace
+        view={researchView(section ?? (hintId ? "records" : undefined))}
         treeId={treeId}
         modeCeiling={settings.applyMode}
         availableProviders={settings.enabledProviders}
