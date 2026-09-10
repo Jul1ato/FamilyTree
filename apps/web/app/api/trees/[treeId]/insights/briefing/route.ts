@@ -1,3 +1,4 @@
+import { insightStage } from "@/lib/insights/telemetry";
 import { rejectCrossSite, readJsonCapped } from "@/lib/api/csrf";
 import type { NextRequest } from "next/server";
 import { querySchema } from "@/lib/insights/types";
@@ -36,7 +37,9 @@ export async function POST(
       data.snapshot.asOf,
     );
     return Response.json(
-      await createBriefing(key, data.userId, data.snapshot),
+      await insightStage("ai", () =>
+        createBriefing(key, data.userId, data.snapshot),
+      ),
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (error) {
