@@ -1,5 +1,4 @@
 import { readResearchBootstrap } from "@/lib/records/research/index";
-import { researchView } from "@/lib/records/research/navigation";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -9,7 +8,7 @@ import { cachedTreeAiSettings } from "@/lib/records/ai-settings-server";
 import { getMembershipRole } from "@/lib/auth/membership-role";
 import { listNewHints } from "@/lib/records/hints-query";
 import type { HintListItem } from "@/lib/records/hint-display";
-import { RecordsWorkspace } from "@/components/records/RecordsWorkspace";
+import { ResearchPageWorkspace } from "@/components/records/ResearchPageWorkspace";
 
 // Where records come into the tree.
 //
@@ -80,7 +79,7 @@ export default async function RecordsPage({
   searchParams: Promise<{ personId?: string; hintId?: string; section?: string }>;
 }) {
   const { treeId } = await params;
-  const { personId, hintId, section } = await searchParams;
+  const { personId, hintId } = await searchParams;
   const t = await getT();
 
   const db = await createSupabaseServerClient();
@@ -118,8 +117,7 @@ export default async function RecordsPage({
 
       <p className="mb-6 text-sm text-neutral-600">{t("recPageIntro")}</p>
 
-      <RecordsWorkspace
-        view={researchView(section ?? (hintId ? "records" : undefined))}
+      <ResearchPageWorkspace
         treeId={treeId}
         modeCeiling={settings.applyMode}
         availableProviders={settings.enabledProviders}

@@ -1,6 +1,5 @@
 "use client";
-import { useRouter } from "next/navigation";
-import type { ResearchSection } from "@/lib/records/research/navigation";
+import { navigateResearchView, type ResearchSection } from "@/lib/records/research/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
 import {
@@ -74,7 +73,6 @@ export function ResearchWorkspace({
   initialResearch?: ResearchBootstrap;
   incoming?: { requestId: string; plan: ReviewPlan; hintId?: string } | null;
 }) {
-  const router = useRouter();
   const { locale } = useLocale(),
     t = researchCopy[locale === "nl" ? "nl" : "en"];
   const translate = useT();
@@ -96,8 +94,8 @@ export function ResearchWorkspace({
       Array<{ id: string; name: string; birth: string | null }>
     >(initialResearch?.persons ?? []);
   const [manualOpen, setManualOpen] = useState(false);
-  const collectionReturn = useRef("search");
-  const [localTab, updateTab] = useState<string>(section ?? "search"),
+  const collectionReturn = useRef<ResearchSection>("search");
+  const [localTab, updateTab] = useState<ResearchSection>(section ?? "search"),
     [query, setQuery] = useState(() =>
       SearchQuery.parse({ text: focus?.deceased ? focus.name : "*" }),
     ),
@@ -107,15 +105,11 @@ export function ResearchWorkspace({
     [selected, setSelected] = useState<string | null>(null),
     [review, setReview] = useState<Draft | null>(null);
   const tab = section ?? localTab;
-  function setTab(next: string) {
+  function setTab(next: ResearchSection) {
     updateTab(next);
-    if (section) {
-      const url = new URL(window.location.href);
-      url.searchParams.set("section", next);
-      router.replace(`${url.pathname}${url.search}`, { scroll: false });
-    }
+    if (section) navigateResearchView(next);
   }
-  const noteContext = tab === "notes" ? detail?.investigation.id ?? "" : "";
+  const noteContext = detail?.investigation.id ?? "";
   const [previousNoteContext, setPreviousNoteContext] = useState(noteContext);
   if (previousNoteContext !== noteContext) {
     setPreviousNoteContext(noteContext);
@@ -297,7 +291,7 @@ export function ResearchWorkspace({
     setError("");
   }
   function open(id: string) {
-    setTab("search");
+    if (!section) setTab("search");
     setManualOpen(false);
     activeRef.current = id;
     setActive(id);
@@ -358,10 +352,10 @@ export function ResearchWorkspace({
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-200 px-4 py-5 sm:px-6">
         <div>
           <h3 className="text-lg font-semibold tracking-tight text-neutral-900">
-            {t.title}
+            {section ? t[tab] : t.title}
           </h3>
           <p className="mt-1 max-w-xl text-sm leading-relaxed text-neutral-500">
-            {t.description}
+            {section ? t.sectionDescriptions[tab] : t.description}
           </p>
         </div>
         {tab !== "catalog" && !active && (
@@ -390,8 +384,21 @@ export function ResearchWorkspace({
             {error}
           </p>
         )}
-        <BranchDiscovery treeId={treeId} investigationId={active} running={running} />
-        {!active && tab !== "catalog" ? (
+        <div hidden={section ? tab !== "branch" : tab !== "search" && tab !== "branch"}><BranchDiscovery treeId={treeId} investigationId={active} running={running} /></div>
+        {!active && tab !== "search" && tab !== "catalog" && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <p className="text-sm text-neutral-600">{list.length ? t.chooseInvestigation : t.noInvestigations}</p>
+            {list.length > 0 && <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200">
+              {list.map(item => <li key={item.id}>
+                <button type="button" onClick={() => open(item.id)} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-neutral-400">
+                  <span className="font-medium">{item.title}</span><span aria-hidden="true">→</span>
+                </button>
+              </li>)}
+            </ul>}
+            <button type="button" className={button} onClick={home}>{t.start}</button>
+          </div>
+        )}
+        {!active && tab === "search" ? (
           <div className="mx-auto max-w-xl">
             <form
               className="space-y-5"
@@ -571,7 +578,6 @@ export function ResearchWorkspace({
                         aria-current={tab === key ? "page" : undefined}
                         onClick={() => {
                           setTab(key);
-                          if (key === "notes") setNote(current.state.notes);
                         }}
                       >
                         {t[key]}
@@ -594,7 +600,7 @@ export function ResearchWorkspace({
         )}
         {tab === "catalog" && (
           <div>
-            <h3 className="mb-2 text-lg font-semibold">{t.catalog}</h3>
+            {!section && <h3 className="mb-2 text-lg font-semibold">{t.catalog}</h3>}
             <p className="mb-5 text-sm text-neutral-500">{t.collectionHelp}</p>
             <CollectionBrowser
               treeId={treeId}
@@ -1349,6 +1355,7 @@ export function ResearchWorkspace({
             )}
             {tab === "timeline" && (
               <ol className="space-y-4 border-l-2 border-neutral-200 pl-5">
+                {detail.evidence.length === 0 && <li className="text-sm text-neutral-500">{t.emptyTimeline}</li>}
                 {detail.evidence
                   .slice()
                   .sort(compareEvidenceDates)
@@ -1399,6 +1406,7 @@ export function ResearchWorkspace({
             )}
             {tab === "history" && (
               <ol className="space-y-3">
+                {current.state.searches.length === 0 && !current.state.outcome && <li className="text-sm text-neutral-500">{t.emptyHistory}</li>}
                 {current.state.searches.map((s, n) => (
                   <li
                     key={n}

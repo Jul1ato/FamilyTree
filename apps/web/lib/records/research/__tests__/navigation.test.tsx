@@ -272,3 +272,28 @@ it("switches research sections without losing the open investigation", async () 
   view.rerender(<ResearchWorkspace {...props} section="search" />);
   expect(screen.getByRole("heading", { name: "Find Jan's parents" })).toBeTruthy();
 });
+
+it.each(["evidence", "branch", "timeline", "notes", "history"] as const)("opens %s directly without falling back to the search form", async section => {
+  render(<ResearchWorkspace treeId="tree" focus={null} initialResearch={initial} section={section} />);
+  expect(screen.queryByLabelText("Looking for something specific? (optional)")).toBeNull();
+  expect(screen.getByText("Choose a saved investigation to open this section.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
+  await screen.findByRole("heading", { name: "Find Jan's parents" });
+  expect(screen.queryByRole("heading", { name: "Let AI search the archives" })).toBeNull();
+  if (section === "notes") expect(screen.getByLabelText("Research notes")).toBeTruthy();
+  if (section === "timeline") expect(screen.getByText("No dated sources yet. Collect evidence to build this timeline.")).toBeTruthy();
+  if (section === "history") expect(screen.getByText("No searches recorded yet. Your search history will appear here.")).toBeTruthy();
+});
+
+it("preserves unsaved notes across section changes without reloading the investigation", async () => {
+  const props = { treeId: "tree", focus: null, initialResearch: initial };
+  const view = render(<ResearchWorkspace {...props} section="notes" />);
+  fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
+  const notes = await screen.findByLabelText("Research notes");
+  fireEvent.change(notes, { target: { value: "Check the original marriage record" } });
+  const calls = vi.mocked(fetch).mock.calls.length;
+  view.rerender(<ResearchWorkspace {...props} section="history" />);
+  view.rerender(<ResearchWorkspace {...props} section="notes" />);
+  expect((screen.getByLabelText("Research notes") as HTMLTextAreaElement).value).toBe("Check the original marriage record");
+  expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
+});
