@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
-import type { HintSummary } from "@/lib/records/hints";
+import { useRecordsRevision } from "@/components/records/useRecordsRevision";
+import { SupportingSources, FactSummary } from "@/components/records/SupportingSources";
 import { confidenceBucket, explanationUsableIn } from "@/lib/records/hint-display";
 import {
   hintConfidenceClasses,
@@ -19,23 +20,20 @@ import { SectionHeader } from "./PersonDrawer";
 // Same lazy-per-person fetch shape as MedicalSection, at a fraction of
 // the size — there is nothing to edit here, only something to open.
 
-interface DrawerHint {
-  id: string;
-  score: number;
-  summary: HintSummary;
-  explanation: string | null;
-  explanationLocale: string | null;
-}
+type DrawerHint = import("@/lib/records/hint-display").HintListItem;
 
 export function FindsSection({
   treeId,
   personId,
   onReviewHint,
+  personVersion,
 }: {
+  personVersion?: string;
   treeId: string;
   personId: string;
   onReviewHint: (hintId: string, personId: string) => void;
 }) {
+  const revision = useRecordsRevision(treeId);
   const t = useT();
   const { locale } = useLocale();
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -75,7 +73,7 @@ export function FindsSection({
     return () => {
       cancelled = true;
     };
-  }, [treeId, personId]);
+  }, [treeId, personId, revision, personVersion]);
 
   // Repair an explanation stored in the OTHER language, and only that.
   //
@@ -140,7 +138,7 @@ export function FindsSection({
     <section className="border-t border-neutral-100 px-4 pt-3 pb-4">
       <SectionHeader>{t("findsSectionTitle")}</SectionHeader>
       <ul className="space-y-1.5">
-        {hints.map((h) => {
+        <SupportingSources hints={hints} renderSource={(h) => {
           const bucket = confidenceBucket(h.score);
           return (
             <li
@@ -159,6 +157,9 @@ export function FindsSection({
                     {hintConfidenceLabel(bucket, t)}
                   </span>
                 </p>
+                <FactSummary facts={h.facts ?? []} />
+                <p className="mt-1 text-[11px] text-stone-500">{[h.summary.sourcetype, h.summary.archive].filter(Boolean).join(" · ")}</p>
+                <a href={h.url} title={h.externalId} target="_blank" rel="noopener noreferrer" className="text-[11px] text-emerald-800 underline">{t("findsViewOriginal")}</a>
                 {explanationUsableIn(h.explanation, h.explanationLocale, locale) ? (
                   <p
                     className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-neutral-500"
@@ -177,7 +178,7 @@ export function FindsSection({
               </button>
             </li>
           );
-        })}
+        }} />
       </ul>
     </section>
   );

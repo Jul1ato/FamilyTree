@@ -15,7 +15,7 @@ import {
 } from "@/lib/records/research/contracts";
 import type { ResearchBootstrap } from "@/lib/records/research/index";
 import type { ReviewPlan } from "@/lib/records/plan";
-import type { ApplySelections } from "@/lib/records/apply";
+import type { ApplySelections, ApplySummary } from "@/lib/records/apply";
 import { researchHtml, researchPacket } from "@/lib/records/research/export";
 import { COLLECTIONS } from "@/lib/records/research/catalog";
 import { CollectionBrowser } from "./CollectionBrowser";
@@ -60,11 +60,13 @@ export function ResearchWorkspace({
   focus,
   onReady,
   incoming,
+  onApplied,
   initialResearch,
 }: {
   treeId: string;
   focus: { id: string; name: string; deceased: boolean } | null;
   onReady?: (ready: boolean) => void;
+  onApplied?: (summary: ApplySummary) => void;
   initialResearch?: ResearchBootstrap;
   incoming?: { requestId: string; plan: ReviewPlan; hintId?: string } | null;
 }) {
@@ -1443,8 +1445,9 @@ export function ResearchWorkspace({
               return draftSaves.current;
             }}
             onDone={(summary) => {
+              onApplied?.(summary);
               if (summary.failed === 0) {
-                setReview(null);
+                window.dispatchEvent(new CustomEvent("records-changed", { detail: { treeId } }));
                 if (active) void load(active);
               }
             }}

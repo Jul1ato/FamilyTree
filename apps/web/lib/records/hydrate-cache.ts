@@ -3,44 +3,17 @@ import { getRedis } from "@/lib/ratelimit";
 import logger from "@/lib/logger";
 import type { ArchiveScan, ExtractedRecord } from "./extraction";
 
-// Caching the one external call that stands between "Review" and a
-// review panel.
-//
-// Resolving a find calls openarch.nl's show.json for the full A2A
-// document. That call is the slowest and by far the least reliable leg
-// of the resolve route: a 6s timeout, no key, and a published limit of
-// 4 requests/second per IP that a family clicking through an inbox can
-// reach on its own. fetchJson swallows every failure into `null`, which
-// the route can only report as "Could not open that record just now" —
-// so a single blip used to be a dead end that cost the whole route
-// again on retry.
-//
-// Two cheap defences, in order:
-//
-//   * A retry. One repeat, after a pause longer than their rate window,
-//     turns most transient failures into a slightly slower success the
-//     reviewer never sees as a failure at all.
-//   * A cache. An archive record is immutable in every way we use it —
-//     the document was written in 1894 and the index entry for it does
-//     not change — so the second open of the same find, by anyone in
-//     the family, should not touch openarch at all.
-//
-// Everything here fails OPEN, the same posture lib/ratelimit.ts takes:
-// a cache miss and a broken Redis must be indistinguishable to the
-// caller. This is a latency aid, never a source of truth, and it holds
-// nothing private — an openarch record is a public index entry, keyed
-// by the id the archive itself publishes.
+// Public archive documents are cached independently of private tree matches.
+// resolve-hydration.ts owns typed retries and request coalescing; the route
+// schedules successful writes with Next's after() so they outlive the response.
 
 /** A hung Redis must not add to the latency this cache exists to cut. */
-const REDIS_TIMEOUT_MS = 3_000;
+const REDIS_READ_TIMEOUT_MS = 300;
+const REDIS_WRITE_TIMEOUT_MS = 3_000;
 
 /** Archive records don't change. The ceiling is about keeping the
  *  keyspace bounded, not about freshness. */
 const TTL_SECONDS = 30 * 24 * 60 * 60;
-
-/** Longer than openarch's own 4-requests-per-second window, so a retry
- *  answers a rate-limited first attempt rather than repeating it. */
-const RETRY_DELAY_MS = 700;
 
 export interface HydratedRecord {
   record: ExtractedRecord;
@@ -80,7 +53,7 @@ export async function recallHydrated(
   try {
     const raw = await withTimeout(
       redis.get<unknown>(keyFor(externalId)),
-      REDIS_TIMEOUT_MS
+      REDIS_READ_TIMEOUT_MS
     );
     if (raw == null) return null;
     // The Upstash REST client parses JSON for you when it can, so a
@@ -109,32 +82,9 @@ export async function rememberHydrated(
   try {
     await withTimeout(
       redis.set(keyFor(externalId), JSON.stringify(value), { ex: TTL_SECONDS }),
-      REDIS_TIMEOUT_MS
+      REDIS_WRITE_TIMEOUT_MS
     );
   } catch (err) {
     logger.warn({ err, externalId }, "hydrate-cache: write failed");
   }
-}
-
-/**
- * One hydrate, and one repeat if it came back empty.
- *
- * `null` from a provider is deliberately ambiguous (openarch-client.ts
- * folds timeout, non-2xx and an unmappable body into the same value),
- * so this cannot tell a rate-limited call apart from a permanently bad
- * record id and retries both. That costs a wasted second on the rare
- * malformed id; the alternative is reaching into provider internals to
- * classify a failure the provider itself declines to classify.
- *
- * @param sleep injectable purely so the tests don't wait 700ms.
- */
-export async function hydrateWithRetry(
-  hydrate: () => Promise<HydratedRecord | null>,
-  sleep: (ms: number) => Promise<void> = (ms) =>
-    new Promise((r) => setTimeout(r, ms))
-): Promise<HydratedRecord | null> {
-  const first = await hydrate();
-  if (first) return first;
-  await sleep(RETRY_DELAY_MS);
-  return hydrate();
 }

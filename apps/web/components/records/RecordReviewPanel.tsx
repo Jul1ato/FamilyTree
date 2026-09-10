@@ -1,4 +1,5 @@
 "use client";
+import { assessFacts, type FactField } from "@/lib/records/facts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -618,6 +619,10 @@ function PersonCard({
       ? (item.candidates.find((c) => c.personId === chosen.personId) ?? null)
       : null;
 
+  const factAssessments = activeCandidate ? assessFacts(item.fieldUpdates, {
+    birthPlace: activeCandidate.snapshot.birthPlace, deathPlace: activeCandidate.snapshot.deathPlace,
+    birthDateRaw: activeCandidate.birth, deathDateRaw: activeCandidate.death,
+  }) : [];
   const fieldEntries = Object.entries(item.fieldUpdates).filter(
     ([, v]) => v !== undefined && v !== null && v !== "",
   ) as Array<[keyof ProposedPersonFields, string | boolean]>;
@@ -653,6 +658,7 @@ function PersonCard({
               <dt className="text-neutral-500">{personFieldLabel(field, t)}</dt>
               <dd className="text-neutral-800">
                 {typeof value === "boolean" ? t("recDeceased") : value}
+                {factAssessments.filter(f => f.field === field as FactField).map(f => <span key={f.field} className="ml-2 text-xs text-stone-500">{t(f.status === "recorded" ? "findsFactRecorded" : f.status === "new" ? "findsFactNew" : "findsFactConflict")}</span>)}
               </dd>
             </div>
           ))}

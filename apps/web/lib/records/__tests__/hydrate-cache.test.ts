@@ -7,7 +7,6 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import {
-  hydrateWithRetry,
   recallHydrated,
   rememberHydrated,
   type HydratedRecord,
@@ -22,7 +21,6 @@ const hydrated = {
   archiveScan: null,
 } as unknown as HydratedRecord;
 
-const noSleep = async () => {};
 
 beforeEach(() => {
   getRedisMock.mockReset();
@@ -104,33 +102,12 @@ describe("rememberHydrated", () => {
   });
 });
 
-describe("hydrateWithRetry", () => {
-  test("a first-try success does not retry", async () => {
-    const hydrate = vi.fn().mockResolvedValue(hydrated);
-    await expect(hydrateWithRetry(hydrate, noSleep)).resolves.toEqual(hydrated);
-    expect(hydrate).toHaveBeenCalledTimes(1);
-  });
-
-  // The case this exists for: openarch answers null for a rate-limit,
-  // and a moment later answers properly.
-  test("an empty first answer is retried once and can succeed", async () => {
-    const hydrate = vi
-      .fn()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(hydrated);
-    await expect(hydrateWithRetry(hydrate, noSleep)).resolves.toEqual(hydrated);
-    expect(hydrate).toHaveBeenCalledTimes(2);
-  });
-
-  test("two empty answers give up rather than looping", async () => {
-    const hydrate = vi.fn().mockResolvedValue(null);
-    await expect(hydrateWithRetry(hydrate, noSleep)).resolves.toBeNull();
-    expect(hydrate).toHaveBeenCalledTimes(2);
-  });
-
-  test("it waits between the two attempts", async () => {
-    const sleep = vi.fn().mockResolvedValue(undefined);
-    await hydrateWithRetry(vi.fn().mockResolvedValue(null), sleep);
-    expect(sleep).toHaveBeenCalledWith(700);
-  });
+test("a hanging cache read stops delaying review after 300 ms", async () => {
+  vi.useFakeTimers();
+  try {
+    getRedisMock.mockReturnValue({ get: vi.fn(() => new Promise(() => {})) });
+    const request = recallHydrated("frl:slow");
+    await vi.advanceTimersByTimeAsync(300);
+    await expect(request).resolves.toBeNull();
+  } finally { vi.useRealTimers(); }
 });

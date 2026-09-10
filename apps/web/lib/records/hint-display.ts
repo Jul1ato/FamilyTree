@@ -34,6 +34,7 @@ export function confidenceBucket(score: number): HintConfidence {
 }
 
 export interface HintListItem {
+  facts?: import("./facts").FactAssessment[];
   id: string;
   personId: string;
   personName: string;
