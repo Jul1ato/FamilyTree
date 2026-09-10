@@ -1,4 +1,5 @@
 import "server-only";
+import { readContextPages } from "./context-pages";
 import { historicalEvidence } from "../branches/reconstruct";
 import { randomUUID } from "node:crypto";
 import { budgetedResearchCompletion } from "./model";
@@ -40,7 +41,7 @@ interface Job {
 
 export async function workerContext(treeId: string) {
   const db = serviceSupabase();
-  const { data, error, count } = await db
+  const data = await readContextPages((from, to) => db
     .from("persons")
     .select(
       "id,name,first_name,middle_name,surname,nickname,gender,birth_date,death_date,alive,is_placeholder,updated_at,birthplace:places!persons_birth_place_id_fkey(name),deathplace:places!persons_death_place_id_fkey(name)",
@@ -49,9 +50,8 @@ export async function workerContext(treeId: string) {
     .eq("tree_id", treeId)
     .eq("hidden", false)
     .eq("alive", false)
-    .limit(20000);
-  if (error || (count ?? 0) > 20000)
-    throw new Error("context_unavailable_or_too_large");
+    .order("id")
+    .range(from, to), 20000);
   const persons: TreePerson[] = (data ?? []).map((p) => ({
     id: p.id,
     name: p.name,
@@ -74,17 +74,12 @@ export async function workerContext(treeId: string) {
     notes: null,
     avatarPath: null,
   }));
-  const {
-    data: edges,
-    error: edgeError,
-    count: edgeCount,
-  } = await db
+  const edges = await readContextPages((from, to) => db
     .from("relations")
     .select("person1_id,person2_id,kind", { count: "exact" })
     .eq("tree_id", treeId)
-    .limit(40000);
-  if (edgeError || (edgeCount ?? 0) > 40000)
-    throw new Error("context_unavailable_or_too_large");
+    .order("id")
+    .range(from, to), 40000);
   const ids = new Set(persons.map((p) => p.id));
   const relations: TreeRelation[] = (edges ?? [])
     .filter((r) => ids.has(r.person1_id) && ids.has(r.person2_id))

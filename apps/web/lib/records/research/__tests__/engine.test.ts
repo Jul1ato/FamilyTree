@@ -27,7 +27,7 @@ vi.mock("../service", () => ({
   hydrateEvidence: vi.fn(),
   checkpoint: mocks.checkpoint,
 }));
-import { runResearchStep } from "../engine";
+import { runResearchStep, workerContext } from "../engine";
 
 const personId = "11111111-1111-4111-8111-111111111111";
 const investigationId = "22222222-2222-4222-8222-222222222222";
@@ -77,13 +77,18 @@ beforeEach(() => {
     research_jobs: { id: "job" },
   };
   mocks.from.mockImplementation((table: string) => {
-    const result = () =>
-      Promise.resolve({ data: mocks.rows[table], error: null, count: 1 });
+    let range: [number, number] | null = null;
+    const result = () => {
+      const rows = mocks.rows[table];
+      return Promise.resolve({ data: Array.isArray(rows) && range ? rows.slice(range[0], range[1] + 1) : rows,
+        error: null, count: Array.isArray(rows) ? rows.length : 1 });
+    };
     const chain: Record<string, unknown> = {
       then: (resolve: (v: unknown) => unknown) => result().then(resolve),
     };
     for (const method of ["select", "eq", "in", "limit", "order"])
       chain[method] = () => chain;
+    chain.range = (from: number, to: number) => { range = [from, to]; return chain; };
     chain.update = (value: unknown) => {
       mocks.writes.push({ table, value });
       return chain;
@@ -196,4 +201,18 @@ it("restricts AI archive filters to source-grounded institution codes", async ()
   const search = variants.find((s: { properties: { action: { const: string } } }) => s.properties.action.const === "search");
   expect(search.properties.query.properties.archive).toMatchObject({ enum: [""] });
   expect(variants.map((s: { properties: { action: { const: string } } }) => s.properties.action.const)).toEqual(["search", "finish"]);
+});
+
+describe("large-tree worker context", () => {
+  it("retains a selected relative beyond the first thousand rows and proceeds to AI", async () => {
+    const target = (mocks.rows.persons as any[])[0];
+    mocks.rows.persons = [...Array.from({ length: 1000 }, (_, n) => ({ ...target, id: `other-${n}` })), target];
+    await runResearchStep("job", 0);
+    expect(mocks.complete).toHaveBeenCalledTimes(1);
+    expect(mocks.writes.some(write => (write.value as any).error === "context_no_longer_visible")).toBe(false);
+  });
+  it("reads relations after the first page and excludes edges to absent people", async () => {
+    mocks.rows.relations = [...Array.from({ length: 1000 }, () => ({ person1_id: "absent", person2_id: personId, kind: "parent_child" })), { person1_id: personId, person2_id: personId, kind: "parent_child" }];
+    expect((await workerContext("tree")).relations).toHaveLength(1);
+  });
 });

@@ -1,5 +1,9 @@
 export const researchCopy = {
   en: {
+    stoppedContext: "Research stopped because the full family context could not be loaded. Try Research with AI again. No result was completed.",
+    stoppedVisibility: "Research stopped because an ancestor in this investigation is no longer available. Check the selected person and family context before retrying.",
+    stoppedBudget: "Research stopped at its configured spending limit. Any findings already saved are still available.",
+    stoppedOther: "Research stopped before it finished. Any findings already saved are still available. Try Research with AI again.",
     additionalInstructions: "Additional research instructions",
     instructionPlaceholder: "For example: check the marriage record first.",
     directory: "Archive directory & coverage",
@@ -129,6 +133,10 @@ export const researchCopy = {
     translation: "Translation & interpretation",
   },
   nl: {
+    stoppedContext: "Het onderzoek is gestopt omdat de volledige familiecontext niet kon worden geladen. Probeer Onderzoeken met AI opnieuw. Er is geen resultaat afgerond.",
+    stoppedVisibility: "Het onderzoek is gestopt omdat een voorouder in dit onderzoek niet meer beschikbaar is. Controleer de gekozen persoon en familiecontext voordat je het opnieuw probeert.",
+    stoppedBudget: "Het onderzoek heeft de ingestelde bestedingslimiet bereikt. Eerder opgeslagen vondsten blijven beschikbaar.",
+    stoppedOther: "Het onderzoek is gestopt voordat het klaar was. Eerder opgeslagen vondsten blijven beschikbaar. Probeer Onderzoeken met AI opnieuw.",
     additionalInstructions: "Aanvullende onderzoeksinstructies",
     instructionPlaceholder: "Bijvoorbeeld: controleer eerst de huwelijksakte.",
     directory: "Archieven en beschikbare bronnen",
