@@ -233,14 +233,15 @@ export async function matchRecords(
 
 export async function showRecord(
   ref: RecordUri,
-  timeoutMs?: number
+  timeoutMs?: number,
+  onFailure?: (failure: FetchFailure) => void
 ): Promise<unknown | null> {
   const qs = new URLSearchParams({
     archive: ref.archiveCode,
     identifier: ref.identifier,
     lang: "nl",
   });
-  return fetchJson(`${SHOW_URL}?${qs.toString()}`, ua(), timeoutMs);
+  return fetchJson(`${SHOW_URL}?${qs.toString()}`, ua(), timeoutMs, onFailure);
 }
 
 // ── Shared plumbing ──────────────────────────────────────────────────

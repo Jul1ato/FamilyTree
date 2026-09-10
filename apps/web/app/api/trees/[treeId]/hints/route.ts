@@ -1,3 +1,4 @@
+import { groupSupportingSources } from "@/lib/records/facts";
 import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -66,7 +67,10 @@ export async function GET(
 
   if (view === "counts") {
     const counts: Record<string, number> = {};
-    for (const h of result.hints) counts[h.personId] = (counts[h.personId] ?? 0) + 1;
+    for (const group of groupSupportingSources(result.hints)) {
+      const personId = group.rows[0].personId;
+      counts[personId] = (counts[personId] ?? 0) + 1;
+    }
     return NextResponse.json({ ok: true, counts });
   }
 

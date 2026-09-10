@@ -9,6 +9,7 @@ import {
 } from "./hint-display";
 import { serviceSupabase } from "@/lib/supabase/service";
 import logger from "@/lib/logger";
+import { assessFacts, type ExtractedFacts } from "./facts";
 
 // The two queries behind every finds view. listNewHints backs the canvas
 // badge counts, one person's drawer section and the tree-wide inbox;
@@ -50,10 +51,14 @@ interface PersonRow {
   name: string;
   hidden: boolean;
   is_placeholder: boolean;
+  birth_date?: string | null;
+  death_date?: string | null;
+  bp?: { name: string } | null;
+  dp?: { name: string } | null;
 }
 
 type VisibleNamesResult =
-  | { ok: true; nameOf: Map<string, string> }
+  | { ok: true; nameOf: Map<string, string>; current: Map<string, ExtractedFacts> }
   | { ok: false; error: "query_failed" };
 
 async function resolveVisiblePersonNames(
@@ -62,22 +67,24 @@ async function resolveVisiblePersonNames(
   personIds: string[]
 ): Promise<VisibleNamesResult> {
   const nameOf = new Map<string, string>();
-  if (personIds.length === 0) return { ok: true, nameOf };
+  const current = new Map<string, ExtractedFacts>();
+  if (personIds.length === 0) return { ok: true, nameOf, current };
 
   const { data, error } = await db
     .from("persons")
-    .select("id, name, hidden, is_placeholder")
+    .select("id, name, hidden, is_placeholder, birth_date, death_date, bp:places!persons_birth_place_id_fkey(name), dp:places!persons_death_place_id_fkey(name)")
     .eq("tree_id", treeId)
     .in("id", personIds);
   if (error) {
     logger.error({ err: error, treeId }, "hints-query: person re-join failed");
     return { ok: false, error: "query_failed" };
   }
-  for (const p of (data ?? []) as PersonRow[]) {
+  for (const p of (data ?? []) as unknown as PersonRow[]) {
     if (p.hidden || p.is_placeholder) continue;
     nameOf.set(p.id, p.name || "N.N.");
+    current.set(p.id, { birthPlace: p.bp?.name ?? "", deathPlace: p.dp?.name ?? "", birthDateRaw: p.birth_date ?? "", deathDateRaw: p.death_date ?? "" });
   }
-  return { ok: true, nameOf };
+  return { ok: true, nameOf, current };
 }
 
 export type ListNewHintsResult =
@@ -129,6 +136,7 @@ export async function listNewHints(
     personName: names.nameOf.get(r.person_id) ?? "N.N.",
     score: r.score,
     summary: r.summary,
+    facts: assessFacts(r.summary.extractedFacts ?? {}, names.current.get(r.person_id) ?? {}),
     url: r.url,
     foundAt: r.found_at,
     externalId: `${r.provider}:${r.external_id}`,

@@ -81,7 +81,7 @@ export const PROVIDER_MAX_HITS = 10;
 export interface FetchFailure {
   /** "http" for a non-2xx response, "network" for anything fetch() itself
    *  threw (DNS, connect, timeout, TLS). */
-  kind: "http" | "network";
+  kind: "http" | "network" | "parse";
   /** HTTP status for kind "http"; the Node/undici error code (e.g.
    *  "UND_ERR_CONNECT_TIMEOUT", "ENOTFOUND") for kind "network", or
    *  "unknown" when the thrown value carried no identifiable code. */
@@ -107,7 +107,19 @@ export async function fetchJson(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    if (["api.openarch.nl", "api.openarchieven.nl"].includes(new URL(url).hostname)) await acquireArchiveSlot();
+    if (["api.openarch.nl", "api.openarchieven.nl"].includes(new URL(url).hostname)) {
+      let abort: () => void = () => {};
+      try {
+        await Promise.race([
+          acquireArchiveSlot(controller.signal),
+          new Promise<never>((_, reject) => {
+            abort = () => reject(new DOMException("Archive deadline exceeded", "AbortError"));
+            controller.signal.addEventListener("abort", abort, { once: true });
+          }),
+        ]);
+      } finally { controller.signal.removeEventListener("abort", abort); }
+    }
+    controller.signal.throwIfAborted();
     const res = await fetch(url, {
       ...init,
       signal: controller.signal,
@@ -137,7 +149,7 @@ export async function fetchJson(
       "fetchJson: request failed"
     );
     onFailure?.({
-      kind: "network",
+      kind: err instanceof SyntaxError ? "parse" : "network",
       // Prefer the cause's code (e.g. undici's "UND_ERR_CONNECT_TIMEOUT")
       // over the wrapping AbortError's own name, which is always just
       // "AbortError" and would make every distinct failure look the same.

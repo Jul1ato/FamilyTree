@@ -19,6 +19,9 @@ import {
 } from "@/lib/records/labels";
 import { decideHint } from "@/app/t/[treeId]/records/actions";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { groupSupportingSources } from "@/lib/records/facts";
+import { useRecordsRevision } from "./useRecordsRevision";
+import { SupportingSources, FactSummary } from "./SupportingSources";
 import { DecidedFinds } from "./DecidedFinds";
 
 // The inbox door: what Vondsten's nightly scan already found, waiting on
@@ -76,6 +79,7 @@ export function FindsPanel({
   onReviewRequest,
   onJumpToReview,
 }: Props) {
+  const revision = useRecordsRevision(treeId);
   const t = useT();
   const { locale } = useLocale();
   const scoped = focus && focus.deceased ? focus.id : null;
@@ -105,7 +109,7 @@ export function FindsPanel({
   const [pendingExplain, setPendingExplain] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    if (initialHints != null && initialScope.current === scoped) {
+    if (revision === 0 && initialHints != null && initialScope.current === scoped) {
       initialScope.current = scoped;
       return;
     }
@@ -129,7 +133,7 @@ export function FindsPanel({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [treeId, scoped]);
+  }, [treeId, scoped, revision]);
 
   // A manual re-fetch — currently only DecidedFinds' Restore calls this,
   // once a hint moves back to 'new' and belongs in this list again. No
@@ -328,7 +332,7 @@ export function FindsPanel({
   return (
     <div className="space-y-4">
       <section className="rounded-lg border border-neutral-200 bg-white p-4">
-        <h3 className="text-sm font-semibold text-neutral-900">{title}</h3>
+        <h3 className="text-sm font-semibold text-neutral-900">{title}{loaded && visible.length > 0 ? <span className="ml-2 text-xs font-normal text-neutral-500">{groupSupportingSources(visible).length}</span> : null}</h3>
         <p className="mt-1 text-xs text-neutral-500">{t("findsInboxIntro")}</p>
         {!scoped ? <HowToRead /> : null}
 
@@ -447,7 +451,7 @@ function PersonGroup({
 
       {group.rows.length > 0 ? (
         <ul className="mt-1.5 space-y-2">
-          {group.rows.map((hint) => (
+          <SupportingSources hints={group.rows} renderSource={(hint) => (
             <FindRow
               key={hint.id}
               hint={hint}
@@ -458,7 +462,7 @@ function PersonGroup({
               onDismiss={() => onDismiss(hint.id)}
               onJumpToReview={() => onJumpToReview(hint.id)}
             />
-          ))}
+          )} />
         </ul>
       ) : null}
 
@@ -475,7 +479,7 @@ function PersonGroup({
             {t("findsWeakGroup", { count: group.weakRows.length })}
           </summary>
           <ul className="mt-1.5 space-y-2">
-            {group.weakRows.map((hint) => (
+            <SupportingSources hints={group.weakRows} renderSource={(hint) => (
               <FindRow
                 key={hint.id}
                 hint={hint}
@@ -486,7 +490,7 @@ function PersonGroup({
                 onDismiss={() => onDismiss(hint.id)}
                 onJumpToReview={() => onJumpToReview(hint.id)}
               />
-            ))}
+            )} />
           </ul>
         </details>
       ) : null}
@@ -554,7 +558,7 @@ function FindRow({
               </span>
             ) : null}
           </div>
-          {summary.eventplace ? (
+          {hint.facts?.length ? <FactSummary facts={hint.facts} /> : summary.eventplace ? (
             <p className="mt-0.5 text-xs text-neutral-600">{summary.eventplace}</p>
           ) : null}
           {hint.explanation ? (

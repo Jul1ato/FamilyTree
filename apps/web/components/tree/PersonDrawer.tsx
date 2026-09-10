@@ -677,6 +677,7 @@ function PersonDrawerImpl({
                 even asks whether Vondsten found anything about them. */}
             {person.alive === false && onReviewHint ? (
               <FindsSection
+                personVersion={person.updatedAt}
                 treeId={treeId}
                 personId={person.id}
                 onReviewHint={onReviewHint}

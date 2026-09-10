@@ -1,21 +1,17 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
 import { rejectCrossSite } from "@/lib/api/csrf";
 import { hintResolveRateLimit } from "@/lib/ratelimit";
-import { fetchRawPayload } from "@/lib/tree/fetch";
-import { buildIndexes } from "@/lib/tree/indexes";
+import { fetchReviewPersons } from "@/lib/records/review-persons";
+import { factsForPerson } from "@/lib/records/facts";
+import { resolveHydration } from "@/lib/records/resolve-hydration";
 import type { TreePerson } from "@/lib/tree/types";
 import { extractionToPlan, pinnedRefFor } from "@/lib/records/to-plan";
-import { openarchProvider } from "@/lib/records/providers/openarch";
-import {
-  hydrateWithRetry,
-  recallHydrated,
-  rememberHydrated,
-  type HydratedRecord,
-} from "@/lib/records/hydrate-cache";
+import { rememberHydrated } from "@/lib/records/hydrate-cache";
 import logger from "@/lib/logger";
+import { serviceSupabase } from "@/lib/supabase/service";
 
 // Turning one accepted-for-review hint into the same ReviewPlan the
 // on-demand search already produces — no AI anywhere on this path.
@@ -44,6 +40,13 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ treeId: string; hintId: string }> }
 ) {
+  const started = performance.now();
+  let stageStart = started;
+  const timing = (stage: string) => {
+    const now = performance.now();
+    logger.info({ stage, durationMs: Math.round(now - stageStart) }, "hints/resolve timing");
+    stageStart = now;
+  };
   const crossSite = rejectCrossSite(req);
   if (crossSite) return crossSite;
 
@@ -83,7 +86,7 @@ export async function POST(
       .maybeSingle(),
     db
       .from("record_hints")
-      .select("id, person_id, provider, external_id, url, status")
+      .select("id, person_id, provider, external_id, url, status, summary")
       .eq("id", hintId)
       .eq("tree_id", treeId)
       .maybeSingle(),
@@ -116,74 +119,28 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "hint_decided" }, { status: 409 });
   }
 
-  // The full-tree payload and the external show.json call share no
-  // inputs either — the hint row above already has everything hydrate()
-  // needs. Running them together is the difference between this route's
-  // latency being "the slower of two multi-second legs" instead of
-  // their sum. hydrate() now fires slightly before the visibility/
-  // deceased re-check below, which only matters for a hint whose person
-  // has since been hidden or un-recorded-as-deceased — a rare race, and
-  // the only thing that leaves this function on that path is the
-  // archive's own external_id, nothing about the tree.
-  //
-  // The hydrate leg itself is cached and retried (hydrate-cache.ts): an
-  // archive record never changes, so the second open of the same find
-  // skips openarch entirely, and a first open that comes back empty gets
-  // one more try before the reviewer is told it failed. Both matter
-  // because openarch answers `null` for a rate-limit and a timeout alike.
-  const hydrateOnce = (): Promise<HydratedRecord | null> =>
-    openarchProvider.hydrate!({
-      provider: "openarch",
-      externalId: hint.external_id,
-      title: "",
-      eventType: "",
-      dateRaw: "",
-      place: "",
-      url: hint.url,
-      snippet: "",
-      record: null,
-    });
-
-  let payload;
-  let hydrated: HydratedRecord | null;
-  let fromCache = false;
+  timing("authorization");
+  let persons;
+  let result;
   try {
-    [payload, hydrated] = await Promise.all([
-      fetchRawPayload(db as unknown as SupabaseClient, treeId, false),
-      recallHydrated(hint.external_id).then((cached) => {
-        if (cached) {
-          fromCache = true;
-          return cached;
-        }
-        return hydrateWithRetry(hydrateOnce);
+    [persons, result] = await Promise.all([
+      fetchReviewPersons(db as unknown as SupabaseClient, treeId).then(value => {
+        logger.info({ durationMs: Math.round(performance.now() - stageStart) }, "hints/resolve persons");
+        return value;
       }),
+      resolveHydration(hint.external_id),
     ]);
   } catch (err) {
-    logger.error({ err, treeId }, "hints/resolve: payload fetch failed");
-    return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
+    logger.error({ err, treeId }, "hints/resolve failed");
+    return NextResponse.json({ ok: false, error: "query_failed", url: hint.url }, { status: 500 });
   }
-  const indexes = buildIndexes(payload);
-
-  // Not in the payload means gone or hidden — the same "no" the enrich
-  // route's identical check answers, for the same reason.
-  const target = indexes.personById.get(hint.person_id);
-  if (!target) {
-    return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
-  }
-  if (!deceased(target)) {
-    return NextResponse.json({ ok: false, error: "living_person" }, { status: 400 });
-  }
-
-  if (!hydrated) {
-    return NextResponse.json({ ok: false, error: "provider_unavailable" }, { status: 502 });
-  }
-  // Only ever cache a success: an empty answer is exactly the transient
-  // failure this cache exists to stop repeating, and storing it would
-  // pin that failure in place for a month. Fire-and-forget — the
-  // reviewer waits for their plan, not for our bookkeeping.
-  if (!fromCache) {
-    void rememberHydrated(hint.external_id, hydrated);
-  }
+  timing("load");
+  const target = persons.find(person => person.id === hint.person_id);
+  if (!target) return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
+  if (!deceased(target)) return NextResponse.json({ ok: false, error: "living_person" }, { status: 400 });
+  if ("error" in result) return NextResponse.json({ ok: false, error: result.error, url: hint.url }, { status: result.error === "not_found" ? 404 : 502 });
+  const hydrated = result.value;
+  if (!result.cached) after(() => rememberHydrated(hint.external_id, hydrated));
 
   const plan = extractionToPlan({
     record: hydrated.record,
@@ -193,10 +150,17 @@ export async function POST(
       url: hint.url,
       externalId: hint.external_id,
     },
-    persons: payload.persons,
+    persons,
     pinned: pinnedRefFor(hydrated.record, target),
     archiveScan: hydrated.archiveScan,
   });
 
-  return NextResponse.json({ ok: true, plan });
+  timing("plan");
+  const extractedFacts = factsForPerson(plan, hint.person_id);
+  if (extractedFacts) after(async () => {
+    const { error } = await serviceSupabase().from("record_hints").update({ summary: { ...hint.summary, extractedFacts } })
+      .eq("id", hintId).eq("tree_id", treeId).eq("status", "new");
+    if (error) logger.warn({ err: error, hintId }, "hints/resolve facts save failed");
+  });
+  return NextResponse.json({ ok: true, plan }, { headers: { "Server-Timing": `resolve;dur=${Math.round(performance.now() - started)}` } });
 }

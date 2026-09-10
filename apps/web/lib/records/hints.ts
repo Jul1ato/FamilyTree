@@ -118,6 +118,7 @@ export function composeMatchName(candidate: {
  *  what the archive said back. Nothing about anybody else on the record —
  *  that only exists once a hint is hydrated and resolved. */
 export interface HintSummary {
+  extractedFacts?: import("./facts").ExtractedFacts;
   matched_name: string;
   birth_year: number;
   eventtype: string;

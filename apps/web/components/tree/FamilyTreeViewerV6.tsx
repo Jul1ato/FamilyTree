@@ -1,4 +1,5 @@
 "use client";
+import { HintReviewDialog } from "@/components/records/HintReviewDialog";
 
 // V6 live tree viewer. Cloned from
 //   apps/web/app/t/[treeId]/debug-v2/page.tsx
@@ -4547,7 +4548,14 @@ export function FamilyTreeViewerV6({
         />
       ) : null}
 
-      {!share && recordsOpen ? (
+      {!share && recordsOpen && recordsHintId ? (
+        <HintReviewDialog treeId={treeId} hintId={recordsHintId} modeCeiling={treeAi.applyMode}
+          initialMode={clampMode(aiSessionMode, treeAi.applyMode)} onClose={closeRecords}
+          onApplied={summary => {
+            if (summary.failed === 0) { void reloadTree(); setHintsRefreshKey(n => n + 1); }
+          }} />
+      ) : null}
+      {!share && recordsOpen && !recordsHintId ? (
         <RecordsOverlay
           treeId={treeId}
           modeCeiling={treeAi.applyMode}
