@@ -5,7 +5,7 @@ import { useInbox } from "@/components/collaboration/Inbox";
 import { useCollaborationLabels } from "@/components/collaboration/Provider";
 import { useLocale } from "@/lib/i18n/context";
 import { researchCopy } from "@/lib/records/research/copy";
-import { RESEARCH_SECTIONS, researchView } from "@/lib/records/research/navigation";
+import { RESEARCH_SECTIONS, researchView, navigateResearchView } from "@/lib/records/research/navigation";
 import { useSearchParams, usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/context";
 import { AccountMenu } from "@/components/AccountMenu";
@@ -142,8 +142,14 @@ function ResearchMenu({ recordsHref, active }: { recordsHref: string; active: bo
           query.delete("hintId");
           query.set("section", section);
           const current = active && selected === section;
-          return <Link key={section} href={`${recordsHref}?${query}`} role="menuitem"
-            aria-current={current ? "page" : undefined} onClick={() => setOpen(false)}
+          return <Link key={section} href={`${recordsHref}?${query}`} role="menuitem" prefetch={!active}
+            aria-current={current ? "page" : undefined} onClick={(event) => {
+              setOpen(false);
+              if (active && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                event.preventDefault();
+                navigateResearchView(section);
+              }
+            }}
             className={`${MENU_ROW} ${current ? MENU_ROW_ACTIVE : ""}`}>
             {section === "records" ? t("navRecords") : copy[section]}
           </Link>;
