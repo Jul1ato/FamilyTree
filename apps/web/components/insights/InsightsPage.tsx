@@ -1,14 +1,11 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useLocale } from "@/lib/i18n/context";
 import { renderChatMarkdown } from "@/lib/markdown/chat-markdown";
 import {
   topics,
-  querySchema,
   type InsightsQuery,
-  type Scope,
   type PublicMetric,
 } from "@/lib/insights/types";
 import {
@@ -30,138 +27,6 @@ type EvidenceTarget = {
 const control =
   "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600";
 const button = `${control} hover:bg-neutral-50 disabled:opacity-50`;
-function ScopeFields({
-  value,
-  onChange,
-  people,
-  nl,
-  label,
-}: {
-  value: Scope;
-  onChange: (s: Scope) => void;
-  people: Person[];
-  nl: boolean;
-  label: string;
-}) {
-  const [search, setSearch] = useState("");
-  const candidates = people
-    .filter(
-      (p) =>
-        p.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) ||
-        p.id === value.personId,
-    )
-    .slice(0, 30);
-  const chosen = people.find((p) => p.id === value.personId);
-  if (chosen && !candidates.some((p) => p.id === chosen.id))
-    candidates.unshift(chosen);
-  return (
-    <fieldset className="flex flex-wrap items-end gap-3 rounded-xl bg-neutral-50 p-4">
-      <legend className="px-1 text-sm font-medium">{label}</legend>
-      <label className="grid gap-1 text-xs">
-        {nl ? "Selectie" : "Selection"}
-        <select
-          className={control}
-          value={value.direction}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              direction: e.target.value as Scope["direction"],
-              generation: undefined,
-              personId: e.target.value === "all" ? undefined : value.personId,
-            })
-          }
-        >
-          <option value="all">{nl ? "Hele stamboom" : "Whole tree"}</option>
-          <option value="ancestors">{nl ? "Voorouders" : "Ancestors"}</option>
-          <option value="descendants">
-            {nl ? "Nakomelingen" : "Descendants"}
-          </option>
-        </select>
-      </label>
-      {value.direction !== "all" && (
-        <>
-          <label className="grid gap-1 text-xs">
-            {nl ? "Zoek persoon" : "Find person"}
-            <input
-              className={control}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={nl ? "Typ een naam" : "Type a name"}
-            />
-          </label>
-          <label className="grid gap-1 text-xs">
-            {nl ? "Persoon" : "Person"}
-            <select
-              required
-              className={`${control} max-w-64`}
-              value={value.personId ?? ""}
-              onChange={(e) =>
-                onChange({ ...value, personId: e.target.value || undefined })
-              }
-            >
-              <option value="">{nl ? "Kies persoon" : "Choose person"}</option>
-              {candidates.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} {p.birth ? `(${p.birth})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-xs">
-            {nl ? "Generatie (0 = zelf)" : "Generation (0 = self)"}
-            <input
-              className={`${control} w-28`}
-              type="number"
-              min={0}
-              max={100}
-              value={value.generation ?? ""}
-              placeholder={nl ? "Alle" : "All"}
-              onChange={(e) =>
-                onChange({
-                  ...value,
-                  generation:
-                    e.target.value === "" ? undefined : Number(e.target.value),
-                })
-              }
-            />
-          </label>
-        </>
-      )}
-      <label className="grid gap-1 text-xs">
-        {nl ? "Geboortejaar vanaf" : "Birth year from"}
-        <input
-          className={`${control} w-28`}
-          type="number"
-          min={1}
-          max={9999}
-          value={value.from ?? ""}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              from: e.target.value === "" ? undefined : Number(e.target.value),
-            })
-          }
-        />
-      </label>
-      <label className="grid gap-1 text-xs">
-        {nl ? "Tot en met" : "Through"}
-        <input
-          className={`${control} w-28`}
-          type="number"
-          min={value.from ?? 1}
-          max={9999}
-          value={value.to ?? ""}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              to: e.target.value === "" ? undefined : Number(e.target.value),
-            })
-          }
-        />
-      </label>
-    </fieldset>
-  );
-}
 export function MetricCard({
   metric,
   comparison,
@@ -195,7 +60,7 @@ export function MetricCard({
         {metricMethod(metric.id, nl)}
       </p>
       <p className="my-3 text-xs text-neutral-600">
-        A: {metric.included}/{metric.denominator} {nl ? "bruikbaar" : "usable"}{" "}
+        {comparison ? "A: " : ""}{metric.included}/{metric.denominator} {nl ? "bruikbaar" : "usable"}{" "}
         · {metric.missing} {nl ? "ontbrekend" : "missing"} · {metric.excluded}{" "}
         {nl ? "uitgesloten" : "excluded"}
         {comparison && (
@@ -236,7 +101,7 @@ export function MetricCard({
                 className="flex w-full items-center gap-2 rounded focus-visible:ring-2 focus-visible:ring-teal-600"
                 disabled={!a.get(key)}
                 onClick={() => onEvidence(key)}
-                aria-label={`${bucketLabel(key, nl)}, A: ${a.get(key) ?? 0}. ${nl ? "Bekijk personen" : "View people"}`}
+                aria-label={`${bucketLabel(key, nl)}, ${comparison ? "A: " : ""}${a.get(key) ?? 0}. ${nl ? "Bekijk personen" : "View people"}`}
               >
                 <span
                   className="h-2 min-w-px rounded-full bg-teal-700"
@@ -448,21 +313,15 @@ export function InsightsPage({
   treeId,
   initial,
   initialQuery,
-  people,
 }: {
   treeId: string;
   initial: Data;
   initialQuery: InsightsQuery;
-  people: Person[];
 }) {
   const { locale } = useLocale(),
-    nl = locale === "nl",
-    router = useRouter(),
-    [pending, startTransition] = useTransition();
+    nl = locale === "nl";
   const [activeTopic, setActiveTopic] = useState(initialQuery.topic);
-  const [scope, setScope] = useState(initialQuery.scope),
-    [compare, setCompare] = useState(initialQuery.compare),
-    [target, setTarget] = useState<EvidenceTarget | null>(null);
+  const [target, setTarget] = useState<EvidenceTarget | null>(null);
   const [briefing, setBriefing] = useState<Briefing | null>(null),
     [briefError, setBriefError] = useState(false),
     [retry, setRetry] = useState(0);
@@ -493,12 +352,6 @@ export function InsightsPage({
       });
     return () => abort.abort();
   }, [treeId, qString, locale, retry]);
-  const navigate = (query: InsightsQuery) =>
-    startTransition(() =>
-      router.push(
-        `/t/${treeId}/insights?q=${encodeURIComponent(JSON.stringify(query))}`,
-      ),
-    );
   const ask = (metric: PublicMetric, query: InsightsQuery) => {
     setConversationQuery(query);
     setDraft(
@@ -562,63 +415,9 @@ export function InsightsPage({
             : "Discover patterns, compare family branches, and ask questions about the records behind your tree."}
         </p>
       </header>
-      <form
-        className="space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const query = querySchema.safeParse({
-            ...initialQuery,
-            topic: activeTopic,
-            scope,
-            compare,
-          });
-          if (query.success) navigate(query.data);
-        }}
-      >
-        <ScopeFields
-          value={scope}
-          onChange={setScope}
-          people={people}
-          nl={nl}
-          label={nl ? "Selectie A" : "Selection A"}
-        />
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={!!compare}
-            onChange={(e) =>
-              setCompare(e.target.checked ? { direction: "all" } : undefined)
-            }
-          />
-          {nl
-            ? "Vergelijk met een andere selectie"
-            : "Compare with another selection"}
-        </label>
-        {compare && (
-          <ScopeFields
-            value={compare}
-            onChange={setCompare}
-            people={people}
-            nl={nl}
-            label={nl ? "Selectie B" : "Selection B"}
-          />
-        )}
-        <button
-          className={`${button} bg-teal-800 text-white hover:bg-teal-900`}
-          disabled={pending}
-        >
-          {pending
-            ? nl
-              ? "Laden…"
-              : "Loading…"
-            : nl
-              ? "Selectie toepassen"
-              : "Apply selection"}
-        </button>
-      </form>
       <div className="flex flex-wrap gap-4 text-sm text-neutral-600">
         <span>
-          A: <strong>{initial.primary.people.toLocaleString(locale)}</strong>{" "}
+          {initial.comparison ? "A: " : ""}<strong>{initial.primary.people.toLocaleString(locale)}</strong>{" "}
           {nl ? "personen" : "people"}
         </span>
         <span>

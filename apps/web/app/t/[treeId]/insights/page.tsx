@@ -39,9 +39,6 @@ export default async function Page({
       treeId={treeId}
       initial={publicSnapshot(data.snapshot)}
       initialQuery={query}
-      people={data.payload.persons
-        .filter((p) => !p.isPlaceholder)
-        .map((p) => ({ id: p.id, name: p.name, birth: p.birth }))}
     />
   );
 }

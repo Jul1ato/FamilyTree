@@ -104,7 +104,6 @@ describe("Insights page", () => {
           treeId="tree"
           initial={initial}
           initialQuery={query}
-          people={[]}
         />
       </LocaleProvider>,
     );
@@ -121,9 +120,10 @@ describe("Insights page", () => {
     expect(screen.getByRole("button", { name: "Ages" }).getAttribute("aria-current")).toBe("page");
     expect(JSON.parse(new URLSearchParams(window.location.search).get("q")!).topic).toBe("ages");
     expect(fetch).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Apply selection" }));
-    const applied = new URL(push.mock.calls[0][0], "https://test");
-    expect(JSON.parse(applied.searchParams.get("q")!).topic).toBe("ages");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByText("Selection A")).toBeNull();
+    expect(screen.queryByLabelText("Birth year from")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apply selection" })).toBeNull();
   });
   it("retains deterministic charts and offers retry when AI fails", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
@@ -133,7 +133,6 @@ describe("Insights page", () => {
           treeId="tree"
           initial={initial}
           initialQuery={query}
-          people={[]}
         />
       </LocaleProvider>,
     );
@@ -142,7 +141,7 @@ describe("Insights page", () => {
     );
     expect(screen.getAllByText("Recorded gender").length).toBeGreaterThan(0);
   });
-  it("replaces the computed summary after success and retains selections on retry", async () => {
+  it("replaces the computed summary after a successful retry", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce({ ok: false })
@@ -159,11 +158,9 @@ describe("Insights page", () => {
           treeId="tree"
           initial={initial}
           initialQuery={query}
-          people={[]}
         />
       </LocaleProvider>,
     );
-    fireEvent.click(screen.getByRole("checkbox"));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Retry AI" })).toBeTruthy(),
     );
@@ -176,7 +173,6 @@ describe("Insights page", () => {
       ).toBeTruthy(),
     );
     expect(screen.queryByText("Computed statistical summary")).toBeNull();
-    expect(screen.getByText("Selection B")).toBeTruthy();
     expect(screen.getAllByText("Recorded gender").length).toBeGreaterThan(0);
     expect(push).not.toHaveBeenCalled();
   });
@@ -194,7 +190,6 @@ describe("Insights page", () => {
             primary: { ...initial.primary, metrics: [metric] },
           }}
           initialQuery={query}
-          people={[]}
         />
       </LocaleProvider>,
     );
@@ -203,7 +198,7 @@ describe("Insights page", () => {
       screen.getByText("A pattern in the recorded family data."),
     ).toBeTruthy();
   });
-  it("renders the Dutch experience and comparison controls", () => {
+  it("renders the Dutch experience without selection controls", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise(() => {})),
@@ -214,15 +209,14 @@ describe("Insights page", () => {
           treeId="tree"
           initial={initial}
           initialQuery={query}
-          people={[]}
         />
       </LocaleProvider>,
     );
     expect(
       screen.getByRole("heading", { name: "Familie-inzichten" }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(screen.getByText("Selectie B")).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByText("Selectie A")).toBeNull();
   });
 });
 
