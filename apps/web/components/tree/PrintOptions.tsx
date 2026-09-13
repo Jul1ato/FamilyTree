@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Form from "next/form";
+import { PrintStylePicker } from "./PrintStylePicker";
 import type { Locale } from "@/lib/i18n/translations";
 
 export function PrintOptions({ locale, values, persons, action }: {
@@ -19,6 +20,7 @@ export function PrintOptions({ locale, values, persons, action }: {
   const matches = persons.filter(p => p.id !== person && (!query || p.name.toLocaleLowerCase().includes(query))).slice(0, 50);
   const shownPersons = selectedPerson ? [selectedPerson, ...matches] : matches;
   const [chart, setChart] = useState(values.chart);
+  const [style, setStyle] = useState(values.style);
   const [printing, setPrinting] = useState(values.paper !== "sheet");
   const en = locale === "en";
   const label = (english: string, dutch: string) => en ? english : dutch;
@@ -37,10 +39,7 @@ export function PrintOptions({ locale, values, persons, action }: {
       {heading(1, label("Choose your chart", "Kies je kaart"))}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{charts.map(([value, title]) => <label key={value} className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm ${chart === value ? "border-neutral-900 bg-neutral-50 font-medium" : "border-neutral-200 hover:bg-neutral-50"}`}><input type="radio" name="chart" value={value} checked={chart === value} onChange={() => setChart(value)} className="accent-neutral-900"/>{title}</label>)}</div>
     </fieldset>
-    <fieldset className="mb-7 border-b border-neutral-200 pb-7">
-      {heading(2, label("Choose a style", "Kies een stijl"))}
-      <div className="grid grid-cols-3 gap-3">{([["classic", label("Classic", "Klassiek"), "#fafaf9", "#c5d5de"], ["sepia", label("Heritage", "Erfgoed"), "#f5eddb", "#b9a57d"], ["mono", label("Minimal", "Minimaal"), "#ffffff", "#a3a3a3"]]).map(([value, title, bg, accent]) => <label key={value} className="cursor-pointer"><input type="radio" name="style" value={value} defaultChecked={values.style === value} className="peer sr-only"/><div className="rounded-xl border border-neutral-200 p-3 text-center peer-checked:border-neutral-900 peer-checked:ring-1 peer-checked:ring-neutral-900 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4"><svg viewBox="0 0 180 85" className="mb-2 w-full rounded-md" style={{ background: bg }} aria-hidden="true"><path d="M50 28V43H130V28M90 43V58" fill="none" stroke={accent} strokeWidth="2"/>{[[30, 12], [110, 12], [70, 58]].map(([x, y]) => <g key={x}><rect x={x} y={y} width="40" height="20" rx="3" fill={bg} stroke={accent}/><path d={`M${x + 8} ${y + 8}h24m-24 5h15`} stroke={accent}/></g>)}</svg><span className="text-sm font-medium">{title}</span></div></label>)}</div>
-    </fieldset>
+    <PrintStylePicker locale={locale} value={style} onChange={setStyle} />
     <fieldset>
       {heading(3, label("Make it yours", "Maak hem persoonlijk"))}
       <div className="grid gap-4 sm:grid-cols-2">
