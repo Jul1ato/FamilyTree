@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { ResearchWorkspace } from "@/components/records/ResearchWorkspace";
 import { emptyState } from "../contracts";
+import type { ReactNode } from "react";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 // Discovery has its own request lifecycle and component coverage.
 vi.mock("@/components/records/BranchDiscovery", () => ({
@@ -23,10 +24,24 @@ vi.mock("@/components/records/RecordScanUploader", () => ({
   RecordScanUploader: () => <div>Document uploader</div>,
 }));
 vi.mock("@/components/records/RecordReviewPanel", () => ({
-  RecordReviewPanel: () => null,
+  RecordReviewPanel: ({
+    onDraftChange,
+  }: {
+    onDraftChange: (value: unknown) => Promise<void>;
+  }) => (
+    <button
+      onClick={() =>
+        void onDraftChange({ note: "unsaved choice" }).catch(() => {})
+      }
+    >
+      Save test review
+    </button>
+  ),
 }));
 vi.mock("@/components/records/ReviewDialog", () => ({
-  ReviewDialog: () => null,
+  ReviewDialog: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
 }));
 const investigation = {
   id: "case",
@@ -265,39 +280,75 @@ it("switches research sections without losing the open investigation", async () 
   fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
   await screen.findByRole("heading", { name: "Let AI search the archives" });
   view.rerender(<ResearchWorkspace {...props} section="notes" />);
-  expect(screen.getByRole("heading", { name: "Find Jan's parents" })).toBeTruthy();
-  expect(screen.queryByRole("navigation", { name: "Your research desk" })).toBeNull();
+  expect(
+    screen.getByRole("heading", { name: "Find Jan's parents" }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("navigation", { name: "Your research desk" }),
+  ).toBeNull();
   view.rerender(<ResearchWorkspace {...props} section="catalog" />);
   expect(screen.getByRole("heading", { name: "Collections" })).toBeTruthy();
   view.rerender(<ResearchWorkspace {...props} section="search" />);
-  expect(screen.getByRole("heading", { name: "Find Jan's parents" })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { name: "Find Jan's parents" }),
+  ).toBeTruthy();
 });
 
-it.each(["evidence", "branch", "timeline", "notes", "history"] as const)("opens %s directly without falling back to the search form", async section => {
-  render(<ResearchWorkspace treeId="tree" focus={null} initialResearch={initial} section={section} />);
-  expect(screen.queryByLabelText("Looking for something specific? (optional)")).toBeNull();
-  expect(screen.getByText("Choose a saved investigation to open this section.")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
-  await screen.findByRole("heading", { name: "Find Jan's parents" });
-  expect(screen.queryByRole("heading", { name: "Let AI search the archives" })).toBeNull();
-  if (section === "notes") expect(screen.getByLabelText("Research notes")).toBeTruthy();
-  if (section === "timeline") expect(screen.getByText("No dated sources yet. Collect evidence to build this timeline.")).toBeTruthy();
-  if (section === "history") expect(screen.getByText("No searches recorded yet. Your search history will appear here.")).toBeTruthy();
-});
+it.each(["evidence", "branch", "timeline", "notes", "history"] as const)(
+  "opens %s directly without falling back to the search form",
+  async (section) => {
+    render(
+      <ResearchWorkspace
+        treeId="tree"
+        focus={null}
+        initialResearch={initial}
+        section={section}
+      />,
+    );
+    expect(
+      screen.queryByLabelText("Looking for something specific? (optional)"),
+    ).toBeNull();
+    expect(
+      screen.getByText("Choose a saved investigation to open this section."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
+    await screen.findByRole("heading", { name: "Find Jan's parents" });
+    expect(
+      screen.queryByRole("heading", { name: "Let AI search the archives" }),
+    ).toBeNull();
+    if (section === "notes")
+      expect(screen.getByLabelText("Research notes")).toBeTruthy();
+    if (section === "timeline")
+      expect(
+        screen.getByText(
+          "No dated sources yet. Collect evidence to build this timeline.",
+        ),
+      ).toBeTruthy();
+    if (section === "history")
+      expect(
+        screen.getByText(
+          "No searches recorded yet. Your search history will appear here.",
+        ),
+      ).toBeTruthy();
+  },
+);
 
 it("preserves unsaved notes across section changes without reloading the investigation", async () => {
   const props = { treeId: "tree", focus: null, initialResearch: initial };
   const view = render(<ResearchWorkspace {...props} section="notes" />);
   fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
   const notes = await screen.findByLabelText("Research notes");
-  fireEvent.change(notes, { target: { value: "Check the original marriage record" } });
+  fireEvent.change(notes, {
+    target: { value: "Check the original marriage record" },
+  });
   const calls = vi.mocked(fetch).mock.calls.length;
   view.rerender(<ResearchWorkspace {...props} section="history" />);
   view.rerender(<ResearchWorkspace {...props} section="notes" />);
-  expect((screen.getByLabelText("Research notes") as HTMLTextAreaElement).value).toBe("Check the original marriage record");
+  expect(
+    (screen.getByLabelText("Research notes") as HTMLTextAreaElement).value,
+  ).toBe("Check the original marriage record");
   expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
 });
-
 
 it("refreshes a conflict revision without replaying a write or discarding notes", async () => {
   const original = vi.mocked(fetch).getMockImplementation()!;
@@ -311,20 +362,99 @@ it("refreshes a conflict revision without replaying a write or discarding notes"
     const response = await original(input, init);
     if (String(input).includes("?id=")) {
       const body = await response.json();
-      return Response.json({ ...body, investigation: { ...body.investigation, revision } });
+      return Response.json({
+        ...body,
+        investigation: { ...body.investigation, revision },
+      });
     }
     return response;
   });
-  render(<ResearchWorkspace treeId="tree" focus={null} initialResearch={initial} section="notes" />);
+  render(
+    <ResearchWorkspace
+      treeId="tree"
+      focus={null}
+      initialResearch={initial}
+      section="notes"
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
   const notes = await screen.findByLabelText("Research notes");
-  fireEvent.change(notes, { target: { value: "Keep my unsaved evidence note" } });
+  fireEvent.change(notes, {
+    target: { value: "Keep my unsaved evidence note" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Save notes" }).hasAttribute("disabled")).toBe(false));
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("button", { name: "Save notes" })
+        .hasAttribute("disabled"),
+    ).toBe(false),
+  );
   expect(commands).toHaveLength(1);
   expect(commands[0].revision).toBe(1);
-  expect((notes as HTMLTextAreaElement).value).toBe("Keep my unsaved evidence note");
+  expect((notes as HTMLTextAreaElement).value).toBe(
+    "Keep my unsaved evidence note",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
   await waitFor(() => expect(commands).toHaveLength(2));
   expect(commands[1].revision).toBe(2);
+});
+
+it("blocks queued draft saves after a conflict until the user accepts the fetched revision", async () => {
+  const draft = {
+    id: "draft",
+    version: 1,
+    status: "review",
+    plan: {
+      source: { title: "Test source", citation: "Archive" },
+      persons: [],
+      relations: [],
+    },
+  };
+  let posts = 0;
+  const original = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        commands.push(JSON.parse(String(init.body)));
+        posts++;
+        if (posts === 1) {
+          draft.version = 3;
+          return Response.json({ error: "stale_review" }, { status: 409 });
+        }
+        return Response.json({ version: 4 });
+      }
+      if (String(input).includes("?id="))
+        return Response.json({
+          investigation,
+          drafts: [draft],
+          evidence: [],
+          jobs: [],
+          steps: [],
+          checks: [],
+        });
+      return original(input, init);
+    }),
+  );
+  await saved();
+  fireEvent.click(screen.getByRole("button", { name: /Review.*\(1\)/ }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review proposed changes" }),
+  );
+  const save = screen.getByRole("button", { name: "Save test review" });
+  fireEvent.click(save);
+  fireEvent.click(save);
+  const retry = await screen.findByRole("button", {
+    name: "Use latest revision for my next save",
+  });
+  expect(posts).toBe(1);
+  fireEvent.click(retry);
+  expect(posts).toBe(1);
+  fireEvent.click(save);
+  await waitFor(() => expect(posts).toBe(2));
+  expect(commands[1]).toMatchObject({
+    draftVersion: 3,
+    selections: { note: "unsaved choice" },
+  });
 });

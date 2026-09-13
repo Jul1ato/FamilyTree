@@ -135,6 +135,11 @@ export function ResearchWorkspace({
   const imported = useRef<string | null>(null);
   const draftVersions = useRef(new Map<string, number>());
   const draftSaves = useRef(Promise.resolve());
+  const draftBlocked = useRef(new Set<string>());
+  const [draftRetry, setDraftRetry] = useState<{
+    id: string;
+    version: number;
+  } | null>(null);
   const loadList = useCallback(async () => {
     const res = await fetch(endpoint, { cache: "no-store" });
     const body = await res.json();
@@ -1516,6 +1521,20 @@ export function ResearchWorkspace({
       </div>
       {review && (
         <ReviewDialog title={t.review} onClose={() => setReview(null)}>
+          {draftRetry?.id === review.id && (
+            <button
+              className={button}
+              onClick={() => {
+                draftVersions.current.set(draftRetry.id, draftRetry.version);
+                draftBlocked.current.delete(draftRetry.id);
+                setDraftRetry(null);
+              }}
+            >
+              {locale === "nl"
+                ? "Laatste versie gebruiken voor mijn volgende opslag"
+                : "Use latest revision for my next save"}
+            </button>
+          )}
           <RecordReviewPanel
             key={review.id}
             treeId={treeId}
@@ -1529,6 +1548,8 @@ export function ResearchWorkspace({
               draftSaves.current = draftSaves.current
                 .catch(() => {})
                 .then(async () => {
+                  if (draftBlocked.current.has(id))
+                    throw new Error("stale_review");
                   const i = detailRef.current?.investigation;
                   if (!i) return;
                   const response = await fetch(endpoint, {
@@ -1544,6 +1565,20 @@ export function ResearchWorkspace({
                     }),
                   });
                   const body = await response.json();
+                  if (response.status === 409) {
+                    draftBlocked.current.add(id);
+                    setDraftRetry(null);
+                    const latest = await load(i.id);
+                    const draft = latest.drafts.find((d) => d.id === id);
+                    if (
+                      draft &&
+                      ["review", "deferred"].includes(draft.status) &&
+                      JSON.stringify(draft.plan) === JSON.stringify(review.plan)
+                    ) {
+                      setDraftRetry({ id, version: draft.version });
+                    }
+                    throw new Error(body.error || "stale_review");
+                  }
                   if (!response.ok) throw new Error(body.error);
                   draftVersions.current.set(id, body.version);
                 })

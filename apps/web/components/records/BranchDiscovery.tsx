@@ -23,7 +23,10 @@ async function request(url: string, body?: unknown) {
       : { cache: "no-store" },
   );
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Request failed");
+  if (!res.ok)
+    throw Object.assign(new Error(data.error || "Request failed"), {
+      status: res.status,
+    });
   return data;
 }
 const entityLabels: Record<string, [string, string]> = {
@@ -245,6 +248,7 @@ function BranchCard({
     [undoReady, setUndoReady] = useState(false),
     [partialUndo, setPartialUndo] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [latest, setLatest] = useState<BranchRow | null>(null);
   const version = useRef(row.version),
     queue = useRef(Promise.resolve()),
     failed = useRef(false);
@@ -253,6 +257,34 @@ function BranchCard({
   const selected = (id: string) =>
     ["create", "match"].includes(selections.identities[id]?.decision);
   const source = (id: string) => p.sources.find((e) => e.id === id);
+  async function handleFailure(error: unknown) {
+    setMessage((error as Error).message);
+    if ((error as { status?: number }).status !== 409) return;
+    failed.current = true;
+    setSaveFailed(true);
+    setLatest(null);
+    try {
+      const data = await request(
+        endpoint + `?investigation=${row.investigation_id}`,
+      );
+      setLatest(
+        data.branches?.find((branch: BranchRow) => branch.id === row.id) ??
+          null,
+      );
+    } catch {
+      // Keep the local selections and block writes if the refresh fails.
+    }
+  }
+  async function retrySave() {
+    if (!latest || JSON.stringify(latest.proposal) !== JSON.stringify(p))
+      return;
+    await queue.current;
+    version.current = latest.version;
+    failed.current = false;
+    setSaveFailed(false);
+    setLatest(null);
+    save(selections);
+  }
   function save(next: BranchSelections) {
     setSelections(next);
     setMessage(nl ? "Opslaan…" : "Saving…");
@@ -270,7 +302,7 @@ function BranchCard({
       } catch (e) {
         failed.current = true;
         setSaveFailed(true);
-        setMessage((e as Error).message);
+        await handleFailure(e);
       }
     });
   }
@@ -348,7 +380,7 @@ function BranchCard({
       });
       await onChanged();
     } catch (e) {
-      setMessage((e as Error).message);
+      await handleFailure(e);
     } finally {
       setBusy(false);
     }
@@ -802,6 +834,20 @@ function BranchCard({
             </details>
           </fieldset>
           <div className="mt-4 flex flex-wrap gap-2">
+            {saveFailed &&
+              latest &&
+              ["review", "deferred"].includes(latest.status) &&
+              JSON.stringify(latest.proposal) === JSON.stringify(p) && (
+                <button
+                  className={button}
+                  disabled={busy}
+                  onClick={() => void retrySave()}
+                >
+                  {nl
+                    ? "Mijn keuzes opnieuw opslaan"
+                    : "Retry saving my choices"}
+                </button>
+              )}
             <button
               className={primary}
               disabled={busy || saveFailed}
@@ -823,7 +869,7 @@ function BranchCard({
                   });
                   await onChanged();
                 } catch (e) {
-                  setMessage((e as Error).message);
+                  await handleFailure(e);
                 } finally {
                   setBusy(false);
                 }
