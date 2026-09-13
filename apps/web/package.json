@@ -9,7 +9,12 @@
     "lint": "eslint .",
     "spike": "tsx lib/tree/pedigree-v3/scripts/render-spike.ts",
     "framework-spike": "tsx lib/tree/scripts/framework-spike.ts",
-    "audit-cull": "tsx lib/tree/pedigree-v3/scripts/audit-viewer-cull.ts"
+    "audit-cull": "tsx lib/tree/pedigree-v3/scripts/audit-viewer-cull.ts",
+    "perf:seed": "python3 scripts/perf/seed.py",
+    "perf:db": "python3 scripts/perf/db.py",
+    "perf:environment": "python3 scripts/perf/environment.py",
+    "perf:app": "node scripts/perf/app.mjs",
+    "perf:journeys": "tsx scripts/perf/journeys.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
@@ -45,6 +50,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.6",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
