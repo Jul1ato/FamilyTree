@@ -3,6 +3,13 @@ create function pg_temp.assert(ok boolean,message text) returns void language pl
 insert into auth.users(id) values('11111111-1111-4111-8111-111111111111'),('22222222-2222-4222-8222-222222222222');
 insert into trees(id,name,owner_id) values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Branch fixture','11111111-1111-4111-8111-111111111111');
 insert into persons(id,tree_id,name,alive) values('aaaaaaaa-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Jan',false);
+-- Existing proposals must keep exactly the same revision hash, including JSON
+-- escaping, nulls, ordering and empty trees, after the memory optimization.
+select pg_temp.assert(branch_tree_revision(t.id)=md5(jsonb_build_array(
+ (select coalesce(jsonb_agg(to_jsonb(p) order by p.id),'[]') from persons p where p.tree_id=t.id),
+ (select coalesce(jsonb_agg(to_jsonb(r) order by r.id),'[]') from relations r where r.tree_id=t.id)
+)::text),'branch revision hash changed') from trees t;
+select pg_temp.assert(branch_tree_revision('00000000-0000-4000-8000-000000000000')=md5('[[], []]'),'empty branch revision changed');
 insert into research_investigations(id,tree_id,created_by,person_id,title,context_ids) values('bbbbbbbb-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','aaaaaaaa-0000-4000-8000-000000000001','Family branch',array['aaaaaaaa-0000-4000-8000-000000000001'::uuid]);
 insert into research_evidence(id,investigation_id,source_key,data) values
  ('eeeeeeee-0000-4000-8000-000000000001','bbbbbbbb-0000-4000-8000-000000000001','record1','{}'),
