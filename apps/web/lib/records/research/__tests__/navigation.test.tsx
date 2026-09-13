@@ -297,3 +297,34 @@ it("preserves unsaved notes across section changes without reloading the investi
   expect((screen.getByLabelText("Research notes") as HTMLTextAreaElement).value).toBe("Check the original marriage record");
   expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
 });
+
+
+it("refreshes a conflict revision without replaying a write or discarding notes", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let revision = 1;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (init?.method === "POST") {
+      commands.push(JSON.parse(String(init.body)));
+      revision = 2;
+      return Response.json({ error: "stale_investigation" }, { status: 409 });
+    }
+    const response = await original(input, init);
+    if (String(input).includes("?id=")) {
+      const body = await response.json();
+      return Response.json({ ...body, investigation: { ...body.investigation, revision } });
+    }
+    return response;
+  });
+  render(<ResearchWorkspace treeId="tree" focus={null} initialResearch={initial} section="notes" />);
+  fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
+  const notes = await screen.findByLabelText("Research notes");
+  fireEvent.change(notes, { target: { value: "Keep my unsaved evidence note" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save notes" }).hasAttribute("disabled")).toBe(false));
+  expect(commands).toHaveLength(1);
+  expect(commands[0].revision).toBe(1);
+  expect((notes as HTMLTextAreaElement).value).toBe("Keep my unsaved evidence note");
+  fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
+  await waitFor(() => expect(commands).toHaveLength(2));
+  expect(commands[1].revision).toBe(2);
+});

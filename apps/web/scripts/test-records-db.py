@@ -52,6 +52,7 @@ alter default privileges in schema public grant all on functions to anon,authent
             return int(version)/10 if version in {"00085", "00095", "00215"} else int(version)
         tracked = run(["git", "ls-files", "supabase/migrations"], cwd=ROOT).stdout.splitlines()
         paths = {ROOT / name for name in tracked}
+        paths.add(ROOT/"supabase/migrations/202609130001_records_conflict_codes.sql")
         paths.add(ROOT/"supabase/migrations/202609090002_records_research.sql")
         paths.add(ROOT/"supabase/migrations/202609090003_records_function_permissions.sql")
         paths.add(ROOT/"supabase/migrations/202609090007_branch_discovery.sql")
@@ -59,7 +60,7 @@ alter default privileges in schema public grant all on functions to anon,authent
         paths.add(ROOT/"supabase/migrations/202609090009_archive_index.sql")
         for path in sorted(paths, key=order):
             run(psql + ["-f", str(path)])
-        for name in ("records-research.sql", "branch-discovery.sql", "branch-scheduling-index.sql"):
+        for name in ("records-research.sql", "branch-discovery.sql", "branch-scheduling-index.sql", "research-accounting.sql"):
             run(psql + ["-f", str(ROOT/"supabase/tests"/name)])
             print(f"PASS {name}")
         run(psql, input="""
@@ -103,6 +104,8 @@ do $$begin
 end$$;
 """)
         print("PASS four concurrent branch approvals")
+        import runpy
+        runpy.run_path(str(ROOT/"apps/web/scripts/test-records-http.py"))["verify_http"](psql, run, temp, port)
     except subprocess.CalledProcessError as error:
         print(error.stdout[-4000:] if error.stdout else "")
         print(error.stderr or "")

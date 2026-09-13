@@ -1,4 +1,5 @@
 import "server-only";
+import { isRecordsConflict } from "../conflict";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TreePerson } from "@/lib/tree/types";
@@ -194,8 +195,8 @@ export async function checkpoint(
   );
   if (error)
     throw new ResearchError(
-      error.code === "40001" ? "stale_investigation" : "checkpoint_failed",
-      error.code === "40001" ? 409 : 503,
+      isRecordsConflict(error) ? "stale_investigation" : "checkpoint_failed",
+      isRecordsConflict(error) ? 409 : 503,
     );
   return saved as Investigation;
 }

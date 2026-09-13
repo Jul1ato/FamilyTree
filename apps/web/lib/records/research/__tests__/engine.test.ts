@@ -245,3 +245,14 @@ describe("scoped research",()=>{
     expect(mocks.checkpoint).toHaveBeenCalledOnce();
   });
 });
+
+
+it("stops a stale checkpoint without dispatching another step", async () => {
+  mocks.checkpoint.mockRejectedValueOnce(new Error("stale_investigation"));
+  await runResearchStep("job", 0);
+  expect(mocks.checkpoint).toHaveBeenCalledOnce();
+  expect(mocks.dispatch).not.toHaveBeenCalled();
+  expect(mocks.writes).toContainEqual({ table: "research_jobs", value: expect.objectContaining({
+    status: "partial", error: "stale_investigation", lease_token: null, lease_until: null,
+  }) });
+});
