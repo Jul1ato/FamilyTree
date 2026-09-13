@@ -26,16 +26,30 @@ vi.mock("@/components/records/RecordScanUploader", () => ({
 vi.mock("@/components/records/RecordReviewPanel", () => ({
   RecordReviewPanel: ({
     onDraftChange,
+    onDone,
   }: {
     onDraftChange: (value: unknown) => Promise<void>;
+    onDone: (summary: {
+      failed: number;
+      results: Array<{ message: string }>;
+    }) => void;
   }) => (
-    <button
-      onClick={() =>
-        void onDraftChange({ note: "unsaved choice" }).catch(() => {})
-      }
-    >
-      Save test review
-    </button>
+    <>
+      <button
+        onClick={() =>
+          void onDraftChange({ note: "unsaved choice" }).catch(() => {})
+        }
+      >
+        Save test review
+      </button>
+      <button
+        onClick={() =>
+          onDone({ failed: 1, results: [{ message: "stale_review" }] })
+        }
+      >
+        Conflicting test approval
+      </button>
+    </>
   ),
 }));
 vi.mock("@/components/records/ReviewDialog", () => ({
@@ -457,4 +471,17 @@ it("blocks queued draft saves after a conflict until the user accepts the fetche
     draftVersion: 3,
     selections: { note: "unsaved choice" },
   });
+  draft.version = 5;
+  fireEvent.click(
+    screen.getByRole("button", { name: "Conflicting test approval" }),
+  );
+  const approvalRetry = await screen.findByRole("button", {
+    name: "Use latest revision for my next save",
+  });
+  fireEvent.click(save);
+  expect(posts).toBe(2);
+  fireEvent.click(approvalRetry);
+  fireEvent.click(save);
+  await waitFor(() => expect(posts).toBe(3));
+  expect(commands[2]).toMatchObject({ draftVersion: 5 });
 });

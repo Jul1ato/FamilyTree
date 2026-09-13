@@ -136,6 +136,7 @@ export function ResearchWorkspace({
   const draftVersions = useRef(new Map<string, number>());
   const draftSaves = useRef(Promise.resolve());
   const draftBlocked = useRef(new Set<string>());
+  const draftGeneration = useRef(new Map<string, number>());
   const [draftRetry, setDraftRetry] = useState<{
     id: string;
     version: number;
@@ -165,6 +166,25 @@ export function ResearchWorkspace({
     },
     [endpoint],
   );
+  async function refreshDraftConflict(
+    id: string,
+    investigationId: string,
+    plan: ReviewPlan,
+  ) {
+    draftBlocked.current.add(id);
+    draftGeneration.current.set(id, (draftGeneration.current.get(id) ?? 0) + 1);
+    setDraftRetry(null);
+    setError(t.conflict);
+    const latest = await load(investigationId);
+    const draft = latest.drafts.find((d) => d.id === id);
+    if (
+      draft &&
+      ["review", "deferred"].includes(draft.status) &&
+      JSON.stringify(draft.plan) === JSON.stringify(plan)
+    ) {
+      setDraftRetry({ id, version: draft.version });
+    }
+  }
   useEffect(() => {
     // The page already supplied this data. Embedded entry points still load it here.
     if (initialResearch && !initialResearch.error) return;
@@ -1545,10 +1565,16 @@ export function ResearchWorkspace({
             savedSelections={review.selections ?? undefined}
             onDraftChange={(selections) => {
               const id = review.id;
+              if (draftBlocked.current.has(id))
+                return Promise.reject(new Error("stale_review"));
+              const generation = draftGeneration.current.get(id) ?? 0;
               draftSaves.current = draftSaves.current
                 .catch(() => {})
                 .then(async () => {
-                  if (draftBlocked.current.has(id))
+                  if (
+                    draftBlocked.current.has(id) ||
+                    generation !== (draftGeneration.current.get(id) ?? 0)
+                  )
                     throw new Error("stale_review");
                   const i = detailRef.current?.investigation;
                   if (!i) return;
@@ -1566,17 +1592,7 @@ export function ResearchWorkspace({
                   });
                   const body = await response.json();
                   if (response.status === 409) {
-                    draftBlocked.current.add(id);
-                    setDraftRetry(null);
-                    const latest = await load(i.id);
-                    const draft = latest.drafts.find((d) => d.id === id);
-                    if (
-                      draft &&
-                      ["review", "deferred"].includes(draft.status) &&
-                      JSON.stringify(draft.plan) === JSON.stringify(review.plan)
-                    ) {
-                      setDraftRetry({ id, version: draft.version });
-                    }
+                    await refreshDraftConflict(id, i.id, review.plan);
                     throw new Error(body.error || "stale_review");
                   }
                   if (!response.ok) throw new Error(body.error);
@@ -1595,6 +1611,15 @@ export function ResearchWorkspace({
                   new CustomEvent("records-changed", { detail: { treeId } }),
                 );
                 if (active) void load(active);
+              } else if (
+                active &&
+                summary.results.some(
+                  (result) => result.message === "stale_review",
+                )
+              ) {
+                void refreshDraftConflict(review.id, active, review.plan).catch(
+                  () => setError(t.conflict),
+                );
               }
             }}
           />
