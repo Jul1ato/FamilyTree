@@ -363,14 +363,14 @@ export function ResearchWorkspace({
   return (
     <section
       aria-label={t.title}
-      className="mb-6 overflow-hidden rounded-md border border-neutral-200 bg-white"
+      className="mb-6 overflow-hidden rounded-xl border border-stone-200 bg-[#fbfbfa] shadow-[0_12px_32px_-28px_rgba(28,25,23,0.45)]"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-200 px-4 py-5 sm:px-6">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 bg-white/70 px-5 py-5 sm:px-7">
         <div>
           <h3 className="text-lg font-semibold tracking-tight text-neutral-900">
             {section ? t[tab] : t.title}
           </h3>
-          <p className="mt-1 max-w-xl text-sm leading-relaxed text-neutral-500">
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-neutral-500">
             {section ? t.sectionDescriptions[tab] : t.description}
           </p>
         </div>
@@ -380,7 +380,7 @@ export function ResearchWorkspace({
           </button>
         )}
       </header>
-      <div className="mx-auto max-w-4xl p-4 sm:p-6">
+      <div className="mx-auto max-w-4xl p-5 sm:p-7">
         {(active || tab === "catalog") && (
           <button
             className="mb-5 inline-flex min-h-10 items-center gap-2 rounded-md text-sm text-neutral-600 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-neutral-400"
@@ -412,7 +412,7 @@ export function ResearchWorkspace({
           />
         </div>
         {!active && tab !== "search" && tab !== "catalog" && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="mx-auto max-w-2xl space-y-5">
             <p className="text-sm text-neutral-600">
               {list.length ? t.chooseInvestigation : t.noInvestigations}
             </p>
@@ -438,7 +438,7 @@ export function ResearchWorkspace({
           </div>
         )}
         {!active && tab === "search" ? (
-          <div className="mx-auto max-w-xl">
+          <div className="mx-auto max-w-2xl">
             <form
               className="space-y-5"
               onSubmit={(e) => {
