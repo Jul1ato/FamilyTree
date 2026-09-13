@@ -1,4 +1,4 @@
-import { printCardColors } from "@/lib/tree/print-options";
+import { PrintPersonCard } from "./PrintPersonCard";
 import { SLOT } from "@/lib/tree/pedigree-v3";
 import { PRINT_PATH_OFFSET, type PrintModelOk } from "@/lib/tree/print-model";
 import type { PrintDocument } from "@/lib/tree/print-document";
@@ -236,33 +236,18 @@ function Window({
       </svg>
 
       {cards.map((c) => (
-        <div
+        <PrintPersonCard
           key={c.id}
-          className={`print-card ${genderClass(c.gender)}${
-            c.id === model.rootId ? " is-root" : ""
-          }`}
-          style={{
-            backgroundColor: printCardColors(model.style, c.gender, c.id === model.rootId).background,
-            borderColor: printCardColors(model.style, c.gender, c.id === model.rootId).border,
-            borderLeftColor: printCardColors(model.style, c.gender, c.id === model.rootId).accent,
-            left: (c.left - win.x) * scale,
-            top: (c.top - win.y) * scale,
-            width: SLOT.CARD_W * scale,
-            height: SLOT.CARD_H * scale,
-          }}
-        >
-          <div className="print-name">{c.name}</div>
-          {c.dates ? <div className="print-years">{c.dates}</div> : null}
-        </div>
+          card={c}
+          style={model.style}
+          root={c.id === model.rootId}
+          scale={scale}
+          left={c.left - win.x}
+          top={c.top - win.y}
+        />
       ))}
     </div>
   );
-}
-
-function genderClass(gender: string): string {
-  if (gender === "M") return "g-m";
-  if (gender === "V") return "g-v";
-  return "g-x";
 }
 
 // `A4 landscape` where the paper is A4, and explicit millimetres where
