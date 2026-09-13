@@ -51,3 +51,5 @@ supabase/.temp/
 # caches from local deploys — never part of the tracked pipeline.
 .venv/
 __pycache__/
+apps/web/scripts/perf/fixture-*.json
+apps/web/test-results/
