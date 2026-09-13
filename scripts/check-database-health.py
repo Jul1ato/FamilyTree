@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import time
+from urllib.parse import parse_qs, unquote, urlsplit
 
 url=os.environ['SUPABASE_DB_URL']
 query="""
@@ -20,8 +21,20 @@ select json_build_object(
 ) from pg_stat_database where datname=current_database();
 """
 def sample():
-    # libpq accepts a connection URI through PGDATABASE; keep it out of argv.
-    env={**os.environ,'PGDATABASE':url,'PGCONNECT_TIMEOUT':'10',
+    # PGDATABASE is a database name, not a reliable URI connection interface.
+    # Split the existing backup URI into libpq environment variables so its
+    # password stays out of command arguments and diagnostic output.
+    connection=urlsplit(url.strip())
+    if connection.scheme not in ('postgres', 'postgresql') or not connection.hostname:
+        raise RuntimeError('Database health requires a PostgreSQL connection URI')
+    options=parse_qs(connection.query)
+    env={**os.environ,
+         'PGHOST':connection.hostname,'PGPORT':str(connection.port or 5432),
+         'PGUSER':unquote(connection.username or 'postgres'),
+         'PGPASSWORD':unquote(connection.password or ''),
+         'PGDATABASE':unquote(connection.path.lstrip('/') or 'postgres'),
+         'PGSSLMODE':options.get('sslmode',['require'])[0],
+         'PGCONNECT_TIMEOUT':'10',
          'PGOPTIONS':'-c default_transaction_read_only=on -c statement_timeout=5000'}
     r=subprocess.run(['psql','-X','-At','-v','ON_ERROR_STOP=1'],input=query,text=True,
                      capture_output=True,env=env,timeout=15)
