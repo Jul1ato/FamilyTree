@@ -29,6 +29,7 @@ export function PrintStylePicker({ locale, value, onChange }: {
               <input
                 type="radio"
                 name="style"
+                aria-label={name}
                 value={style}
                 checked={value === style}
                 onChange={() => onChange(style)}
