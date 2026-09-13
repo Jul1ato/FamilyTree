@@ -24,7 +24,9 @@ async function searchLiveArchive(
   query: SearchQuery,
   enabled: ProviderId[],
 ): Promise<SearchPage> {
-  const provider = query.mode === "trees" ? "wikitree" : "openarch";
+  const provider = query.provider ?? (query.mode === "trees" ? "wikitree" : "openarch");
+  if (provider === "szukaj" || provider === "geneteka") throw new Error("source_coverage_unavailable");
+  if ((provider === "wikitree") !== (query.mode === "trees")) throw new Error("invalid_provider_mode");
   if (!enabled.includes(provider)) throw new Error("provider_disabled");
   if (query.mode === "trees") {
     const adapter = resolveProviders(enabled, ["wikitree"])[0];
@@ -182,6 +184,8 @@ export async function searchArchive(
   query: SearchQuery,
   enabled: ProviderId[],
 ): Promise<SearchPage> {
+  if (query.provider === "szukaj" || query.provider === "geneteka") throw new Error("source_coverage_unavailable");
+  if (query.provider && ((query.provider === "wikitree") !== (query.mode === "trees"))) throw new Error("invalid_provider_mode");
   if (!enabled.includes(query.mode === "trees" ? "wikitree" : "openarch"))
     throw new Error("provider_disabled");
   const cached = await indexedHits(query);

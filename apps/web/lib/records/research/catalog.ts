@@ -1,6 +1,28 @@
 /** Capability/access statements, not invented collection counts or coverage. */
 export const COLLECTIONS = [
   {
+    id: "szukaj",
+    name: "Szukaj w Archiwach",
+    region: "Poland",
+    access: "manual_only",
+    capabilities: [],
+    coverage:
+      "Polish archival descriptions and scans. Manual search only; automated access has not been verified.",
+    url: "https://www.szukajwarchiwach.gov.pl/",
+    rights: "Collection-specific rights. No automated ingestion enabled.",
+  },
+  {
+    id: "geneteka",
+    name: "Geneteka",
+    region: "Poland",
+    access: "manual_only",
+    capabilities: [],
+    coverage:
+      "Polish vital-record indexes; scans are not always available. Manual search only.",
+    url: "https://geneteka.genealodzy.pl/",
+    rights: "PTG database terms apply. No automated ingestion enabled.",
+  },
+  {
     id: "openarch",
     name: "Open Archives",
     region: "Netherlands and connected archives",

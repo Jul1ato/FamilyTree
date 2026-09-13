@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/service", () => ({
   serviceSupabase: () => ({ rpc: mocks.rpc, from: mocks.from }),
 }));
-vi.mock("@/lib/ai/complete", () => ({ complete: mocks.complete }));
+vi.mock("@/lib/ai/complete", () => ({ complete: mocks.complete, fallbackReason: () => null }));
 vi.mock("@/lib/ai/client", () => ({ AI_MODEL_LIGHT: "test-model" }));
 vi.mock("../runtime", () => ({
   researchEnabled: () => true,
@@ -168,7 +168,7 @@ describe("bounded background orchestration", () => {
     );
     expect(mocks.dispatch).not.toHaveBeenCalled();
   });
-  it("preserves an archive outage as an incomplete attempt and checkpoints before dispatch", async () => {
+  it("preserves an archive outage as an incomplete attempt and stops with a recoverable status", async () => {
     mocks.complete.mockResolvedValue({
       text: JSON.stringify({ decision: {
         ...action,
@@ -186,11 +186,9 @@ describe("bounded background orchestration", () => {
       }),
       "search",
       expect.anything(),
-      expect.objectContaining({ status: "queued" }),
+      expect.objectContaining({ status: "partial" }),
     );
-    expect(mocks.checkpoint.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.dispatch.mock.invocationCallOrder[0],
-    );
+    expect(mocks.dispatch).not.toHaveBeenCalled();
   });
 });
 
@@ -214,5 +212,36 @@ describe("large-tree worker context", () => {
   it("reads relations after the first page and excludes edges to absent people", async () => {
     mocks.rows.relations = [...Array.from({ length: 1000 }, () => ({ person1_id: "absent", person2_id: personId, kind: "parent_child" })), { person1_id: personId, person2_id: personId, kind: "parent_child" }];
     expect((await workerContext("tree")).relations).toHaveLength(1);
+  });
+});
+
+describe("scoped research",()=>{
+  it("stops Polish-only record coverage before any model or Dutch search",async()=>{
+    const original=mocks.rpc.getMockImplementation()!;
+    mocks.rpc.mockImplementation(async(name,args)=>{
+      const response=await original(name,args);
+      if(name==="research_claim_job")response.data[0]={...response.data[0],accounting_version:2,locale:"en",research_scope:{countries:["PL"],automated:[],leads:[{kind:"burial_lead",text:"Kołobrzeg"}]}};
+      return response;
+    });
+    await runResearchStep("job",0);
+    expect(mocks.complete).not.toHaveBeenCalled();expect(mocks.search).not.toHaveBeenCalled();
+    expect(mocks.writes).toContainEqual({table:"research_jobs",value:expect.objectContaining({error:"source_coverage_unavailable",status:"partial"})});
+  });
+  it("passes explicit English and target-first notes even when source notes are Dutch",async()=>{
+    const rows=mocks.rows.persons as Array<Record<string,unknown>>;
+    rows[0].notes="Geboortegegevens uit Nederland";
+    const original=mocks.rpc.getMockImplementation()!;
+    mocks.rpc.mockImplementation(async(name,args)=>{
+      const response=await original(name,args);
+      if(name==="research_claim_job")response.data[0]={...response.data[0],accounting_version:2,locale:"en",research_scope:{countries:["NL"],automated:["openarch"],leads:[]}};
+      return response;
+    });
+    await runResearchStep("job",0);
+    const request=mocks.complete.mock.calls[0][0];
+    expect(request.system).toContain("in English");
+    const input=JSON.parse(request.messages[0].content);
+    expect(input.family[0]).toMatchObject({id:personId,notes:"Geboortegegevens uit Nederland"});
+    expect(input.researchScope.countries).toEqual(["NL"]);
+    expect(mocks.checkpoint).toHaveBeenCalledOnce();
   });
 });

@@ -55,3 +55,5 @@ export async function verifyDelivery(body: string, signature: string) {
     return false;
   }
 }
+
+export const researchV2Enabled = () => process.env.RECORDS_RESEARCH_V2_ENABLED === "true";

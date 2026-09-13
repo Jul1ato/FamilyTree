@@ -161,3 +161,88 @@ Two user-triggered runs stopped with `context_no_longer_visible` before any mode
 Worker reads now page people and relationships in stable ID order, respecting server-imposed page sizes. The existing deceased/visibility filters and 20,000-person/40,000-relation ceilings remain. Missing pages and changed counts fail explicitly before model work. A read-only check using the new pager loaded all 8,194 eligible people and found every stored context ID; no AI was called. Stopped runs now display a localized explanation rather than only returning the run button to idle. Existing partial jobs are retained; the user can start a new run normally.
 
 Validation: 248 records tests, TypeScript, changed-file ESLint and production build passed. Regression coverage includes relatives and relationships beyond row 1,000, lower server page caps, incomplete results, changed counts and localized failure explanations.
+
+## Research run accounting and scope (2026-09-11)
+
+Apply `202609110001_research_run_accounting.sql` before deploying/enabling
+`RECORDS_RESEARCH_V2_ENABLED=true`. The migration is additive. The flag defaults
+to false; new manual runs then opt into ledger version 2. Existing and scheduled
+jobs retain legacy reservations and their existing allowances. Do not convert
+an in-flight job or retroactively label its reserved cents as usage.
+
+Version 2 snapshots budget (10–1000 cents), locale, geographic scope and the
+optional predecessor run. Standard/deep search, document and AI-step limits
+remain separate. Tree/global daily ceilings include both legacy reservations
+and settled plus pending version-2 usage. Selecting a maximum does not guarantee
+other concurrent runs leave that amount available; each attempt is checked again.
+
+The ledger uses integer billionths of USD, with pricing version
+`2026-09-11-standard`. Verified standard rates per million tokens:
+
+- GPT-5.1: input $1.25, cached input $0.125, output $10.
+  Source: https://developers.openai.com/api/docs/models/gpt-5.1
+- Sonnet 5: input $2, cache read $0.20, 5-minute cache write $2.50, output $10.
+  Source: https://platform.claude.com/docs/en/about-claude/pricing
+
+Research still pins the two models, disables SDK retries and cache writes, and
+reserves each provider separately immediately before requesting it. OpenAI's
+cached tokens are included in prompt tokens; Anthropic's are separate. Refusals
+and responses that later fail parsing still settle their reported usage.
+Dashboard comparisons must use the same provider, API project and time window;
+estimated usage is not an invoice.
+
+Unknown timeouts, absent usage, unexpected model IDs and failed settlement writes
+retain their reservations. Inspect `research_attempts` by job ID; do not infer a
+free call from a missing response. A service-role operator can reconcile a known
+attempt with `research_attempt_settle` using verified provider usage, its original
+pricing version, outcome and request identifier. Duplicate identical settlement
+is harmless; conflicting settlement raises an error. Settlements apply to the
+original reservation day and survive cancellation/lease expiry. Do not expire
+unknown holds automatically. Historical step rows without a proven model/usage
+pair are intentionally not backfilled.
+
+The pre-run scope fetches the selected person's notes independently of the slim
+tree payload, plus up to 50 dated life events. Place recognition is conservative:
+explicit country names and a small curated city vocabulary; unknown or historical
+names need a user country override. Notes establish leads, not nationality or
+birthplace. Family context remains bounded, always including the target first.
+
+Polish sources are **manual-only** in this release:
+
+- https://www.szukajwarchiwach.gov.pl/ — descriptions, collections and scans;
+  no verified automated interface enabled.
+- https://geneteka.genealodzy.pl/ — PTG vital-record indexes; scans may be absent.
+  Access terms: https://geneteka.genealodzy.pl/ogenetece.php?lang=pol&op=about
+
+Do not turn these catalog entries into scraping adapters without verifying an
+allowed access mechanism. Unsupported country coverage stops before paid work;
+WikiTree, when enabled, is explicitly an international tree lead, not an archive
+record search. The worker rejects Open Archives searches outside the supported
+scope, including PL filters incorrectly treated as Polish integration.
+
+Validation/activation:
+
+1. Run `python3 scripts/test-research-accounting.py` (PostgreSQL 16+; `PG_BIN` can
+   select its binary directory). This starts a disposable local server, loads
+   actual legacy reservation wrappers against minimal surrounding tables, applies
+   the new migration, and checks settlement, cancellation, ACLs, budgets and
+   concurrent reservations. It never connects to hosted Supabase.
+2. Run targeted records/provider/API/UI tests, TypeScript, lint and the production
+   build. Use mocked paid providers; do not run paid tests against real ancestors.
+3. Apply the additive migration in the staging deployment's database, deploy with
+   the flag enabled there, and verify custom budget, language, scoped routing,
+   terminal status and cost labels. Our hosted staging currently shares production
+   data: avoid changing real genealogy or enabling the staging recovery scheduler.
+4. Enable the flag in production only after staging acceptance. Leave existing
+   queue recovery and scheduled-run budgets unchanged. Turning the flag off stops
+   creation of new v2 runs; already-created v2 jobs must retain the new worker code
+   until drained. Do not roll back the schema or worker while v2 jobs are active.
+
+Monitor `research stopped` reasons, `research settlement failed`, unknown attempts
+and provider breakdowns. Logs include job/attempt IDs and stop codes rather than
+person dossiers. Inspect unsettled attempts with a read-only aggregate:
+
+```sql
+select provider, outcome, count(*), sum(reserved_nanos)/1e9 as pending_usd
+from research_attempts where cost_nanos is null group by provider, outcome;
+```

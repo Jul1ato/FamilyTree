@@ -4,6 +4,7 @@ import type { ReviewPlan } from "../plan";
 
 export const SearchQuery = z
   .object({
+    provider: z.enum(["openarch", "wikitree", "szukaj", "geneteka"]).nullable().default(null),
     text: z.string().trim().min(1).max(300),
     mode: z.enum(["records", "fulltext", "trees"]).default("records"),
     archive: z

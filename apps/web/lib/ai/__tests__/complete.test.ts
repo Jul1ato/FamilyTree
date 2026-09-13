@@ -151,7 +151,7 @@ describe("complete — Anthropic path", () => {
   test("returns the text and provider on success", async () => {
     anthropicCreate.mockResolvedValue(anthropicReply("hi there"));
     const result = await complete(BASE_REQ, "test-site");
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       provider: "anthropic",
       refusal: false,
       text: "hi there",
@@ -233,7 +233,7 @@ describe("complete — OpenAI fallback", () => {
     anthropicCreate.mockRejectedValue(new APIConnectionError({ message: "down" }));
     openaiCreate.mockResolvedValue(openaiReply("from openai"));
     const result = await complete(BASE_REQ, "test-site");
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       provider: "openai",
       refusal: false,
       text: "from openai",
@@ -252,11 +252,11 @@ describe("complete — OpenAI fallback", () => {
     anthropicCreate.mockRejectedValue(new APIConnectionError({ message: "down" }));
     openaiCreate.mockResolvedValue(openaiReply(null, "cannot help with that"));
     const result = await complete(BASE_REQ, "test-site");
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       provider: "openai",
       refusal: true,
       text: "",
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      usage: { input: 7, output: 3, cacheRead: 0, cacheWrite: 0 },
     });
   });
 
@@ -403,3 +403,35 @@ describe("budgeted model routing", () => {
   await complete({ ...BASE_REQ, strictSchema: true, jsonSchema: { type: "object", properties: {}, required: [], additionalProperties: false } }, "records");
   expect(openaiCreate.mock.calls[0][0].response_format.json_schema.strict).toBe(true);
  });
+
+describe("per-attempt accounting lifecycle", () => {
+  test("settles primary before reserving fallback, including rejected attempts", async () => {
+    const order: string[] = [];
+    anthropicCreate.mockRejectedValue(apiError(403,"disabled"));
+    openaiCreate.mockImplementation(async()=>{order.push("openai-call");return openaiReply("done");});
+    const lifecycle = {
+      before: vi.fn(async(provider:string)=>{order.push(`reserve-${provider}`);return provider;}),
+      after: vi.fn(async(id:string, _result: unknown)=>{order.push(`settle-${id}`);}),
+    };
+    await complete(BASE_REQ,"test",lifecycle);
+    expect(order).toEqual(["reserve-anthropic","settle-anthropic","reserve-openai","openai-call","settle-openai"]);
+    expect(lifecycle.after.mock.calls[0][1]).toBeNull();
+  });
+  test("accounting failure cannot trigger a paid fallback",async()=>{
+    anthropicCreate.mockResolvedValue(anthropicReply("done"));
+    await expect(complete(BASE_REQ,"test",{before:async()=>"a",after:async()=>{throw new Error("accounting_unavailable");}})).rejects.toThrow("accounting_unavailable");
+    expect(openaiCreate).not.toHaveBeenCalled();
+  });
+  test("captures refusal usage before returning",async()=>{
+    anthropicCreate.mockResolvedValue(anthropicReply("", "refusal"));
+    const after=vi.fn(async()=>{});
+    await complete(BASE_REQ,"test",{before:async()=>"a",after});
+    expect(after).toHaveBeenCalledWith("a",expect.objectContaining({refusal:true,usageKnown:true,usage:expect.objectContaining({input:10,output:5})}));
+  });
+  test("missing OpenAI usage remains distinguishable from a free call",async()=>{
+    anthropicConfiguredMock.mockReturnValue(false);
+    openaiCreate.mockResolvedValue({choices:[{message:{content:"done"}}]});
+    const result=await complete(BASE_REQ,"test");
+    expect(result.usageKnown).toBe(false);
+  });
+});
