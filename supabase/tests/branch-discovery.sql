@@ -59,7 +59,7 @@ select pg_temp.assert((select count(*) from sources)=0,'undo left sources');
 select pg_temp.assert((select count(*) from research_evidence)=2,'undo destroyed research');
 select pg_temp.assert((branch_undo('dddddddd-0000-4000-8000-000000000001',true)->>'undone')::boolean,'undo retry failed');
 -- The same evidence cannot be applied again after undo by retrying the old commit.
-do $$begin begin perform branch_commit('dddddddd-0000-4000-8000-000000000001',1);raise exception 'undone proposal reapplied';exception when serialization_failure then null;end;end$$;
+do $$begin begin perform branch_commit('dddddddd-0000-4000-8000-000000000001',1);raise exception 'undone proposal reapplied';exception when sqlstate 'PT409' then null;end;end$$;
 reset role;
 -- Atomic rollback when the second record fails.
 insert into branch_proposals(id,investigation_id,tree_id,tree_revision,evidence_revision,proposal,selections,operations)

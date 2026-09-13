@@ -40,7 +40,7 @@ select pg_temp.assert((select count(*) from change_log where entity_type='person
 set role authenticated;
 -- Stale current-value check, no overwrite or second citation.
 select set_config('records.test_payload',jsonb_set(:'payload'::jsonb,'{persons,0,expectedUpdatedAt}','"2000-01-01T00:00:00Z"')::text,true);
-do $$begin begin perform records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','stale',current_setting('records.test_payload')::jsonb);raise exception 'stale review applied';exception when serialization_failure then null;end;end$$;
+do $$begin begin perform records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','stale',current_setting('records.test_payload')::jsonb);raise exception 'stale review applied';exception when sqlstate 'PT409' then null;end;end$$;
 -- A failing dependency rolls back the newly created person AND citation.
 do $$declare n integer;begin select count(*) into n from persons;
  begin perform records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','broken','{"persons":[{"ref":"p2","kind":"create","fields":{"name":"Must roll back"}}],"relations":[{"kind":"parent_child","person1Ref":"p2","person2Ref":"missing"}],"source":{"title":"Test"}}');raise exception 'broken dependency accepted';
@@ -61,7 +61,7 @@ select pg_temp.assert((select count(*) from change_log where entity_type='record
 set role authenticated;
 select set_config('records.test_hint_payload',:'hint_payload',true);
 do $$declare n integer;begin select count(*) into n from sources;
- begin perform records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','hint-other-key',current_setting('records.test_hint_payload')::jsonb);raise exception 'accepted hint applied twice';exception when serialization_failure then null;end;
+ begin perform records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','hint-other-key',current_setting('records.test_hint_payload')::jsonb);raise exception 'accepted hint applied twice';exception when sqlstate 'PT409' then null;end;
  perform pg_temp.assert((select count(*) from sources)=n,'failed hint left a citation');
 end$$;
 update persons set hidden=true where id='aaaaaaaa-0000-4000-8000-000000000001';
@@ -84,7 +84,7 @@ select pg_temp.assert((select count(*) from research_review_drafts)=1,'persisten
 select pg_temp.assert((select count(*) from research_claim_job('cccccccc-0000-4000-8000-000000000001','dddddddd-0000-4000-8000-000000000002',0))=0,'old delivery advanced a new step');
 select pg_temp.assert((select count(*) from research_claim_job('cccccccc-0000-4000-8000-000000000001','dddddddd-0000-4000-8000-000000000002',1))=1,'next generation did not resume');
 do $$begin
- begin perform research_checkpoint('bbbbbbbb-0000-4000-8000-000000000001',1,'{}','{}','{"key":"stale","kind":"test","data":{}}');raise exception 'stale checkpoint committed';exception when serialization_failure then null;end;
+ begin perform research_checkpoint('bbbbbbbb-0000-4000-8000-000000000001',1,'{}','{}','{"key":"stale","kind":"test","data":{}}');raise exception 'stale checkpoint committed';exception when sqlstate 'PT409' then null;end;
 end$$;
 update research_jobs set status='cancelled',lease_token=null where id='cccccccc-0000-4000-8000-000000000001';
 select pg_temp.assert(not research_reserve('cccccccc-0000-4000-8000-000000000001','dddddddd-0000-4000-8000-000000000001','search',0),'cancelled job made another request');
@@ -109,7 +109,7 @@ select jsonb_set(:'payload'::jsonb,'{persons,0,expectedUpdatedAt}',to_jsonb((sel
  || jsonb_build_object('draftId',:'draft_id','draftPlan',:'draft_plan'::jsonb,'draftSelections','{"fixture":"outdated"}'::jsonb) as draft_payload \gset
 select set_config('records.test_draft_payload',:'draft_payload',true);
 select set_config('records.test_draft_id',:'draft_id',true);
-do $$begin begin perform records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',current_setting('records.test_draft_id'),current_setting('records.test_draft_payload')::jsonb);raise exception 'concurrent draft edit was ignored';exception when serialization_failure then null;end;end$$;
+do $$begin begin perform records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',current_setting('records.test_draft_id'),current_setting('records.test_draft_payload')::jsonb);raise exception 'concurrent draft edit was ignored';exception when sqlstate 'PT409' then null;end;end$$;
 select records_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',:'draft_id',jsonb_set(:'draft_payload'::jsonb,'{draftSelections}','{"fixture":"current"}'::jsonb));
 select pg_temp.assert((select status='approved' and result is not null from research_review_drafts where id=:'draft_id'),'approval projection was not transactional');
 reset role;

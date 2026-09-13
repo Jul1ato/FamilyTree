@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isRecordsConflict } from "@/lib/records/conflict";
 import {
   ApprovalInput,
   approvalPayload,
@@ -63,12 +64,12 @@ export async function POST(
     });
     if (error)
       throw new ResearchError(
-        error.code === "40001"
+        isRecordsConflict(error)
           ? "stale_review"
           : error.code === "42501"
             ? "forbidden"
             : "approval_failed",
-        error.code === "40001" ? 409 : 400,
+        isRecordsConflict(error) ? 409 : 400,
       );
     return Response.json({ ok: true, summary: data });
   } catch (error) {

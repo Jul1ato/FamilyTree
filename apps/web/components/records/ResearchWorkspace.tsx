@@ -238,6 +238,13 @@ export function ResearchWorkspace({
         }),
       });
       const body = await res.json();
+      if (res.status === 409) {
+        // Refresh the revision, preserving local input. Only the user may retry
+        // the command; replaying its stale payload can overwrite newer work.
+        setError(t.conflict);
+        if (current) await load(current.id).catch(() => undefined);
+        return null;
+      }
       if (!res.ok) throw new Error(body.error);
       if (body.investigation) {
         const id = body.investigation.id;
