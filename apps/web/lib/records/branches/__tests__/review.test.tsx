@@ -143,3 +143,22 @@ it("requires a second action to preserve conflicts and commit a partial reversal
     preserve: true,
   });
 });
+it("keeps selections after conflict and saves the latest revision only on explicit retry", async () => {
+  failSave = true;
+  mount();
+  await screen.findByRole("heading", { name: "Family of Jan Example" });
+  row = { ...row, version: 3 };
+  const input = screen.getAllByRole("combobox", { name: "Identity" })[0];
+  fireEvent.change(input, { target: { value: anchor } });
+  const retry = await screen.findByRole("button", {
+    name: "Retry saving my choices",
+  });
+  expect((input as HTMLSelectElement).value).toBe(anchor);
+  expect(calls).toHaveLength(1);
+  failSave = false;
+  fireEvent.click(retry);
+  await waitFor(() => expect(calls).toHaveLength(2));
+  expect(calls[1]).toMatchObject({ action: "save", version: 3 });
+  expect(calls.some((c) => c.action === "approve")).toBe(false);
+  await screen.findByText("Review saved");
+});
