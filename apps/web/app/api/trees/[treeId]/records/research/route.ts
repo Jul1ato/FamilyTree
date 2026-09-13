@@ -1,3 +1,7 @@
+import { cookies } from "next/headers";
+import { RunBudget, ScopeOverride } from "@/lib/records/research/scope";
+import { personResearchScope } from "@/lib/records/research/scope-server";
+import { researchV2Enabled } from "@/lib/records/research/runtime";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import {
@@ -87,9 +91,7 @@ export async function GET(
       db.from("research_review_drafts").select("*").eq("investigation_id", id),
       db
         .from("research_jobs")
-        .select(
-          "id,status,tier,searches,hydrations,models,reserved_cents,error,updated_at",
-        )
+        .select("*")
         .eq("investigation_id", id)
         .order("created_at", { ascending: false })
         .limit(5),
@@ -134,7 +136,35 @@ export async function GET(
       investigation: i,
       evidence,
       drafts: currentDrafts,
-      jobs: jobs.data,
+      v2: researchV2Enabled(),
+      scope:
+        researchV2Enabled() && i.person_id && people.has(i.person_id)
+          ? await personResearchScope(
+              db,
+              people.get(i.person_id)!,
+              i.title,
+              context.settings.enabledProviders,
+            )
+          : null,
+      jobs: await Promise.all(
+        (jobs.data ?? []).map(async (job) => {
+          if (job.accounting_version !== 2) return job;
+          const { data, error } = await serviceSupabase()
+            .from("research_attempts")
+            .select("provider,cost_nanos,reserved_nanos,outcome")
+            .eq("job_id", job.id);
+          if (error) throw new ResearchError("accounting_unavailable", 503);
+          return {
+            ...job,
+            providerUsage: ["openai", "anthropic"].map((provider) => ({
+              provider,
+              cost_nanos: (data ?? [])
+                .filter((a) => a.provider === provider)
+                .reduce((sum, a) => sum + (a.cost_nanos ?? 0), 0),
+            })),
+          };
+        }),
+      ),
       steps: steps.data,
       watch: watches.data,
       timeline: evidence.map((e) => ({
@@ -155,6 +185,9 @@ export async function GET(
   }
 }
 const Command = z.object({
+  budgetCents: RunBudget.optional(),
+  geographicOverride: ScopeOverride.optional(),
+  previousJobId: z.string().uuid().optional(),
   action: z.enum([
     "create",
     "search",
@@ -314,14 +347,63 @@ export async function POST(
       if (!c.requestId || !c.revision)
         throw new ResearchError("request_id_and_revision_required");
       const jobId = c.requestId;
-      const { data: saved, error } = await svc.rpc("research_start", {
+      const v2 = researchV2Enabled();
+      if (!v2 && (c.budgetCents !== undefined || c.geographicOverride))
+        throw new ResearchError("research_v2_disabled", 409);
+      const base = {
         p_id: i.id,
         p_revision: c.revision,
         p_job: jobId,
         p_user: user.id,
         p_tier: c.tier ?? "standard",
-      });
-      if (error) throw new ResearchError("job_already_running_or_stale", 409);
+      };
+      let extra = {};
+      if (v2) {
+        const context = await contextFor(db, treeId);
+        const target = context.persons.find((p) => p.id === i.person_id);
+        if (!target) throw new ResearchError("context_no_longer_visible", 409);
+        const { data: profile } = await db
+          .from("profiles")
+          .select("locale")
+          .eq("id", user.id)
+          .maybeSingle();
+        const cookie = (await cookies()).get("locale")?.value;
+        const locale =
+          cookie === "en" || cookie === "nl"
+            ? cookie
+            : profile?.locale === "nl"
+              ? "nl"
+              : "en";
+        const scope = await personResearchScope(
+          db,
+          target,
+          i.title,
+          context.settings.enabledProviders,
+          c.geographicOverride,
+        );
+        extra = {
+          p_budget: c.budgetCents ?? (c.tier === "deep" ? 300 : 50),
+          p_locale: locale,
+          p_scope: scope,
+          p_previous: c.previousJobId ?? null,
+        };
+      }
+      const { data: saved, error } = await svc.rpc(
+        v2 ? "research_start_v2" : "research_start",
+        { ...base, ...extra },
+      );
+      if (error) {
+        const known = [
+          "tree_daily_budget_reached",
+          "global_daily_budget_reached",
+          "idempotency_conflict",
+        ];
+        throw new ResearchError(
+          known.find((code) => error.message.includes(code)) ??
+            "job_already_running_or_stale",
+          409,
+        );
+      }
       try {
         await dispatchJob(jobId);
       } catch {

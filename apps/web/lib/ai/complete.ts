@@ -5,7 +5,12 @@ import {
   APIConnectionError as OpenAIAPIConnectionError,
   APIError as OpenAIAPIError,
 } from "openai";
-import { getAnthropic, anthropicConfigured, AI_MODEL, AI_BETAS } from "./client";
+import {
+  getAnthropic,
+  anthropicConfigured,
+  AI_MODEL,
+  AI_BETAS,
+} from "./client";
 import { getOpenAI, openaiConfigured, openaiModel } from "./openai";
 import logger from "@/lib/logger";
 
@@ -84,6 +89,9 @@ export interface AiUsage {
 
 export interface CompleteResult {
   provider: "anthropic" | "openai";
+  model?: string;
+  requestId?: string;
+  usageKnown?: boolean;
   refusal: boolean;
   /** "" when refusal is true. */
   text: string;
@@ -93,11 +101,17 @@ export interface CompleteResult {
 /** Network error, 429, or ≥500 (incl. 529 "overloaded"). Transient: the
  *  provider is fine, it just couldn't serve this request right now. */
 export function isAvailabilityError(err: unknown): boolean {
-  if (err instanceof APIConnectionError || err instanceof OpenAIAPIConnectionError) {
+  if (
+    err instanceof APIConnectionError ||
+    err instanceof OpenAIAPIConnectionError
+  ) {
     return true;
   }
   if (err instanceof APIError || err instanceof OpenAIAPIError) {
-    return err.status === 429 || (typeof err.status === "number" && err.status >= 500);
+    return (
+      err.status === 429 ||
+      (typeof err.status === "number" && err.status >= 500)
+    );
   }
   return false;
 }
@@ -129,7 +143,9 @@ export function isAccountRejectedError(err: unknown): boolean {
       ]
         .join(" ")
         .toLowerCase();
-      return /organization|billing|credit|quota|suspend|disabl|deactivat/.test(haystack);
+      return /organization|billing|credit|quota|suspend|disabl|deactivat/.test(
+        haystack,
+      );
     }
   }
   return false;
@@ -169,7 +185,7 @@ function toAnthropicContent(content: AiContent) {
   return content.map((block) =>
     block.type === "text"
       ? { type: "text" as const, text: block.text }
-      : { type: "image" as const, source: anthropicImageSource(block) }
+      : { type: "image" as const, source: anthropicImageSource(block) },
   );
 }
 
@@ -183,48 +199,55 @@ function requestOptions(req: CompleteRequest) {
   };
 }
 
-async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> {
+async function completeAnthropic(
+  req: CompleteRequest,
+): Promise<CompleteResult> {
   const anthropic = getAnthropic();
-  const message = await anthropic.beta.messages.create({
-    model: req.model ?? AI_MODEL,
-    max_tokens: req.maxTokens,
-    ...(req.serverFallback === false
-      ? {}
-      : { betas: [...AI_BETAS], fallbacks: "default" as const }),
-    system: req.cacheSystem
-      ? [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }]
-      : req.system,
-    output_config: {
-      ...(req.effort ? { effort: req.effort } : {}),
-      ...(req.jsonSchema
-        ? { format: { type: "json_schema" as const, schema: req.jsonSchema } }
-        : {}),
+  const message = await anthropic.beta.messages.create(
+    {
+      model: req.model ?? AI_MODEL,
+      max_tokens: req.maxTokens,
+      ...(req.serverFallback === false
+        ? {}
+        : { betas: [...AI_BETAS], fallbacks: "default" as const }),
+      system: req.cacheSystem
+        ? [
+            {
+              type: "text",
+              text: req.system,
+              cache_control: { type: "ephemeral" },
+            },
+          ]
+        : req.system,
+      output_config: {
+        ...(req.effort ? { effort: req.effort } : {}),
+        ...(req.jsonSchema
+          ? { format: { type: "json_schema" as const, schema: req.jsonSchema } }
+          : {}),
+      },
+      messages: req.messages.map((m) => ({
+        role: m.role,
+        content: toAnthropicContent(m.content),
+      })),
     },
-    messages: req.messages.map((m) => ({
-      role: m.role,
-      content: toAnthropicContent(m.content),
-    })),
-  }, requestOptions(req));
-
-  if (message.stop_reason === "refusal") {
-    return {
-      provider: "anthropic",
-      refusal: true,
-      text: "",
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    };
-  }
+    requestOptions(req),
+  );
 
   const text = message.content
-    .filter((b): b is typeof b & { type: "text"; text: string } => b.type === "text")
+    .filter(
+      (b): b is typeof b & { type: "text"; text: string } => b.type === "text",
+    )
     .map((b) => b.text)
     .join("\n")
     .trim();
 
   return {
     provider: "anthropic",
-    refusal: false,
-    text,
+    model: message.model,
+    requestId: message.id,
+    usageKnown: !!message.usage,
+    refusal: message.stop_reason === "refusal",
+    text: message.stop_reason === "refusal" ? "" : text,
     usage: {
       input: message.usage.input_tokens ?? 0,
       output: message.usage.output_tokens ?? 0,
@@ -235,8 +258,13 @@ async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> 
 }
 
 function toOpenAIContent(
-  content: AiContent
-): string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }> {
+  content: AiContent,
+):
+  | string
+  | Array<
+      | { type: "text"; text: string }
+      | { type: "image_url"; image_url: { url: string } }
+    > {
   if (typeof content === "string") return content;
   return content.map((block) =>
     block.type === "text"
@@ -244,95 +272,122 @@ function toOpenAIContent(
       : {
           type: "image_url" as const,
           image_url: { url: `data:${block.mediaType};base64,${block.base64}` },
-        }
+        },
   );
 }
 
 async function completeOpenAI(req: CompleteRequest): Promise<CompleteResult> {
   const openai = getOpenAI();
-  const completion = await openai.chat.completions.create({
-    model: req.openaiModel ?? openaiModel(),
-    max_completion_tokens: req.maxTokens,
-    ...(req.effort ? { reasoning_effort: req.effort } : {}),
-    ...(req.jsonSchema
-      ? {
-          response_format: {
-            type: "json_schema" as const,
-            json_schema: {
-              name: "response",
-              schema: req.jsonSchema,
-              strict: req.strictSchema ?? false,
+  const completion = await openai.chat.completions.create(
+    {
+      model: req.openaiModel ?? openaiModel(),
+      max_completion_tokens: req.maxTokens,
+      ...(req.effort ? { reasoning_effort: req.effort } : {}),
+      ...(req.jsonSchema
+        ? {
+            response_format: {
+              type: "json_schema" as const,
+              json_schema: {
+                name: "response",
+                schema: req.jsonSchema,
+                strict: req.strictSchema ?? false,
+              },
             },
-          },
-        }
-      : {}),
-    messages: [
-      { role: "system" as const, content: req.system },
-      ...req.messages.map((m) => ({ role: m.role, content: toOpenAIContent(m.content) })),
-    ] as OpenAI.ChatCompletionMessageParam[],
-  }, requestOptions(req));
+          }
+        : {}),
+      messages: [
+        { role: "system" as const, content: req.system },
+        ...req.messages.map((m) => ({
+          role: m.role,
+          content: toOpenAIContent(m.content),
+        })),
+      ] as OpenAI.ChatCompletionMessageParam[],
+    },
+    requestOptions(req),
+  );
 
   const choice = completion.choices[0];
-  if (choice?.message.refusal) {
-    return {
-      provider: "openai",
-      refusal: true,
-      text: "",
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    };
-  }
-
   return {
     provider: "openai",
-    refusal: false,
+    model: completion.model,
+    requestId: completion.id,
+    usageKnown: !!completion.usage,
+    refusal: !!choice?.message.refusal,
     text: (choice?.message.content ?? "").trim(),
     usage: {
       input: completion.usage?.prompt_tokens ?? 0,
       output: completion.usage?.completion_tokens ?? 0,
-      cacheRead: 0,
+      cacheRead: completion.usage?.prompt_tokens_details?.cached_tokens ?? 0,
       cacheWrite: 0,
     },
   };
 }
 
-export async function complete(req: CompleteRequest, site: string): Promise<CompleteResult> {
-  // No Anthropic key at all: OpenAI is not a fallback here, it is the
-  // provider. Skipping the primary rather than letting it throw avoids a
-  // guaranteed-failing round trip on every single call.
-  if (!anthropicConfigured() && openaiConfigured()) {
-    return completeOpenAI(req);
-  }
-
-  try {
-    return await completeAnthropic(req);
-  } catch (err) {
-    const reason = fallbackReason(err);
-    if (!reason) throw err;
-
-    if (!openaiConfigured()) {
-      logger.error(
-        { err, site, reason },
-        "ai: anthropic call failed and OPENAI_API_KEY is unset — no fallback available"
-      );
-      throw err;
+export interface AttemptLifecycle {
+  before(provider: CompleteResult["provider"], model: string): Promise<string>;
+  after(
+    id: string,
+    result: CompleteResult | null,
+    error?: unknown,
+  ): Promise<void>;
+}
+export async function complete(
+  req: CompleteRequest,
+  site: string,
+  lifecycle?: AttemptLifecycle,
+): Promise<CompleteResult> {
+  async function attempt(provider: CompleteResult["provider"]) {
+    const model =
+      provider === "anthropic"
+        ? (req.model ?? AI_MODEL)
+        : (req.openaiModel ?? openaiModel());
+    // Accounting failures must never trigger another paid provider attempt.
+    const id = await lifecycle?.before(provider, model);
+    let result: CompleteResult;
+    try {
+      result = await (provider === "anthropic"
+        ? completeAnthropic(req)
+        : completeOpenAI(req));
+    } catch (error) {
+      if (id) await lifecycle!.after(id, null, error);
+      return { error };
     }
-
-    logFallback(err, site, reason);
-    return completeOpenAI(req);
+    if (id) await lifecycle!.after(id, result);
+    return { result };
   }
+  if (!anthropicConfigured() && openaiConfigured()) {
+    const response = await attempt("openai");
+    if (response.error) throw response.error;
+    return response.result!;
+  }
+  const primary = await attempt("anthropic");
+  if (primary.result) return primary.result;
+  const reason = fallbackReason(primary.error);
+  if (!reason || !openaiConfigured()) throw primary.error;
+  logFallback(primary.error, site, reason);
+  const backup = await attempt("openai");
+  if (backup.error) throw backup.error;
+  return backup.result!;
 }
 
 /** An account rejection is logged at ERROR, not warn: it means the
  *  primary provider is dead for this installation and every call from
  *  here on is quietly being paid for at the backup. That must be
  *  findable in the logs, not blend into the noise. */
-export function logFallback(err: unknown, site: string, reason: FallbackReason): void {
+export function logFallback(
+  err: unknown,
+  site: string,
+  reason: FallbackReason,
+): void {
   if (reason === "account") {
     logger.error(
       { err, site },
-      "ai: anthropic REJECTED THIS ACCOUNT (disabled org, revoked key, or no credit) — falling back to openai. The primary provider needs attention."
+      "ai: anthropic REJECTED THIS ACCOUNT (disabled org, revoked key, or no credit) — falling back to openai. The primary provider needs attention.",
     );
   } else {
-    logger.warn({ err, site }, "ai: anthropic unavailable — falling back to openai");
+    logger.warn(
+      { err, site },
+      "ai: anthropic unavailable — falling back to openai",
+    );
   }
 }

@@ -1,6 +1,15 @@
 "use client";
+import {
+  ResearchRunSettings,
+  ResearchCostStatus,
+  type ResearchJobCost,
+} from "./ResearchRunSettings";
+import type { ResearchScope } from "@/lib/records/research/scope";
 import { researchJobFailure } from "@/lib/records/research/job-failure";
-import { navigateResearchView, type ResearchSection } from "@/lib/records/research/navigation";
+import {
+  navigateResearchView,
+  type ResearchSection,
+} from "@/lib/records/research/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
 import {
@@ -41,18 +50,22 @@ type Draft = {
   version: number;
 };
 type Detail = {
+  v2?: boolean;
+  scope?: ResearchScope | null;
   investigation: Investigation;
   evidence: Evidence[];
   drafts: Draft[];
-  jobs: Array<{
-    id: string;
-    status: string;
-    error: string | null;
-    searches: number;
-    hydrations: number;
-    models: number;
-    reserved_cents: number;
-  }>;
+  jobs: Array<
+    ResearchJobCost & {
+      id: string;
+      status: string;
+      error: string | null;
+      searches: number;
+      hydrations: number;
+      models: number;
+      reserved_cents: number;
+    }
+  >;
   steps: Array<{ id: string; kind: string; data: unknown; created_at: string }>;
   watch: { enabled: boolean } | null;
   checks: Array<{ kind: string; detail: string }>;
@@ -238,7 +251,9 @@ export function ResearchWorkspace({
       setError(
         e instanceof Error && e.message.includes("stale")
           ? t.conflict
-          : t.error,
+          : e instanceof Error && /budget|coverage|geography/.test(e.message)
+            ? researchJobFailure(e.message, locale)
+            : t.error,
       );
       return null;
     } finally {
@@ -385,18 +400,41 @@ export function ResearchWorkspace({
             {error}
           </p>
         )}
-        <div hidden={section ? tab !== "branch" : tab !== "search" && tab !== "branch"}><BranchDiscovery treeId={treeId} investigationId={active} running={running} /></div>
+        <div
+          hidden={
+            section ? tab !== "branch" : tab !== "search" && tab !== "branch"
+          }
+        >
+          <BranchDiscovery
+            treeId={treeId}
+            investigationId={active}
+            running={running}
+          />
+        </div>
         {!active && tab !== "search" && tab !== "catalog" && (
           <div className="mx-auto max-w-xl space-y-5">
-            <p className="text-sm text-neutral-600">{list.length ? t.chooseInvestigation : t.noInvestigations}</p>
-            {list.length > 0 && <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200">
-              {list.map(item => <li key={item.id}>
-                <button type="button" onClick={() => open(item.id)} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-neutral-400">
-                  <span className="font-medium">{item.title}</span><span aria-hidden="true">→</span>
-                </button>
-              </li>)}
-            </ul>}
-            <button type="button" className={button} onClick={home}>{t.start}</button>
+            <p className="text-sm text-neutral-600">
+              {list.length ? t.chooseInvestigation : t.noInvestigations}
+            </p>
+            {list.length > 0 && (
+              <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200">
+                {list.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => open(item.id)}
+                      className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-neutral-400"
+                    >
+                      <span className="font-medium">{item.title}</span>
+                      <span aria-hidden="true">→</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button type="button" className={button} onClick={home}>
+              {t.start}
+            </button>
           </div>
         )}
         {!active && tab === "search" ? (
@@ -543,30 +581,32 @@ export function ResearchWorkspace({
             </div>
             {tab !== "catalog" && (
               <>
-                {!section && <nav
-                  aria-label={t.title}
-                  className="mb-4 grid grid-cols-3 gap-1 border-b border-neutral-200 pb-2"
-                >
-                  {(["search", "evidence", "branch"] as const).map((key) => (
-                    <button
-                      key={key}
-                      aria-current={tab === key ? "page" : undefined}
-                      onClick={() => setTab(key)}
-                      className={`min-h-10 rounded-md px-2 py-2 text-xs sm:text-sm focus-visible:outline-2 focus-visible:outline-neutral-400 ${tab === key ? "bg-neutral-100 font-medium text-neutral-900" : "text-neutral-500 hover:bg-neutral-100"}`}
-                    >
-                      {key === "search"
-                        ? t.researchTab
-                        : key === "evidence"
-                          ? t.sourcesTab
-                          : t.reviewTab}
-                      {key === "evidence" && detail?.evidence.length
-                        ? ` (${detail.evidence.length})`
-                        : key === "branch" && detail?.drafts.length
-                          ? ` (${detail.drafts.length})`
-                          : ""}
-                    </button>
-                  ))}
-                </nav>}
+                {!section && (
+                  <nav
+                    aria-label={t.title}
+                    className="mb-4 grid grid-cols-3 gap-1 border-b border-neutral-200 pb-2"
+                  >
+                    {(["search", "evidence", "branch"] as const).map((key) => (
+                      <button
+                        key={key}
+                        aria-current={tab === key ? "page" : undefined}
+                        onClick={() => setTab(key)}
+                        className={`min-h-10 rounded-md px-2 py-2 text-xs sm:text-sm focus-visible:outline-2 focus-visible:outline-neutral-400 ${tab === key ? "bg-neutral-100 font-medium text-neutral-900" : "text-neutral-500 hover:bg-neutral-100"}`}
+                      >
+                        {key === "search"
+                          ? t.researchTab
+                          : key === "evidence"
+                            ? t.sourcesTab
+                            : t.reviewTab}
+                        {key === "evidence" && detail?.evidence.length
+                          ? ` (${detail.evidence.length})`
+                          : key === "branch" && detail?.drafts.length
+                            ? ` (${detail.drafts.length})`
+                            : ""}
+                      </button>
+                    ))}
+                  </nav>
+                )}
                 <details className="mb-5">
                   <summary className="cursor-pointer text-sm text-neutral-600">
                     {t.tools}
@@ -601,7 +641,9 @@ export function ResearchWorkspace({
         )}
         {tab === "catalog" && (
           <div>
-            {!section && <h3 className="mb-2 text-lg font-semibold">{t.catalog}</h3>}
+            {!section && (
+              <h3 className="mb-2 text-lg font-semibold">{t.catalog}</h3>
+            )}
             <p className="mb-5 text-sm text-neutral-500">{t.collectionHelp}</p>
             <CollectionBrowser
               treeId={treeId}
@@ -677,7 +719,7 @@ export function ResearchWorkspace({
                       >
                         {t.cancel}
                       </button>
-                    ) : (
+                    ) : detail.v2 ? null : (
                       <>
                         <button
                           className={primary}
@@ -696,26 +738,41 @@ export function ResearchWorkspace({
                       </>
                     )}
                   </div>
-                  <p className="mt-3 text-xs leading-relaxed text-neutral-600">
-                    {!queue
-                      ? t.queue
-                      : !current.person_id
-                        ? t.noSelection
-                        : t.standardBudget}
-                  </p>
-                  {detail.jobs[0] && (
-                    <p className="mt-3 text-xs" role="status">
-                      {detail.jobs[0].status === "partial"
-                        ? t.partial
-                        : running
-                          ? t.busy
-                          : t.saved}{" "}
-                      · {detail.jobs[0].searches} {t.search.toLowerCase()} · $
-                      {(detail.jobs[0].reserved_cents / 100).toFixed(2)}
+                  {detail.v2 && detail.scope && !running && (
+                    <ResearchRunSettings
+                      key={current.id}
+                      scope={detail.scope}
+                      locale={locale}
+                      busy={busy || !queue || !current.person_id}
+                      continuing={!!detail.jobs.length}
+                      onRun={(tier, budgetCents, geographicOverride) =>
+                        void command("run", {
+                          tier,
+                          budgetCents,
+                          geographicOverride,
+                          previousJobId: detail.jobs[0]?.id,
+                          requestId: crypto.randomUUID(),
+                        })
+                      }
+                    />
+                  )}
+                  {!detail.v2 && (
+                    <p className="mt-3 text-xs text-neutral-600">
+                      {!queue ? t.queue : t.standardBudget}
                     </p>
                   )}
+                  {detail.jobs[0] && (
+                    <ResearchCostStatus
+                      job={detail.jobs[0]}
+                      locale={locale}
+                      lastStep={detail.steps[0]?.kind}
+                    />
+                  )}
                   {detail.jobs[0]?.error && !running && (
-                    <p role="alert" className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                    <p
+                      role="alert"
+                      className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
+                    >
                       {researchJobFailure(detail.jobs[0].error, locale)}
                     </p>
                   )}
@@ -738,20 +795,22 @@ export function ResearchWorkspace({
                       {t.researchOptions}
                     </summary>
                     <div className="mt-3 space-y-3">
-                      <button
-                        className={button}
-                        disabled={
-                          busy || running || !queue || !current.person_id
-                        }
-                        onClick={() =>
-                          void command("run", {
-                            tier: "deep",
-                            requestId: crypto.randomUUID(),
-                          })
-                        }
-                      >
-                        {t.deep}
-                      </button>
+                      {!detail.v2 && (
+                        <button
+                          className={button}
+                          disabled={
+                            busy || running || !queue || !current.person_id
+                          }
+                          onClick={() =>
+                            void command("run", {
+                              tier: "deep",
+                              requestId: crypto.randomUUID(),
+                            })
+                          }
+                        >
+                          {t.deep}
+                        </button>
+                      )}
                       <label className="mt-4 flex gap-2 text-xs">
                         <input
                           type="checkbox"
@@ -1361,7 +1420,11 @@ export function ResearchWorkspace({
             )}
             {tab === "timeline" && (
               <ol className="space-y-4 border-l-2 border-neutral-200 pl-5">
-                {detail.evidence.length === 0 && <li className="text-sm text-neutral-500">{t.emptyTimeline}</li>}
+                {detail.evidence.length === 0 && (
+                  <li className="text-sm text-neutral-500">
+                    {t.emptyTimeline}
+                  </li>
+                )}
                 {detail.evidence
                   .slice()
                   .sort(compareEvidenceDates)
@@ -1412,7 +1475,12 @@ export function ResearchWorkspace({
             )}
             {tab === "history" && (
               <ol className="space-y-3">
-                {current.state.searches.length === 0 && !current.state.outcome && <li className="text-sm text-neutral-500">{t.emptyHistory}</li>}
+                {current.state.searches.length === 0 &&
+                  !current.state.outcome && (
+                    <li className="text-sm text-neutral-500">
+                      {t.emptyHistory}
+                    </li>
+                  )}
                 {current.state.searches.map((s, n) => (
                   <li
                     key={n}
@@ -1481,7 +1549,9 @@ export function ResearchWorkspace({
             onDone={(summary) => {
               onApplied?.(summary);
               if (summary.failed === 0) {
-                window.dispatchEvent(new CustomEvent("records-changed", { detail: { treeId } }));
+                window.dispatchEvent(
+                  new CustomEvent("records-changed", { detail: { treeId } }),
+                );
                 if (active) void load(active);
               }
             }}
