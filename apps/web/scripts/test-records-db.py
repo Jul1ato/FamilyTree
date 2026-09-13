@@ -53,6 +53,7 @@ alter default privileges in schema public grant all on functions to anon,authent
         tracked = run(["git", "ls-files", "supabase/migrations"], cwd=ROOT).stdout.splitlines()
         paths = {ROOT / name for name in tracked}
         paths.add(ROOT/"supabase/migrations/202609130001_records_conflict_codes.sql")
+        paths.add(ROOT/"supabase/migrations/202609130002_branch_revision_memory.sql")
         paths.add(ROOT/"supabase/migrations/202609090002_records_research.sql")
         paths.add(ROOT/"supabase/migrations/202609090003_records_function_permissions.sql")
         paths.add(ROOT/"supabase/migrations/202609090007_branch_discovery.sql")

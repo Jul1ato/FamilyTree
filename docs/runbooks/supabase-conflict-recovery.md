@@ -77,3 +77,28 @@ connectivity. It is scheduled every five minutes; GitHub can delay schedules.
 Workflow failures use GitHub Actions notifications, subject to the owner's
 notification settings. The restore workflow fails on any unexpected restore
 error. Neither check silently repairs or retries writes.
+
+## Production verification on September 13
+
+The conflict migration was applied and recorded after deploying compatible
+application code. A comparison of 26 deployed functions confirmed that only the
+seven conflict literals changed; all original grants, owners and settings were
+restored. Two production stale RPCs returned PT409 in 0.762 and 0.171 seconds.
+A rolled-back canary verified authenticated tree reads/edits and a research
+start, claim, checkpoint and stale rejection without creating a charge.
+
+The latest incident archive passed the repaired GitHub restore workflow:
+https://github.com/Jul1ato/FamilyTree/actions/runs/34780841672
+The database health workflow passed with zero rollbacks per second:
+https://github.com/Jul1ato/FamilyTree/actions/runs/34781242077
+Research recovery was invoked manually because its GitHub schedule was already
+disabled before this incident; it returned HTTP 200 and dispatched no jobs.
+
+Recovery also exposed a separate timeout in `branch_tree_revision`, which built
+a large intermediate JSONB document. `202609130002_branch_revision_memory.sql`
+serializes each full row in the same order and joins the exact canonical JSONB
+array text before hashing. The original and replacement hashes matched across
+all four restored trees. Production profiling after refreshing table statistics
+measured 14.870 seconds for the original and 1.251 seconds for the replacement.
+This keeps existing proposal hashes and approval safeguards intact. The migration
+aborts if the deployed function differs from the captured definition.
