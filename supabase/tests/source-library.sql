@@ -11,6 +11,8 @@ insert into sources(id,tree_id,title,citation,url) values
  ('bbbbbbbb-0000-4000-8000-000000000005','aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','Old reference','Bibliography','javascript:alert(1)');
 insert into person_sources(person_id,source_id,note) select id,'bbbbbbbb-0000-4000-8000-000000000001','Page 8' from persons where tree_id='aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa';
 insert into person_sources values('aaaaaaaa-0000-4000-8000-000000000002','bbbbbbbb-0000-4000-8000-000000000002','Hidden citation');
+insert into persons(id,tree_id,name) values('cccccccc-0000-4000-8000-000000000001','bbbbbbbb-bbbb-4bbb-8bbb-aaaaaaaaaaaa','Foreign relative');
+insert into person_sources values('cccccccc-0000-4000-8000-000000000001','bbbbbbbb-0000-4000-8000-000000000003','Foreign citation');
 insert into record_scans(tree_id,uploaded_by,storage_path,mime_type,source_id,applied_at) values('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','77777777-1111-4111-8111-111111111111','aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa/original.pdf','application/pdf','bbbbbbbb-0000-4000-8000-000000000001',now());
 set local role authenticated;
 set local request.jwt.claim.sub='88888888-1111-4111-8111-111111111111';
@@ -22,6 +24,8 @@ do $$ declare r jsonb; begin
  if (r#>>'{items,0,peopleCount}')::int<>13 or jsonb_array_length(r#>'{items,0,people}')<>1 then raise exception 'Linked relatives pagination failed'; end if;
  if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','Hidden name')->>'total')::int<>0 then raise exception 'Search exposed hidden person'; end if;
  if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','Visible relative 1')->>'total')::int<>1 then raise exception 'Person search failed'; end if;
+ if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','Foreign relative')->>'total')::int<>0 then raise exception 'Person search crossed tree boundary'; end if;
+ if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','%')->>'total')::int<>0 then raise exception 'Person search treated literal punctuation as a wildcard'; end if;
  if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','','links')->>'total')::int<>1 then raise exception 'Link filter failed'; end if;
  if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','','references')->>'total')::int<>1 then raise exception 'Reference filter failed'; end if;
  if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','','all',1,'bbbbbbbb-0000-4000-8000-000000000002')->>'total')::int<>0 then raise exception 'Hidden source detail disclosed'; end if;
@@ -31,7 +35,11 @@ do $$ declare r jsonb; begin
  exception when insufficient_privilege then null; end;
 end $$;
 set local request.jwt.claim.sub='77777777-1111-4111-8111-111111111111';
-do $$ begin if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa')->>'total')::int<>4 then raise exception 'Owner cannot read hidden source'; end if; end $$;
+do $$ begin
+ if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa')->>'total')::int<>4 then raise exception 'Owner cannot read hidden source'; end if;
+ if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','Hidden name')->>'total')::int<>2 then raise exception 'Owner cannot search hidden relative'; end if;
+ if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','Foreign relative')->>'total')::int<>0 then raise exception 'Owner person search crossed tree boundary'; end if;
+end $$;
 reset role;
 insert into auth.mfa_factors(id,user_id,status) values('77777777-0000-4000-8000-000000000001','77777777-1111-4111-8111-111111111111','verified');
 set local role authenticated;
