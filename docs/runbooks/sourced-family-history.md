@@ -88,7 +88,8 @@ filename is an attachment.
   metadata: `original_file_name`, `size_bytes`, `sha256`.
 - Readers: `/api/persons/{personId}/sources` and `/api/record-scans/{path}`.
 - Ruben's worked example: data fixes `2026-09-14-ruben-*`. Ten person citations,
-  five linked note additions, and six explained groups covering fourteen changes.
+  linked person/event/medical notes, and six explained groups covering eighteen
+  changes. Follow-up link explanations preserve the original History context.
 
 ## Acceptance checks
 
