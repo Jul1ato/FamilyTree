@@ -81,6 +81,7 @@ export async function GET(
   }
 
   try {
+    const started=performance.now();
     const { version, payload } = await fetchTreePayloadIfChanged(
       db,
       treeId,
@@ -88,13 +89,14 @@ export async function GET(
       includeHidden
     );
     if (payload === null) {
-      return new NextResponse(null, { status: 204 });
+      return new NextResponse(null, { status: 204,headers:{'Cache-Control':'private, no-store','Server-Timing':`supabase;dur=${(performance.now()-started).toFixed(1)}`} });
     }
-    return NextResponse.json({ payload, version });
+    return NextResponse.json({ payload, version },{headers:{'Cache-Control':'private, no-store','Server-Timing':`supabase;dur=${(performance.now()-started).toFixed(1)}`}});
   } catch (err) {
+    const code=err && typeof err==='object' && 'code' in err?err.code:null;
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "unknown" },
-      { status: 500 }
+      { status: code==='PT403'?403:code==='PT503'?503:500,headers:{'Cache-Control':'private, no-store'} }
     );
   }
 }

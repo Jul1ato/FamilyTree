@@ -177,8 +177,12 @@ export async function fetchTreePayloadIfChanged(
   if (!includeHidden && version && version === sinceVersion) {
     return { version, payload: null };
   }
-  const payload = await fetchRawPayload(db, treeId, includeHidden);
-  return { version, payload };
+  const {data:snapshot,error:snapshotError}=await db.rpc('get_tree_payload_snapshot',{
+    p_tree_id:treeId,p_include_hidden:includeHidden,
+  });
+  if(snapshotError)throw snapshotError;
+  if(!snapshot?.version || !snapshot?.payload)throw new Error('snapshot_unavailable');
+  return {version:snapshot.version,payload:normalizeTreePayload(snapshot.payload as RawRpcResult)};
 }
 
 type RawPersonRow = {
