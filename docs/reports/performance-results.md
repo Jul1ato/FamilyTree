@@ -54,42 +54,25 @@ Integration follow-up: live ledger 202609142001 adds research notes. Its stale-e
 
 Navigation comparison caveat: later upstream navigation removes the Photos submenu and makes Photos a direct destination. The after manifest omits that obsolete menu-opening step; the gallery/pagination/detail comparisons remain. Insights and other secondary destinations now open through More. These UI differences are included in actual click-to-usable timings, not hidden as selector failures.
 
+
 ## Added Sources library
 
-Sources was added on main after the nine-journey baseline was frozen. The separate before application is `4168cc9`. Its synthetic source fixture has 500 sources, 10,000 person links and 64 documents in addition to the 13,307-person tree. Sources browser results remain pending.
+Sources was added after the nine-journey baseline was frozen. Its separate before application is `4168cc9`. The fixture has 500 synthetic sources, 10,000 person links and 64 documents alongside the 13,307-person tree. Browser results remain pending. The implementation adds scoped list/detail reuse, retained search drafts, client navigation, compact card metadata, authorized sized previews and originals on demand.
 
-The first matched SQL experiment (`5e6c77d`, Actions 34870439851, PostgreSQL 16) recorded 900 randomized samples: 30 per role/read/variant. All 15 complete JSON comparisons passed. Replacing repeated `medical_person_visible` lookups with the already-authorized tree decision, while retaining caller RLS, produced these initial-list p50/p95 values:
+The authoritative SQL comparison uses production's verified JIT-off setting in both arms. Production is PostgreSQL 17.6 with no database/role JIT override (`performance/database-jit-settings.json`). The matched isolated PostgreSQL 16 run at `399e6db` (Actions 34875896543) retains 900 randomized samples and 15 passing complete JSON comparisons in `performance/sql-sources-production-setting.json.gz`.
 
-| Role | Original ms | Optimized ms |
-|---|---:|---:|
-| Owner | 1367.252 / 1500.974 | 25.196 / 26.436 |
-| Editor | 1372.042 / 1412.426 | 25.487 / 26.240 |
-| Viewer | 1428.550 / 1484.290 | 32.215 / 32.955 |
+| Read | Original median across roles (ms) | Optimized median across roles (ms) | Worst optimized p95 (ms) |
+|---|---:|---:|---:|
+| Initial library | 207.985–220.236 | 26.010–33.015 | 35.140 |
+| Next page | 208.912–220.131 | 25.815–32.708 | 35.846 |
+| Documents | 207.868–219.661 | 25.542–32.362 | 35.195 |
+| Relative-name search | 87.357–92.606 | 16.868–17.620 | 18.346 |
+| Linked-relative details | 8.077–8.540 | 4.036–4.350 | 4.660 |
 
-Next-page and document-filter p95 values are ≤33.197 ms after this change. Linked-relative detail p95 drops from 8.369–8.657 ms to 3.714–4.005 ms. This read-only rewrite changes no index or write path and meets the adoption threshold. Samples and representative plans: `performance/sql-source-visibility.json.gz`.
+Each percentile has 30 samples per role/read/arm. Original list readings vary substantially: initial-list p95 is 1,406.883–1,463.742 ms. Every sample remains included; the median improvement alone is 85–87%, so acceptance does not depend on the high original tail. All optimized reads meet the 150 ms SQL budget. These are matched runner measurements, not deployed HTTP timings or comparisons between different machines.
 
-In that first experiment, relative-name search still missed the 150 ms SQL target: optimized p95 was 556.401–616.139 ms. The nested plan showed roughly 476–508 ms in JIT compilation, plus repeated searches over linked people. A subsequent candidate materialized matching relatives once and joined their source links. Its results stayed identical, but compilation still dominated, so migration `202609149003` also disables JIT only within this bounded read function. The caller's setting is restored on return, as verified by the native SQL suite. No timeout, RLS policy, index, write path or global JIT setting changed.
+Migration `202609149002` reuses the already-authorized tree visibility decision instead of looking up each linked person again. Migration `202609149003` resolves matching relatives once and joins their source links. Both retain caller-owned RLS, hidden-person rules, ordering, pagination and complete output. Neither changes an index, write path or timeout. They are accepted but not remotely applied.
 
-The final matched run (`4bf8e7f`, Actions 34872648527) retains 900 samples and all 15 exact JSON comparisons in `performance/sql-sources-final.json.gz`. Every optimized read meets the 150 ms SQL budget:
+Earlier Linux-runner diagnostics had JIT enabled and exposed hundreds of milliseconds of compilation overhead in this bounded read. The function therefore also disables JIT locally and restores the caller setting on return, verified by the native SQL suite. Production already disables JIT, so its measured gain comes from the query rewrites. Diagnostic samples/plans remain in `performance/sql-source-visibility.json.gz` and `performance/sql-source-jit-diagnostic.json.gz`; their absolute timings are not the primary deployment comparison.
 
-| Read | Original p95 across roles (ms) | Final p95 across roles (ms) |
-|---|---:|---:|
-| Initial library | 579.676–611.001 | 27.136–35.331 |
-| Next page | 584.151–607.059 | 27.350–34.928 |
-| Documents | 213.690–288.073 | 27.764–35.900 |
-| Relative-name search | 574.434–589.301 | 17.301–19.683 |
-| Linked-relative details | 8.638–9.306 | 4.319–5.050 |
-
-These are matched comparisons within that GitHub runner. Differences in original timings between separate runner experiments are not claimed as improvements. This diagnostic run used JIT on for the original and the function's JIT-off override for the optimized read.
-
-Production configuration was then verified: PostgreSQL 17.6, JIT off, no database/role JIT overrides (`performance/database-jit-settings.json`). The authoritative deployment-setting comparison therefore uses JIT off for **both** arms. Actions 34875896543 at `399e6db` passed all 15 exact comparisons and retained 900 samples in `performance/sql-sources-production-setting.json.gz`:
-
-| Role | Initial library original p50/p95 (ms) | Optimized p50/p95 (ms) |
-|---|---:|---:|
-| Owner | 207.985 / 1406.883 | 26.010 / 27.463 |
-| Editor | 210.108 / 1419.885 | 26.161 / 27.962 |
-| Viewer | 220.236 / 1463.742 | 33.015 / 35.140 |
-
-Original list readings vary substantially; both percentiles and every raw sample are retained. The median improvement alone is 85–87%, so acceptance does not depend on the high original p95 values. Under the same JIT-off setting, relative-name search drops from 87.357–92.606 ms median to 16.868–17.620 ms; its final p95 is ≤18.346 ms. All optimized list/filter p95 values are ≤35.846 ms and detail p95 ≤4.660 ms. Both Sources migrations are accepted; neither is remotely applied yet. The function-local JIT setting adds protection for JIT-enabled environments; production's measured gain comes from the query rewrites.
-
-Application CI at `5e6c77d` passed TypeScript, lint and 2,234 tests (eight skipped; 214 files passed, one skipped). The native PostgreSQL/PostgREST job passed all migration, authorization, concurrent-edit and eight single-response conflict checks. Current Sources browser correctness and release gates remain open; these are SQL and automated application results, not deployed page timings.
+Current application CI passes TypeScript, lint and 2,234 tests (eight skipped; 214 files passed, one skipped). The real PostgreSQL/PostgREST suite passes migration, authorization, equivalence, rollback, concurrent-edit and all eight single-response conflict checks. Sources browser correctness, final build and release gates remain open.
