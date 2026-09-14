@@ -62,10 +62,13 @@ import {
 } from "./usePersonEvents";
 import { useT } from "@/lib/i18n/context";
 import { Dialog } from "@/components/ui/Dialog";
-import { compressImageForUpload } from "@/lib/image";
 import { avatarPublicUrl } from "@/lib/tree/avatar-url";
 import { reunionEligible } from "@/lib/ai/reunion";
 import { Spinner } from "@/components/ui/Spinner";
+import {
+  ProfilePhotoCropDialog,
+  ProfilePhotoLightbox,
+} from "./ProfilePhotoDialogs";
 
 export function PencilIcon({ className }: { className?: string }) {
   return (
@@ -1443,6 +1446,7 @@ function ReadView({
   // Track the specific failing avatarPath instead of a boolean so a
   // new upload's path doesn't inherit the old broken state.
   const [brokenPath, setBrokenPath] = useState<string | null>(null);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const imgBroken = !!person.avatarPath && brokenPath === person.avatarPath;
   const avatarUrl = imgBroken
     ? null
@@ -1466,13 +1470,27 @@ function ReadView({
         <SectionHeader>{t("personSection")}</SectionHeader>
         {avatarUrl ? (
           <div className="flex justify-center pb-1">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={avatarUrl}
-              alt=""
-              className="h-28 w-28 rounded-full object-cover ring-1 ring-neutral-200 shadow-sm"
-              onError={() => setBrokenPath(person.avatarPath)}
-            />
+            <button
+              type="button"
+              onClick={() => setPhotoOpen(true)}
+              aria-label={t("openProfilePhoto")}
+              title={t("openProfilePhoto")}
+              className="group relative rounded-full focus:outline-none focus:ring-2 focus:ring-neutral-500 focus:ring-offset-2"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={avatarUrl}
+                alt={person.name}
+                className="h-28 w-28 rounded-full object-cover ring-1 ring-neutral-200 shadow-sm transition group-hover:brightness-90"
+                onError={() => setBrokenPath(person.avatarPath)}
+              />
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-black/0 text-xl text-white opacity-0 transition group-hover:bg-black/20 group-hover:opacity-100" aria-hidden>
+                ↗
+              </span>
+            </button>
+            {photoOpen ? (
+              <ProfilePhotoLightbox src={avatarUrl} alt={person.name} onClose={() => setPhotoOpen(false)} />
+            ) : null}
           </div>
         ) : null}
         {person.hidden ? (
@@ -2229,6 +2247,7 @@ function AvatarUpload({
   // Track the specific failing avatarPath instead of a boolean so new
   // uploads don't inherit the previous broken state.
   const [brokenPath, setBrokenPath] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const imgBroken = !!person.avatarPath && brokenPath === person.avatarPath;
@@ -2242,23 +2261,15 @@ function AvatarUpload({
     setError(null);
     setBrokenPath(null);
     e.target.value = "";
+    setCropFile(file);
+  }
+
+  function uploadCrop(body: Blob) {
+    const sourceName = cropFile?.name ?? "profile-photo";
+    setCropFile(null);
     startTransition(async () => {
-      // Resize + re-encode as WebP on the client. A 5 MB phone photo
-      // typically becomes 100-300 KB, dropping upload time 10-50×.
-      // If compression fails for any reason we upload the original.
-      let body: Blob = file;
-      let bodyName = file.name;
-      let bodyType = file.type;
-      try {
-        const compressed = await compressImageForUpload(file);
-        body = compressed;
-        bodyType = compressed.type || "image/webp";
-        bodyName = file.name.replace(/\.[^.]+$/, "") + ".webp";
-      } catch {
-        // Leave body as-is.
-      }
       const fd = new FormData();
-      fd.append("file", new File([body], bodyName, { type: bodyType }));
+      fd.append("file", new File([body], sourceName.replace(/\.[^.]+$/, "") + ".webp", { type: body.type || "image/webp" }));
       const result = await uploadPersonAvatar(treeId, person.id, fd);
       if (result.ok) {
         onPatchPerson({
@@ -2339,6 +2350,13 @@ function AvatarUpload({
         onChange={handleFile}
         style={{ display: "none" }}
       />
+      {cropFile ? (
+        <ProfilePhotoCropDialog
+          file={cropFile}
+          onCancel={() => setCropFile(null)}
+          onCrop={uploadCrop}
+        />
+      ) : null}
       {error ? <div className="text-xs text-red-700">{error}</div> : null}
     </div>
   );
