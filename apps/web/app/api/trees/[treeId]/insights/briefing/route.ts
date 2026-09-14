@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locales";
 import { insightStage } from "@/lib/insights/telemetry";
 import { rejectCrossSite, readJsonCapped } from "@/lib/api/csrf";
 import type { NextRequest } from "next/server";
@@ -26,7 +27,7 @@ export async function POST(
     if (!parsed.success) throw new InsightsError(400, "invalid_query");
     const { treeId } = await params,
       data = await loadInsightsStatistics(treeId, parsed.data),
-      locale = body.data.locale === "en" ? "en" : "nl";
+      locale = resolveLocale(body.data.locale);
     const key = briefingKey(data.userId, treeId, data.snapshotVersion, locale);
     return Response.json(
       await insightStage("ai", () =>

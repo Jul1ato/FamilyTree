@@ -1,4 +1,5 @@
 "use client";
+import { polishUi } from "@/lib/i18n/inline";
 
 import { useState } from "react";
 import Form from "next/form";
@@ -23,8 +24,8 @@ export function PrintOptions({ locale, values, persons, action }: {
   const [chart, setChart] = useState(values.chart);
   const [style, setStyle] = useState(values.style);
   const [printing, setPrinting] = useState(values.paper !== "sheet");
-  const en = locale === "en";
-  const label = (english: string, dutch: string) => en ? english : dutch;
+
+  const label = (english: string, dutch: string) => locale === "pl" ? polishUi(english) : locale === "en" ? english : dutch;
   const field = "mt-1.5 block w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900";
   const charts = [["current", label("Current tree view", "Huidige boomweergave")], ["ancestors", label("Ancestors", "Voorouders")], ["descendants", label("Descendants & partners", "Nakomelingen en partners")], ["hourglass", label("Ancestors & descendants", "Voorouders en nakomelingen")], ["close", label("Close family", "Naaste familie")], ["everyone", label("Entire tree", "Hele stamboom")]];
   function select(name: string, title: string, options: Array<[string, string]>) {

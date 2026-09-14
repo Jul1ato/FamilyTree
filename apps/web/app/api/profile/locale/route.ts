@@ -1,3 +1,4 @@
+import { isLocale } from "@/lib/i18n/locales";
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileLocaleRateLimit } from "@/lib/ratelimit";
@@ -10,7 +11,7 @@ export async function POST(req: Request) {
   const parsed = await readJsonCapped<{ locale?: string }>(req, 1024);
   if (!parsed.ok) return parsed.response;
   const locale = parsed.data?.locale;
-  if (locale !== "nl" && locale !== "en") {
+  if (!isLocale(locale)) {
     return NextResponse.json({ ok: false, error: "bad_locale" }, { status: 400 });
   }
 

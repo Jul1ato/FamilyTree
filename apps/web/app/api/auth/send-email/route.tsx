@@ -1,3 +1,4 @@
+import { APP_NAMES, isLocale, resolveLocale } from "@/lib/i18n/locales";
 import { NextResponse } from "next/server";
 import { Webhook } from "standardwebhooks";
 import { render } from "@react-email/render";
@@ -31,7 +32,7 @@ type SendEmailPayload = {
   };
 };
 
-const APP_NAME = { nl: "Stamboom", en: "Family Tree" };
+const APP_NAME = APP_NAMES;
 
 /**
  * Build the link the user clicks in the auth email.
@@ -79,7 +80,9 @@ function buildActionUrl(p: SendEmailPayload): string {
   return callback.toString();
 }
 
-async function localeForUser(userId: string): Promise<Locale> {
+async function localeForUser(userId: string, signupLocale?: unknown): Promise<Locale> {
+  // Signup can fire before the profile exists; use validated metadata for that first email.
+  if (isLocale(signupLocale)) return signupLocale;
   // Read with service role so RLS doesn't block us (the webhook runs
   // anonymously). Falls back to "nl" on any error.
   try {
@@ -90,7 +93,7 @@ async function localeForUser(userId: string): Promise<Locale> {
       .eq("id", userId)
       .maybeSingle();
     const v = data?.locale;
-    if (v === "nl" || v === "en") return v;
+    return resolveLocale(v);
   } catch {
     /* fall through */
   }
@@ -130,7 +133,10 @@ export async function POST(req: Request) {
   }
 
   // 2) Resolve the user's preferred locale.
-  const locale = await localeForUser(payload.user.id);
+  const locale = await localeForUser(
+    payload.user.id,
+    payload.email_data.email_action_type === "signup" ? payload.user.user_metadata?.locale : undefined,
+  );
 
   // 3) Build copy + URL for this action.
   const ctaUrl = buildActionUrl(payload);
@@ -153,6 +159,7 @@ export async function POST(req: Request) {
         : undefined}
       footer={copy.footer}
       appName={APP_NAME[locale]}
+      lang={locale}
     />
   );
   const text = await render(
@@ -167,6 +174,7 @@ export async function POST(req: Request) {
         : undefined}
       footer={copy.footer}
       appName={APP_NAME[locale]}
+      lang={locale}
     />,
     { plainText: true }
   );

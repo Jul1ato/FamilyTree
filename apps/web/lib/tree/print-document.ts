@@ -75,7 +75,7 @@ export function buildPrintDocument(opts: {
   now?: Date;
 }): PrintDocument {
   const { t, locale, model, mode, paper, treeName } = opts;
-  const nf = locale === "en" ? "en-GB" : "nl-NL";
+  const nf = locale === "pl" ? "pl-PL" : locale === "en" ? "en-GB" : "nl-NL";
 
   const plan = planPrint(
     { width: model.width, height: model.height },

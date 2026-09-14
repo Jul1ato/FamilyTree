@@ -1,3 +1,4 @@
+import { resolveLocale, APP_NAMES } from "@/lib/i18n/locales";
 import { collaborationLabels } from "@/lib/collaboration/labels";
 import { NextResponse, type NextRequest } from "next/server";
 import { render } from "@react-email/render";
@@ -81,10 +82,7 @@ const MIN_MEMBERS = 2;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const APP_NAME: Record<Locale, string> = {
-  nl: "Stamboom",
-  en: "Family Tree",
-};
+const APP_NAME = APP_NAMES;
 
 interface Recipient {
   userId: string;
@@ -108,7 +106,7 @@ interface TreeResult {
 }
 
 function asLocale(v: unknown): Locale {
-  return v === "en" ? "en" : "nl";
+  return resolveLocale(v);
 }
 
 export async function GET(req: NextRequest) {
@@ -564,7 +562,7 @@ async function digestOneTree(args: {
     }
   }
 
-  // buildDigest is per (variant, locale) — at most four combinations for
+  // buildDigest is per (variant, locale) — at most six combinations for
   // a tree — so it's computed once and shared. The RENDER can't be
   // shared: every footer carries that reader's own unsubscribe link.
   //

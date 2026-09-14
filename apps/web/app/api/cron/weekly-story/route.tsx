@@ -1,3 +1,4 @@
+import { resolveLocale, APP_NAMES } from "@/lib/i18n/locales";
 import { NextResponse, type NextRequest } from "next/server";
 import { render } from "@react-email/render";
 import StoryEmail from "@/emails/StoryEmail";
@@ -87,10 +88,7 @@ const ROTATION_LOOKBACK = 8;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const APP_NAME: Record<Locale, string> = {
-  nl: "Stamboom",
-  en: "Family Tree",
-};
+const APP_NAME = APP_NAMES;
 
 interface Recipient {
   userId: string;
@@ -111,7 +109,7 @@ interface TreeResult {
 }
 
 function asLocale(v: unknown): Locale {
-  return v === "en" ? "en" : "nl";
+  return resolveLocale(v);
 }
 
 export async function GET(req: NextRequest) {
@@ -419,7 +417,7 @@ async function storyForOneTree(args: {
     return { ...base, subject: protagonist.name, skipped, reason: "nobody_to_mail" };
   }
 
-  // One generation per locale actually present — at most two, and in
+  // One generation per locale actually present — at most three, and in
   // practice one. Writing the same story twice in two languages is
   // cheaper and better than translating a Dutch story into English.
   const locales = [...new Set(recipients.map((r) => r.locale))];

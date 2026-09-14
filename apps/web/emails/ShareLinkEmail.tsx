@@ -26,6 +26,7 @@ import {
 
 type Props = {
   appName: string;
+  lang?: string;
   preheader: string;
   headline: string;
   body: string;
@@ -37,6 +38,7 @@ type Props = {
 
 export default function ShareLinkEmail({
   appName,
+  lang = "en",
   preheader,
   headline,
   body,
@@ -46,7 +48,7 @@ export default function ShareLinkEmail({
   footer,
 }: Props) {
   return (
-    <Html lang="en">
+    <Html lang={lang}>
       <Head />
       <Preview>{preheader}</Preview>
       <Tailwind>
@@ -82,7 +84,7 @@ export default function ShareLinkEmail({
               </Section>
 
               <Text className="mt-6 text-xs leading-relaxed text-[#64748B]">
-                Button not working? Copy &amp; paste:
+                {lang === "pl" ? "Przycisk nie działa? Skopiuj i wklej ten link:" : lang === "nl" ? "Werkt de knop niet? Kopieer en plak deze link:" : "Button not working? Copy & paste:"}
                 <br />
                 <Link href={ctaUrl} className="break-all text-[#1D4ED8] underline">
                   {ctaUrl}

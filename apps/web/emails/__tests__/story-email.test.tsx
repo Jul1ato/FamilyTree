@@ -8,7 +8,7 @@ import { translate, type Locale } from "@/lib/i18n/translations";
 // layout — so its presence, its wording and its POSITION are asserted
 // here rather than left to review.
 
-const LOCALES: Locale[] = ["nl", "en"];
+const LOCALES: Locale[] = ["nl", "en", "pl"];
 
 function element(locale: Locale) {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
@@ -39,7 +39,7 @@ describe.each(LOCALES)("StoryEmail AI disclosure (%s)", (locale) => {
     const html = await render(element(locale));
     expect(html).toContain(t("storyAiLabel"));
     // A fragment, so the assertion survives a comma being reworded.
-    expect(html).toContain(locale === "nl" ? "AI-model" : "AI model");
+    expect(html).toContain(locale === "pl" ? "AI" : locale === "nl" ? "AI-model" : "AI model");
   });
 
   test("it is read BEFORE the story, not after it", async () => {

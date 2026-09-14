@@ -1,4 +1,5 @@
 "use client";
+import { polishUi } from "@/lib/i18n/inline";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {useSessionViewState} from "@/lib/query/provider";
@@ -423,27 +424,27 @@ export function InsightsPage({
       {snapshotChanged&&<p role="status">{nl?"De gegevens zijn gewijzigd. De statistieken worden vernieuwd; open daarna de personen opnieuw.":"Records changed. Statistics are refreshing; reopen the evidence afterwards."}</p>}
       <header>
         <p className="text-xs font-semibold uppercase tracking-widest text-teal-700">
-          {nl ? "Je familie, beter begrepen" : "Understand your family"}
+          {locale === "pl" ? polishUi("Understand your family") : (nl ? "Je familie, beter begrepen" : "Understand your family")}
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-          {nl ? "Familie-inzichten" : "Family Insights"}
+          {locale === "pl" ? polishUi("Family Insights") : (nl ? "Familie-inzichten" : "Family Insights")}
         </h1>
         <p className="mt-2 max-w-2xl text-neutral-500">
-          {nl
+          {locale === "pl" ? polishUi("Discover patterns, compare family branches, and ask questions about the records behind your tree.") : (nl
             ? "Ontdek patronen, vergelijk familietakken en stel vragen over de gegevens achter je stamboom."
-            : "Discover patterns, compare family branches, and ask questions about the records behind your tree."}
+            : "Discover patterns, compare family branches, and ask questions about the records behind your tree.")}
         </p>
       </header>
       <div className="flex flex-wrap gap-4 text-sm text-neutral-600">
         <span>
           {initial.comparison ? "A: " : ""}<strong>{initial.primary.people.toLocaleString(locale)}</strong>{" "}
-          {nl ? "personen" : "people"}
+          {locale === "pl" ? polishUi("people") : (nl ? "personen" : "people")}
         </span>
         <span>
           {initial.primary.placeholders}{" "}
-          {nl
+          {locale === "pl" ? polishUi("unnamed placeholders kept separate") : (nl
             ? "naamloze plaatsaanduidingen apart gehouden"
-            : "unnamed placeholders kept separate"}
+            : "unnamed placeholders kept separate")}
         </span>
         {initial.comparison && (
           <>
@@ -455,39 +456,39 @@ export function InsightsPage({
             </span>
             <span>
               {initial.overlap}{" "}
-              {nl
+              {locale === "pl" ? polishUi("people in both selections; groups are not independent") : (nl
                 ? "personen in beide selecties; groepen zijn niet onafhankelijk"
-                : "people in both selections; groups are not independent"}
+                : "people in both selections; groups are not independent")}
             </span>
           </>
         )}
         <span>
-          {nl ? "Berekend op" : "Calculated"} {initial.asOf}
+          {locale === "pl" ? polishUi("Calculated") : (nl ? "Berekend op" : "Calculated")} {initial.asOf}
         </span>
       </div>
       <section className="rounded-2xl bg-teal-50/60 p-5 sm:p-6">
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">
-              {nl ? "Wat je stamboom laat zien" : "What your tree reveals"}
+              {locale === "pl" ? polishUi("What your tree reveals") : (nl ? "Wat je stamboom laat zien" : "What your tree reveals")}
             </h2>
             {!briefing && (
               <p className="mt-1 text-sm font-medium text-teal-800">
-                {nl ? "Berekende samenvatting" : "Computed statistical summary"}
+                {locale === "pl" ? polishUi("Computed statistical summary") : (nl ? "Berekende samenvatting" : "Computed statistical summary")}
               </p>
             )}
             <p className="mt-1 text-sm text-neutral-600" role="status">
               {briefing
-                ? nl
+                ? locale === "pl" ? polishUi("AI-selected findings, backed by verifiable calculations.") : (nl
                   ? "Door AI geselecteerde inzichten, met controleerbare cijfers."
-                  : "AI-selected findings, backed by verifiable calculations."
+                  : "AI-selected findings, backed by verifiable calculations.")
                 : briefError
-                  ? nl
+                  ? locale === "pl" ? polishUi("AI is unavailable right now. Your statistics still work.") : (nl
                     ? "AI is nu niet beschikbaar. Je statistieken blijven werken."
-                    : "AI is unavailable right now. Your statistics still work."
-                  : nl
+                    : "AI is unavailable right now. Your statistics still work.")
+                  : locale === "pl" ? polishUi("AI is reviewing the patterns. Computed highlights are ready below.") : (nl
                     ? "AI bekijkt de patronen. Hieronder staan alvast berekende hoogtepunten."
-                    : "AI is reviewing the patterns. Computed highlights are ready below."}
+                    : "AI is reviewing the patterns. Computed highlights are ready below.")}
             </p>
           </div>
           {briefError && (
@@ -499,7 +500,7 @@ export function InsightsPage({
                 setRetry(retry + 1);
               }}
             >
-              {nl ? "Opnieuw proberen" : "Retry AI"}
+              {locale === "pl" ? polishUi("Retry AI") : (nl ? "Opnieuw proberen" : "Retry AI")}
             </button>
           )}
         </div>
@@ -528,15 +529,15 @@ export function InsightsPage({
         </div>
         {initial.primary.people === 0 && (
           <p className="text-sm">
-            {nl
+            {locale === "pl" ? polishUi("Add people or broaden your selection to discover patterns.") : (nl
               ? "Voeg personen toe of verruim je selectie om patronen te ontdekken."
-              : "Add people or broaden your selection to discover patterns."}
+              : "Add people or broaden your selection to discover patterns.")}
           </p>
         )}
       </section>
       <section className="rounded-2xl border border-neutral-200 p-5 sm:p-6">
         <h2 className="text-lg font-semibold">
-          {nl ? "Vraag het aan je stamboom" : "Ask your family tree"}
+          {locale === "pl" ? polishUi("Ask your family tree") : (nl ? "Vraag het aan je stamboom" : "Ask your family tree")}
         </h2>
         <div className="my-3 flex flex-wrap gap-2">
           {suggestions.map((s) => (
@@ -624,7 +625,7 @@ export function InsightsPage({
           }}
         >
           <label className="sr-only" htmlFor="insights-question">
-            {nl ? "Je vraag" : "Your question"}
+            {locale === "pl" ? polishUi("Your question") : (nl ? "Je vraag" : "Your question")}
           </label>
           <textarea
             ref={question}
@@ -634,32 +635,32 @@ export function InsightsPage({
             maxLength={4000}
             onChange={(e) => setDraft(e.target.value)}
             placeholder={
-              nl
+              locale === "pl" ? polishUi("What would you like to discover about your family?") : (nl
                 ? "Wat wil je ontdekken over je familie?"
-                : "What would you like to discover about your family?"
+                : "What would you like to discover about your family?")
             }
           />
           <button className={button} disabled={busy || !draft.trim()}>
             {busy
-              ? nl
+              ? locale === "pl" ? polishUi("Exploring the records…") : (nl
                 ? "Gegevens onderzoeken…"
-                : "Exploring the records…"
-              : nl
+                : "Exploring the records…")
+              : locale === "pl" ? polishUi("Ask AI") : (nl
                 ? "Vraag aan AI"
-                : "Ask AI"}
+                : "Ask AI")}
           </button>
           {chatError && (
             <p role="alert" className="text-sm text-red-700">
-              {nl
+              {locale === "pl" ? polishUi("AI could not answer. Your question is ready to retry.") : (nl
                 ? "AI kon niet antwoorden. Je vraag staat klaar om opnieuw te proberen."
-                : "AI could not answer. Your question is ready to retry."}
+                : "AI could not answer. Your question is ready to retry.")}
             </p>
           )}
         </form>
       </section>
       <section>
         <nav
-          aria-label={nl ? "Statistiekonderwerpen" : "Statistics topics"}
+          aria-label={locale === "pl" ? polishUi("Statistics topics") : (nl ? "Statistiekonderwerpen" : "Statistics topics")}
           className="mb-5 flex gap-1 overflow-x-auto border-b border-neutral-200"
         >
           {topics.map((topic) => (

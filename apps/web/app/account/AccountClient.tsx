@@ -1,4 +1,5 @@
 "use client";
+import { LOCALES, LANGUAGE_NAMES, type Locale } from "@/lib/i18n/locales";
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -57,7 +58,7 @@ export function AccountClient({
     "?"
   ).toUpperCase();
 
-  function switchLanguage(next: "nl" | "en") {
+  function switchLanguage(next: Locale) {
     if (next === locale) return;
     setLocale(next);
     startLocaleTransition(() => {
@@ -111,19 +112,12 @@ export function AccountClient({
 
       {/* Language */}
       <Section title={t("language")}>
-        <div className="flex gap-2">
-          <LangChip
-            active={locale === "nl"}
-            onClick={() => switchLanguage("nl")}
-          >
-            Nederlands
-          </LangChip>
-          <LangChip
-            active={locale === "en"}
-            onClick={() => switchLanguage("en")}
-          >
-            English
-          </LangChip>
+        <div className="flex flex-wrap gap-2">
+          {LOCALES.map((language) => (
+            <LangChip key={language} active={locale === language} onClick={() => switchLanguage(language)}>
+              {LANGUAGE_NAMES[language]}
+            </LangChip>
+          ))}
         </div>
       </Section>
 

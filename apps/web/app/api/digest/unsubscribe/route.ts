@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locales";
 import { NextResponse, type NextRequest } from "next/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import {
@@ -138,7 +139,7 @@ async function localeFor(
     .select("locale")
     .eq("id", userId)
     .maybeSingle();
-  return (data as { locale?: string } | null)?.locale === "en" ? "en" : "nl";
+  return resolveLocale((data as { locale?: string } | null)?.locale);
 }
 
 export async function GET(req: NextRequest) {

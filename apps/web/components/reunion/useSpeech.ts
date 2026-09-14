@@ -115,7 +115,7 @@ export function pickVoice(
   locale: Locale,
   gender: "M" | "V" | "X"
 ): SpeechSynthesisVoice | null {
-  const prefix = locale === "nl" ? "nl" : "en";
+  const prefix = locale;
   const matching = voices.filter((v) => v.lang?.toLowerCase().startsWith(prefix));
   const pool = matching.length > 0 ? matching : voices;
   if (pool.length === 0) return null;
@@ -246,7 +246,7 @@ export function useSpeech({
         const utterance = new SpeechSynthesisUtterance(chunks[index]);
         index += 1;
         if (voice) utterance.voice = voice;
-        utterance.lang = voice?.lang ?? (locale === "nl" ? "nl-NL" : "en-GB");
+        utterance.lang = voice?.lang ?? (locale === "pl" ? "pl-PL" : locale === "nl" ? "nl-NL" : "en-GB");
         // Slightly under default on both: an ancestor who gabbles is a
         // robot, and the small drop in pitch reads as age rather than as
         // an effect.
