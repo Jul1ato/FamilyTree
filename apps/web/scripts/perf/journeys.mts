@@ -99,16 +99,16 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
         if(step.waitPathChange)await page.waitForURL(url=>url.href!==beforeUrl);
         if(step.waitUrl)await page.waitForURL(url=>url.search.includes(step.waitUrl!),{timeout:30000});
         let feedbackMs:number|null=null,clickToFeedbackMs:number|null=null;
-        if(step.feedback){await page.locator(step.feedback).first().waitFor({state:'visible'});feedbackMs=performance.now()-at;clickToFeedbackMs=await page.evaluate(()=>performance.now()-((window as unknown as {__perfAction:number}).__perfAction??performance.now()));}
+        if(step.feedback){await page.locator(step.feedback).first().waitFor({state:'visible'});feedbackMs=performance.now()-at;if(step.click)clickToFeedbackMs=await page.evaluate(()=>{const action=(window as unknown as {__perfAction?:number}).__perfAction;return action===undefined?null:performance.now()-action;});}
         await usable(page,step.usable);const usableMs=performance.now()-at;
+        const clickToUsableMs=step.click?await page.evaluate(()=>{const action=(window as unknown as {__perfAction?:number}).__perfAction;return action===undefined?null:performance.now()-action;}):null;
         let optionalMs:number|null=null;
         if(step.optional){await usable(page,step.optional);optionalMs=performance.now()-at;}
         if(download){await download;optionalMs=performance.now()-at;}
-        const interactionToUsable=await page.evaluate(()=>performance.now()-((window as unknown as {__perfAction:number}).__perfAction??performance.now()));
         let refreshCompleteMs:number|null=null;
         const refreshing=page.locator('[data-perf-refreshing]').first();
         if(await refreshing.count()){await page.waitForFunction(()=>!document.querySelector('[data-perf-refreshing="true"]'));refreshCompleteMs=performance.now()-at;}
-        transitions.push({name:step.name,feedbackMs,clickToFeedbackMs,usableMs,interactionToUsableMs:interactionToUsable,refreshCompleteMs,optionalMs});
+        transitions.push({name:step.name,feedbackMs,clickToFeedbackMs,usableMs,clickToUsableMs,refreshCompleteMs,optionalMs});
       }
       const metrics=await page.evaluate(()=>({...(window as unknown as {__perf:object}).__perf,resources:performance.getEntriesByType('resource').length}));
       if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError),httpErrorDetails:httpErrors.slice(firstHttpError)});
