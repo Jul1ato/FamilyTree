@@ -80,6 +80,16 @@ The final matched run (`4bf8e7f`, Actions 34872648527) retains 900 samples and a
 | Relative-name search | 574.434–589.301 | 17.301–19.683 |
 | Linked-relative details | 8.638–9.306 | 4.319–5.050 |
 
-These are matched comparisons within the final GitHub runner. Differences in original timings between separate runner experiments are not claimed as improvements. Nested plans reflect each function's own JIT configuration. Both Sources migrations are accepted; neither is remotely applied yet.
+These are matched comparisons within that GitHub runner. Differences in original timings between separate runner experiments are not claimed as improvements. This diagnostic run used JIT on for the original and the function's JIT-off override for the optimized read.
+
+Production configuration was then verified: PostgreSQL 17.6, JIT off, no database/role JIT overrides (`performance/database-jit-settings.json`). The authoritative deployment-setting comparison therefore uses JIT off for **both** arms. Actions 34875896543 at `399e6db` passed all 15 exact comparisons and retained 900 samples in `performance/sql-sources-production-setting.json.gz`:
+
+| Role | Initial library original p50/p95 (ms) | Optimized p50/p95 (ms) |
+|---|---:|---:|
+| Owner | 207.985 / 1406.883 | 26.010 / 27.463 |
+| Editor | 210.108 / 1419.885 | 26.161 / 27.962 |
+| Viewer | 220.236 / 1463.742 | 33.015 / 35.140 |
+
+Original list readings vary substantially; both percentiles and every raw sample are retained. The median improvement alone is 85–87%, so acceptance does not depend on the high original p95 values. Under the same JIT-off setting, relative-name search drops from 87.357–92.606 ms median to 16.868–17.620 ms; its final p95 is ≤18.346 ms. All optimized list/filter p95 values are ≤35.846 ms and detail p95 ≤4.660 ms. Both Sources migrations are accepted; neither is remotely applied yet. The function-local JIT setting adds protection for JIT-enabled environments; production's measured gain comes from the query rewrites.
 
 Application CI at `5e6c77d` passed TypeScript, lint and 2,234 tests (eight skipped; 214 files passed, one skipped). The native PostgreSQL/PostgREST job passed all migration, authorization, concurrent-edit and eight single-response conflict checks. Current Sources browser correctness and release gates remain open; these are SQL and automated application results, not deployed page timings.
