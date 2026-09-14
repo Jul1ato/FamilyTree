@@ -1610,7 +1610,7 @@ function ReadView({
         {person.notes ? (
           <div>
             <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">
-              {t("notes")}
+              {t("familyStory")}
             </div>
             <div className="whitespace-pre-wrap rounded-lg border border-neutral-200 bg-neutral-50 p-2.5 text-sm text-neutral-800">
               <LinkedNotes text={translateContent(person.notes)} />
@@ -2179,7 +2179,8 @@ function EditForm({
       </section>
 
       <section className="border-t border-neutral-100 px-4 pt-4 pb-4">
-        <SectionHeader>{t("notes")}</SectionHeader>
+        <SectionHeader>{t("familyStory")}</SectionHeader>
+        <p className="mb-3 text-sm text-neutral-600">{t("storyHelp")}</p>
         <div className="space-y-3">
           <textarea
             value={form.notes}

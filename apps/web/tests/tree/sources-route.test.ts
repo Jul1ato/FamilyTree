@@ -20,9 +20,11 @@ it("does not disclose hidden or inaccessible person citations", async () => {
 it("returns citations only after the person visibility check", async () => {
   rpc.mockResolvedValue({data:true,error:null});
   const eq = vi.fn().mockResolvedValue({data:[{note:"p.8",source:{title:"Ruben",url:"https://example.com"}}],error:null});
-  from.mockReturnValue({select:()=>({eq})});
+  from.mockImplementation(table => table === "persons" ? {select:()=>({eq:()=>({maybeSingle:async()=>({data:{research_notes:"Conflicting dates",updated_at:"version"},error:null})})})} : {select:()=>({eq})});
   const response = await request();
   expect(eq).toHaveBeenCalledWith("person_id",personId);
-  expect((await response.json()).sources).toHaveLength(1);
+  const body=await response.json();
+  expect(body.sources).toHaveLength(1);
+  expect(body.researchNotes).toBe("Conflicting dates");
   expect(response.headers.get("cache-control")).toBe("private, no-store");
 });
