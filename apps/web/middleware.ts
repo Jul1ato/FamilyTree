@@ -172,6 +172,8 @@ export async function middleware(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const csp = buildCsp(nonce);
   request.headers.set("x-nonce", nonce);
+  // Overwrite client input: layouts use this to resume private deep links after login/MFA.
+  request.headers.set("x-app-pathname", request.nextUrl.pathname);
   request.headers.set("content-security-policy", csp);
 
   const skipSessionRefresh = AUTH_REFRESH_SKIP.some((r) =>

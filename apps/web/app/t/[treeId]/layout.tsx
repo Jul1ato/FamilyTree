@@ -1,4 +1,5 @@
 import { QueryProvider } from "@/lib/query/provider";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { CollaborationProvider } from "@/components/collaboration/Provider";
 import { notFound, redirect } from "next/navigation";
@@ -73,6 +74,8 @@ export default async function TreeLayout({
   params: Promise<{ treeId: string }>;
 }) {
   const { treeId } = await params;
+  const pathname = (await headers()).get("x-app-pathname");
+  const returnTo = pathname?.startsWith(`/t/${treeId}/`) ? pathname : `/t/${treeId}`;
   const t = await getT();
 
   const db = await createSupabaseServerClient();
@@ -87,7 +90,7 @@ export default async function TreeLayout({
     data: { session },
   } = await db.auth.getSession();
   const user = session?.user ?? null;
-  if (!user) redirect(`/login?next=/t/${treeId}`);
+  if (!user) redirect(`/login?next=${encodeURIComponent(returnTo)}`);
   await ensureFreshSession(db as unknown as SupabaseClient);
 
   // Membership is the only per-user query and also our tenant gate:
@@ -112,7 +115,7 @@ export default async function TreeLayout({
   ]);
 
   if (gate.challenge) {
-    redirect(`/login/mfa?next=${encodeURIComponent(`/t/${treeId}`)}`);
+    redirect(`/login/mfa?next=${encodeURIComponent(returnTo)}`);
   }
 
   if (!membership) notFound();
