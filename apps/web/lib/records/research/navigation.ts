@@ -1,4 +1,4 @@
-export const RESEARCH_SECTIONS = ["search", "evidence", "branch", "timeline", "notes", "history", "catalog"] as const;
+export const RESEARCH_SECTIONS = ["discovery", "search", "evidence", "branch", "timeline", "notes", "history", "catalog"] as const;
 export type ResearchSection = (typeof RESEARCH_SECTIONS)[number];
 export type ResearchView = ResearchSection | "records";
 export function researchView(value?: string): ResearchView {

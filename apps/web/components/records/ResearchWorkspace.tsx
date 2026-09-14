@@ -120,7 +120,7 @@ export function ResearchWorkspace({
     [selected, setSelected] = useState<string | null>(null),
     [review, setReview] = useState<Draft | null>(null);
   const requestedTab = section ?? localTab;
-  const tab = !active || requestedTab === "notes" || requestedTab === "history" ? "search" : requestedTab;
+  const tab = requestedTab === "discovery" ? "discovery" : !active || requestedTab === "notes" || requestedTab === "history" ? "search" : requestedTab;
   const primaryTab = tab === "timeline" ? "evidence" : tab === "catalog" ? "search" : tab;
   function setTab(next: ResearchSection) {
     updateTab(next);
@@ -402,7 +402,7 @@ export function ResearchWorkspace({
     >
 
       <div className="mx-auto max-w-4xl p-5 sm:p-7">
-        {(active || tab === "catalog") && (
+        {tab !== "discovery" && (active || tab === "catalog") && (
           <button
             className="mb-5 inline-flex min-h-10 items-center gap-2 rounded-md text-sm text-neutral-600 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-neutral-400"
             onClick={() =>
@@ -421,10 +421,11 @@ export function ResearchWorkspace({
             {error}
           </p>
         )}
-        {!active && <details className="mb-5">
-          <summary className="cursor-pointer text-sm text-neutral-600">{locale === "nl" ? "Onderzoeksinstellingen" : locale === "pl" ? "Ustawienia badań" : "Research settings"}</summary>
-          <BranchDiscovery treeId={treeId} investigationId={null} settingsOnly />
-        </details>}
+        {!section && tab !== "discovery" && <button type="button" className={`${button} mb-5`} onClick={() => setTab("discovery")}>
+          {locale === "nl" ? "Familietakken ontdekken" : locale === "pl" ? "Odkrywanie gałęzi rodziny" : "Branch discovery"}
+        </button>}
+        {!section && tab === "discovery" && <button type="button" className={`${button} mb-5`} onClick={() => setTab("search")}>{t.backToResearch}</button>}
+        {tab === "discovery" && <BranchDiscovery treeId={treeId} investigationId={null} />}
         {active && tab === "branch" && <BranchDiscovery treeId={treeId} investigationId={active} running={running} />}
         {!active && tab === "search" ? (
           <div className="mx-auto max-w-2xl">
@@ -555,8 +556,8 @@ export function ResearchWorkspace({
             )}
           </div>
         ) : null}
-        {active && !detail ? <p role="status">{t.loading}</p> : null}
-        {current && (
+        {active && !detail && tab !== "discovery" ? <p role="status">{t.loading}</p> : null}
+        {current && tab !== "discovery" && (
           <>
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -610,8 +611,8 @@ export function ResearchWorkspace({
             )}
           </>
         )}
-        {current && (tab === "search" || tab === "catalog") && <button className={`${button} mb-4`} onClick={showCollections}>{t.catalog}</button>}
-        {current && (tab === "evidence" || tab === "timeline") && <div className="mb-4 flex gap-2">
+        {current && tab !== "discovery" && (tab === "search" || tab === "catalog") && <button className={`${button} mb-4`} onClick={showCollections}>{t.catalog}</button>}
+        {current && tab !== "discovery" && (tab === "evidence" || tab === "timeline") && <div className="mb-4 flex gap-2">
           <button className={button} aria-pressed={tab === "evidence"} onClick={() => setTab("evidence")}>{t.all}</button>
           <button className={button} aria-pressed={tab === "timeline"} onClick={() => setTab("timeline")}>{t.timeline}</button>
         </div>}
@@ -675,7 +676,7 @@ export function ResearchWorkspace({
             </details>
           </div>
         )}
-        {current && detail && (
+        {current && detail && tab !== "discovery" && (
           <>
             {tab === "search" && (
               <div className="space-y-5">

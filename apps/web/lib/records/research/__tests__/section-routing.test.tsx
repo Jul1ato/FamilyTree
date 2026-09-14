@@ -70,3 +70,15 @@ it("keeps direct record-review links selected and provides a way back", () => {
   expect(screen.getByTestId("view").textContent).toBe("search");
   expect(window.location.search).not.toContain("hintId");
 });
+it("exposes discovery in the main navigation and preserves the investigation on return", () => {
+  window.history.replaceState(null, "", "/t/tree/records?section=evidence");
+  render(<ResearchPageWorkspace treeId="tree" focus={null} modeCeiling="review" availableProviders={[]} aiConfigured />);
+  fireEvent.change(screen.getByLabelText("draft"), { target: { value: "unsaved" } });
+  fireEvent.click(screen.getByRole("button", { name: "Branch discovery" }));
+  expect(screen.getByTestId("view").textContent).toBe("discovery");
+  expect(screen.getByRole("button", { name: "Branch discovery" }).getAttribute("aria-current")).toBe("page");
+  expect(window.location.search).toContain("section=discovery");
+  fireEvent.click(screen.getByRole("button", { name: "Investigations" }));
+  expect(screen.getByTestId("view").textContent).toBe("evidence");
+  expect((screen.getByLabelText("draft") as HTMLInputElement).value).toBe("unsaved");
+});
