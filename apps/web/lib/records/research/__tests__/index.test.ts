@@ -11,15 +11,17 @@ vi.mock("../access", () => ({
 }));
 import { readResearchBootstrap, readResearchIndex } from "../index";
 const rows = [{ id: "case", title: "Find parents", status: "draft" }];
-function database(error: unknown = null) {
-  const query = {
+function database(error: unknown = null, people = [{id:"jan", name:"Jan Meijer", birth_date:"1844"}]) {
+  const makeQuery = (data:unknown) => ({
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockResolvedValue({ data: rows, error }),
-  };
-  const from = vi.fn(() => query);
-  return { db: { from } as unknown as SupabaseClient, from, query };
+    ilike: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockResolvedValue({ data, error }),
+  });
+  const query = makeQuery(rows), personQuery = makeQuery(people);
+  const from = vi.fn((table:string) => table === "persons" ? personQuery : query);
+  return { db: { from } as unknown as SupabaseClient, from, query, personQuery };
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -29,12 +31,18 @@ beforeEach(() => {
   });
 });
 it("uses the caller's database client and scopes saved cases to this tree", async () => {
-  const { db, from, query } = database();
+  const { db, from, query, personQuery } = database();
   const result = await readResearchBootstrap(db, "tree");
   expect(from).toHaveBeenCalledWith("research_investigations");
   expect(query.eq).toHaveBeenCalledWith("tree_id", "tree");
   expect(query.limit).toHaveBeenCalledWith(50);
-  expect(mocks.context).toHaveBeenCalledWith(db, "tree");
+  expect(mocks.context).not.toHaveBeenCalled();
+  expect(from).toHaveBeenCalledWith("persons");
+  expect(personQuery.select).toHaveBeenCalledWith("id,name,birth_date");
+  expect(personQuery.eq).toHaveBeenCalledWith("tree_id", "tree");
+  expect(personQuery.eq).toHaveBeenCalledWith("alive", false);
+  expect(personQuery.eq).toHaveBeenCalledWith("hidden", false);
+  expect(personQuery.limit).toHaveBeenCalledWith(30);
   expect(result).toMatchObject({
     enabled: true,
     investigations: rows,
@@ -62,12 +70,17 @@ it("preserves enabled layout on bootstrap failure while API refreshes still repo
     "research_unavailable",
   );
 });
-it("shares case-insensitive ancestor filtering with API searches", async () => {
-  const { db } = database();
+it("uses a bounded literal, case-insensitive ancestor search", async () => {
+  const { db, personQuery } = database();
   expect((await readResearchIndex(db, "tree", "MEIJER")).persons).toHaveLength(
     1,
   );
-  expect((await readResearchIndex(db, "tree", "other")).persons).toHaveLength(
-    0,
-  );
+  expect(personQuery.ilike).toHaveBeenCalledWith("name", "%MEIJER%");
+  await readResearchIndex(db,"tree","50%_\\");
+  expect(personQuery.ilike).toHaveBeenCalledWith("name", "%50\\%\\_\\\\%");
+});
+it("does not query people when refreshing only investigations", async () => {
+  const { db, from } = database();
+  expect((await readResearchIndex(db,"tree")).persons).toEqual([]);
+  expect(from).not.toHaveBeenCalledWith("persons");
 });

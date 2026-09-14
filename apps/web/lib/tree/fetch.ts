@@ -219,7 +219,7 @@ type RawPersonRow = {
 // case a raw value arrives pre-formatted. Anything else — undecoded
 // packed integers, partial ISO strings — is suppressed so the UI never
 // prints gibberish.
-function displayableDate(
+export function displayableDate(
   decoded: string | null | undefined,
   raw: string | null | undefined
 ): string | null {

@@ -1,6 +1,6 @@
 "use client";
 import { polishUi } from "@/lib/i18n/inline";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { BranchMap } from "./BranchMap";
 import { personFieldLabel } from "@/lib/records/labels";
 import { useLocale, useT } from "@/lib/i18n/context";
@@ -12,7 +12,7 @@ const button =
   "rounded-lg border border-neutral-300 px-3 py-2 text-sm disabled:opacity-50";
 const primary =
   "rounded-lg bg-emerald-900 px-4 py-2 text-sm text-white disabled:opacity-50";
-async function request(url: string, body?: unknown) {
+async function request(url: string, body?: unknown, signal?: AbortSignal) {
   const res = await fetch(
     url,
     body
@@ -21,7 +21,7 @@ async function request(url: string, body?: unknown) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }
-      : { cache: "no-store" },
+      : { cache: "no-store", signal },
   );
   const data = await res.json();
   if (!res.ok)
@@ -95,10 +95,12 @@ export function BranchDiscovery({
   treeId,
   investigationId,
   running = false,
+  active = true,
 }: {
   treeId: string;
   investigationId: string | null;
   running?: boolean;
+  active?: boolean;
 }) {
   const { locale } = useLocale(),
     nl = locale === "nl",
@@ -109,35 +111,64 @@ export function BranchDiscovery({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const descriptionId = useId();
-  const [loaded, setLoaded] = useState(false);
+  const identity = `${treeId}:${investigationId ?? "all"}`;
+  const [loadedIdentity, setLoadedIdentity] = useState<string | null>(null);
+  const loaded = loadedIdentity === identity;
   const [queueReady, setQueueReady] = useState(true);
   const loadGeneration = useRef(0);
-  const load = useCallback(async () => {
+  const lastLoaded = useRef(0);
+  const lastLoadedIdentity = useRef<string | null>(null);
+  const loadController = useRef<AbortController | null>(null);
+  const currentRows = useRef(rows);
+  useLayoutEffect(() => { currentRows.current = rows; }, [rows]);
+  const load = useCallback(async (background = false) => {
     const generation = ++loadGeneration.current;
-    const [data, settings] = await Promise.all([
-      request(
-        endpoint + (investigationId ? `?investigation=${investigationId}` : ""),
-      ),
-      request(`/api/trees/${treeId}/records/discovery`),
-    ]);
-    if (generation !== loadGeneration.current) return;
-    setRows(data.branches ?? []);
-    setAvailable(data.enabled === true);
-    setEnabled(settings.enabled === true);
-    setQueueReady(settings.queueConfigured !== false);
-    setLoaded(true);
-  }, [endpoint, investigationId, treeId]);
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    lastLoaded.current = 0;
+    try {
+      const query = new URLSearchParams({includeSettings:"1"});
+      if (investigationId) query.set("investigation", investigationId);
+      const data = await request(`${endpoint}?${query}`, undefined, controller.signal);
+      // The fallback allows an already open client to straddle a rolling deploy.
+      const settings = data.settings ?? await request(`/api/trees/${treeId}/records/discovery`, undefined, controller.signal);
+      if (generation !== loadGeneration.current || controller.signal.aborted) return;
+      const branches = (data.branches ?? []) as BranchRow[];
+      const signature = (values: BranchRow[]) => JSON.stringify(values.map(row => [row.id, row.version, row.status]));
+      const changed = background && signature(currentRows.current) !== signature(branches);
+      // A background return must not remount review cards and discard local
+      // selections or a failed save. The existing Refresh button accepts new data.
+      if (!changed) setRows(branches);
+      setAvailable(data.enabled === true);
+      setEnabled(settings.enabled === true);
+      setQueueReady(settings.queueConfigured !== false);
+      setLoadedIdentity(identity);
+      setError(changed ? "branch_changed_refresh" : "");
+      lastLoaded.current = Date.now();
+      lastLoadedIdentity.current = identity;
+    } catch (error) {
+      if (generation !== loadGeneration.current || controller.signal.aborted) return;
+      if ([401,403].includes((error as {status?:number}).status ?? 0)) {
+        setRows([]); setLoadedIdentity(null);
+        window.dispatchEvent(new CustomEvent("familytree-access-denied", {detail:{treeId}}));
+      }
+      throw error;
+    }
+  }, [endpoint, investigationId, treeId, identity]);
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void load().catch((e) => setError(e.message));
-    }, 0);
+    const sameIdentity = lastLoadedIdentity.current === identity;
+    const timer = active && (!sameIdentity || Date.now() - lastLoaded.current >= 30_000) ? window.setTimeout(() => {
+      void load(sameIdentity && lastLoaded.current > 0).catch((e) => setError(e.message));
+    }, 0) : undefined;
     return () => {
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
       // This ref is a request generation counter, not a DOM node.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       loadGeneration.current++;
+      loadController.current?.abort();
     };
-  }, [load]);
+  }, [load, active, identity]);
   async function prepare() {
     setBusy(true);
     setError("");
@@ -181,6 +212,7 @@ export function BranchDiscovery({
   if (!available) return investigationId ? null : <p className="text-sm text-stone-500">{locale === "pl" ? polishUi("Branch discovery is not available for this tree.") : (nl ? "Familietakken ontdekken is niet beschikbaar voor deze stamboom." : "Branch discovery is not available for this tree.")}</p>;
   return (
     <section
+      data-perf-ready="true"
       className="space-y-6"
       aria-label={locale === "pl" ? polishUi("Branch discoveries") : (nl ? "Familietakken ontdekken" : "Branch discoveries")}
     >

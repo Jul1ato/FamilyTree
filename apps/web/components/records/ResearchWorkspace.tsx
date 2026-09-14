@@ -74,6 +74,7 @@ type Detail = {
 export function ResearchWorkspace({
   treeId,
   section,
+  visible = true,
   focus,
   onReady,
   incoming,
@@ -82,6 +83,7 @@ export function ResearchWorkspace({
 }: {
   treeId: string;
   section?: ResearchSection;
+  visible?: boolean;
   focus: { id: string; name: string; deceased: boolean } | null;
   onReady?: (ready: boolean) => void;
   onApplied?: (summary: ApplySummary) => void;
@@ -122,6 +124,10 @@ export function ResearchWorkspace({
   const requestedTab = section ?? localTab;
   const tab = requestedTab === "discovery" ? "discovery" : !active || requestedTab === "notes" || requestedTab === "history" ? "search" : requestedTab;
   const primaryTab = tab === "timeline" ? "evidence" : tab === "catalog" ? "search" : tab;
+  const [discoveryOpened, setDiscoveryOpened] = useState(tab === "discovery");
+  if (tab === "discovery" && !discoveryOpened) setDiscoveryOpened(true);
+  const researchVisible = visible && tab !== "discovery";
+  const pickerVisible = visible && tab === "search";
   function setTab(next: ResearchSection) {
     updateTab(next);
     if (section) navigateResearchView(next);
@@ -203,7 +209,7 @@ export function ResearchWorkspace({
     };
   }, [loadList, t.error, initialResearch]);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !researchVisible) return;
     let stopped = false,
       timer: ReturnType<typeof setTimeout>;
     let interval = 2000;
@@ -227,10 +233,10 @@ export function ResearchWorkspace({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [active, load, t.error]);
+  }, [active, load, t.error, researchVisible]);
   useEffect(() => {
     if (
-      !enabled ||
+      !enabled || !pickerVisible ||
       (personTerm === "" && initialResearch && !initialResearch.error)
     )
       return;
@@ -247,7 +253,7 @@ export function ResearchWorkspace({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [enabled, personTerm, endpoint, initialResearch]);
+  }, [enabled, personTerm, endpoint, initialResearch, pickerVisible]);
   async function command(action: string, extra: Record<string, unknown> = {}) {
     if (lock.current) return null;
     lock.current = true;
@@ -425,7 +431,7 @@ export function ResearchWorkspace({
           {locale === "nl" ? "Familietakken ontdekken" : locale === "pl" ? "Odkrywanie gałęzi rodziny" : "Branch discovery"}
         </button>}
         {!section && tab === "discovery" && <button type="button" className={`${button} mb-5`} onClick={() => setTab("search")}>{t.backToResearch}</button>}
-        {tab === "discovery" && <BranchDiscovery treeId={treeId} investigationId={null} />}
+        {discoveryOpened && <div hidden={tab !== "discovery"}><BranchDiscovery treeId={treeId} investigationId={null} active={visible && tab === "discovery"} /></div>}
         {active && tab === "branch" && <BranchDiscovery treeId={treeId} investigationId={active} running={running} />}
         {!active && tab === "search" ? (
           <div className="mx-auto max-w-2xl">
