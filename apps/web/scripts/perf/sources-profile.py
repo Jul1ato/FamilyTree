@@ -2,7 +2,7 @@
 import argparse,json,math,os,random,socket,tempfile
 from pathlib import Path
 from local import ROOT,local_url,query,run,migrate
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--url');p.add_argument('--compare',action='store_true');p.add_argument('--output',type=Path,required=True);a=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--url');p.add_argument('--compare',action='store_true');p.add_argument('--jit',choices=['on','off'],default='off',help='Production currently has JIT off; use on only to reproduce the diagnostic compiler comparison');p.add_argument('--output',type=Path,required=True);a=p.parse_args()
 roles={'owner':'11111111-1111-4111-8111-111111111111','editor':'22222222-2222-4222-8222-222222222222','viewer':'33333333-3333-4333-8333-333333333333'}
 def profile(url):
  local_url(url)
@@ -24,8 +24,8 @@ def profile(url):
    sql=variants[variant]
    for old,new in constants.items():sql=sql.replace(old,new)
    # Reflect the optimized function's local setting when explaining its nested
-   # SQL directly. The historical function had no JIT override.
-   settings='set local jit=off;' if variant=='optimized' and jit_off else ''
+   # SQL directly. The historical function inherits the deployment setting.
+   settings=f"set local jit={'off' if variant=='optimized' and jit_off else a.jit};"
    raw=query(url,f"begin read only;set local statement_timeout='15s';{settings}set local role authenticated;set local request.jwt.claim.sub='{roles[role]}';explain(analyze,buffers,format json) {sql} rollback;")
    plan=json.loads(raw[raw.index('[\n'):raw.rindex(']')+1])[0]
    if block>=0:samples.append({'block':block,'role':role,'read':name,'variant':variant,'executionMs':plan['Execution Time'],'plan':plan})
@@ -48,7 +48,7 @@ def profile(url):
     raw=query(url,f"begin read only;set local role authenticated;set local request.jwt.claim.sub='{roles[role]}';with a as ({expressions[0]}),b as ({expressions[1]}) select a.jsonb_build_object=b.jsonb_build_object from a,b;rollback;")
     exact='t' in raw.splitlines();equivalence.append({'role':role,'read':name,'exact':exact})
  for row in samples:row.pop('plan')
- a.output.write_text(json.dumps({'environment':'Isolated authenticated PostgreSQL; 13,307 synthetic people, 500 sources and 10,000 person links; no hosted data','optimizedFunctionJitOff':jit_off,'summary':summary,'equivalence':equivalence,'samples':samples},indent=2)+'\n')
+ a.output.write_text(json.dumps({'environment':'Isolated authenticated PostgreSQL; 13,307 synthetic people, 500 sources and 10,000 person links; no hosted data','baselineJit':a.jit,'optimizedFunctionJitOff':jit_off,'summary':summary,'equivalence':equivalence,'samples':samples},indent=2)+'\n')
  print(json.dumps([{k:v for k,v in row.items() if k!='plan'} for row in summary],indent=2))
  if any(not row['exact'] for row in equivalence):raise SystemExit('Source result equivalence failed')
 
