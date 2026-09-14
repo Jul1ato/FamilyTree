@@ -3,7 +3,7 @@ import { chromium, type Page } from '@playwright/test';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-type Step = { name: string; click?: string; index?:number; waitUrl?:string; select?:string; value?:string; action?:'back'|'forward'|'download'; usable: string; feedback?: string; optional?: string };
+type Step = { name: string; click?: string; mobileClick?:string; waitPathChange?:boolean; index?:number; waitUrl?:string; select?:string; value?:string; action?:'back'|'forward'|'download'; usable: string; feedback?: string; optional?: string };
 type Journey = { name: string; start: string; ready: string; returnToStart?:string; steps: Step[] };
 const base = process.env.PERF_BASE_URL ?? 'http://127.0.0.1:3000';
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname)) throw new Error('Benchmarks require a local app and dedicated fixture accounts');
@@ -22,6 +22,13 @@ let seed = 20260913;
 const random = () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 2 ** 32);
 async function usable(page: Page, selector: string) {
   await page.locator(selector).first().waitFor({state:'visible',timeout:30000});
+  // SSR controls are visible before React can handle a click. Check the
+  // React 19 DOM attachment on interactive controls, then allow a paint.
+  const hydrationStarted=performance.now();
+  while(!await page.locator(selector).first().evaluate(element=>!element.matches('button,input,select,textarea') || Object.keys(element).some(key=>key.startsWith('__reactProps$')))){
+    if(performance.now()-hydrationStarted>30000)throw new Error('Control did not hydrate');
+    await new Promise(resolve=>setTimeout(resolve,16));
+  }
   if(selector.includes('img'))await page.waitForFunction(selector=>{const image=document.querySelector(selector);return image instanceof HTMLImageElement && image.complete && image.naturalWidth>0;},selector,{timeout:30000});
   // One paint after the real rendered state, including hydration/primary controls.
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -41,7 +48,7 @@ async function click(page:Page,selector:string,index=0){
 }
 async function openJourney(profile:'desktop'|'mobile',journey:Journey){
     const context = await browser.newContext({viewport:profile==='mobile'?{width:390,height:844}:{width:1440,height:1000},storageState:session});
-    const page=await context.newPage();
+    const page=await context.newPage();page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(30000);
     const cdp=await context.newCDPSession(page);
     await cdp.send('Network.enable');
     if(profile==='mobile') {
@@ -75,9 +82,11 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
       const startUsable=performance.now()-start;
       const transitions=[];
       for(const step of journey.steps) {
-        const at=performance.now();
+        if(smoke)console.log("STEP",journey.name,step.name);
+        const at=performance.now();const beforeUrl=page.url();
         const download=step.action==='download'?page.waitForEvent('download'):null;
-        if(step.action==='back')await page.goBack();else if(step.action==='forward')await page.goForward();else if(step.select)await page.locator(step.select).selectOption(step.value!);else if(step.click)await click(page,step.click,step.index);
+        if(step.action==='back')await page.goBack();else if(step.action==='forward')await page.goForward();else if(step.select)await page.locator(step.select).selectOption(step.value!);else if(step.click)await click(page,profile==='mobile'?(step.mobileClick??step.click):step.click,step.index);
+        if(step.waitPathChange)await page.waitForURL(url=>url.href!==beforeUrl);
         if(step.waitUrl)await page.waitForURL(url=>url.search.includes(step.waitUrl!),{timeout:30000});
         let feedbackMs:number|null=null,clickToFeedbackMs:number|null=null;
         if(step.feedback){await page.locator(step.feedback).first().waitFor({state:'visible'});feedbackMs=performance.now()-at;clickToFeedbackMs=await page.evaluate(()=>performance.now()-((window as unknown as {__perfAction:number}).__perfAction??performance.now()));}

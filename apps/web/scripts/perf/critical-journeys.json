@@ -17,9 +17,10 @@
       },
       {
         "name": "drawer",
-        "click": "button:has-text(\"Details tonen\")",
+        "click": "[data-node=\"true\"] button",
         "feedback": "aside header button[aria-label=\"Close\"]",
-        "usable": "aside header button:has-text(\"Bewerken\"):enabled"
+        "usable": "aside header button:has-text(\"Bewerken\"):enabled",
+        "mobileClick": "button:has-text(\"Details tonen\")"
       },
       {
         "name": "another-person",

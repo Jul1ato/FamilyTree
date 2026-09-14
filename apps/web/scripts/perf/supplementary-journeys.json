@@ -1,0 +1,87 @@
+[
+  {
+    "name": "records-review-reopen",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/records?section=records&personId=5d967033-e292-41c9-8a97-b0b59e3de4aa",
+    "ready": "button:has-text(\"Beoordeel\")",
+    "steps": [
+      {
+        "name": "review",
+        "click": "button:has-text(\"Beoordeel\")",
+        "feedback": "[role=\"dialog\"]",
+        "usable": "[role=\"dialog\"] button:has-text(\"Pas er\")"
+      },
+      {
+        "name": "close",
+        "click": "[role=\"dialog\"] button:has-text(\"Sluiten\")",
+        "usable": "button:has-text(\"Beoordeel\")"
+      },
+      {
+        "name": "reopen",
+        "click": "button:has-text(\"Beoordeel\")",
+        "feedback": "[role=\"dialog\"]",
+        "usable": "[role=\"dialog\"] button:has-text(\"Pas er\")"
+      },
+      {
+        "name": "close-again",
+        "click": "[role=\"dialog\"] button:has-text(\"Sluiten\")",
+        "usable": "button:has-text(\"Beoordeel\")"
+      }
+    ]
+  },
+  {
+    "name": "person-page-relative-back",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/persons/5d967033-e292-41c9-8a97-b0b59e3de4aa",
+    "ready": "main header button:has-text(\"Bewerken\"):enabled",
+    "steps": [
+      {
+        "name": "relative",
+        "click": "main li button:has-text(\"Synthetic\")",
+        "usable": "main header button:has-text(\"Bewerken\"):enabled",
+        "waitPathChange": true
+      },
+      {
+        "name": "back",
+        "action": "back",
+        "usable": "main header button:has-text(\"Bewerken\"):enabled"
+      },
+      {
+        "name": "forward",
+        "action": "forward",
+        "usable": "main header button:has-text(\"Bewerken\"):enabled"
+      },
+      {
+        "name": "back-again",
+        "action": "back",
+        "usable": "main header button:has-text(\"Bewerken\"):enabled"
+      }
+    ]
+  },
+  {
+    "name": "secondary-navigation",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/health/5d967033-e292-41c9-8a97-b0b59e3de4aa",
+    "ready": "button:has-text(\"Wissel van persoon\")",
+    "returnToStart": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/health\"]",
+    "steps": [
+      {
+        "name": "changes",
+        "click": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/changes\"]",
+        "usable": "main input[type=\"search\"]"
+      },
+      {
+        "name": "inbox",
+        "click": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/inbox\"]",
+        "usable": "p:has-text(\"Volg personen\")"
+      },
+      {
+        "name": "export",
+        "click": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/settings/export\"]",
+        "usable": "main a[href=\"/api/trees/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/export\"]"
+      },
+      {
+        "name": "health",
+        "click": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/health\"]",
+        "usable": "button:has-text(\"Wissel van persoon\")"
+      }
+    ]
+  }
+]

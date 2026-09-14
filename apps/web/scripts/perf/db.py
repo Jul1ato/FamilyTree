@@ -9,12 +9,14 @@ from local import local_url, query
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--url',default='postgresql://127.0.0.1:55432/postgres')
 parser.add_argument('--output',type=Path,required=True)
+parser.add_argument('--person-page',action='store_true')
 parser.add_argument('--samples',type=int,default=30)
 args=parser.parse_args();local_url(args.url)
 if args.samples<30:raise SystemExit('At least 30 measured samples are required')
 tree='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 reads={'version':f"select get_tree_version('{tree}')",'graph':f"select get_tree_payload_slim('{tree}',false)",
  'print':f"select get_tree_print_payload('{tree}')",'members':f"select list_tree_member_profiles('{tree}')"}
+if args.person_page:reads['person-page']=f"select get_person_page_payload('{tree}','5d967033-e292-41c9-8a97-b0b59e3de4aa',false)"
 roles={'owner':'11111111-1111-4111-8111-111111111111','editor':'22222222-2222-4222-8222-222222222222','viewer':'33333333-3333-4333-8333-333333333333'}
 samples=[];rng=random.Random(20260913)
 for block in range(-1,args.samples):

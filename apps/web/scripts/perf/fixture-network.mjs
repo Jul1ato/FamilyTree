@@ -6,6 +6,7 @@ const record=JSON.parse(readFileSync(new URL('./fixture-record.json',import.meta
 const original=globalThis.fetch;
 globalThis.fetch=async function(input,init){
  const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);
+ if(['api.openai.com','api.anthropic.com'].includes(url.hostname))return Response.json({error:{message:'AI generation disabled in isolated fixture'}},{status:503});
  if(url.hostname==='api.openarch.nl' && url.pathname==='/1.1/records/show.json')return Response.json(record);
  return original(input,init);
 };
