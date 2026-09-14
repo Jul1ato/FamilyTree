@@ -85,6 +85,7 @@ interface Props {
   // When false, both controls are omitted entirely — the server RPC
   // already filters hidden persons out of the payload for these users.
   canManagePrivacy: boolean;
+  canEdit?: boolean;
 }
 
 const EMPTY_INDEXES: TreeIndexes = {
@@ -95,7 +96,7 @@ const EMPTY_INDEXES: TreeIndexes = {
   partnerMarriage: new Map(),
 };
 
-function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
+function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy, canEdit = false }: Props) {
   const t = useT();
 
   // Payload is loaded entirely client-side: IDB first (warm loads paint
@@ -1473,6 +1474,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
           allPersons={localPayload.persons}
           indexes={indexes}
           canManagePrivacy={canManagePrivacy}
+          canEdit={canEdit}
           onFocus={onFocus}
           onClose={() => startViewTransition(() => setDrawerOpen(false))}
           onPatchPerson={patchPerson}

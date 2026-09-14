@@ -95,7 +95,7 @@ export function ResearchWorkspace({
   const [enabled, setEnabled] = useState(initialResearch?.enabled ?? false),
     [queue, setQueue] = useState(initialResearch?.queueConfigured ?? false),
     [list, setList] = useState<
-      Array<Pick<Investigation, "id" | "title" | "status">>
+      Array<Pick<Investigation, "id" | "title" | "status"> & { updated_at?: string }>
     >(initialResearch?.investigations ?? []);
   const [active, setActive] = useState<string | null>(null),
     [detail, setDetail] = useState<Detail | null>(null),
@@ -119,7 +119,9 @@ export function ResearchWorkspace({
     [message, setMessage] = useState(""),
     [selected, setSelected] = useState<string | null>(null),
     [review, setReview] = useState<Draft | null>(null);
-  const tab = section ?? localTab;
+  const requestedTab = section ?? localTab;
+  const tab = !active || requestedTab === "notes" || requestedTab === "history" ? "search" : requestedTab;
+  const primaryTab = tab === "timeline" ? "evidence" : tab === "catalog" ? "search" : tab;
   function setTab(next: ResearchSection) {
     updateTab(next);
     if (section) navigateResearchView(next);
@@ -398,21 +400,7 @@ export function ResearchWorkspace({
       aria-label={t.title}
       className="mb-6 overflow-hidden rounded-xl border border-stone-200 bg-[#fbfbfa] shadow-[0_12px_32px_-28px_rgba(28,25,23,0.45)]"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 bg-white/70 px-5 py-5 sm:px-7">
-        <div>
-          <h3 className="text-lg font-semibold tracking-tight text-neutral-900">
-            {section ? t[tab] : t.title}
-          </h3>
-          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-neutral-500">
-            {section ? t.sectionDescriptions[tab] : t.description}
-          </p>
-        </div>
-        {tab !== "catalog" && !active && (
-          <button className={button} onClick={showCollections}>
-            {t.catalog}
-          </button>
-        )}
-      </header>
+
       <div className="mx-auto max-w-4xl p-5 sm:p-7">
         {(active || tab === "catalog") && (
           <button
@@ -433,43 +421,11 @@ export function ResearchWorkspace({
             {error}
           </p>
         )}
-        <div
-          hidden={
-            section ? tab !== "branch" : tab !== "search" && tab !== "branch"
-          }
-        >
-          <BranchDiscovery
-            treeId={treeId}
-            investigationId={active}
-            running={running}
-          />
-        </div>
-        {!active && tab !== "search" && tab !== "catalog" && (
-          <div className="mx-auto max-w-2xl space-y-5">
-            <p className="text-sm text-neutral-600">
-              {list.length ? t.chooseInvestigation : t.noInvestigations}
-            </p>
-            {list.length > 0 && (
-              <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200">
-                {list.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => open(item.id)}
-                      className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-neutral-400"
-                    >
-                      <span className="font-medium">{item.title}</span>
-                      <span aria-hidden="true">→</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <button type="button" className={button} onClick={home}>
-              {t.start}
-            </button>
-          </div>
-        )}
+        {!active && <details className="mb-5">
+          <summary className="cursor-pointer text-sm text-neutral-600">{locale === "nl" ? "Onderzoeksinstellingen" : locale === "pl" ? "Ustawienia badań" : "Research settings"}</summary>
+          <BranchDiscovery treeId={treeId} investigationId={null} settingsOnly />
+        </details>}
+        {active && tab === "branch" && <BranchDiscovery treeId={treeId} investigationId={active} running={running} />}
         {!active && tab === "search" ? (
           <div className="mx-auto max-w-2xl">
             <form
@@ -566,7 +522,7 @@ export function ResearchWorkspace({
               </button>
             </form>
             {list.length > 0 && (
-              <details className="mt-8 border-t border-neutral-200 pt-4">
+              <details open className="mt-8 border-t border-neutral-200 pt-4">
                 <summary className="cursor-pointer text-sm font-medium text-neutral-700">
                   {t.resume} ({list.length})
                 </summary>
@@ -589,6 +545,7 @@ export function ResearchWorkspace({
                             : i.status === "complete"
                               ? t.ready
                               : t.saved}
+                          {i.updated_at && <span className="mt-1 block">{new Date(i.updated_at).toLocaleDateString(locale)}</span>}
                         </span>
                       </button>
                     </li>
@@ -612,9 +569,9 @@ export function ResearchWorkspace({
                 </p>
               </div>
             </div>
-            {tab !== "catalog" && (
+            {(
               <>
-                {!section && (
+                {(
                   <nav
                     aria-label={t.title}
                     className="mb-4 grid grid-cols-3 gap-1 border-b border-neutral-200 pb-2"
@@ -622,15 +579,11 @@ export function ResearchWorkspace({
                     {(["search", "evidence", "branch"] as const).map((key) => (
                       <button
                         key={key}
-                        aria-current={tab === key ? "page" : undefined}
+                        aria-current={primaryTab === key ? "page" : undefined}
                         onClick={() => setTab(key)}
-                        className={`min-h-10 rounded-md px-2 py-2 text-xs sm:text-sm focus-visible:outline-2 focus-visible:outline-neutral-400 ${tab === key ? "bg-neutral-100 font-medium text-neutral-900" : "text-neutral-500 hover:bg-neutral-100"}`}
+                        className={`min-h-10 rounded-md px-2 py-2 text-xs sm:text-sm focus-visible:outline-2 focus-visible:outline-neutral-400 ${primaryTab === key ? "bg-neutral-100 font-medium text-neutral-900" : "text-neutral-500 hover:bg-neutral-100"}`}
                       >
-                        {key === "search"
-                          ? t.researchTab
-                          : key === "evidence"
-                            ? t.sourcesTab
-                            : t.reviewTab}
+                        {t[key]}
                         {key === "evidence" && detail?.evidence.length
                           ? ` (${detail.evidence.length})`
                           : key === "branch" && detail?.drafts.length
@@ -642,24 +595,9 @@ export function ResearchWorkspace({
                 )}
                 <details className="mb-5">
                   <summary className="cursor-pointer text-sm text-neutral-600">
-                    {t.tools}
+                    {t.export}
                   </summary>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {(["timeline", "notes", "history"] as const).map((key) => (
-                      <button
-                        key={key}
-                        className={button}
-                        aria-current={tab === key ? "page" : undefined}
-                        onClick={() => {
-                          setTab(key);
-                        }}
-                      >
-                        {t[key]}
-                      </button>
-                    ))}
-                    <button className={button} onClick={showCollections}>
-                      {t.catalog}
-                    </button>
                     <button className={button} onClick={() => download("html")}>
                       {t.export} HTML
                     </button>
@@ -672,9 +610,14 @@ export function ResearchWorkspace({
             )}
           </>
         )}
+        {current && (tab === "search" || tab === "catalog") && <button className={`${button} mb-4`} onClick={showCollections}>{t.catalog}</button>}
+        {current && (tab === "evidence" || tab === "timeline") && <div className="mb-4 flex gap-2">
+          <button className={button} aria-pressed={tab === "evidence"} onClick={() => setTab("evidence")}>{t.all}</button>
+          <button className={button} aria-pressed={tab === "timeline"} onClick={() => setTab("timeline")}>{t.timeline}</button>
+        </div>}
         {tab === "catalog" && (
           <div>
-            {!section && (
+            {(
               <h3 className="mb-2 text-lg font-semibold">{t.catalog}</h3>
             )}
             <p className="mb-5 text-sm text-neutral-500">{t.collectionHelp}</p>
@@ -1486,8 +1429,9 @@ export function ResearchWorkspace({
                 )}
               </ol>
             )}
-            {tab === "notes" && (
-              <div>
+            {(
+              <details key={`notes-${current.id}`} className="mt-6 border-t pt-4">
+                <summary className="mb-3 cursor-pointer text-sm font-medium">{t.notes}</summary>
                 <label className="text-sm font-medium">
                   {t.notes}
                   <textarea
@@ -1504,9 +1448,11 @@ export function ResearchWorkspace({
                 >
                   {t.save}
                 </button>
-              </div>
+              </details>
             )}
-            {tab === "history" && (
+            {(
+              <details key={`history-${current.id}`} className="mt-4 border-t pt-4">
+              <summary className="mb-3 cursor-pointer text-sm font-medium">{t.history}</summary>
               <ol className="space-y-3">
                 {current.state.searches.length === 0 &&
                   !current.state.outcome && (
@@ -1536,6 +1482,7 @@ export function ResearchWorkspace({
                   </li>
                 )}
               </ol>
+              </details>
             )}
           </>
         )}
