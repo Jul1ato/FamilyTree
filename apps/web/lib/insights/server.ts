@@ -1,4 +1,8 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
+import { createHash } from "node:crypto";
+import { CALCULATION_VERSION } from "./engine";
+import { normalize } from "@/lib/query/store";
 import { insightStage } from "./telemetry";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -44,7 +48,7 @@ export async function insightsAccess(treeId: string) {
     .maybeSingle();
   if (error) throw new InsightsError(500, "query_failed", error.code);
   if (!data) throw new InsightsError(403, "forbidden");
-  return { db, userId: user.id };
+  return { db, userId: user.id, role: data.role };
 }
 type EventRow = {
   id: string;
@@ -83,7 +87,8 @@ export async function loadDivorces(
       .map((r) => relationKey(r[0], r[1])),
   );
   const events = (rows ?? (await readDivorceEvents(db, treeId))).filter(
-    (e) => (!e.person_id || ids.has(e.person_id)) && (e.person_id || e.relation_id),
+    (e) =>
+      (!e.person_id || ids.has(e.person_id)) && (e.person_id || e.relation_id),
   );
   const referencedIds = [
     ...new Set(events.flatMap((e) => (e.relation_id ? [e.relation_id] : []))),
@@ -125,10 +130,56 @@ export function parseQuery(url: URL): InsightsQuery {
     throw new InsightsError(400, "invalid_query");
   }
 }
-export async function loadInsights(treeId: string, query: InsightsQuery) {
-  const access = await insightStage("authorization", () =>
-    insightsAccess(treeId),
-  );
+type ReadRevision = {
+  graph: string;
+  insights: string;
+  access: string;
+  scope: string;
+};
+async function revision(
+  db: SupabaseClient,
+  treeId: string,
+): Promise<ReadRevision> {
+  const { data, error } = await db.rpc("get_tree_read_revision", {
+    p_tree_id: treeId,
+  });
+  if (error)
+    throw new InsightsError(
+      error.code === "PT403" ? 403 : 503,
+      error.code === "PT403" ? "forbidden" : "revision_unavailable",
+    );
+  if (!data?.insights || !data?.scope)
+    throw new InsightsError(503, "revision_unavailable");
+  return data;
+}
+function snapshotKey(
+  userId: string,
+  treeId: string,
+  r: ReadRevision,
+  query: InsightsQuery,
+  date: string,
+) {
+  return createHash("sha256")
+    .update(
+      normalize([
+        userId,
+        treeId,
+        r.scope,
+        r.insights,
+        query.scope,
+        query.compare,
+        date,
+        CALCULATION_VERSION,
+      ]),
+    )
+    .digest("hex");
+}
+async function calculate(
+  access: Awaited<ReturnType<typeof insightsAccess>>,
+  treeId: string,
+  query: InsightsQuery,
+  date: string,
+) {
   const [rawPayload, eventRows] = await Promise.all([
     insightStage("payload", () => fetchRawPayload(access.db, treeId, false)),
     insightStage("events", () => readDivorceEvents(access.db, treeId)),
@@ -140,20 +191,109 @@ export async function loadInsights(treeId: string, query: InsightsQuery) {
   let snapshot: Snapshot;
   try {
     snapshot = await insightStage("computation", () =>
-      computeSnapshot(payload, events, query),
+      computeSnapshot(payload, events, query, date),
     );
   } catch {
     throw new InsightsError(400, "invalid_scope");
   }
   return { ...access, payload, events, snapshot };
 }
-export function publicSnapshot(s: Snapshot) {
+export async function loadInsights(
+  treeId: string,
+  query: InsightsQuery,
+  expectedSnapshotVersion?: string,
+) {
+  const access = await insightStage("authorization", () =>
+    insightsAccess(treeId),
+  );
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const before = await revision(access.db, treeId),
+      date = new Date().toISOString().slice(0, 10);
+    const snapshotVersion = snapshotKey(
+      access.userId,
+      treeId,
+      before,
+      query,
+      date,
+    );
+    if (expectedSnapshotVersion && expectedSnapshotVersion !== snapshotVersion)
+      throw new InsightsError(409, "snapshot_changed");
+    const result = await calculate(access, treeId, query, date);
+    const after = await revision(access.db, treeId);
+    if (before.insights === after.insights && before.scope === after.scope)
+      return { ...result, snapshotVersion };
+  }
+  throw new InsightsError(409, "snapshot_changed");
+}
+const pendingStatistics = new Map<
+  string,
+  Promise<ReturnType<typeof publicSnapshot>>
+>();
+export async function loadInsightsStatistics(
+  treeId: string,
+  query: InsightsQuery,
+) {
+  // Every cache access uses freshly authenticated, current membership and scope.
+  const access = await insightStage("authorization", () =>
+    insightsAccess(treeId),
+  );
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const before = await revision(access.db, treeId),
+      date = new Date().toISOString().slice(0, 10);
+    const snapshotVersion = snapshotKey(
+      access.userId,
+      treeId,
+      before,
+      query,
+      date,
+    );
+    try {
+      const snapshot = await unstable_cache(
+        async () => {
+          let pending = pendingStatistics.get(snapshotVersion);
+          if (!pending) {
+            pending = (async () => {
+              const result = await calculate(
+                access,
+                treeId,
+                { ...query, topic: "overview" },
+                date,
+              );
+              const after = await revision(access.db, treeId);
+              if (
+                before.insights !== after.insights ||
+                before.scope !== after.scope
+              )
+                throw new InsightsError(409, "snapshot_changed");
+              return publicSnapshot(result.snapshot, snapshotVersion);
+            })().finally(() => pendingStatistics.delete(snapshotVersion));
+            pendingStatistics.set(snapshotVersion, pending);
+          }
+          return pending;
+        },
+        ["insights-statistics-v2", snapshotVersion],
+        { revalidate: 900 },
+      )();
+      return { userId: access.userId, snapshot, snapshotVersion };
+    } catch (error) {
+      if (
+        !(error instanceof InsightsError) ||
+        error.status !== 409 ||
+        attempt === 1
+      )
+        throw error;
+    }
+  }
+  throw new InsightsError(409, "snapshot_changed");
+}
+export function publicSnapshot(s: Snapshot, snapshotVersion?: string) {
   const report = (r: Snapshot["primary"]) => ({
     people: r.people,
     placeholders: r.placeholders,
     metrics: r.metrics.map(publicMetric),
   });
   return {
+    ...(snapshotVersion ? { snapshotVersion } : {}),
     primary: report(s.primary),
     comparison: s.comparison ? report(s.comparison) : undefined,
     overlap: s.overlap,

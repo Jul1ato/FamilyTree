@@ -67,23 +67,9 @@ describe("AI grounding", () => {
     ])
       expect(() => validateBriefing(value, snapshot)).toThrow();
   });
-  it("keys private cache by viewer, data, selection, language and day", () => {
-    const key = briefingKey("u", "t", payload, [], query, "en", "2026-01-01");
-    for (const other of [
-      briefingKey("v", "t", payload, [], query, "en", "2026-01-01"),
-      briefingKey("u", "t", payload, [], query, "nl", "2026-01-01"),
-      briefingKey("u", "t", payload, [], query, "en", "2026-01-02"),
-      briefingKey(
-        "u",
-        "t",
-        { ...payload, persons: [] },
-        [],
-        query,
-        "en",
-        "2026-01-01",
-      ),
-    ])
-      expect(other).not.toBe(key);
+  it("keys briefing cache by viewer, snapshot and locale without hashing family content", () => {
+    const key=briefingKey("u","t","snapshot-1","en");
+    for(const other of [briefingKey("v","t","snapshot-1","en"),briefingKey("u","t","snapshot-2","en"),briefingKey("u","t","snapshot-1","nl")])expect(other).not.toBe(key);
   });
   it("deduplicates concurrent briefings and constrains output to verified references", async () => {
     mocks.complete.mockResolvedValue({

@@ -3,7 +3,7 @@ import { rejectCrossSite, readJsonCapped } from "@/lib/api/csrf";
 import type { NextRequest } from "next/server";
 import { querySchema } from "@/lib/insights/types";
 import {
-  loadInsights,
+  loadInsightsStatistics,
   errorResponse,
   InsightsError,
 } from "@/lib/insights/server";
@@ -25,17 +25,9 @@ export async function POST(
     const parsed = querySchema.safeParse(body.data.query ?? {});
     if (!parsed.success) throw new InsightsError(400, "invalid_query");
     const { treeId } = await params,
-      data = await loadInsights(treeId, parsed.data),
+      data = await loadInsightsStatistics(treeId, parsed.data),
       locale = body.data.locale === "en" ? "en" : "nl";
-    const key = briefingKey(
-      data.userId,
-      treeId,
-      data.payload,
-      data.events,
-      parsed.data,
-      locale,
-      data.snapshot.asOf,
-    );
+    const key = briefingKey(data.userId, treeId, data.snapshotVersion, locale);
     return Response.json(
       await insightStage("ai", () =>
         createBriefing(key, data.userId, data.snapshot),

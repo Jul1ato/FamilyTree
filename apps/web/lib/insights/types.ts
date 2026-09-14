@@ -75,7 +75,7 @@ export interface Snapshot {
 export type PublicMetric = Omit<Metric, "buckets"> & {
   buckets: Omit<Bucket, "personIds" | "recordIds">[];
 };
-export function publicMetric(m: Metric): PublicMetric {
+export function publicMetric(m: Metric | PublicMetric): PublicMetric {
   return { ...m, buckets: m.buckets.map(({ key, value }) => ({ key, value })) };
 }
 export const relationKey = (a: string, b: string) => [a, b].sort().join(":");

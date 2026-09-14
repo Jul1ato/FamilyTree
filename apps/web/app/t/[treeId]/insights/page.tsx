@@ -1,11 +1,6 @@
-import { notFound, redirect } from "next/navigation";
-import {
-  loadInsights,
-  publicSnapshot,
-  InsightsError,
-} from "@/lib/insights/server";
+import { redirect } from "next/navigation";
 import { querySchema } from "@/lib/insights/types";
-import { InsightsPage } from "@/components/insights/InsightsPage";
+import { InsightsLoader } from "@/components/insights/InsightsLoader";
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
@@ -22,23 +17,5 @@ export default async function Page({
   } catch {
     redirect(`/t/${treeId}/insights`);
   }
-  let data;
-  try {
-    data = await loadInsights(treeId, query);
-  } catch (error) {
-    if (error instanceof InsightsError) {
-      if (error.status === 401) redirect("/login");
-      if (error.status === 403 || error.status === 404) notFound();
-      if (error.status === 400) redirect(`/t/${treeId}/insights`);
-    }
-    throw error;
-  }
-  return (
-    <InsightsPage
-      key={JSON.stringify(query)}
-      treeId={treeId}
-      initial={publicSnapshot(data.snapshot)}
-      initialQuery={query}
-    />
-  );
+  return <InsightsLoader treeId={treeId} query={query}/>;
 }

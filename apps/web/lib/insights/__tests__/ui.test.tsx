@@ -93,7 +93,7 @@ describe("Insights page", () => {
     overlap: 0,
     asOf: "2026-01-01",
   };
-  it("renders all topic navigation and charts before AI resolves", () => {
+  it("renders all topic navigation and charts before AI resolves", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise(() => {})),
@@ -119,7 +119,7 @@ describe("Insights page", () => {
     expect(push).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Ages" }).getAttribute("aria-current")).toBe("page");
     expect(JSON.parse(new URLSearchParams(window.location.search).get("q")!).topic).toBe("ages");
-    expect(fetch).toHaveBeenCalledTimes(1);
+    await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByText("Selection A")).toBeNull();
     expect(screen.queryByLabelText("Birth year from")).toBeNull();

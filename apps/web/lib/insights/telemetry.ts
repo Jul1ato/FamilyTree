@@ -1,7 +1,29 @@
 import "server-only";
 import logger from "@/lib/logger";
+import { AsyncLocalStorage } from "node:async_hooks";
+const timings = new AsyncLocalStorage<
+  Array<{ stage: string; duration: number }>
+>();
+export function withInsightTimings(work: () => Promise<Response>) {
+  return timings.run([], async () => {
+    const response = await work();
+    response.headers.set(
+      "Server-Timing",
+      (timings.getStore() ?? [])
+        .map((x) => `${x.stage};dur=${x.duration.toFixed(1)}`)
+        .join(","),
+    );
+    return response;
+  });
+}
 
-type Stage = "authorization" | "payload" | "events" | "eventRelations" | "computation" | "ai";
+type Stage =
+  | "authorization"
+  | "payload"
+  | "events"
+  | "eventRelations"
+  | "computation"
+  | "ai";
 
 /** Log only timings and allowlisted codes, never error messages or family data. */
 export async function insightStage<T>(
@@ -11,6 +33,7 @@ export async function insightStage<T>(
   const started = performance.now();
   try {
     const result = await work();
+    timings.getStore()?.push({ stage, duration: performance.now() - started });
     logger.info(
       {
         feature: "insights",
