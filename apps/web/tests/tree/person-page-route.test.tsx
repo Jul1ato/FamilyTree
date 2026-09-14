@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
   redirect: () => { throw new Error("redirect"); },
 }));
 vi.mock("@/components/tree/PersonPage", () => ({ PersonPage: () => null }));
-vi.mock("@/lib/tree/fetch", () => ({ fetchRawPayload: mocks.payload }));
+vi.mock("@/lib/tree/fetch", () => ({ fetchPersonPagePayload: mocks.payload }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => ({
   auth: { getSession: async () => ({ data: { session: mocks.session } }) },
   from: () => {
@@ -35,13 +35,13 @@ it("rejects missing or inaccessible people", async () => {
 });
 it("keeps viewers read-only and excludes hidden people", async () => {
   const result = await PersonProfilePage({ params });
-  expect(mocks.payload).toHaveBeenCalledWith(expect.anything(), "t1", false);
+  expect(mocks.payload).toHaveBeenCalledWith(expect.anything(), "t1", "p1", false);
   expect(result.props.canEdit).toBe(false);
 });
 it("allows privacy managers to open their hidden people", async () => {
   mocks.member = { role: "admin" };
   const result = await PersonProfilePage({ params });
-  expect(mocks.payload).toHaveBeenCalledWith(expect.anything(), "t1", true);
+  expect(mocks.payload).toHaveBeenCalledWith(expect.anything(), "t1", "p1", true);
   expect(result.props.canManagePrivacy).toBe(true);
 });
 

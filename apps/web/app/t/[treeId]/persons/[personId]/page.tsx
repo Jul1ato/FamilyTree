@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { fetchRawPayload } from "@/lib/tree/fetch";
+import { fetchPersonPagePayload } from "@/lib/tree/fetch";
 import { PersonPage } from "@/components/tree/PersonPage";
 
 export default async function PersonProfilePage({ params }: {
@@ -16,7 +16,7 @@ export default async function PersonProfilePage({ params }: {
   if (!membership) notFound();
   const canManagePrivacy = membership.role === "owner" || membership.role === "admin";
   // The caller's RPC enforces membership and hidden-person visibility.
-  const payload = await fetchRawPayload(db as unknown as SupabaseClient, treeId, canManagePrivacy);
+  const payload = await fetchPersonPagePayload(db as unknown as SupabaseClient, treeId, personId, canManagePrivacy);
   if (!payload.persons.some((person) => person.id === personId)) notFound();
   return <PersonPage key={`${treeId}:${personId}`} treeId={treeId} personId={personId}
     initialPayload={payload} canManagePrivacy={canManagePrivacy}
