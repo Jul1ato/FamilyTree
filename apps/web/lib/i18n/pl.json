@@ -1401,5 +1401,6 @@
   "personShareLink": "Link do strony",
   "personCopyLink": "Kopiuj link",
   "personShareVia": "Udostępnij przez…",
-  "personShareFallback": "Udostępnianie jest niedostępne. Zaznacz powyższy link i skopiuj go ręcznie."
+  "personShareFallback": "Udostępnianie jest niedostępne. Zaznacz powyższy link i skopiuj go ręcznie.",
+  "personEditContextFailed": "Nie udało się wczytać danych do edycji. Strona jest nadal dostępna; spróbuj ponownie wybrać Edytuj."
 }

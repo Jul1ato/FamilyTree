@@ -1,4 +1,5 @@
 "use client";
+import { sessionViewSlot, useQueryScope } from "@/lib/query/provider";
 import { HintReviewDialog } from "@/components/records/HintReviewDialog";
 
 // V6 live tree viewer. Cloned from
@@ -730,6 +731,7 @@ export function FamilyTreeViewerV6({
   // setState-during-render pattern below so external URL changes (Next
   // Link to a different focal, deep-link reload, etc.) still take effect.
   const t = useT();
+  const sessionScope = useQueryScope();
   // Render-time device signals. Layout (mount cap) follows the md:
   // width boundary; input affordances (fat connector hit strokes)
   // follow pointer coarseness — see useMediaQuery.ts for why they are
@@ -842,6 +844,13 @@ export function FamilyTreeViewerV6({
   // Unprivileged viewers never see the control; the API still gates
   // the flag server-side via can_manage_privacy().
   const [showHidden, setShowHidden] = useState(false);
+  const viewportIdentity = `${currentFocusId}:${mode}:${gensUp}:${gensDown}:${showHidden}:${placement}:${packing}`;
+  const viewportMemory = useMemo(() => sessionViewSlot<{
+    s:number; tx:number; ty:number; canvasW:number; canvasH:number;
+    width:number; height:number; selectedId:string; drawerOpen:boolean; peekOpen:boolean;
+  }>(share ? null : sessionScope, `tree-viewport:${viewportIdentity}`),
+  [share, sessionScope, viewportIdentity]);
+  const viewportKey = viewportMemory.key ?? viewportIdentity;
   const loadedVisibility=useRef(showHidden);
   // Deferred slider values: the input thumb and toolbar number track
   // `gensUp` / `gensDown` eagerly so dragging feels instant, but the
@@ -869,21 +878,22 @@ export function FamilyTreeViewerV6({
   // Drawer is open by default so deep-links to /tree-v6/{personId} land
   // with the focused person's details visible. Click on another card
   // re-opens it; the user can dismiss with the × button or Escape.
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [initialViewport] = useState(() => viewportMemory.read());
+  const [drawerOpen, setDrawerOpen] = useState(initialViewport?.drawerOpen ?? true);
   // Phone-only compact bar for the focused person (PersonPeekBar): on a
   // card tap it takes the place the auto-opened drawer has on desktop,
   // with the full drawer sheet one "Details" tap away.
-  const [peekOpen, setPeekOpen] = useState(false);
+  const [peekOpen, setPeekOpen] = useState(initialViewport?.peekOpen ?? false);
   // On a phone the default-open drawer would cover the whole tree as an
   // 85dvh sheet on first paint — collapse it to the peek bar once, on
   // mount. (An effect rather than a lazy initial state so SSR/hydration
   // always agree on the desktop markup.)
   useEffect(() => {
-    if (matchesMobileLayout()) {
+    if (matchesMobileLayout() && !initialViewport) {
       setDrawerOpen(false);
       setPeekOpen(true);
     }
-  }, []);
+  }, [initialViewport]);
   // Phone-only sheet holding the view filter + generation sliders +
   // show-hidden — the controls the desktop toolbar shows inline.
   const [mobileViewOpen, setMobileViewOpen] = useState(false);
@@ -2537,7 +2547,7 @@ export function FamilyTreeViewerV6({
     animateTo(s, rect.width / 2 - cx * s, rect.height / 2 - cy * s);
   }, [layoutState, currentFocusId, animateTo, fitToScreen]);
 
-  const lastFittedDimsRef = useRef<{ w: number; h: number } | null>(null);
+  const lastFittedDimsRef = useRef<{ w: number; h: number; key:string|null; x?:number; y?:number } | null>(null);
   // Publish the layout to the zoom-floor calculation and recompute it
   // before anything can zoom against a floor derived from the previous
   // layout's bbox.
@@ -2549,8 +2559,9 @@ export function FamilyTreeViewerV6({
   useEffect(() => {
     if (!layoutState) return;
     const last = lastFittedDimsRef.current;
+    const focal = layoutState.layout.nodes.get(currentFocusId);
     if (
-      last &&
+      last && last.key === viewportKey && last.x === focal?.x && last.y === focal?.y &&
       last.w === layoutState.canvasW &&
       last.h === layoutState.canvasH
     ) {
@@ -2559,11 +2570,40 @@ export function FamilyTreeViewerV6({
     const isFirst = last === null;
     lastFittedDimsRef.current = {
       w: layoutState.canvasW,
-      h: layoutState.canvasH,
+      h: layoutState.canvasH, key:viewportKey, x:focal?.x, y:focal?.y,
     };
-    if (isFirst) fitToScreen();
+    if (last && last.key === viewportKey && focal && last.x != null && last.y != null) {
+      // A data refresh may shift layout coordinates. Keep the focal's screen
+      // position (and the user's pan/zoom) instead of snapping back to centre.
+      txRef.current += (last.x - focal.x) * scaleRef.current;
+      tyRef.current += (last.y - focal.y) * scaleRef.current;
+      applyTransform();
+      return;
+    }
+    const saved = isFirst ? viewportMemory.read() : undefined;
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (saved && rect && saved.canvasW === layoutState.canvasW && saved.canvasH === layoutState.canvasH &&
+        Math.abs(saved.width - rect.width) < 2 && Math.abs(saved.height - rect.height) < 2 &&
+        Number.isFinite(saved.s) && saved.s > 0 && Number.isFinite(saved.tx) && Number.isFinite(saved.ty)) {
+      scaleRef.current = saved.s; txRef.current = saved.tx; tyRef.current = saved.ty;
+      if (base?.indexes.personById.has(saved.selectedId)) setInspectedPersonId(saved.selectedId);
+      setDrawerOpen(saved.drawerOpen); setPeekOpen(saved.peekOpen);
+      syncScaleDisplay(); applyTransform();
+    } else if (isFirst) fitToScreen();
     else centerOnFocus();
-  }, [layoutState, fitToScreen, centerOnFocus]);
+  }, [layoutState, currentFocusId, fitToScreen, centerOnFocus, viewportMemory, viewportKey, base, syncScaleDisplay, applyTransform]);
+
+  // Store only view metadata, outside the animation loop. The slot's generation
+  // guard prevents cleanup after logout from resurrecting cleared session data.
+  const viewportDetailsRef = useRef({ selectedId:selectedPersonId, drawerOpen, peekOpen });
+  useLayoutEffect(() => { viewportDetailsRef.current = { selectedId:selectedPersonId, drawerOpen, peekOpen }; });
+  useLayoutEffect(() => () => {
+    const layout = layoutStateRef.current;
+    const rect = rectRef.current;
+    if (!layout || !rect || !lastFittedDimsRef.current) return;
+    viewportMemory.write({ ...readView(), canvasW:layout.canvasW, canvasH:layout.canvasH,
+      width:rect.width, height:rect.height, ...viewportDetailsRef.current });
+  }, [viewportMemory, readView]);
 
   // Sizes `rectRef`/`minScaleRef` from the real viewport element and
   // keeps them in sync via ResizeObserver.
@@ -4166,6 +4206,7 @@ export function FamilyTreeViewerV6({
 
       <div
         ref={viewportRef}
+        data-tree-viewport
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -4222,6 +4263,7 @@ export function FamilyTreeViewerV6({
             painted content instead. */}
         <div
           ref={canvasRef}
+          data-tree-transform
           style={{
             position: "absolute",
             transformOrigin: "0 0",

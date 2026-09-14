@@ -35,39 +35,47 @@ const store = new QueryStore(
 );
 const Context = createContext<Scope | null>(null);
 const viewState = new Map<string, unknown>();
+let viewStateGeneration = 0;
+export function clearSessionViewState() { viewStateGeneration++; viewState.clear(); }
+export function sessionViewSlot<T>(scope: Scope | null, name: string) {
+  const key = scope ? JSON.stringify([scope.userId, scope.treeId, scope.accessScope, name]) : null;
+  const generation = viewStateGeneration;
+  return {
+    key,
+    read: (): T | undefined => key && generation === viewStateGeneration ? viewState.get(key) as T | undefined : undefined,
+    write: (value: T) => {
+      if (!key || generation !== viewStateGeneration) return;
+      if (!viewState.has(key) && viewState.size >= 100) viewState.delete(viewState.keys().next().value!);
+      viewState.set(key, value);
+    },
+  };
+}
 export function useSessionViewState<T>(
   name: string,
   initial: T,
 ): [T, (next: T | ((previous: T) => T)) => void] {
   const scope = useQueryScope();
-  const key = scope
-    ? JSON.stringify([scope.userId, scope.treeId, scope.accessScope, name])
-    : null;
+  const slot = useMemo(() => sessionViewSlot<T>(scope, name), [scope, name]);
+  const key = slot.key;
   const [state, setState] = useState<{ key: string | null; value: T }>(() => ({
     key,
-    value: key && viewState.has(key) ? (viewState.get(key) as T) : initial,
+    value: slot.read() ?? initial,
   }));
   const value =
     state.key === key
       ? state.value
-      : key && viewState.has(key)
-        ? (viewState.get(key) as T)
-        : initial;
+      : slot.read() ?? initial;
   const set = useCallback(
     (next: T | ((previous: T) => T)) => {
       setState((previous) => {
-        const old = previous.key === key ? previous.value : initial;
+        const old = previous.key === key ? previous.value : slot.read() ?? initial;
         const value =
           typeof next === "function" ? (next as (p: T) => T)(old) : next;
-        if (key) {
-          if (viewState.size >= 100)
-            viewState.delete(viewState.keys().next().value!);
-          viewState.set(key, value);
-        }
+        slot.write(value);
         return { key, value };
       });
     },
-    [key, initial],
+    [key, initial, slot],
   );
   return [value, set];
 }
@@ -95,7 +103,7 @@ export function SessionCacheBoundary() {
           !current
         ) {
           store.clearSession();
-          viewState.clear();
+          clearSessionViewState();
           void clearTreeCacheSession();
         }
         previous = current;
@@ -130,7 +138,7 @@ export function QueryProvider({
         if (event === "SIGNED_OUT" || session?.user.id !== stable.userId) {
           setAuthorized(false);
           store.clearSession();
-          viewState.clear();
+          clearSessionViewState();
           void clearTreeCacheSession();
         }
       },
@@ -168,7 +176,7 @@ export function QueryProvider({
           );
           if (data.clear) {
             setAuthorized(false);
-            viewState.clear();
+            clearSessionViewState();
             void clearTreeCacheSession();
           }
         }
@@ -215,7 +223,7 @@ export function QueryProvider({
     const denied = (event: Event) => {
       if ((event as CustomEvent).detail?.treeId === stable.treeId) {
         setAuthorized(false);
-        viewState.clear();
+        clearSessionViewState();
         invalidateQueries(
           { userId: stable.userId, treeId: stable.treeId },
           undefined,
