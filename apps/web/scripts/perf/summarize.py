@@ -3,8 +3,10 @@ import argparse,gzip,json,math,statistics
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('input',type=Path);p.add_argument('--compare',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
 def summarize(path):
- data=json.loads(gzip.decompress(path.read_bytes()).decode() if path.suffix=='.gz' else path.read_text());groups={};server_stages={};event_documents={}
+ data=json.loads(gzip.decompress(path.read_bytes()).decode() if path.suffix=='.gz' else path.read_text());groups={};server_stages={};event_documents={};http_errors={}
  for s in data['samples']:
+  for failure in s.get('httpErrorDetails',[]):
+   key=(s['profile'],failure['path'],failure['status']);http_errors[key]=http_errors.get(key,0)+1
   # Cold is its own document. Warm navigation starts a new document whose
   # final (expired) observer contains the subsequent in-app observations.
   if s['state'] in ('cold','expired'):
@@ -43,7 +45,7 @@ def summarize(path):
  def stats(v):return {'samples':len(v),'p50':statistics.median(v),'p95':sorted(v)[math.ceil(.95*len(v))-1]} if v else None
  interaction_stats=[{'profile':profile,'journey':journey,'observedEventDurationMs':stats(values),'targetMs':200,'targetMet':None if not values else stats(values)['p95']<=200} for (profile,journey),values in sorted(event_groups.items())]
  server_stats=[{'profile':profile,'path':path,'stage':stage,'durationMs':stats(values)} for (profile,path,stage),values in sorted(server_stages.items())]
- return {'ordinaryInteractions':interaction_stats,'serverStages':server_stats,'browser':data['browser'],'viewport':data['viewport'],'journeyRuns':len(data['samples']),'failedRuns':sum(bool(s.get('error')) for s in data['samples']),'httpErrorRuns':sum(bool(s.get('errorDelta',s.get('errors'))) for s in data['samples']),'groups':result}
+ return {'ordinaryInteractions':interaction_stats,'serverStages':server_stats,'browser':data['browser'],'viewport':data['viewport'],'journeyRuns':len(data['samples']),'failedRuns':sum(bool(s.get('error')) for s in data['samples']),'httpErrorRuns':sum(bool(s.get('errorDelta',s.get('errors'))) for s in data['samples']),'detailedHttpErrorsAvailable':all('httpErrorDetails' in s for s in data['samples']),'httpErrors':[{'profile':profile,'path':path,'status':status,'responses':count} for (profile,path,status),count in sorted(http_errors.items())],'groups':result}
 result=summarize(a.input)
 if a.compare:
  before=summarize(a.compare);by={(s['profile'],s['journey'],s['state'],s['step']):s for s in before['groups']};comparisons=[]
