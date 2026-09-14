@@ -70,13 +70,8 @@
     "returnToStart": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tree-v6\"]",
     "steps": [
       {
-        "name": "photos-menu",
-        "click": "nav button:has-text(\"Foto\")",
-        "usable": "[role=\"menu\"] a"
-      },
-      {
         "name": "gallery",
-        "click": "[role=\"menu\"] a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/photos\"]",
+        "click": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/photos\"]",
         "usable": "main button img"
       },
       {
