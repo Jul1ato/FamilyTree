@@ -53,6 +53,17 @@ worked example for this separation.
 - Verification that the original is retrievable, the citation belongs to the
   right person, and History exposes the explanation to the intended relatives.
 
+## Tree-wide source library
+
+The **Sources** tab beside Photos opens `/t/{treeId}/sources`. It lists each saved
+source once, with search by title, citation or visible relative and filters for
+uploaded documents, web links and references without attached documents. Each
+source has a detail page linking to the original and its visible relatives.
+The library is read-only; add sources through a person’s Research & sources flow.
+Unlinked tree sources are included. Sources linked only to hidden people and
+links to hidden relatives are omitted when the caller cannot view them. Medical
+attachments retain their separate restricted flow.
+
 ## In the app
 
 Open the person, choose Edit, and use **Sources → Add source**. Enter the title,
