@@ -59,6 +59,7 @@ alter default privileges in schema public grant all on functions to anon,authent
         paths.add(ROOT/"supabase/migrations/202609141003_conditional_payload_places.sql")
         paths.add(ROOT/"supabase/migrations/202609149001_research_note_conflict_code.sql")
         paths.add(ROOT/"supabase/migrations/202609149002_source_library_visibility.sql")
+        paths.add(ROOT/"supabase/migrations/202609149003_source_library_person_search.sql")
         paths.add(ROOT/"supabase/migrations/202609090002_records_research.sql")
         paths.add(ROOT/"supabase/migrations/202609090003_records_function_permissions.sql")
         paths.add(ROOT/"supabase/migrations/202609090007_branch_discovery.sql")

@@ -9,7 +9,7 @@ def profile(url):
  tree='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';source=query(url,"select perf_fixture_uuid('source-500');").strip()
  # Nested SQL plans expose costs hidden by the outer PL/pgSQL call.
  body=json.loads(query(url,"select to_json(prosrc) from pg_proc where oid='get_tree_source_library(uuid,text,text,integer,uuid,integer)'::regprocedure;").strip())
- body=body[body.index(' with candidates'):body.index(' into result;')]+';'
+ body=body[body.index(' with '):body.index(' into result;')]+';'
  original=(ROOT/'supabase/migrations/202609142002_tree_source_library.sql').read_text();original=original[original.index(' with candidates'):original.index(' into result;')]+';'
  variants={'original':original,'optimized':body} if a.compare else {'original':body}
  if a.compare and ('medical_person_visible(p.id)' in body or original==body):raise RuntimeError('The candidate migration was not applied')
