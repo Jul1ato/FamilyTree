@@ -9,6 +9,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import {QueryProvider} from "@/lib/query/provider";
 import { CollaborationProvider } from "@/components/collaboration/Provider";
 import {
   ExplanationField,
@@ -26,6 +27,8 @@ import {
 } from "@/components/collaboration/HistoryCollaboration";
 import type { Discussion } from "@/lib/collaboration/types";
 import type { ChangeRow } from "@/lib/changes/types";
+vi.mock("@/lib/supabase/client",()=>({createSupabaseBrowserClient:()=>({auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})}})}));
+let querySession=0;
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/i18n/context", () => ({ useLocale: () => ({ locale: "en" }) }));
@@ -56,7 +59,7 @@ const fixture: Discussion = {
 };
 function wrap(children: React.ReactNode, enabled = true) {
   return (
-    <CollaborationProvider enabled={enabled}>{children}</CollaborationProvider>
+    <QueryProvider scope={{userId:`test-${querySession++}`,treeId:TREE,accessScope:"viewer:1"}}><CollaborationProvider enabled={enabled}>{children}</CollaborationProvider></QueryProvider>
   );
 }
 function mockApi(

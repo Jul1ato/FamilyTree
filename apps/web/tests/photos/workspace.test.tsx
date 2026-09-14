@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+vi.mock("next/navigation",()=>({useRouter:()=>({push:vi.fn()})}));
 import { PhotosWorkspace } from "@/components/photos/PhotosWorkspace";
 vi.mock("next/dynamic", () => ({ default: () => () => <div>3D viewer</div> }));
 vi.mock("@/lib/i18n/context", () => ({ useLocale: () => ({ locale: "en" }), useT: () => (key: string) => key }));
