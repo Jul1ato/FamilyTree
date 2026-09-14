@@ -133,7 +133,7 @@ export default async function SharedBranchPrintPage({
     .eq("id", share.treeId)
     .maybeSingle();
   const treeName = (tree?.name as string | undefined) ?? "";
-  const nf = locale === "en" ? "en-GB" : "nl-NL";
+  const nf = locale === "pl" ? "pl-PL" : locale === "en" ? "en-GB" : "nl-NL";
 
   const backHref = `/share/${code}`;
 

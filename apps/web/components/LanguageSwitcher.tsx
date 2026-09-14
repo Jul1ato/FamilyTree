@@ -1,4 +1,5 @@
 "use client";
+import { LOCALES, LANGUAGE_NAMES, type Locale } from "@/lib/i18n/locales";
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -9,8 +10,7 @@ export function LanguageSwitcher() {
   const { locale, setLocale } = useLocale();
   const [, startTransition] = useTransition();
 
-  function toggle() {
-    const next = locale === "nl" ? "en" : "nl";
+  function change(next: Locale) {
     setLocale(next);
     // Client copy updates immediately; refresh server strings in background.
     startTransition(() => {
@@ -19,12 +19,13 @@ export function LanguageSwitcher() {
   }
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      className="text-xs text-neutral-500 hover:text-neutral-900"
+    <select
+      aria-label="Language / Taal / Język"
+      value={locale}
+      onChange={(event) => change(event.target.value as Locale)}
+      className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs text-neutral-700"
     >
-      {locale === "nl" ? "English" : "Nederlands"}
-    </button>
+      {LOCALES.map((language) => <option key={language} value={language}>{LANGUAGE_NAMES[language]}</option>)}
+    </select>
   );
 }

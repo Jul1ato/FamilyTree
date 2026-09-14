@@ -1,3 +1,5 @@
+import { polishAuthCopy } from "./copy-pl";
+import { APP_NAMES, resolveLocale } from "@/lib/i18n/locales";
 // Localised copy for every Supabase auth email. Keyed by the action
 // type Supabase sends in the webhook payload (`email_action_type`).
 
@@ -24,18 +26,20 @@ export type AuthEmailCopy = {
   footer: string;
 };
 
-const APP_NAME = { nl: "Stamboom", en: "Family Tree" };
+const APP_NAME = APP_NAMES;
 
 export function emailCopy(
   action: AuthEmailAction,
   locale: Locale,
   vars: { email?: string; newEmail?: string; token?: string } = {}
 ): AuthEmailCopy {
+  locale = resolveLocale(locale);
+  if (locale === "pl") return polishAuthCopy(action, vars);
   const app = APP_NAME[locale];
   const safeEmail = vars.email ?? "";
   const safeNewEmail = vars.newEmail ?? "";
 
-  const dict: Record<AuthEmailAction, Record<Locale, AuthEmailCopy>> = {
+  const dict: Record<AuthEmailAction, Record<Exclude<Locale, "pl">, AuthEmailCopy>> = {
     signup: {
       nl: {
         subject: `Welkom bij ${app} — bevestig uw e-mailadres`,

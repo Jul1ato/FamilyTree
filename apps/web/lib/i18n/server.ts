@@ -1,3 +1,4 @@
+import { resolveLocale } from "./locales";
 import { cookies } from "next/headers";
 import {
   translate,
@@ -9,7 +10,7 @@ import {
 export async function getLocale(): Promise<Locale> {
   const store = await cookies();
   const value = store.get("locale")?.value;
-  return value === "en" ? "en" : "nl";
+  return resolveLocale(value);
 }
 
 export async function getT(): Promise<TranslationFn> {

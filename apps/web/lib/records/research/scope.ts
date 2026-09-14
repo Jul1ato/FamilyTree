@@ -151,5 +151,5 @@ export function assertResearchCoverage(
     throw new Error("source_coverage_unavailable");
 }
 export function languageInstruction(locale: string) {
-  return `Write all explanations, progress and conclusions in ${locale === "nl" ? "Dutch" : "English"}, regardless of the language of notes or archive material. Preserve original names and source quotations; keep translations separate.`;
+  return `Write all explanations, progress and conclusions in ${locale === "pl" ? "Polish" : locale === "nl" ? "Dutch" : "English"}, regardless of the language of notes or archive material. Preserve original names and source quotations; keep translations separate.`;
 }

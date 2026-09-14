@@ -51,3 +51,9 @@ it("honors rate limits before calling the model", async () => {
   expect((await POST(request(), { params })).status).toBe(429);
   expect(mocks.complete).not.toHaveBeenCalled();
 });
+
+it("accepts Polish as a translation target and rejects unsupported languages", async () => {
+  expect((await POST(request({ texts: ["Geboren in Leiden."], locale: "pl" }), { params })).status).toBe(200);
+  expect(mocks.complete.mock.calls[0][0].system).toContain("accurate Polish");
+  expect((await POST(request({ texts: ["Geboren in Leiden."], locale: "de" }), { params })).status).toBe(400);
+});

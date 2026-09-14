@@ -1,4 +1,5 @@
 "use client";
+import { LOCALES, LANGUAGE_NAMES, type Locale } from "@/lib/i18n/locales";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,8 +39,7 @@ export function AccountMenu({
   const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } =
     useHeaderMenu();
 
-  function toggleLanguage() {
-    const next = locale === "nl" ? "en" : "nl";
+  function changeLanguage(next: Locale) {
     setLocale(next);
     startTransition(() => {
       router.refresh();
@@ -98,17 +98,16 @@ export function AccountMenu({
             {t("settings")}
           </Link>
           <div className="border-t border-neutral-100" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={toggleLanguage}
-            className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:bg-neutral-50 focus:outline-none"
-          >
-            <span>{t("language")}</span>
-            <span className="text-neutral-400">
-              {locale === "nl" ? "Nederlands" : "English"}
-            </span>
-          </button>
+          <div role="group" aria-label={t("language")}>
+            <p className="px-3 pt-2 text-xs text-neutral-500">{t("language")}</p>
+            {LOCALES.map((language) => <button
+              key={language} type="button" role="menuitemradio" aria-checked={locale === language}
+              onClick={() => changeLanguage(language)}
+              className="flex w-full items-center justify-between px-3 py-1.5 text-left text-sm text-neutral-700 hover:bg-neutral-50 focus-visible:bg-neutral-50"
+            >
+              {LANGUAGE_NAMES[language]}<span aria-hidden>{locale === language ? "✓" : ""}</span>
+            </button>)}
+          </div>
           <div className="border-t border-neutral-100" />
           <form action={signOutAction}>
             <button

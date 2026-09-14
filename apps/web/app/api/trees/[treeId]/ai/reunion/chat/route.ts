@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locales";
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
@@ -212,7 +213,7 @@ export async function POST(
     return NextResponse.json({ ok: true, thin: true });
   }
 
-  const locale: Locale = parsed.data.locale === "en" ? "en" : "nl";
+  const locale: Locale = resolveLocale(parsed.data.locale);
   const system = buildReunionSystemPrompt(dossier, locale, treeName);
 
   // Text-only history, same reasoning as the chat route: the transcript

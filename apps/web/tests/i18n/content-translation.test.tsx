@@ -18,6 +18,20 @@ const translated = "Probably born in Leiden.";
 const success = () => ({ ok: true, json: async () => ({ texts: [translated] }) });
 
 describe("archival content translations", () => {
+  it("keeps Polish and English translations separate when switching languages", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(success()).mockResolvedValueOnce({ ok: true, json: async () => ({ texts: ["Prawdopodobnie urodzony w Lejdzie."] }) });
+    vi.stubGlobal("fetch", fetcher);
+    const view = render(<View />); await screen.findByText(translated);
+    locale = "pl"; view.rerender(<View />);
+    await screen.findByText("Prawdopodobnie urodzony w Lejdzie.");
+    expect(JSON.parse(fetcher.mock.calls[1][1].body).locale).toBe("pl");
+    fireEvent.click(screen.getByText("Pokaż oryginał"));
+    expect(screen.getByText("Vermoedelijk geboren in Leiden.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Pokaż po polsku"));
+    locale = "en"; view.rerender(<View />); await screen.findByText(translated);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("translates English reading mode and keeps the original available without another request", async () => {
     const fetcher = vi.fn().mockResolvedValue(success()); vi.stubGlobal("fetch", fetcher);
     const view = render(<View />);

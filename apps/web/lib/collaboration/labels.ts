@@ -1,3 +1,4 @@
+import pl from "@/lib/i18n/pl-collaboration.json";
 import type { Locale } from "@/lib/i18n/translations";
 const en = {
   inboxIntro: "A place to keep the family conversation together.",
@@ -240,5 +241,5 @@ const nl: Record<keyof typeof en, string> = {
 };
 export type CollaborationLabel = keyof typeof en;
 export function collaborationLabels(locale: Locale) {
-  return locale === "nl" ? nl : en;
+  return locale === "pl" ? pl : locale === "nl" ? nl : en;
 }

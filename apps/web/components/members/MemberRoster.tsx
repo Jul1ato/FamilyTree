@@ -29,7 +29,7 @@ export async function MemberRoster({
 }) {
   const t = await getT();
   const locale = await getLocale();
-  const dateFmt = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "nl-NL", {
+  const dateFmt = new Intl.DateTimeFormat(locale === "pl" ? "pl-PL" : locale === "en" ? "en-GB" : "nl-NL", {
     dateStyle: "medium",
   });
 
