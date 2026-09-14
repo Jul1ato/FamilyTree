@@ -23,5 +23,9 @@ begin
  end if;
  execute replace(replace(definition,prefix,new_prefix),old_search,'or s.id in (select source_id from matching_sources)');
 end $$;
+-- This bounded read's RLS-expanded search plan spends hundreds of milliseconds
+-- compiling expressions for roughly 10 ms of execution. Scope the setting to
+-- this function; PostgreSQL restores the caller's JIT setting on return.
+alter function get_tree_source_library(uuid,text,text,integer,uuid,integer) set jit=off;
 notify pgrst, 'reload schema';
 commit;

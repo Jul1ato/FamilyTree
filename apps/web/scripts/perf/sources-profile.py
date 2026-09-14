@@ -9,6 +9,7 @@ def profile(url):
  tree='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';source=query(url,"select perf_fixture_uuid('source-500');").strip()
  # Nested SQL plans expose costs hidden by the outer PL/pgSQL call.
  body=json.loads(query(url,"select to_json(prosrc) from pg_proc where oid='get_tree_source_library(uuid,text,text,integer,uuid,integer)'::regprocedure;").strip())
+ jit_off=query(url,"select coalesce('jit=off'=any(proconfig),false) from pg_proc where oid='get_tree_source_library(uuid,text,text,integer,uuid,integer)'::regprocedure;").strip()=='t'
  body=body[body.index(' with '):body.index(' into result;')]+';'
  original=(ROOT/'supabase/migrations/202609142002_tree_source_library.sql').read_text();original=original[original.index(' with candidates'):original.index(' into result;')]+';'
  variants={'original':original,'optimized':body} if a.compare else {'original':body}
@@ -22,7 +23,10 @@ def profile(url):
    constants={'p_people_page':str(people_page),'people_page':str(people_page),'page_number':str(page),'query_text':"'"+term.lower()+"'",'p_kind':"'"+kind+"'",'p_tree':"'"+tree+"'::uuid",'p_source':"'"+source_id+"'::uuid" if source_id else 'null::uuid'}
    sql=variants[variant]
    for old,new in constants.items():sql=sql.replace(old,new)
-   raw=query(url,f"begin read only;set local statement_timeout='15s';set local role authenticated;set local request.jwt.claim.sub='{roles[role]}';explain(analyze,buffers,format json) {sql} rollback;")
+   # Reflect the optimized function's local setting when explaining its nested
+   # SQL directly. The historical function had no JIT override.
+   settings='set local jit=off;' if variant=='optimized' and jit_off else ''
+   raw=query(url,f"begin read only;set local statement_timeout='15s';{settings}set local role authenticated;set local request.jwt.claim.sub='{roles[role]}';explain(analyze,buffers,format json) {sql} rollback;")
    plan=json.loads(raw[raw.index('[\n'):raw.rindex(']')+1])[0]
    if block>=0:samples.append({'block':block,'role':role,'read':name,'variant':variant,'executionMs':plan['Execution Time'],'plan':plan})
   print('Source SQL block',block,'complete',flush=True)
@@ -44,7 +48,7 @@ def profile(url):
     raw=query(url,f"begin read only;set local role authenticated;set local request.jwt.claim.sub='{roles[role]}';with a as ({expressions[0]}),b as ({expressions[1]}) select a.jsonb_build_object=b.jsonb_build_object from a,b;rollback;")
     exact='t' in raw.splitlines();equivalence.append({'role':role,'read':name,'exact':exact})
  for row in samples:row.pop('plan')
- a.output.write_text(json.dumps({'environment':'Isolated authenticated PostgreSQL; 13,307 synthetic people, 500 sources and 10,000 person links; no hosted data','summary':summary,'equivalence':equivalence,'samples':samples},indent=2)+'\n')
+ a.output.write_text(json.dumps({'environment':'Isolated authenticated PostgreSQL; 13,307 synthetic people, 500 sources and 10,000 person links; no hosted data','optimizedFunctionJitOff':jit_off,'summary':summary,'equivalence':equivalence,'samples':samples},indent=2)+'\n')
  print(json.dumps([{k:v for k,v in row.items() if k!='plan'} for row in summary],indent=2))
  if any(not row['exact'] for row in equivalence):raise SystemExit('Source result equivalence failed')
 
