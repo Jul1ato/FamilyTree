@@ -58,13 +58,12 @@ export default async function TreeCanvasV6({
   // Match the framework tree's preload URL so a warm IDB miss doesn't
   // re-fetch — the V6 viewer reads the same /api/trees/[treeId]/payload
   // endpoint.
-  const payloadUrl = `/api/trees/${treeId}/payload?since=`;
+
   // h-full inside the tree layout's scrolling pane — NOT `fixed` with a
   // hardcoded header offset. The offset was a guess at the header's
   // height and painted over it whenever the header wrapped.
   return (
     <div className="h-full overflow-hidden">
-      <link rel="preload" as="fetch" crossOrigin="anonymous" href={payloadUrl} fetchPriority="high" />
       <FamilyTreeViewerV6
         treeId={treeId}
         focusedId={personId}
