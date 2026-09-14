@@ -1,0 +1,19 @@
+// Loopback-only stand-in for the deployed CDN's response compression. No cache.
+// Keep streaming SSR: flush each upstream chunk instead of buffering the page.
+import http from 'node:http';
+import {createGzip,constants} from 'node:zlib';
+const server=http.createServer((request,response)=>{
+ const upstream=http.request({hostname:'127.0.0.1',port:3000,path:request.url,method:request.method,headers:{...request.headers,'accept-encoding':'identity'}},incoming=>{
+  const headers={...incoming.headers,'x-perf-transport':'loopback-gzip'};
+  const compress=request.method!=='HEAD' && incoming.statusCode!==204 && incoming.statusCode!==304 && !headers['content-encoding'] && /(?:json|javascript|text\/|image\/svg)/i.test(String(headers['content-type'])) && /\bgzip\b/.test(request.headers['accept-encoding']??'');
+  if(compress){delete headers['content-length'];headers['content-encoding']='gzip';headers.vary=[headers.vary,'Accept-Encoding'].filter(Boolean).join(', ');}
+  response.writeHead(incoming.statusCode??502,headers);
+  if(compress){const gzip=createGzip({level:6,flush:constants.Z_SYNC_FLUSH});incoming.pipe(gzip).pipe(response);gzip.on('error',()=>response.destroy());}
+  else incoming.pipe(response);
+  response.on('close',()=>incoming.destroy());
+ });
+ upstream.on('error',()=>{if(!response.headersSent)response.writeHead(502);response.end();});
+ request.pipe(upstream);request.on('aborted',()=>upstream.destroy());
+});
+server.listen(3002,'127.0.0.1',()=>console.log('Local compression proxy http://127.0.0.1:3002 -> 127.0.0.1:3000'));
+process.on('SIGTERM',()=>{server.closeAllConnections();server.close(()=>process.exit(0));});
