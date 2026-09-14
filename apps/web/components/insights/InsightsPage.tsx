@@ -1,6 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import {useSessionViewState} from "@/lib/query/provider";
+import { useRouter } from "next/navigation";
 import { useLocale } from "@/lib/i18n/context";
 import { renderChatMarkdown } from "@/lib/markdown/chat-markdown";
 import {
@@ -23,6 +25,7 @@ type EvidenceTarget = {
   bucket?: string;
   comparison?: boolean;
   query: InsightsQuery;
+  snapshotVersion?:string;
 };
 const control =
   "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600";
@@ -192,8 +195,10 @@ function EvidenceDialog({
   target,
   nl,
   onClose,
+  onSnapshotChanged,
 }: {
   treeId: string;
+  onSnapshotChanged:()=>void;
   target: EvidenceTarget;
   nl: boolean;
   onClose: () => void;
@@ -220,10 +225,12 @@ function EvidenceDialog({
       comparison: String(!!target.comparison),
     });
     if (target.bucket !== undefined) search.set("bucket", target.bucket);
+    if(target.snapshotVersion)search.set("snapshotVersion",target.snapshotVersion);
     fetch(`/api/trees/${treeId}/insights/evidence?${search}`, {
       signal: abort.signal,
     })
       .then(async (r) => {
+        if(r.status===409){onSnapshotChanged();throw new Error("snapshot_changed");}
         if (!r.ok) throw new Error();
         return r.json();
       })
@@ -232,7 +239,7 @@ function EvidenceDialog({
         if (!abort.signal.aborted) setError(true);
       });
     return () => abort.abort();
-  }, [page, target, treeId]);
+  }, [page, target, treeId,onSnapshotChanged]);
   return (
     <dialog
       ref={ref}
@@ -313,11 +320,15 @@ export function InsightsPage({
   treeId,
   initial,
   initialQuery,
+  onRefresh,
 }: {
   treeId: string;
   initial: Data;
   initialQuery: InsightsQuery;
+  onRefresh?:()=>Promise<void>;
 }) {
+  const router=useRouter();
+  const [snapshotChanged,setSnapshotChanged]=useState(false);
   const { locale } = useLocale(),
     nl = locale === "nl";
   const [activeTopic, setActiveTopic] = useState(initialQuery.topic);
@@ -326,16 +337,22 @@ export function InsightsPage({
     [briefError, setBriefError] = useState(false),
     [retry, setRetry] = useState(0);
   const [conversationQuery, setConversationQuery] = useState(initialQuery);
-  const [draft, setDraft] = useState(""),
+  const [draft, setDraft] = useSessionViewState("insights-draft",""),
     [busy, setBusy] = useState(false),
     [chatError, setChatError] = useState(false),
     [turns, setTurns] = useState<
       { role: "user" | "assistant"; text: string; charts?: InsightChart[] }[]
     >([]);
   const question = useRef<HTMLTextAreaElement>(null);
+  const onSnapshotChanged = useCallback(() => {
+    setTarget(null); setSnapshotChanged(true);
+    if (onRefresh) void onRefresh(); else router.refresh();
+  }, [onRefresh, router]);
   const qString = JSON.stringify(initialQuery);
   useEffect(() => {
     const abort = new AbortController();
+    const frame=requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(abort.signal.aborted)return;
     fetch(`/api/trees/${treeId}/insights/briefing`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -350,8 +367,9 @@ export function InsightsPage({
       .catch(() => {
         if (!abort.signal.aborted) setBriefError(true);
       });
-    return () => abort.abort();
-  }, [treeId, qString, locale, retry]);
+    }));
+    return () => {cancelAnimationFrame(frame);abort.abort();};
+  }, [treeId, qString, locale, retry,initial.snapshotVersion]);
   const ask = (metric: PublicMetric, query: InsightsQuery) => {
     setConversationQuery(query);
     setDraft(
@@ -376,7 +394,7 @@ export function InsightsPage({
       nl={nl}
       onAsk={() => ask(metric, query)}
       onEvidence={(bucket, isComparison) =>
-        setTarget({ metric, bucket, comparison: isComparison, query })
+        setTarget({ metric, bucket, comparison: isComparison, query,snapshotVersion:initial.snapshotVersion })
       }
     />
   );
@@ -401,7 +419,8 @@ export function InsightsPage({
     .slice(0, 3)
     .map((m) => ({ metricId: m.id, angle: "distribution" as const }));
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-7 px-4 py-8 sm:px-8">
+    <main data-perf-ready="true" className="mx-auto w-full max-w-7xl space-y-7 px-4 py-8 sm:px-8">
+      {snapshotChanged&&<p role="status">{nl?"De gegevens zijn gewijzigd. De statistieken worden vernieuwd; open daarna de personen opnieuw.":"Records changed. Statistics are refreshing; reopen the evidence afterwards."}</p>}
       <header>
         <p className="text-xs font-semibold uppercase tracking-widest text-teal-700">
           {nl ? "Je familie, beter begrepen" : "Understand your family"}
@@ -673,6 +692,7 @@ export function InsightsPage({
           target={target}
           nl={nl}
           onClose={() => setTarget(null)}
+          onSnapshotChanged={onSnapshotChanged}
         />
       )}
     </main>

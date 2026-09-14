@@ -47,10 +47,12 @@ function database(
   chain.select.mockReturnValue(chain);
   chain.eq.mockReturnValue(chain);
   return {
+    rpc: vi.fn().mockResolvedValue({data:{graph:"1",insights:"1",access:"1",scope:"viewer:1"},error:null}),
     auth: { getUser: vi.fn().mockResolvedValue({ data: { user } }) },
     from: vi.fn().mockReturnValue(chain),
   };
 }
+vi.mock("next/cache",()=>({unstable_cache:(fn:unknown)=>fn}));
 beforeEach(() => vi.clearAllMocks());
 describe("access boundary", () => {
   it("rejects anonymous and nonmembers before loading any payload", async () => {

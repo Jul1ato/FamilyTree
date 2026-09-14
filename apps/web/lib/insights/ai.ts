@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { complete } from "@/lib/ai/complete";
 import { aiChatRateLimit, aiChatDailyRateLimit } from "@/lib/ratelimit";
-import { computeSnapshot, CALCULATION_VERSION } from "./engine";
+import { computeSnapshot } from "./engine";
 import {
   publicMetric,
   querySchema,
@@ -13,7 +13,7 @@ import {
   type PublicMetric,
   type DivorceEvent,
 } from "./types";
-import { evidence, InsightsError } from "./server";
+import { evidence, InsightsError, type publicSnapshot } from "./server";
 import type { TreePayload } from "@/lib/tree/types";
 export interface InsightChart {
   metric: PublicMetric;
@@ -36,7 +36,7 @@ export const findingSchema = z
   })
   .strict();
 export type Briefing = z.infer<typeof findingSchema>;
-export function validateBriefing(value: unknown, snapshot: Snapshot): Briefing {
+export function validateBriefing(value: unknown, snapshot: Snapshot | ReturnType<typeof publicSnapshot>): Briefing {
   const parsed = findingSchema.parse(value),
     seen = new Set<string>();
   for (const f of parsed.findings) {
@@ -56,34 +56,13 @@ const cache = new Map<
   string,
   { expires: number; promise: Promise<Briefing> }
 >();
-export function briefingKey(
-  userId: string,
-  treeId: string,
-  payload: TreePayload,
-  events: DivorceEvent[],
-  query: InsightsQuery,
-  locale: string,
-  asOf: string,
-) {
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        userId,
-        treeId,
-        payload,
-        events,
-        query,
-        locale,
-        asOf,
-        CALCULATION_VERSION,
-      ]),
-    )
-    .digest("hex");
+export function briefingKey(userId:string,treeId:string,snapshotVersion:string,locale:string){
+  return createHash('sha256').update(JSON.stringify([userId,treeId,snapshotVersion,locale])).digest('hex');
 }
 export async function createBriefing(
   key: string,
   userId: string,
-  snapshot: Snapshot,
+  snapshot: Snapshot | ReturnType<typeof publicSnapshot>,
 ): Promise<Briefing> {
   const now = Date.now();
   for (const [k, v] of cache) if (v.expires < now) cache.delete(k);
