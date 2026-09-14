@@ -18,7 +18,7 @@ export function IntentLink(props: ComponentProps<typeof Link>) {
     if (
       !kind ||
       warmed.has(kind) ||
-      !document.querySelector('[data-node], [data-perf-ready="true"], main h1')
+      !document.querySelector('[data-node], [data-perf-ready="true"]')
     )
       return;
     warmed.add(kind);

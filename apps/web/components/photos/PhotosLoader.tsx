@@ -59,7 +59,7 @@ export function PhotosLoader({
       {!!result.error && result.data && (
         <p role="status">
           <button onClick={() => void result.refresh()}>
-            {locale === "nl"
+            {locale === "pl" ? "Odświeżanie nie powiodło się. Spróbuj ponownie" : locale === "nl"
               ? "Vernieuwen mislukt. Opnieuw proberen"
               : "Refresh failed. Retry"}
           </button>

@@ -118,3 +118,17 @@ it("hides the prior account when auth switches in place", async () => {
   expect(screen.queryByText("Family content")).toBeNull();
   expect(mock.clear).toHaveBeenCalled();
 });
+
+
+it("does not restore cleared session view state from a delayed writer", async () => {
+  const {sessionViewSlot,clearSessionViewState}=await import("./provider");
+  const scope={userId:"u",treeId:"t",accessScope:"owner:1"};
+  const old=sessionViewSlot<{zoom:number}>(scope,"viewport");
+  old.write({zoom:2});expect(sessionViewSlot(scope,"viewport").read()).toEqual({zoom:2});
+  clearSessionViewState();old.write({zoom:3});expect(sessionViewSlot(scope,"viewport").read()).toBeUndefined();
+  const current=sessionViewSlot(scope,"viewport");current.write({zoom:4});
+  expect(sessionViewSlot({...scope,userId:"other"},"viewport").read()).toBeUndefined();
+  expect(sessionViewSlot({...scope,accessScope:"viewer:2"},"viewport").read()).toBeUndefined();
+  expect(sessionViewSlot(null,"viewport").read()).toBeUndefined();
+  clearSessionViewState();
+});

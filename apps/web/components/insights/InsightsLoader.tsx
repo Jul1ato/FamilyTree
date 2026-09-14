@@ -30,7 +30,7 @@ export function InsightsLoader({
     return result.error ? (
       <div role="alert">
         <button onClick={() => void result.refresh()}>
-          {locale === "nl" ? "Opnieuw" : "Retry"}
+          {locale === "pl" ? "Spróbuj ponownie" : locale === "nl" ? "Opnieuw" : "Retry"}
         </button>
       </div>
     ) : (
@@ -47,7 +47,7 @@ export function InsightsLoader({
       {!!result.error && (
         <p role="status">
           <button onClick={() => void result.refresh()}>
-            {locale === "nl"
+            {locale === "pl" ? "Odświeżanie nie powiodło się. Spróbuj ponownie" : locale === "nl"
               ? "Vernieuwen mislukt. Opnieuw proberen"
               : "Refresh failed. Retry"}
           </button>
