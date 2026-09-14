@@ -95,10 +95,12 @@ export function BranchDiscovery({
   treeId,
   investigationId,
   running = false,
+  settingsOnly = false,
 }: {
   treeId: string;
   investigationId: string | null;
   running?: boolean;
+  settingsOnly?: boolean;
 }) {
   const { locale } = useLocale(),
     nl = locale === "nl",
@@ -112,7 +114,7 @@ export function BranchDiscovery({
   const load = useCallback(async () => {
     const generation = ++loadGeneration.current;
     const [data, settings] = await Promise.all([
-      request(
+      settingsOnly ? Promise.resolve({ branches: [], enabled: true }) : request(
         endpoint + (investigationId ? `?investigation=${investigationId}` : ""),
       ),
       request(`/api/trees/${treeId}/records/discovery`),
@@ -121,7 +123,7 @@ export function BranchDiscovery({
     setRows(data.branches ?? []);
     setAvailable(data.enabled === true);
     setEnabled(settings.enabled === true);
-  }, [endpoint, investigationId, treeId]);
+  }, [endpoint, investigationId, treeId, settingsOnly]);
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void load().catch((e) => setError(e.message));
@@ -216,7 +218,7 @@ export function BranchDiscovery({
           {errors[error]?.[nl ? 1 : 0] ?? error}
         </p>
       )}
-      {rows.map((row) => (
+      {!settingsOnly && rows.map((row) => (
         <BranchCard
           key={`${row.id}:${row.version}:${row.status}`}
           row={row}

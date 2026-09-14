@@ -84,6 +84,7 @@ function drawerProps(person: TreePerson) {
     allPersons: payload.persons,
     indexes,
     canManagePrivacy: false,
+    canEdit: true,
     onFocus: vi.fn(),
     onClose: vi.fn(),
     onPatchPerson: vi.fn(),
@@ -125,6 +126,26 @@ describe("person drawer name fields stay in sync (or deliberately don't)", () =>
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps viewers in read mode and removes the records edit entry point", () => {
+    render(<PersonDrawer {...drawerProps(mkPerson({ id: "viewer", name: "Visible relative" }))} canEdit={false} />);
+    expect(screen.queryByRole("button", { name: "edit" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /drawerScanRecord|drawerFindRecords/ })).toBeNull();
+    expect(screen.getAllByText("Visible relative").length).toBeGreaterThan(0);
+  });
+
+  it("closes an open edit form when edit permission is revoked", () => {
+    const props = drawerProps(mkPerson({ id: "demoted", name: "A relative" }));
+    const { rerender } = render(<PersonDrawer {...props} />);
+    enterEditMode();
+    expect(fieldInput("fullName")).toBeTruthy();
+    rerender(<PersonDrawer {...props} canEdit={false} />);
+    expect(screen.getByText("fullName").closest("label")).toBeNull();
+    expect(screen.queryByRole("button", { name: "edit" })).toBeNull();
+    rerender(<PersonDrawer {...props} />);
+    expect(screen.getByText("fullName").closest("label")).toBeNull();
+    expect(screen.getByRole("button", { name: "edit" })).toBeTruthy();
   });
 
   it("auto-fills the parts when the full name is typed into an empty row", () => {

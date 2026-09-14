@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
+import { MembershipRefresh } from "@/components/members/MembershipRefresh";
 import { CollaborationProvider } from "@/components/collaboration/Provider";
 import { notFound, redirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
@@ -168,6 +169,7 @@ export default async function TreeLayout({
   // under it.
   return (
     <CollaborationProvider key={treeId} enabled={collaborationEnabled === true}>
+      <MembershipRefresh treeId={treeId} userId={user.id} role={membership.role} />
       <div className="flex h-dvh flex-col print:h-auto">
         {/* print:hidden — the print page lives under this layout so it
           inherits the membership gate, and app chrome on a sheet of paper

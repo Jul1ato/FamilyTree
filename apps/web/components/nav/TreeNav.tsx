@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { useInbox } from "@/components/collaboration/Inbox";
 import { useCollaborationLabels } from "@/components/collaboration/Provider";
-import { useLocale } from "@/lib/i18n/context";
-import { researchCopy } from "@/lib/records/research/copy";
-import { RESEARCH_SECTIONS, researchView, navigateResearchView } from "@/lib/records/research/navigation";
-import { useSearchParams, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/context";
 import { AccountMenu } from "@/components/AccountMenu";
 import { useHeaderMenu } from "@/components/nav/use-header-menu";
@@ -80,7 +77,7 @@ export function TreeNav({
       <PhotosMenu treeId={treeId} active={isActive(`${base}/photos`)} />
 
       {canViewRecords ? (
-        <ResearchMenu recordsHref={recordsHref} active={isActive(recordsHref)} />
+        <Link href={recordsHref} aria-current={isActive(recordsHref) ? "page" : undefined} className={`${PILL} ${isActive(recordsHref) ? PILL_ACTIVE : ""}`}>{t("navResearch")}</Link>
       ) : null}
       <Link href={`${base}/insights`} aria-current={isActive(`${base}/insights`) ? "page" : undefined} className={`hidden sm:inline-flex ${PILL} ${isActive(`${base}/insights`) ? PILL_ACTIVE : ""}`}>
         {t("navInsights")}
@@ -118,44 +115,6 @@ export function TreeNav({
         profileHref={`${base}/members/${userId}`}
       />
     </nav>
-  );
-}
-
-function ResearchMenu({ recordsHref, active }: { recordsHref: string; active: boolean }) {
-  const t = useT();
-  const { locale } = useLocale();
-  const copy = researchCopy[locale === "pl" ? "pl" : locale === "nl" ? "nl" : "en"];
-  const params = useSearchParams();
-  const selected = researchView(params.get("section") ?? (params.has("hintId") ? "records" : undefined));
-  const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } = useHeaderMenu();
-  return (
-    <div ref={containerRef} className="relative shrink-0">
-      <button ref={triggerRef} type="button" aria-haspopup="menu" aria-expanded={open}
-        onClick={() => setOpen(value => !value)} onKeyDown={onTriggerKeyDown}
-        className={`flex items-center gap-1 ${PILL} ${active ? PILL_ACTIVE : ""}`}>
-        {t("navResearch")}<Chevron open={open} />
-      </button>
-      {open && <div role="menu" aria-label={t("navResearch")}
-        className="absolute left-0 top-full z-30 mt-1.5 w-56 rounded-md border border-neutral-200 bg-white py-1 shadow-lg ring-1 ring-black/5">
-        {[...RESEARCH_SECTIONS, "records" as const].map(section => {
-          const query = new URLSearchParams(active ? params.toString() : "");
-          query.delete("hintId");
-          query.set("section", section);
-          const current = active && selected === section;
-          return <Link key={section} href={`${recordsHref}?${query}`} role="menuitem" prefetch={!active}
-            aria-current={current ? "page" : undefined} onClick={(event) => {
-              setOpen(false);
-              if (active && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-                event.preventDefault();
-                navigateResearchView(section);
-              }
-            }}
-            className={`${MENU_ROW} ${current ? MENU_ROW_ACTIVE : ""}`}>
-            {section === "records" ? t("navRecords") : copy[section]}
-          </Link>;
-        })}
-      </div>}
-    </div>
   );
 }
 
