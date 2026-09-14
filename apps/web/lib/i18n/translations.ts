@@ -966,6 +966,8 @@ const en = {
   toolbarInView: "In view",
   toolbarPersonsShown: "{count} persons",
   toolbarGenerationsShown: "{count} generations",
+  personOpenFullPage: "Open full page",
+  personBackToTree: "Back to tree",
   centerTreeOnPerson: "Center tree on this person",
   toolbarCenter: "Center",
   toolbarCenterTitle:
@@ -2775,6 +2777,8 @@ const nl: TranslationDict = {
   toolbarInView: "In beeld",
   toolbarPersonsShown: "{count} personen",
   toolbarGenerationsShown: "{count} generaties",
+  personOpenFullPage: "Open volledige pagina",
+  personBackToTree: "Terug naar stamboom",
   centerTreeOnPerson: "Centreer de stamboom op deze persoon",
   toolbarCenter: "Centreren",
   toolbarCenterTitle:

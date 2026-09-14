@@ -218,6 +218,8 @@ export interface PersonRelations {
 }
 
 interface Props {
+  presentation?: "drawer" | "page";
+  canEdit?: boolean;
   treeId: string;
   person: TreePerson | null;
   relations: PersonRelations;
@@ -287,6 +289,8 @@ interface Props {
 }
 
 function PersonDrawerImpl({
+  presentation = "drawer",
+  canEdit = true,
   treeId,
   person,
   relations,
@@ -309,6 +313,7 @@ function PersonDrawerImpl({
   scrollToSection = null,
 }: Props) {
   const t = useT();
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const photoSectionRef = useRef<HTMLDivElement | null>(null);
@@ -340,7 +345,7 @@ function PersonDrawerImpl({
   const [formDirty, setFormDirty] = useState(false);
   // Which exit the user asked for while the form was dirty, held until
   // they confirm. null = no guard showing.
-  const [leaveIntent, setLeaveIntent] = useState<null | "exitEdit" | "closeDrawer">(
+  const [leaveIntent, setLeaveIntent] = useState<null | "exitEdit" | "closeDrawer" | "expand">(
     null
   );
 
@@ -376,7 +381,7 @@ function PersonDrawerImpl({
   // first Escape dismisses the guard and the drawer stays put. Losing a
   // half-typed record to a stray keypress is not a recoverable mistake.
   useEffect(() => {
-    if (!person) return;
+    if (!person || presentation === "page") return;
     const h = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (leaveIntent) {
@@ -391,7 +396,7 @@ function PersonDrawerImpl({
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [person, onClose, editing, formDirty, leaveIntent]);
+  }, [person, onClose, editing, formDirty, leaveIntent, presentation]);
 
   // Lazy-load the fields omitted from the slim tree payload: notes, raw
   // birth / death strings. Fires once per distinct person.id when the
@@ -449,11 +454,19 @@ function PersonDrawerImpl({
     // the scrim); at md+ it is the classic 360px sidebar in the flex
     // row. Same element either way — the drawer's heavy edit state must
     // survive a breakpoint crossing, so no portal/remount.
-    <aside className="fixed inset-x-0 bottom-0 z-40 flex h-[85dvh] w-full flex-col rounded-t-2xl border-t border-neutral-200 bg-white pb-safe shadow-2xl md:static md:inset-x-auto md:bottom-auto md:z-auto md:h-full md:w-[360px] md:shrink-0 md:rounded-none md:border-l md:border-t-0 md:pb-0 md:shadow-none">
+    <aside aria-label={person.name || t("unnamed")} className={presentation === "page" ? "w-full min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm" : "fixed inset-x-0 bottom-0 z-40 flex h-[85dvh] w-full flex-col rounded-t-2xl border-t border-neutral-200 bg-white pb-safe shadow-2xl md:static md:inset-x-auto md:bottom-auto md:z-auto md:h-full md:w-[360px] md:shrink-0 md:rounded-none md:border-l md:border-t-0 md:pb-0 md:shadow-none"}>
       <header className="shrink-0 border-b border-neutral-200 px-4 py-3">
+        {presentation === "page" ? (
+          <button type="button" onClick={() => {
+            if (editing && formDirty) setLeaveIntent("closeDrawer");
+            else onClose();
+          }} className="mb-3 inline-flex min-h-10 items-center gap-2 rounded-md px-2 text-sm font-medium text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400">
+            <span aria-hidden="true">←</span>{t("personBackToTree")}
+          </button>
+        ) : null}
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="truncate text-[15px] font-semibold tracking-tight text-neutral-900">
+            <div role={presentation === "page" ? "heading" : undefined} aria-level={presentation === "page" ? 1 : undefined} className={presentation === "page" ? "break-words text-2xl font-semibold tracking-tight text-neutral-900 sm:text-3xl" : "truncate text-[15px] font-semibold tracking-tight text-neutral-900"}>
               {person.name || t("unnamed")}
             </div>
             <div className="truncate text-xs text-neutral-500">
@@ -498,7 +511,7 @@ function PersonDrawerImpl({
                 {t("reunionMeetShort")}
               </button>
             ) : null}
-            {restricted ? null : (
+            {restricted || !canEdit ? null : (
               <button
                 type="button"
                 onClick={() => {
@@ -521,7 +534,7 @@ function PersonDrawerImpl({
                 {editing ? t("done") : t("edit")}
               </button>
             )}
-            <button
+            {presentation === "drawer" ? <button
               type="button"
               onClick={() => {
                 if (editing && formDirty) {
@@ -534,9 +547,25 @@ function PersonDrawerImpl({
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
             >
               <CloseIcon className="h-4 w-4" />
-            </button>
+            </button> : null}
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-x-2">
+        {!restricted && presentation === "drawer" ? (
+          <Link
+            href={`/t/${treeId}/persons/${person.id}`}
+            onClick={(event) => {
+              if (editing && formDirty) {
+                event.preventDefault();
+                setLeaveIntent("expand");
+              }
+            }}
+            className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2"
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-4 w-4"><path d="M12 3h5v5M17 3l-7 7M8 3H3v14h14v-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            {t("personOpenFullPage")}
+          </Link>
+        ) : null}
         {onCenterPerson ? (
           <button
             type="button"
@@ -559,6 +588,7 @@ function PersonDrawerImpl({
             <span>{t("centerTreeOnPerson")}</span>
           </button>
         ) : null}
+        </div>
       </header>
 
       {/* Leave guard. Only reachable by asking to leave edit mode with
@@ -595,6 +625,7 @@ function PersonDrawerImpl({
                 setEditing(false);
                 setJustSaved(false);
                 if (intent === "closeDrawer") onClose();
+                if (intent === "expand") router.push(`/t/${treeId}/persons/${person.id}`);
               }}
               className={btnSecondaryCls}
             >
@@ -604,7 +635,7 @@ function PersonDrawerImpl({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className={presentation === "page" ? "min-w-0 break-words p-1 sm:p-4" : "min-h-0 flex-1 overflow-y-auto"}>
         <ContentTranslation
           key={person.id}
           treeId={treeId}
