@@ -1,0 +1,106 @@
+[
+  {
+    "name": "sources-library",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/sources?kind=documents",
+    "ready": "main:has(h2:has-text(\"Synthetic source 64\")) img",
+    "steps": [
+      {
+        "name": "next-page",
+        "click": "main nav[aria-label=\"Bronnen\"] a:has-text(\"Volgende\")",
+        "waitUrl": "page=2",
+        "usable": "main:has(h2:has-text(\"Synthetic source 28\")) img"
+      },
+      {
+        "name": "detail",
+        "click": "main a:has(h2:has-text(\"Synthetic source 28\"))",
+        "usable": "main header a:has-text(\"Origineel openen\")"
+      },
+      {
+        "name": "linked-relatives-next",
+        "click": "main nav[aria-label=\"Gekoppelde familieleden\"] a:has-text(\"Volgende\")",
+        "waitUrl": "peoplePage=2",
+        "usable": "main nav[aria-label=\"Gekoppelde familieleden\"] span:has-text(\"2 / 2\")"
+      },
+      {
+        "name": "back-to-library",
+        "click": "main > a:has-text(\"Alle bronnen\")",
+        "usable": "main h2:has-text(\"Synthetic source 500\")"
+      },
+      {
+        "name": "documents-filter",
+        "click": "main nav[aria-label=\"Bronnen\"] a:has-text(\"Documenten\")",
+        "usable": "main:has(h2:has-text(\"Synthetic source 64\")) img"
+      },
+      {
+        "name": "search-input",
+        "fill": "main input[name=\"q\"]",
+        "value": "Synthetic source 28",
+        "usable": "main input[name=\"q\"]"
+      },
+      {
+        "name": "search-results",
+        "click": "main form button:has-text(\"Zoeken\")",
+        "waitUrl": "q=Synthetic+source+28",
+        "usable": "main h2:has-text(\"Synthetic source 28\")"
+      },
+      {
+        "name": "clear-search",
+        "click": "main form a:has-text(\"Wissen\")",
+        "usable": "main:has(h2:has-text(\"Synthetic source 64\")) img"
+      }
+    ],
+    "variant": "before"
+  },
+  {
+    "name": "sources-library",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/sources?kind=documents",
+    "ready": "main:has(h2:has-text(\"Synthetic source 64\")) img",
+    "steps": [
+      {
+        "name": "next-page",
+        "click": "main nav[aria-label=\"Bronnen\"] a:has-text(\"Volgende\")",
+        "waitUrl": "page=2",
+        "usable": "main:has(h2:has-text(\"Synthetic source 28\")) img"
+      },
+      {
+        "name": "detail",
+        "click": "main a:has(h2:has-text(\"Synthetic source 28\"))",
+        "usable": "main header a:has-text(\"Origineel openen\")"
+      },
+      {
+        "name": "linked-relatives-next",
+        "click": "main nav[aria-label=\"Gekoppelde familieleden\"] a:has-text(\"Volgende\")",
+        "waitUrl": "peoplePage=2",
+        "usable": "main nav[aria-label=\"Gekoppelde familieleden\"] span:has-text(\"2 / 2\")"
+      },
+      {
+        "name": "back-to-library",
+        "click": "main > a:has-text(\"Alle bronnen\")",
+        "usable": "main h2:has-text(\"Synthetic source 500\")"
+      },
+      {
+        "name": "documents-filter",
+        "click": "main nav[aria-label=\"Bronnen\"] a:has-text(\"Documenten\")",
+        "usable": "main:has(h2:has-text(\"Synthetic source 64\")) img"
+      },
+      {
+        "name": "search-input",
+        "fill": "main input[name=\"q\"]",
+        "value": "Synthetic source 28",
+        "usable": "main input[name=\"q\"]"
+      },
+      {
+        "name": "search-results",
+        "click": "main form button:has-text(\"Zoeken\")",
+        "waitUrl": "q=Synthetic+source+28",
+        "usable": "main h2:has-text(\"Synthetic source 28\")"
+      },
+      {
+        "name": "clear-search",
+        "click": "main form a:has-text(\"Wissen\")",
+        "usable": "main:has(h2:has-text(\"Synthetic source 64\")) img"
+      }
+    ],
+    "variant": "after"
+  }
+]

@@ -15,6 +15,8 @@ if(process.env.PERF_ARCHIVE_FIXTURE==='1'){
  if(redis.UPSTASH_REDIS_REST_URL!=='https://127.0.0.1:55435')throw new Error('Local Redis fixture required');
  Object.assign(env,redis);
 }
-const command=process.argv[2]==='build'?['npm',['run','build']]:[process.execPath,['node_modules/next/dist/bin/next','start','-p','3001']];
+const appPort=process.env.PERF_APP_PORT??'3001';
+if(!['3001','3002'].includes(appPort))throw new Error('Unsupported local fixture app port');
+const command=process.argv[2]==='build'?['npm',['run','build']]:[process.execPath,['node_modules/next/dist/bin/next','start','-p',appPort]];
 const result=spawnSync(command[0],command[1],{stdio:'inherit',env:{...env,...config}});
 process.exit(result.status??1);

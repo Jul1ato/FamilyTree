@@ -4,8 +4,8 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {resetFixtureLimits} from './reset-limits.mjs';
 
-type Step = { name: string; click?: string; mobileClick?:string; waitPathChange?:boolean; index?:number; waitUrl?:string; select?:string; value?:string; action?:'back'|'forward'|'download'; usable: string; feedback?: string; optional?: string };
-type Journey = { name: string; start: string; ready: string; returnToStart?:string; steps: Step[] };
+type Step = { name: string; click?: string; mobileClick?:string; waitPathChange?:boolean; index?:number; waitUrl?:string; select?:string; fill?:string; value?:string; action?:'back'|'forward'|'download'; usable: string; feedback?: string; optional?: string };
+type Journey = { name: string; variant?:"before"|"after"; start: string; ready: string; returnToStart?:string; steps: Step[] };
 const base = process.env.PERF_BASE_URL ?? 'http://127.0.0.1:3000';
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname)) throw new Error('Benchmarks require a local app and dedicated fixture accounts');
 const manifest = process.env.PERF_JOURNEYS;
@@ -48,7 +48,7 @@ async function click(page:Page,selector:string,index=0){
   }
 }
 async function openJourney(profile:'desktop'|'mobile',journey:Journey){
-    const context = await browser.newContext({viewport:profile==='mobile'?{width:390,height:844}:{width:1440,height:1000},storageState:session});
+    const context = await browser.newContext({viewport:profile==='mobile'?{width:390,height:844}:{width:1440,height:1000},storageState:session,...(journey.variant?{extraHTTPHeaders:{"x-perf-variant":journey.variant}}:{})});
     const page=await context.newPage();page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(30000);
     const cdp=await context.newCDPSession(page);
     await cdp.send('Network.enable');
@@ -86,7 +86,7 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
         if(smoke)console.log("STEP",journey.name,step.name);
         const at=performance.now();const beforeUrl=page.url();
         const download=step.action==='download'?page.waitForEvent('download'):null;
-        if(step.action==='back')await page.goBack();else if(step.action==='forward')await page.goForward();else if(step.select)await page.locator(step.select).selectOption(step.value!);else if(step.click)await click(page,profile==='mobile'?(step.mobileClick??step.click):step.click,step.index);
+        if(step.action==='back')await page.goBack();else if(step.action==='forward')await page.goForward();else if(step.fill)await page.locator(step.fill).fill(step.value!);else if(step.select)await page.locator(step.select).selectOption(step.value!);else if(step.click)await click(page,profile==='mobile'?(step.mobileClick??step.click):step.click,step.index);
         if(step.waitPathChange)await page.waitForURL(url=>url.href!==beforeUrl);
         if(step.waitUrl)await page.waitForURL(url=>url.search.includes(step.waitUrl!),{timeout:30000});
         let feedbackMs:number|null=null,clickToFeedbackMs:number|null=null;
@@ -102,9 +102,9 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
         transitions.push({name:step.name,feedbackMs,clickToFeedbackMs,usableMs,interactionToUsableMs:interactionToUsable,refreshCompleteMs,optionalMs});
       }
       const metrics=await page.evaluate(()=>({...(window as unknown as {__perf:object}).__perf,resources:performance.getEntriesByType('resource').length}));
-      if(block>=0)samples.push({journey:journey.name,profile,state,block,startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError)});
+      if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError)});
       }catch(error){
-        if(block>=0)samples.push({journey:journey.name,profile,state,block,error:'journey_failed',reason:String(error).split('\n')[0],errors:[...errors]});
+        if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,error:'journey_failed',reason:String(error).split('\n')[0],errors:[...errors]});
         console.log('ERROR',profile,block,journey.name,state,String(error).split('\n').slice(0,7).join('\n'));
         if(smoke){console.log('PENDING', [...outstanding]);console.log('ERRORS',errors);const path=dirname(output)+'/'+journey.name+'-'+state;writeFileSync(path+'.txt',await page.locator('body').innerText());await page.screenshot({path:path+'.png',timeout:5000}).catch(()=>{});} 
       }
@@ -125,7 +125,7 @@ try{
      const item=await openJourney(profile,journey);opened.push(item);
      for(const state of (smoke?['cold']:['cold','warm','within30']) as ('cold'|'warm'|'within30')[])await item.measure(state,block);
      await item.cdp.send('Page.setWebLifecycleState',{state:'frozen'});
-     save();console.log(profile,block,journey.name,'visits complete');
+     save();console.log(profile,block,journey.name,journey.variant??'','visits complete');
     }
     // All contexts are inactive while the clock expires naturally. One shared
     // wait avoids repeating an identical quiet period for every journey.
