@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useSyncExternalStore, useState, type ComponentProps } from "react";
 import { ResearchPageWorkspace } from "@/components/records/ResearchPageWorkspace";
+import { navigateResearchView } from "../navigation";
 import { TreeNav } from "@/components/nav/TreeNav";
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
@@ -31,13 +32,14 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-it("switches immediately through the dropdown and browser history while retaining mounted state", async () => {
+it("has one Research link and preserves mounted state across internal navigation and browser history", async () => {
   render(<><TreeNav treeId="tree" email="test@example.test" userId="user" accountName={null} accountAvatarUrl={null} canAdmin canViewRecords trashCount={0} />
     <ResearchPageWorkspace treeId="tree" focus={null} modeCeiling="review" availableProviders={[]} aiConfigured />
   </>);
   fireEvent.change(screen.getByLabelText("draft"), { target: { value: "unsaved" } });
-  fireEvent.click(screen.getByRole("button", { name: "navResearch" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Research notes" }));
+  expect(screen.getByRole("link", { name: "navResearch" }).getAttribute("href")).toBe("/t/tree/records");
+  expect(screen.queryByRole("button", { name: "navResearch" })).toBeNull();
+  act(() => navigateResearchView("notes"));
   expect(screen.getByTestId("view").textContent).toBe("notes");
   expect(window.location.search).toContain("personId=ancestor");
   expect(fetch).not.toHaveBeenCalled();

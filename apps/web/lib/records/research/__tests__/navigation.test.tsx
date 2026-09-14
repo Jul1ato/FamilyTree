@@ -141,41 +141,19 @@ function start() {
 }
 async function saved() {
   start();
-  fireEvent.click(screen.getByText("Saved research (1)"));
   fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
   await screen.findByRole("heading", { name: "Let AI search the archives" });
 }
 function tools() {
-  fireEvent.click(screen.getByText("Notes, timeline & more"));
+  fireEvent.click(screen.getByText("Export research"));
 }
-it("returns from Collections to the untouched start question", async () => {
-  start();
-  fireEvent.change(
-    screen.getByLabelText("Looking for something specific? (optional)"),
-    { target: { value: "Find a marriage" } },
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Collections" }));
-  await screen.findByRole("button", { name: /Delft archive/ });
-  fireEvent.click(screen.getByRole("button", { name: "Back to research" }));
-  expect(
-    (
-      screen.getByLabelText(
-        "Looking for something specific? (optional)",
-      ) as HTMLInputElement
-    ).value,
-  ).toBe("Find a marriage");
-  expect(screen.getByText("Jan Meijer")).toBeTruthy();
-  expect(commands).toEqual([]);
-});
-it("returns to the same case and Sources view, then can return to the start", async () => {
+it("returns to the same case and Search view, then can return to the start", async () => {
   await saved();
-  fireEvent.click(screen.getByRole("button", { name: "Sources" }));
-  tools();
-  fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Browse collections" }));
   fireEvent.click(screen.getByRole("button", { name: "Back to research" }));
   expect(
-    screen
-      .getByRole("button", { name: "Sources" })
+    within(screen.getByRole("navigation"))
+      .getByRole("button", { name: "Search" })
       .getAttribute("aria-current"),
   ).toBe("page");
   expect(
@@ -235,7 +213,7 @@ it("cannot start a deep run while another run is active", async () => {
 it("browses back one level and applies a chosen collection to manual search", async () => {
   await saved();
   tools();
-  fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Browse collections" }));
   fireEvent.click(await screen.findByRole("button", { name: /Delft archive/ }));
   fireEvent.click(
     await screen.findByRole("button", { name: /Birth register/ }),
@@ -264,12 +242,12 @@ it("browses back one level and applies a chosen collection to manual search", as
 });
 
 it("keeps a way back when the collections request fails", async () => {
-  start();
+  await saved();
   vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
-  fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Browse collections" }));
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Back to research" }));
-  expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Find Jan's parents" })).toBeTruthy();
 });
 it("uses the newly selected ancestor for a prompt-free investigation", async () => {
   start();
@@ -290,7 +268,6 @@ it("uses the newly selected ancestor for a prompt-free investigation", async () 
 it("switches research sections without losing the open investigation", async () => {
   const props = { treeId: "tree", focus: null, initialResearch: initial };
   const view = render(<ResearchWorkspace {...props} section="search" />);
-  fireEvent.click(screen.getByText("Saved research (1)"));
   fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
   await screen.findByRole("heading", { name: "Let AI search the archives" });
   view.rerender(<ResearchWorkspace {...props} section="notes" />);
@@ -301,7 +278,7 @@ it("switches research sections without losing the open investigation", async () 
     screen.queryByRole("navigation", { name: "Your research desk" }),
   ).toBeNull();
   view.rerender(<ResearchWorkspace {...props} section="catalog" />);
-  expect(screen.getByRole("heading", { name: "Collections" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Browse collections" })).toBeTruthy();
   view.rerender(<ResearchWorkspace {...props} section="search" />);
   expect(
     screen.getByRole("heading", { name: "Find Jan's parents" }),
@@ -309,7 +286,7 @@ it("switches research sections without losing the open investigation", async () 
 });
 
 it.each(["evidence", "branch", "timeline", "notes", "history"] as const)(
-  "opens %s directly without falling back to the search form",
+  "opens legacy %s links at the single investigation home",
   async (section) => {
     render(
       <ResearchWorkspace
@@ -320,16 +297,14 @@ it.each(["evidence", "branch", "timeline", "notes", "history"] as const)(
       />,
     );
     expect(
-      screen.queryByLabelText("Looking for something specific? (optional)"),
-    ).toBeNull();
-    expect(
-      screen.getByText("Choose a saved investigation to open this section."),
+      screen.getByLabelText("Looking for something specific? (optional)"),
     ).toBeTruthy();
+    expect(
+      screen.queryByText("Choose a saved investigation to open this section."),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Find Jan's parents/ }));
     await screen.findByRole("heading", { name: "Find Jan's parents" });
-    expect(
-      screen.queryByRole("heading", { name: "Let AI search the archives" }),
-    ).toBeNull();
+    expect(Boolean(screen.queryByRole("heading", { name: "Let AI search the archives" }))).toBe(section === "notes" || section === "history");
     if (section === "notes")
       expect(screen.getByLabelText("Research notes")).toBeTruthy();
     if (section === "timeline")
