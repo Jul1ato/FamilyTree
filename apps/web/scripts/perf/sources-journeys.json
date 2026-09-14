@@ -13,7 +13,7 @@
       {
         "name": "detail",
         "click": "main a:has(h2:has-text(\"Synthetic source 28\"))",
-        "usable": "main header a:has-text(\"Origineel openen\")"
+        "usable": "main:has(header a:has-text(\"Origineel openen\")) img"
       },
       {
         "name": "linked-relatives-next",
@@ -65,7 +65,7 @@
       {
         "name": "detail",
         "click": "main a:has(h2:has-text(\"Synthetic source 28\"))",
-        "usable": "main header a:has-text(\"Origineel openen\")"
+        "usable": "main:has(header a:has-text(\"Origineel openen\")) img"
       },
       {
         "name": "linked-relatives-next",
