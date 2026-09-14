@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 vi.mock("@/lib/i18n/context",()=>({useLocale:()=>({locale:"en"})}));
-vi.mock("next/link",()=>({default:({children,...props}:React.ComponentProps<"a">)=><a {...props}>{children}</a>}));
+vi.mock("next/navigation",()=>({useRouter:()=>({push:vi.fn()})}));
+vi.mock("next/link",()=>({default:({children,prefetch:_prefetch,...props}:React.ComponentProps<"a"> & {prefetch?:boolean})=><a {...props}>{children}</a>}));
 import { SourcesWorkspace,SourceDetails } from "@/components/sources/SourcesWorkspace";
 import { parseSourceSearch,sourceOpenUrl,sourcePreview,type LibrarySource,type SourceLibrary } from "@/lib/sources/library";
 const tree="aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa";
@@ -38,4 +39,10 @@ it("does not preview external images or open unsafe references",()=>{
 it("supports trusted image previews and bounds incoming query parameters",()=>{
  expect(sourcePreview({...source,storagePath:`${tree}/image.jpg`,mime:"image/jpeg"},tree)).toBe(`/api/record-scans/${tree}/image.jpg`);
  expect(parseSourceSearch({q:"  test ",kind:"invalid",page:"-3",peoplePage:"9999999999"})).toEqual({query:"test",kind:"all",page:1,peoplePage:100000});
+});
+
+it("uses a sized private preview and keeps original navigation available on image failure",()=>{
+ render(<SourceDetails treeId={tree} sourceId="source" data={{...data,items:[{...source,mime:"image/jpeg",storagePath:`${tree}/scan.jpg`}]}} failed={false}/>);
+ const image=screen.getByRole("img");expect(image.getAttribute("src")).toBe(`/api/record-scans/${tree}/scan.jpg?thumbnail=1`);
+ fireEvent.error(image);expect(screen.queryByRole("img")).toBeNull();expect(screen.getByRole("link",{name:/Open original/}).getAttribute("href")).toBe(source.url);
 });

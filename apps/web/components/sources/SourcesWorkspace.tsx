@@ -1,5 +1,8 @@
 "use client";
-import Link from "next/link";
+import { IntentLink as Link } from "@/components/nav/IntentLink";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useSessionViewState } from "@/lib/query/provider";
 import { useLocale } from "@/lib/i18n/context";
 import { LinkedNotes } from "@/components/tree/LinkedNotes";
 import { SOURCE_FILTERS, sourceOpenUrl, sourcePreview, type LibrarySource, type SourceFilter, type SourceLibrary } from "@/lib/sources/library";
@@ -13,20 +16,23 @@ const shell="mx-auto w-full max-w-7xl px-4 py-8 sm:px-8";
 function DocumentIcon(){return <svg aria-hidden="true" width="44" height="52" viewBox="0 0 44 52" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M9 2h18l10 10v38H9z"/><path d="M27 2v11h10M16 24h14M16 31h14M16 38h9"/></svg>;}
 function Preview({source,treeId,title,large=false}:{source:LibrarySource;treeId:string;title:string;large?:boolean}){
  const preview=sourcePreview(source,treeId);
+ const [failed,setFailed]=useState<string|null>(null);
  return <div className={`flex items-center justify-center overflow-hidden bg-stone-100 text-stone-400 ${large?"min-h-64 rounded-xl p-4":"aspect-[4/3] border-b border-neutral-100"}`}>
    {/* Private images need the caller’s cookies; bypass the public image optimizer. */}
    {/* eslint-disable-next-line @next/next/no-img-element */}
-   {preview ? <img src={preview} alt={large?title:""} loading="lazy" className={large?"max-h-[65vh] w-full object-contain":"h-full w-full object-contain"}/> : <DocumentIcon/>}
+   {preview && failed!==preview ? <img src={`${preview}?thumbnail=1`} alt={large?title:""} width={768} height={576} onError={()=>setFailed(preview)} loading="lazy" className={large?"max-h-[65vh] w-full object-contain":"h-full w-full object-contain"}/> : <DocumentIcon/>}
  </div>;
 }
 export function SourcesWorkspace({treeId,data,failed,query,kind,page}:{treeId:string;data:SourceLibrary|null;failed:boolean;query:string;kind:SourceFilter;page:number}){
+ const router=useRouter();
+ const [searchDraft,setSearchDraft]=useSessionViewState(`sources-search:${kind}:${query}`,query);
  const {locale}=useLocale();const t=copy[locale];const items=data?.items ?? [];const total=data?.total ?? 0;const pageSize=data?.pageSize ?? 36;
  const href=(next=1,filter=kind,q=query)=>`/t/${treeId}/sources?${new URLSearchParams({page:String(next),kind:filter,q})}`;
- return <main className={shell}>
+ return <main data-perf-ready={!failed} className={shell}>
   <header className="mb-7"><h1 className="text-3xl font-semibold tracking-tight text-neutral-950">{t.title}</h1><p className="mt-2 text-sm text-neutral-500">{t.intro}</p></header>
-  <form action={`/t/${treeId}/sources`} className="mb-5 flex flex-wrap gap-2">
+  <form action={`/t/${treeId}/sources`} onSubmit={event=>{event.preventDefault();router.push(href(1,kind,searchDraft));}} className="mb-5 flex flex-wrap gap-2">
    <input name="kind" type="hidden" value={kind}/>
-   <input name="q" defaultValue={query} maxLength={100} aria-label={t.search} placeholder={t.placeholder} className="min-h-11 min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white px-4 text-sm sm:max-w-xl"/>
+   <input name="q" value={searchDraft} onChange={event=>setSearchDraft(event.target.value)} maxLength={100} aria-label={t.search} placeholder={t.placeholder} className="min-h-11 min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white px-4 text-sm sm:max-w-xl"/>
    <button className={button}>{t.submit}</button>{query && <Link href={href(1,kind,"")} className={button}>{t.clear}</Link>}
   </form>
   <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
@@ -53,10 +59,10 @@ export function SourcesWorkspace({treeId,data,failed,query,kind,page}:{treeId:st
 }
 export function SourceDetails({treeId,sourceId,data,failed}:{treeId:string;sourceId:string;data:SourceLibrary|null;failed:boolean}){
  const {locale}=useLocale();const t=copy[locale];const source=data?.items[0];
- if(failed || !source)return <main className={shell}><p role="alert" className="mb-4">{t.failed}</p><Link href={`/t/${treeId}/sources/${sourceId}`} className={button}>{t.retry}</Link></main>;
+ if(failed || !source)return <main data-perf-ready={!failed} className={shell}><p role="alert" className="mb-4">{t.failed}</p><Link href={`/t/${treeId}/sources/${sourceId}`} className={button}>{t.retry}</Link></main>;
  const title=source.title||t.untitled;const url=sourceOpenUrl(source,treeId);const page=data?.peoplePage??1;const pageSize=data?.peoplePageSize??12;
  const href=(next:number)=>`/t/${treeId}/sources/${sourceId}?peoplePage=${next}`;
- return <main className={shell}>
+ return <main data-perf-ready={!failed} className={shell}>
   <Link href={`/t/${treeId}/sources`} className="text-sm text-neutral-500 underline underline-offset-4">← {t.back}</Link>
   <header className="mb-8 mt-5 flex flex-wrap items-start justify-between gap-5"><h1 className="max-w-3xl text-3xl font-semibold tracking-tight">{title}</h1>{url?<a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center rounded-lg border border-emerald-800 bg-emerald-800 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">{t.open} ↗</a>:<p className="text-sm text-neutral-500">{t.noDocument}</p>}</header>
   <div className="grid items-start gap-8 lg:grid-cols-[1fr_1.1fr]">

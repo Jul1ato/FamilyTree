@@ -184,6 +184,7 @@ export function QueryProvider({
     const changed = (event: Event) => {
       const treeId = (event as CustomEvent).detail?.treeId ?? stable.treeId;
       invalidateQueries({ userId: stable.userId, treeId }, "record-metadata");
+      invalidateQueries({ userId: stable.userId, treeId }, "sources");
       invalidateQueries({ userId: stable.userId, treeId }, "insights");
     };
     window.addEventListener("records-changed", changed);
@@ -214,6 +215,7 @@ export function QueryProvider({
       for (const resource of [
         "insights",
         "photos",
+        "sources",
         "changes",
         "member-activity",
         "record-metadata",

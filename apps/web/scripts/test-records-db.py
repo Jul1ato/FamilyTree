@@ -65,7 +65,7 @@ alter default privileges in schema public grant all on functions to anon,authent
         paths.add(ROOT/"supabase/migrations/202609090009_archive_index.sql")
         for path in sorted(paths, key=order):
             run(psql + ["-f", str(path)])
-        for name in ("records-research.sql", "branch-discovery.sql", "branch-scheduling-index.sql", "research-accounting.sql", "sourced-updates.sql", "polish-locale.sql", "tree-read-revisions.sql", "person-page-projection.sql"):
+        for name in ("records-research.sql", "branch-discovery.sql", "branch-scheduling-index.sql", "research-accounting.sql", "sourced-updates.sql", "source-library.sql", "polish-locale.sql", "tree-read-revisions.sql", "person-page-projection.sql"):
             run(psql + ["-f", str(ROOT/"supabase/tests"/name)])
             print(f"PASS {name}")
         run(psql, input="""
