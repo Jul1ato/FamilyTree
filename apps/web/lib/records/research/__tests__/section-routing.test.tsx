@@ -49,3 +49,36 @@ it("has one Research link and preserves mounted state across internal navigation
   await waitFor(() => expect(screen.getByTestId("view").textContent).toBe("notes"));
   expect((screen.getByLabelText("draft") as HTMLInputElement).value).toBe("unsaved");
 });
+
+it("opens the records inbox and returns to the investigation without losing state", () => {
+  window.history.replaceState(null, "", "/t/tree/records?section=evidence&personId=ancestor");
+  render(<ResearchPageWorkspace treeId="tree" focus={null} modeCeiling="review" availableProviders={[]} aiConfigured />);
+  fireEvent.change(screen.getByLabelText("draft"), { target: { value: "unsaved" } });
+  fireEvent.click(screen.getByRole("button", { name: "Records to review" }));
+  expect(screen.getByTestId("view").textContent).toBe("records");
+  expect(screen.getByRole("button", { name: "Records to review" }).getAttribute("aria-current")).toBe("page");
+  expect(window.location.search).toContain("personId=ancestor");
+  fireEvent.click(screen.getByRole("button", { name: "Investigations" }));
+  expect(screen.getByTestId("view").textContent).toBe("evidence");
+  expect((screen.getByLabelText("draft") as HTMLInputElement).value).toBe("unsaved");
+});
+it("keeps direct record-review links selected and provides a way back", () => {
+  window.history.replaceState(null, "", "/t/tree/records?hintId=hint");
+  render(<ResearchPageWorkspace treeId="tree" focus={null} modeCeiling="review" availableProviders={[]} aiConfigured />);
+  expect(screen.getByTestId("view").textContent).toBe("records");
+  fireEvent.click(screen.getByRole("button", { name: "Investigations" }));
+  expect(screen.getByTestId("view").textContent).toBe("search");
+  expect(window.location.search).not.toContain("hintId");
+});
+it("exposes discovery in the main navigation and preserves the investigation on return", () => {
+  window.history.replaceState(null, "", "/t/tree/records?section=evidence");
+  render(<ResearchPageWorkspace treeId="tree" focus={null} modeCeiling="review" availableProviders={[]} aiConfigured />);
+  fireEvent.change(screen.getByLabelText("draft"), { target: { value: "unsaved" } });
+  fireEvent.click(screen.getByRole("button", { name: "Branch discovery" }));
+  expect(screen.getByTestId("view").textContent).toBe("discovery");
+  expect(screen.getByRole("button", { name: "Branch discovery" }).getAttribute("aria-current")).toBe("page");
+  expect(window.location.search).toContain("section=discovery");
+  fireEvent.click(screen.getByRole("button", { name: "Investigations" }));
+  expect(screen.getByTestId("view").textContent).toBe("evidence");
+  expect((screen.getByLabelText("draft") as HTMLInputElement).value).toBe("unsaved");
+});

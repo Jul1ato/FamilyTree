@@ -2,6 +2,8 @@ import pl from "@/lib/i18n/pl-research.json";
 export const researchCopy = {
   pl,
   en: {
+    investigations: "Investigations",
+    recordsInbox: "Records to review",
     stoppedContext: "Research stopped because the full family context could not be loaded. Try Research with AI again. No result was completed.",
     stoppedVisibility: "Research stopped because an ancestor in this investigation is no longer available. Check the selected person and family context before retrying.",
     stoppedBudget: "Research stopped at its configured spending limit. Any findings already saved are still available.",
@@ -135,6 +137,8 @@ export const researchCopy = {
     translation: "Translation & interpretation",
   },
   nl: {
+    investigations: "Onderzoeken",
+    recordsInbox: "Akten beoordelen",
     stoppedContext: "Het onderzoek is gestopt omdat de volledige familiecontext niet kon worden geladen. Probeer Onderzoeken met AI opnieuw. Er is geen resultaat afgerond.",
     stoppedVisibility: "Het onderzoek is gestopt omdat een voorouder in dit onderzoek niet meer beschikbaar is. Controleer de gekozen persoon en familiecontext voordat je het opnieuw probeert.",
     stoppedBudget: "Het onderzoek heeft de ingestelde bestedingslimiet bereikt. Eerder opgeslagen vondsten blijven beschikbaar.",

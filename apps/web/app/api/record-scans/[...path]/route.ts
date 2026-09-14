@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 const SIGNED_URL_TTL_S = 3600;
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
 ) {
   const { path } = await params;
@@ -48,7 +48,11 @@ export async function GET(
   } = await db.auth.getSession();
   const user = session?.user ?? null;
   if (!user) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const next = `/api/record-scans/${storagePath}`;
+    return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(next)}`, req.nextUrl), {
+      status: 302,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   }
 
   if (!(await isTreeMember(treeId, user.id))) {

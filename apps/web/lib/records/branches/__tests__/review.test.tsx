@@ -162,3 +162,38 @@ it("keeps selections after conflict and saves the latest revision only on explic
   expect(calls.some((c) => c.action === "approve")).toBe(false);
   await screen.findByText("Review saved");
 });
+
+it("persists automatic discovery and keeps the switch off after a rejected save", async () => {
+  let reject = true;
+  const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      expect(JSON.parse(String(init.body))).toEqual({ enabled: true });
+      return reject
+        ? Response.json({ error: "owner_or_admin_required" }, { status: 403 })
+        : Response.json({ ok: true });
+    }
+    return Response.json({ enabled: !_url.endsWith("discovery"), branches: [], queueConfigured: true });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<LocaleProvider initialLocale="en"><BranchDiscovery treeId="tree" investigationId={null} /></LocaleProvider>);
+  const control = await screen.findByRole("switch", { name: "Automatic research" });
+  expect(control.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(control);
+  await screen.findByText("Only an owner or administrator can enable discovery for this tree.");
+  expect(control.getAttribute("aria-checked")).toBe("false");
+  reject = false;
+  fireEvent.click(control);
+  await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("true"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("No branches to review yet")).toBeTruthy();
+});
+
+it("prevents enabling discovery when automatic research is unavailable", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({
+    enabled: !url.endsWith("discovery"), branches: [], queueConfigured: false,
+  })));
+  render(<LocaleProvider initialLocale="en"><BranchDiscovery treeId="tree" investigationId={null} /></LocaleProvider>);
+  const control = await screen.findByRole("switch", { name: "Automatic research" });
+  expect((control as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText("Automatic research is currently unavailable.")).toBeTruthy();
+});

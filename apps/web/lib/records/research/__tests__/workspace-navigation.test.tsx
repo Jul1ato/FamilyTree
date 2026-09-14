@@ -30,3 +30,9 @@ it("keeps secondary tools inside a selected investigation and preserves unsaved 
   expect(textarea.value).toBe("Unsaved note");
   expect(screen.getByText("Activity", { selector: "summary" })).toBeTruthy();
 });
+it("opens discovery directly without an investigation or the research settings disclosure", () => {
+  render(<ResearchWorkspace treeId="tree" focus={null} section="discovery" initialResearch={{ enabled: true, queueConfigured: true, investigations: [], persons: [] }} />);
+  expect(screen.getByText("Branch tools")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  expect(screen.queryByText("Research settings")).toBeNull();
+});
