@@ -37,6 +37,8 @@ select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),auth.jw
 insert into branch_proposals(id,investigation_id,tree_id,actor_id,status,version,tree_revision,evidence_revision,proposal,selections,operations)
 select 'dddddddd-0000-4000-8000-000000000019',investigation_id,tree_id,actor_id,'review',1,tree_revision,evidence_revision,proposal,selections,operations
 from branch_proposals where id='dddddddd-0000-4000-8000-000000000009';
+insert into collaboration_settings(tree_id,enabled) values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab',true)
+ on conflict(tree_id) do update set enabled=true;
 """)
     def request(route, payload, role='service_role'):
         req=urllib.request.Request(f'http://127.0.0.1:{port}/rpc/{route}', data=json.dumps(payload).encode(),
