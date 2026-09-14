@@ -37,6 +37,11 @@ class Gateway(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(body)));self.end_headers()
         if self.command!='HEAD':self.wfile.write(body)
     def handle_request(self):
+        if self.path.startswith('/storage/v1/object/sign/') and self.command=='POST':
+            self.rfile.read(int(self.headers.get('Content-Length','0')))
+            self.reply(200,b'{"signedURL":"/object/sign/perf-fixture.jpg?token=local"}');return
+        if self.path.startswith('/storage/v1/object/sign/'):
+            self.reply(200,Path(__file__).with_name('fixture.jpg').read_bytes(),{'Content-Type':'image/jpeg'});return
         if self.path.startswith('/auth/v1/'):
             auth=self.headers.get('Authorization','').removeprefix('Bearer ')
             try:

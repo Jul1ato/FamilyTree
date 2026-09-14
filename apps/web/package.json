@@ -14,7 +14,7 @@
     "perf:db": "python3 scripts/perf/db.py",
     "perf:environment": "python3 scripts/perf/environment.py",
     "perf:app": "node scripts/perf/app.mjs",
-    "perf:journeys": "tsx scripts/perf/journeys.ts"
+    "perf:journeys": "tsx scripts/perf/journeys.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
@@ -39,6 +39,7 @@
     "react-dom": "^19.2.8",
     "relatives-tree": "^3.2.2",
     "resend": "^6.18.1",
+    "sharp": "^0.35.3",
     "standardwebhooks": "^1.0.0",
     "zod": "^4.4.3"
   },
@@ -60,6 +61,7 @@
     "@vitejs/plugin-react": "^6.0.5",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.2.12",
+    "fake-indexeddb": "^6.2.5",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.21.0",

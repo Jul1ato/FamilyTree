@@ -1,0 +1,128 @@
+[
+  {
+    "name": "trees-person-navigation",
+    "start": "/trees",
+    "ready": "a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"]",
+    "returnToStart": "a[href=\"/trees\"]",
+    "steps": [
+      {
+        "name": "dashboard",
+        "click": "a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"]",
+        "usable": "a[href*=\"/tree-v6/5d967033-e292-41c9-8a97-b0b59e3de4aa\"]"
+      },
+      {
+        "name": "tree",
+        "click": "a[href*=\"/tree-v6/5d967033-e292-41c9-8a97-b0b59e3de4aa\"]",
+        "usable": "[data-node=\"true\"] button"
+      },
+      {
+        "name": "another-person",
+        "click": "[data-node=\"true\"] button",
+        "usable": "[data-node=\"true\"] button"
+      }
+    ]
+  },
+  {
+    "name": "insights-topic-evidence",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tree-v6/5d967033-e292-41c9-8a97-b0b59e3de4aa",
+    "ready": "[data-node=\"true\"] button",
+    "returnToStart": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tree-v6\"]",
+    "steps": [
+      {
+        "name": "charts",
+        "click": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/insights\"]",
+        "usable": "main article button"
+      },
+      {
+        "name": "topic",
+        "click": "button:has-text(\"Leeftijden\")",
+        "usable": "nav[aria-label=\"Statistiekonderwerpen\"] button[aria-current=\"page\"]"
+      },
+      {
+        "name": "evidence",
+        "click": "main article button:has-text(\"Bekijk personen\")",
+        "feedback": "dialog[open]",
+        "usable": "dialog[open] ul li a"
+      },
+      {
+        "name": "close",
+        "click": "dialog button:has-text(\"Sluiten\")",
+        "usable": "main article button"
+      }
+    ]
+  },
+  {
+    "name": "photos-pagination-detail",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tree-v6/5d967033-e292-41c9-8a97-b0b59e3de4aa",
+    "ready": "[data-node=\"true\"] button",
+    "returnToStart": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tree-v6\"]",
+    "steps": [
+      {
+        "name": "photos-menu",
+        "click": "nav button:has-text(\"Foto\")",
+        "usable": "[role=\"menu\"] a"
+      },
+      {
+        "name": "gallery",
+        "click": "[role=\"menu\"] a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/photos\"]",
+        "usable": "main button img"
+      },
+      {
+        "name": "next-page",
+        "click": "main a:has-text(\"Volgende\")",
+        "usable": "main button img"
+      },
+      {
+        "name": "detail",
+        "click": "main button:has(img)",
+        "feedback": "[role=\"dialog\"]",
+        "usable": "[role=\"dialog\"] img"
+      },
+      {
+        "name": "close",
+        "click": "[role=\"dialog\"] button:has-text(\"Sluiten\")",
+        "usable": "main button img"
+      }
+    ]
+  },
+  {
+    "name": "member-profile-back",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/members",
+    "ready": "a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/members/22222222-2222-4222-8222-222222222222\"]",
+    "steps": [
+      {
+        "name": "profile",
+        "click": "a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/members/22222222-2222-4222-8222-222222222222\"]",
+        "usable": "main h2:has-text(\"Een lid\")"
+      },
+      {
+        "name": "back",
+        "action": "back",
+        "usable": "a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/members/22222222-2222-4222-8222-222222222222\"]"
+      }
+    ]
+  },
+  {
+    "name": "print-style-download",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/print/5d967033-e292-41c9-8a97-b0b59e3de4aa",
+    "ready": ".print-canvas-inner",
+    "steps": [
+      {
+        "name": "style",
+        "click": "label:has(input[name=\"style\"][value=\"sepia\"])",
+        "usable": "label:has(input[name=\"style\"][value=\"sepia\"]:checked)"
+      },
+      {
+        "name": "generate",
+        "click": "button:has-text(\"Kaart maken\")",
+        "usable": ".print-canvas-inner"
+      },
+      {
+        "name": "pdf",
+        "action": "download",
+        "click": "button:has-text(\"Pdf downloaden\")",
+        "usable": ".print-canvas-inner"
+      }
+    ]
+  }
+]
