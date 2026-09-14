@@ -97,19 +97,13 @@ export async function GET(
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
-  const sv = serviceSupabase();
-  const { data, error } = await sv.storage
-    .from("person-photos")
-    .createSignedUrl(storagePath, SIGNED_URL_TTL_S);
-  if (error || !data?.signedUrl) {
-    return NextResponse.json({ error: "not found" }, { status: 404 });
-  }
-
   if(req.nextUrl.searchParams.get('thumbnail')==='1'){
     const {data:revision,error:revisionError}=await db.rpc('get_tree_read_revision',{p_tree_id:treeId});
     if(revisionError||!revision?.scope)return NextResponse.json({error:'forbidden'},{status:403});
     try{
       const encoded=await unstable_cache(async()=>{
+        const {data,error}=await serviceSupabase().storage.from("person-photos").createSignedUrl(storagePath,SIGNED_URL_TTL_S);
+        if(error || !data?.signedUrl) throw new Error('image_unavailable');
         const original=await fetch(data.signedUrl,{signal:AbortSignal.timeout(15000),cache:'no-store'});
         if(!original.ok)throw new Error('image_unavailable');
         const bytes=await original.arrayBuffer();
@@ -118,6 +112,14 @@ export async function GET(
       return new NextResponse(new Uint8Array(Buffer.from(encoded,'base64')),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store'}});
     }catch{return NextResponse.json({error:'thumbnail_unavailable'},{status:503});}
   }
+  const sv = serviceSupabase();
+  const { data, error } = await sv.storage
+    .from("person-photos")
+    .createSignedUrl(storagePath, SIGNED_URL_TTL_S);
+  if (error || !data?.signedUrl) {
+    return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
+
   return NextResponse.redirect(data.signedUrl, {
     status: 302,
     headers: {
