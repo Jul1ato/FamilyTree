@@ -1,37 +1,24 @@
-name: Deploy to Vercel
+name: Staging-first release
 
+# Production is promoted only by scripts/promote-prod.sh after this exact commit
+# has passed staging. Merging must never bypass that gate or rewrite its SHA.
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  verify:
     runs-on: ubuntu-latest
-    env:
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
     steps:
       - uses: actions/checkout@v7
-
-      # Vercel Hobby blocks deployments whose git commit author isn't the
-      # team owner, even when deploying via CLI/token (not just the native
-      # Git integration) - so re-author the checkout copy before building.
-      - name: Normalize commit author for Vercel
-        run: |
-          git config user.name "julianthegroot-sudo"
-          git config user.email "julianthegroot@gmail.com"
-          git commit --amend --no-edit --reset-author
-
-      - name: Install Vercel CLI
-        run: npm install --global vercel@latest
-
-      - name: Pull Vercel settings
-        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-
-      - name: Build
-        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-
-      - name: Deploy
-        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+        working-directory: apps/web
+      - run: npx tsc --noEmit && npx eslint components lib app && npx vitest run --reporter=dot
+        working-directory: apps/web

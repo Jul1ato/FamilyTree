@@ -35,6 +35,15 @@ change the first entry of `TEST_DOMAINS` in `deploy-test.sh`, change
 `TEST_DOMAIN` in `promote-prod.sh` to match or the gate reads the wrong
 domain.
 
+## Commit identity and automation
+
+Production deployment is an explicit staging-first promotion. The former main-push
+workflow both bypassed the staging gate and amended the commit author, producing
+a different SHA. It is now a manually dispatched verification workflow. Use the
+scripts below to deploy, and keep the tested SHA unchanged. New release commits
+must already use the Vercel project owner's accepted Git identity; never amend
+an already tested commit solely inside CI.
+
 ## Shipping something
 
 ```bash
