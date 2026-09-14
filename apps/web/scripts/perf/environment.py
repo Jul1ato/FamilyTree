@@ -31,9 +31,10 @@ class Gateway(BaseHTTPRequestHandler):
     def reply(self,status,body,headers=None):
         self.send_response(status)
         for k,v in (headers or {'Content-Type':'application/json'}).items():
-            if k.lower() not in ('transfer-encoding','connection','content-length','server','date'):self.send_header(k,v)
+            if k.lower() not in ('transfer-encoding','connection','content-length','server','date','access-control-allow-origin','access-control-allow-headers'):self.send_header(k,v)
         self.send_header('Access-Control-Allow-Origin','http://127.0.0.1:3000')
-        self.send_header('Access-Control-Allow-Headers','authorization,apikey,content-type,x-client-info')
+        self.send_header('Access-Control-Allow-Headers',self.headers.get('Access-Control-Request-Headers','authorization,apikey,content-type,x-client-info'))
+        self.send_header('Access-Control-Allow-Methods','GET,HEAD,POST,PATCH,DELETE,OPTIONS')
         self.send_header('Content-Length',str(len(body)));self.end_headers()
         if self.command!='HEAD':self.wfile.write(body)
     def handle_request(self):
@@ -75,6 +76,7 @@ if __name__=='__main__':
             run('pg_ctl','-D',str(data),'-l',str(Path(temp)/'postgres.log'),'-o',f'-p 55432 -h 127.0.0.1 -k {temp}','start');started=True
             url='postgresql://127.0.0.1:55432/postgres';migrate(url)
             query(url,'begin;'+Path(__file__).with_name('seed.sql').read_text()+'commit;')
+            if os.environ.get('PERF_ARCHIVE_FIXTURE')=='1':query(url,Path(__file__).with_name('seed-review.sql').read_text())
             env={k:v for k,v in os.environ.items() if not k.startswith(('PGRST_','PG'))}
             env.update(PGRST_DB_URI=url,PGRST_DB_SCHEMAS='public',PGRST_DB_ANON_ROLE='anon',PGRST_SERVER_HOST='127.0.0.1',PGRST_SERVER_PORT='55434',PGRST_JWT_SECRET=SECRET,PGRST_DB_POOL='5',PGRST_OPENAPI_MODE='disabled')
             with (Path(temp)/'postgrest.log').open('w') as log:
