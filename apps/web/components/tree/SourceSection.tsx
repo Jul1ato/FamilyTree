@@ -69,6 +69,7 @@ export function SourceSection({ treeId, personId, editing, personVersion, onSave
         if(!result.ok) throw new Error(result.message);
         setResearch(researchDraft); setResearchOpen(false); setDiscussionId(result.discussionId);
         setRevision(v=>v+1); onSaved(result.person);
+        window.dispatchEvent(new CustomEvent("sources-changed",{detail:{treeId}}));
       } catch(e) { setError(e instanceof Error ? e.message : t.failed); setRevision(v=>v+1); }
       finally { setBusy(false); }
     }}>
@@ -117,6 +118,7 @@ export function SourceSection({ treeId, personId, editing, personVersion, onSave
         const result = await attachPersonSource({ ...values, treeId, personId, operationId, scanId: upload?.scanId ?? null });
         if (!result.ok) throw new Error(result.message);
         setDiscussionId(result.discussionId); setOpen(false); setRevision(v => v + 1); onSaved(result.person);
+        window.dispatchEvent(new CustomEvent("sources-changed",{detail:{treeId}}));
       } catch (e) { setError(e instanceof Error ? e.message : t.failed); }
       finally { setBusy(false); }
     }}>

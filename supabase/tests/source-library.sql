@@ -32,4 +32,11 @@ do $$ declare r jsonb; begin
 end $$;
 set local request.jwt.claim.sub='77777777-1111-4111-8111-111111111111';
 do $$ begin if (get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa')->>'total')::int<>4 then raise exception 'Owner cannot read hidden source'; end if; end $$;
+reset role;
+insert into auth.mfa_factors(id,user_id,status) values('77777777-0000-4000-8000-000000000001','77777777-1111-4111-8111-111111111111','verified');
+set local role authenticated;
+do $$ begin
+ begin perform get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa');raise exception 'Source library bypassed MFA';
+ exception when insufficient_privilege then null;end;
+end $$;
 rollback;

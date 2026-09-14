@@ -192,6 +192,10 @@ export function QueryProvider({
       if ((event as CustomEvent).detail?.treeId === stable.treeId)
         invalidateQueries(stable, "photos");
     };
+    const sourcesChanged = (event: Event) => {
+      if ((event as CustomEvent).detail?.treeId === stable.treeId) invalidateQueries(stable, "sources");
+    };
+    window.addEventListener("sources-changed", sourcesChanged);
     const serverChanged = (event: Event) => {
       if ((event as CustomEvent).detail?.treeId === stable.treeId) {
         void deleteTreePayload(stable.treeId);
@@ -245,6 +249,7 @@ export function QueryProvider({
       window.removeEventListener("tree-data-changed", treeChanged);
       window.removeEventListener("familytree-access-denied", denied);
       window.removeEventListener("photos-changed", photosChanged);
+      window.removeEventListener("sources-changed", sourcesChanged);
       window.removeEventListener("tree-server-changed", serverChanged);
       clearInterval(timer);
     };
