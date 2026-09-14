@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Form from "next/form";
+import Link from "next/link";
 import { PrintStylePicker } from "./PrintStylePicker";
 import type { Locale } from "@/lib/i18n/translations";
 
@@ -69,6 +70,6 @@ export function PrintOptions({ locale, values, persons, action }: {
       </div><p className="mt-3 text-xs text-neutral-500">{label("Large charts are split across sheets. Update the preview to apply your print settings.", "Grote kaarten worden over vellen verdeeld. Werk het voorbeeld bij om je afdrukinstellingen toe te passen.")}</p></div> : <input type="hidden" name="paper" value="sheet"/>}
     </div>
     <input type="hidden" name="view" value={values.view}/>
-    <div className="mt-6 flex items-center gap-4"><button className="rounded-lg bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-neutral-700">{label("Generate chart", "Kaart maken")}</button><a href={action} className="text-sm text-neutral-500 hover:text-neutral-900">{label("Restore defaults", "Standaardinstellingen")}</a></div>
+    <div className="mt-6 flex items-center gap-4"><button className="rounded-lg bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-neutral-700">{label("Generate chart", "Kaart maken")}</button><Link prefetch={false} href={action} className="text-sm text-neutral-500 hover:text-neutral-900">{label("Restore defaults", "Standaardinstellingen")}</Link></div>
   </Form>;
 }
