@@ -68,7 +68,7 @@ function drawerProps(person: TreePerson) {
     relations: { parents: [], partners: [], children: [] },
     allPersons: payload.persons,
     indexes,
-    canManagePrivacy: false,
+    canManagePrivacy: false, canEdit: true,
     onFocus: vi.fn(),
     onClose: vi.fn(),
     onPatchPerson: vi.fn(),

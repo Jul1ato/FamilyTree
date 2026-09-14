@@ -221,7 +221,7 @@ export interface PersonRelations {
 
 interface Props {
   presentation?: "drawer" | "page";
-  canEdit?: boolean;
+  canEdit: boolean;
   treeId: string;
   person: TreePerson | null;
   relations: PersonRelations;
@@ -292,7 +292,7 @@ interface Props {
 
 function PersonDrawerImpl({
   presentation = "drawer",
-  canEdit = true,
+  canEdit,
   treeId,
   person,
   relations,
@@ -316,7 +316,10 @@ function PersonDrawerImpl({
 }: Props) {
   const t = useT();
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
+  const [editRequested, setEditing] = useState(false);
+  const editing = canEdit && !restricted && editRequested;
+  // Reset on revocation so a later promotion cannot reopen the form.
+  if (editRequested && (!canEdit || restricted)) setEditing(false);
   const [justSaved, setJustSaved] = useState(false);
   const photoSectionRef = useRef<HTMLDivElement | null>(null);
   const model3dSectionRef = useRef<HTMLDivElement | null>(null);
@@ -752,7 +755,7 @@ function PersonDrawerImpl({
           onPatchRelations={onPatchRelations}
           onPersonCreated={onPersonCreated}
           editing={editing}
-          restricted={restricted}
+          restricted={restricted || !canEdit}
           onSaved={() => setJustSaved(true)}
         />
 
@@ -790,7 +793,7 @@ function PersonDrawerImpl({
                 {person.alive === false ? t("drawerFindRecords") : t("drawerScanRecord")}{" "}
                 <span aria-hidden>→</span>
               </button>
-            ) : (
+            ) : canEdit ? (
               <Link
                 href={`/t/${treeId}/records?personId=${person.id}`}
                 className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
@@ -798,7 +801,7 @@ function PersonDrawerImpl({
                 {person.alive === false ? t("drawerFindRecords") : t("drawerScanRecord")}{" "}
                 <span aria-hidden>→</span>
               </Link>
-            )}
+            ) : null}
             <Link
               href={`/t/${treeId}/health/${person.id}`}
               className="block py-1.5 text-[11px] text-neutral-500 hover:text-neutral-800"
@@ -976,7 +979,7 @@ function TimelineSection({
               />
             )
           )}
-          {editingId === "__new__" ? (
+          {editing && editingId === "__new__" ? (
             <li className="py-1">
               <LifeEventForm
                 treeId={treeId}
@@ -3130,7 +3133,7 @@ function RelationsSection({
         </div>
       ) : null}
 
-      {secondParentPrompt ? (
+      {!restricted && secondParentPrompt ? (
         <SecondParentPromptModal
           prompt={secondParentPrompt}
           pending={pending}
