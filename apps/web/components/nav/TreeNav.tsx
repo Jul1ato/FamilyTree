@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useId, type ReactNode } from "react";
 import { useInbox } from "@/components/collaboration/Inbox";
 import { useCollaborationLabels } from "@/components/collaboration/Provider";
 import { usePathname } from "next/navigation";
@@ -19,253 +20,112 @@ interface Props {
   trashCount: number;
 }
 
-// py-2/py-2.5 below sm: touch targets. The desktop density is deliberate,
-// so the compact padding comes back at sm.
-const PILL =
-  "rounded-md px-2.5 py-2 text-sm font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-1 sm:py-1.5";
-const PILL_ACTIVE = "bg-neutral-100 text-neutral-900";
-
+const NAV_ITEM =
+  "inline-flex min-h-11 items-center sm:min-h-10 justify-center rounded-lg px-3 text-sm font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700";
+const NAV_ACTIVE = "bg-emerald-50 text-emerald-950 ring-1 ring-inset ring-emerald-900/10";
 const MENU_ROW =
-  "flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:bg-neutral-50 focus:outline-none sm:py-1.5";
-const MENU_ROW_ACTIVE = "bg-neutral-50 font-medium text-neutral-900";
+  "flex min-h-11 w-full sm:min-h-10 items-center gap-3 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-100 focus-visible:bg-neutral-100 focus:outline-none";
 
 export function TreeNav({
-  treeId,
-  email,
-  userId,
-  accountName,
-  accountAvatarUrl,
-  canAdmin,
-  canViewRecords,
-  trashCount,
+  treeId, email, userId, accountName, accountAvatarUrl,
+  canAdmin, canViewRecords, trashCount,
 }: Props) {
   const t = useT();
   const pathname = usePathname();
   const base = `/t/${treeId}`;
-
-  const isActive = (path: string) =>
-    pathname === path || pathname.startsWith(`${path}/`);
-
-  const treeHref = `${base}/tree-v6`;
-  const recordsHref = `${base}/records`;
-  const healthHref = `${base}/health`;
-  const membersHref = `${base}/members`;
-  const privacyHref = `${base}/settings/privacy`;
-  const exportHref = `${base}/settings/export`;
-  const emailsHref = `${base}/settings/emails`;
-  const changesHref = `${base}/changes`;
-  const trashHref = `${base}/trash`;
-
-  const manageActive =
-    isActive(healthHref) ||
-    isActive(`${base}/settings`) ||
-    isActive(changesHref) ||
-    isActive(`${base}/inbox`) ||
-    isActive(trashHref);
+  const isActive = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+  const treeActive = isActive(`${base}/tree-v6`) || isActive(`${base}/tree`) || isActive(`${base}/start`) || pathname === base;
+  const primary = [
+    { href: `${base}/tree-v6`, label: t("navTree"), active: treeActive },
+    { href: `${base}/photos`, label: t("navPhotos"), active: isActive(`${base}/photos`) },
+    ...(canViewRecords ? [{ href: `${base}/records`, label: t("navResearch"), active: isActive(`${base}/records`) }] : []),
+  ];
+  const moreActive = ["insights", "members", "inbox", "discussions", "health", "changes", "trash", "settings"].some(path => isActive(`${base}/${path}`));
 
   return (
-    <nav aria-label={t("navTreeNavigation")} className="flex shrink-0 items-center gap-1">
-      <Link
-        href={treeHref}
-        prefetch={true}
-        aria-current={isActive(treeHref) || isActive(`${base}/start`) ? "page" : undefined}
-        className={`hidden sm:inline-flex ${PILL} ${isActive(treeHref) || isActive(`${base}/start`) ? PILL_ACTIVE : ""}`}
-      >
-        {t("navTree")}
-      </Link>
-
-      <PhotosMenu treeId={treeId} active={isActive(`${base}/photos`)} />
-
-      {canViewRecords ? (
-        <Link href={recordsHref} aria-current={isActive(recordsHref) ? "page" : undefined} className={`${PILL} ${isActive(recordsHref) ? PILL_ACTIVE : ""}`}>{t("navResearch")}</Link>
-      ) : null}
-      <Link href={`${base}/insights`} aria-current={isActive(`${base}/insights`) ? "page" : undefined} className={`hidden sm:inline-flex ${PILL} ${isActive(`${base}/insights`) ? PILL_ACTIVE : ""}`}>
-        {t("navInsights")}
-      </Link>
-      <Link
-        href={membersHref}
-        prefetch={true}
-        aria-current={isActive(membersHref) ? "page" : undefined}
-        className={`hidden sm:inline-flex ${PILL} ${isActive(membersHref) ? PILL_ACTIVE : ""}`}
-      >
-        {t("navMembers")}
-      </Link>
-
-      <ManageMenu
-        treeId={treeId}
-        treeHref={treeHref}
-        canAdmin={canAdmin}
-        trashCount={trashCount}
-        active={manageActive}
-        isActive={isActive}
-        healthHref={healthHref}
-        membersHref={membersHref}
-        privacyHref={privacyHref}
-        exportHref={exportHref}
-        emailsHref={emailsHref}
-        changesHref={changesHref}
-        trashHref={trashHref}
-      />
-
-      <AccountMenu
-        email={email}
-        userId={userId}
-        name={accountName}
-        avatarUrl={accountAvatarUrl}
-        profileHref={`${base}/members/${userId}`}
-      />
+    <nav aria-label={t("navTreeNavigation")} className="flex shrink-0 items-center gap-2">
+      <div className="hidden items-center gap-1 sm:flex">
+        {primary.map(item => <Link key={item.href} href={item.href} prefetch={true}
+          aria-current={item.active ? "page" : undefined}
+          className={`${NAV_ITEM} ${item.active ? NAV_ACTIVE : ""}`}>
+          {item.label}
+        </Link>)}
+      </div>
+      <MoreMenu treeId={treeId} primary={primary} canAdmin={canAdmin} trashCount={trashCount} active={moreActive} isActive={isActive} />
+      <div className="ml-1 border-l border-neutral-200 pl-3">
+        <AccountMenu email={email} userId={userId} name={accountName} avatarUrl={accountAvatarUrl} profileHref={`${base}/members/${userId}`} />
+      </div>
     </nav>
   );
 }
 
-function ManageMenu({
-  treeId,
-  treeHref,
-  canAdmin,
-  trashCount,
-  active,
-  isActive,
-  healthHref,
-  membersHref,
-  privacyHref,
-  exportHref,
-  emailsHref,
-  changesHref,
-  trashHref,
-}: {
+function MoreMenu({ treeId, primary, canAdmin, trashCount, active, isActive }: {
   treeId: string;
-  treeHref: string;
+  primary: Array<{ href: string; label: string; active: boolean }>;
   canAdmin: boolean;
   trashCount: number;
   active: boolean;
   isActive: (path: string) => boolean;
-  healthHref: string;
-  membersHref: string;
-  privacyHref: string;
-  exportHref: string;
-  emailsHref: string;
-  changesHref: string;
-  trashHref: string;
 }) {
   const t = useT();
   const labels = useCollaborationLabels();
   const inbox = useInbox(treeId);
-  const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } =
-    useHeaderMenu();
+  const base = `/t/${treeId}`;
+  const menuId = useId();
+  const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } = useHeaderMenu();
+  const unread = inbox.enabled && !inbox.error ? inbox.data?.unread ?? 0 : 0;
 
-  function row(
-    href: string,
-    label: string,
-    opts?: { prefetch?: boolean; badge?: number; ariaLabel?: string }
-  ) {
-    const isCurrent = isActive(href);
-    return (
-      <Link
-        key={href}
-        href={href}
-        prefetch={opts?.prefetch ?? true}
-        role="menuitem"
-        aria-label={opts?.ariaLabel}
-        aria-current={isCurrent ? "page" : undefined}
-        onClick={() => setOpen(false)}
-        className={`${MENU_ROW} ${isCurrent ? MENU_ROW_ACTIVE : ""}`}
-      >
-        <span>{label}</span>
-        {opts?.badge && opts.badge > 0 ? (
-          <span className="ml-auto rounded-full bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-neutral-600">
-            {opts.badge}
-          </span>
-        ) : null}
-      </Link>
-    );
+  function row(href: string, label: string, opts?: { prefetch?: boolean; badge?: number; ariaLabel?: string; active?: boolean }) {
+    const current = opts?.active ?? isActive(href);
+    return <Link key={href} href={href} prefetch={opts?.prefetch ?? true} role="menuitem"
+      aria-label={opts?.ariaLabel} aria-current={current ? "page" : undefined}
+      onClick={() => setOpen(false)} className={`${MENU_ROW} ${current ? "bg-emerald-50 font-medium text-emerald-950" : ""}`}>
+      <span>{label}</span>
+      {!!opts?.badge && opts.badge > 0 && <span className="ml-auto rounded-full bg-neutral-100 px-2 py-0.5 text-xs tabular-nums text-neutral-600">{opts.badge}</span>}
+    </Link>;
   }
 
-  return (
-    <div ref={containerRef} className="relative shrink-0">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={onTriggerKeyDown}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={`flex items-center gap-1 ${PILL} ${active ? PILL_ACTIVE : ""}`}
-      >
-        <span className="hidden sm:inline">{t("navManage")}</span>
-        <span className="sm:hidden">{t("navMenu")}</span>
-        <Chevron open={open} />
-      </button>
+  function group(label: string, children: ReactNode) {
+    return <div role="group" aria-label={label} className="p-2">
+      <div role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">{label}</div>
+      {children}
+    </div>;
+  }
 
-      {open ? (
-        <div
-          role="menu"
-          aria-label={t("navManage")}
-          className="absolute right-0 top-full z-30 mt-1.5 w-56 rounded-md border border-neutral-200 bg-white py-1 shadow-[0_10px_30px_-8px_rgba(15,23,42,0.18),0_2px_6px_-2px_rgba(15,23,42,0.08)] ring-1 ring-black/5"
-        >
-          <div className="sm:hidden">
-            {row(treeHref, t("navTree"))}
-            {row(`/t/${treeId}/insights`, t("navInsights"))}
-            {row(membersHref, t("navMembers"))}
-            <div className="my-1 border-t border-neutral-100" />
-          </div>
-
-          {row(healthHref, t("navHealth"))}
-          {/* History runs an uncached query, so avoid prefetching it. */}
-          {row(changesHref, t("navChanges"), { prefetch: false })}
-          {inbox.enabled ? row(`/t/${treeId}/inbox`, labels.inbox, {
-            prefetch: false,
-            badge: inbox.error ? undefined : inbox.data?.unread,
-            ariaLabel: inbox.data && !inbox.error ? `${labels.inbox}, ${inbox.data.unread} ${labels.unread}` : labels.inbox,
-          }) : null}
-          {row(trashHref, t("navTrash"), { badge: trashCount })}
-
-          {canAdmin ? (
-            <>
-              <div className="my-1 border-t border-neutral-100" />
-              {row(privacyHref, t("navPrivacy"))}
-              {row(exportHref, t("navExport"))}
-              {row(emailsHref, t("navEmails"))}
-            </>
-          ) : null}
-
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function Chevron({ open }: { open: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="10"
-      height="10"
-      viewBox="0 0 10 10"
-      className={`shrink-0 text-neutral-400 transition-transform ${open ? "rotate-180" : ""}`}
-    >
-      <path
-        d="M2 3.5 L5 6.5 L8 3.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function PhotosMenu({ treeId, active }: { treeId: string; active: boolean }) {
-  const t = useT();
-  const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } = useHeaderMenu();
   return <div ref={containerRef} className="relative shrink-0">
-    <button ref={triggerRef} type="button" onClick={() => setOpen(!open)} onKeyDown={onTriggerKeyDown}
-      aria-haspopup="menu" aria-expanded={open} className={`flex items-center gap-1 ${PILL} ${active ? PILL_ACTIVE : ""}`}>
-      {t("navPhotos")}<Chevron open={open} />
+    <button ref={triggerRef} type="button" onClick={() => setOpen(value => !value)} onKeyDown={onTriggerKeyDown}
+      aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+      className={`${NAV_ITEM} gap-2 ${active ? NAV_ACTIVE : ""}`}>
+      <span className="hidden sm:inline">{t("navMore")}</span>
+      <span className="sm:hidden">{t("navMenu")}</span>
+      {unread > 0 && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-600" />}
+      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-neutral-400">
+        <path d={open ? "M3 7.5 6 4.5 9 7.5" : "M3 4.5 6 7.5 9 4.5"} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </button>
-    {open && <div role="menu" aria-label={t("navPhotos")} className="absolute right-0 top-full z-30 mt-1.5 w-48 rounded-md border border-neutral-200 bg-white py-1 shadow-lg">
-      <Link role="menuitem" href={`/t/${treeId}/photos`} onClick={() => setOpen(false)} className={MENU_ROW}>{t("photosMine")}</Link>
-      <Link role="menuitem" href={`/t/${treeId}/photos?view=portraits`} onClick={() => setOpen(false)} className={MENU_ROW}>{t("photosPortraits")}</Link>
+    {open && <div id={menuId} role="menu" aria-label={t("navTreeNavigation")}
+      className="absolute right-0 top-full z-30 mt-2 max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-5rem)] divide-y divide-neutral-100 overflow-y-auto overscroll-contain rounded-xl border border-neutral-200 bg-white shadow-xl">
+      {group(t("navExplore"), <>
+        <div className="sm:hidden">{primary.map(item => row(item.href, item.label, { active: item.active }))}</div>
+        {row(`${base}/insights`, t("navInsights"))}
+      </>)}
+      {group(t("navFamily"), <>
+        {row(`${base}/members`, t("navMembersInvite"))}
+        {inbox.enabled && row(`${base}/inbox`, labels.inbox, {
+          prefetch: false, badge: unread,
+          ariaLabel: inbox.data && !inbox.error ? `${labels.inbox}, ${unread} ${labels.unread}` : labels.inbox,
+        })}
+      </>)}
+      {group(t("navTreeTools"), <>
+        {row(`${base}/health`, t("navHealth"))}
+        {row(`${base}/changes`, t("navChanges"), { prefetch: false })}
+        {row(`${base}/trash`, t("navTrash"), { badge: trashCount })}
+      </>)}
+      {canAdmin && group(t("navSettings"), <>
+        {row(`${base}/settings/privacy`, t("navPrivacy"))}
+        {row(`${base}/settings/export`, t("navExport"))}
+        {row(`${base}/settings/emails`, t("navEmails"))}
+      </>)}
     </div>}
   </div>;
 }

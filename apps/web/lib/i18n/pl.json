@@ -1401,5 +1401,10 @@
   "personShareLink": "Link do strony",
   "personCopyLink": "Kopiuj link",
   "personShareVia": "Udostępnij przez…",
-  "personShareFallback": "Udostępnianie jest niedostępne. Zaznacz powyższy link i skopiuj go ręcznie."
+  "personShareFallback": "Udostępnianie jest niedostępne. Zaznacz powyższy link i skopiuj go ręcznie.",
+  "navMore": "Więcej",
+  "navExplore": "Odkrywaj",
+  "navFamily": "Rodzina",
+  "navTreeTools": "Narzędzia drzewa",
+  "navSettings": "Ustawienia"
 }
