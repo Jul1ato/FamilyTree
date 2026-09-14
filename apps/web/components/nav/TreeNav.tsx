@@ -38,6 +38,7 @@ export function TreeNav({
   const primary = [
     { href: `${base}/tree-v6`, label: t("navTree"), active: treeActive },
     { href: `${base}/photos`, label: t("navPhotos"), active: isActive(`${base}/photos`) },
+    { href: `${base}/sources`, label: t("navSources"), active: isActive(`${base}/sources`) },
     ...(canViewRecords ? [{ href: `${base}/records`, label: t("navResearch"), active: isActive(`${base}/records`) }] : []),
   ];
   const moreActive = ["insights", "members", "inbox", "discussions", "health", "changes", "trash", "settings"].some(path => isActive(`${base}/${path}`));

@@ -16,9 +16,9 @@ function mount(overrides: Partial<typeof props> = {}) {
   return render(<LocaleProvider initialLocale="en"><TreeNav {...props} {...overrides} /></LocaleProvider>);
 }
 function openMenu() { fireEvent.click(screen.getByRole("button", { name: /More/ })); return screen.getByRole("menu"); }
-it("keeps three direct destinations and opens photos without a dropdown", () => {
+it("keeps the source library beside photos and opens photos without a dropdown", () => {
   mount();
-  expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual(["Tree", "Photos", "Research"]);
+  expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual(["Tree", "Photos", "Sources", "Research"]);
   expect(screen.getByRole("link", { name: "Photos" }).getAttribute("href")).toBe("/t/tree/photos");
   expect(screen.getByRole("link", { name: "Research" }).getAttribute("aria-current")).toBe("page");
   expect(screen.queryByRole("button", { name: "Photos" })).toBeNull();
@@ -39,6 +39,7 @@ it("retains all primary links in the mobile menu and respects permissions", () =
   const menu = openMenu();
   expect(within(menu).getByRole("menuitem", { name: "Tree" })).toBeTruthy();
   expect(within(menu).getByRole("menuitem", { name: "Photos" })).toBeTruthy();
+  expect(within(menu).getByRole("menuitem", { name: "Sources" })).toBeTruthy();
   expect(within(menu).getByRole("menuitem", { name: "Insights" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Research" })).toBeNull();
   expect(within(menu).queryByRole("menuitem", { name: "Research" })).toBeNull();
@@ -53,3 +54,5 @@ it("closes on Escape and restores focus to the menu trigger", () => {
   expect(screen.queryByRole("menu")).toBeNull();
   expect(document.activeElement).toBe(trigger);
 });
+
+it("marks Sources active on source detail pages",()=>{pathname="/t/tree/sources/source-id";mount();expect(screen.getByRole("link",{name:"Sources"}).getAttribute("aria-current")).toBe("page");});
