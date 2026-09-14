@@ -22,3 +22,22 @@ jobs:
         working-directory: apps/web
       - run: npx tsc --noEmit && npx eslint components lib app && npx vitest run --reporter=dot
         working-directory: apps/web
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install isolated database test tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-16
+          mkdir -p "$RUNNER_TEMP/postgrest"
+          gh release download v14.5 --repo PostgREST/postgrest --pattern postgrest-v14.5-linux-static-x86-64.tar.xz --dir "$RUNNER_TEMP/postgrest"
+          tar -xJf "$RUNNER_TEMP/postgrest/postgrest-v14.5-linux-static-x86-64.tar.xz" -C "$RUNNER_TEMP/postgrest"
+      - name: Verify migrations, concurrent writes and single-response conflicts
+        env:
+          RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
+          RECORDS_POSTGREST_BIN: ${{ runner.temp }}/postgrest/postgrest
+        run: python3 apps/web/scripts/test-records-db.py

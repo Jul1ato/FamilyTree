@@ -9,6 +9,7 @@ import {
   SOURCE_MAX_BYTES, SourceAttachmentSchema, matchesSourceSignature, sourceMimeExtensions, sourceCitationUrl,
 } from "@/lib/records/source-input";
 import { z } from "zod";
+import { isRecordsConflict } from "@/lib/records/conflict";
 
 const UploadSchema = z.object({
   treeId: z.string().uuid(), personId: z.string().uuid(),
@@ -110,7 +111,7 @@ export async function savePersonResearch(input:unknown){
   const db=raw as unknown as SupabaseClient;const v=parsed.data;
   const {data,error}=await db.rpc("save_person_research",{p_tree:v.treeId,p_person:v.personId,
     p_operation:v.operationId,p_expected_updated_at:v.expectedUpdatedAt,p_notes:v.notes,p_explanation:v.explanation});
-  if(error)return {ok:false as const,message:error.code==="40001"?"This person changed. Reload the research before saving.":"Could not save the research and History explanation."};
+  if(error)return {ok:false as const,message:isRecordsConflict(error)?"This person changed. Reload the research before saving.":"Could not save the research and History explanation."};
   const {data:person}=await db.from("persons").select("notes,updated_at").eq("id",v.personId).single();
   revalidatePath(`/t/${v.treeId}/tree/${v.personId}`);
   return {ok:true as const,discussionId:data.discussionId as string|null,

@@ -68,7 +68,7 @@ do $$ declare stamp timestamptz; r jsonb; again jsonb; begin
  begin
  perform save_person_research('cccccccc-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-0000-4000-8000-000000000003','eeeeeeee-0000-4000-8000-000000000011','2000-01-01','Stale overwrite','Reason');
  raise exception 'Stale research overwrite accepted';
- exception when serialization_failure then null; end;
+ exception when sqlstate 'PT409' then null; end;
  begin
  perform save_person_research('cccccccc-aaaa-4aaa-8aaa-aaaaaaaaaaaa','dddddddd-0000-4000-8000-000000000001','eeeeeeee-0000-4000-8000-000000000012',stamp,'Wrong tree','Reason');
  raise exception 'Cross-tree research write accepted';

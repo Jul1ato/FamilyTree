@@ -28,6 +28,7 @@ try {
   await page.waitForTimeout(600); // Finish the intentional zoom animation before taking a snapshot.
   const transform = page.locator('[data-tree-transform]');
   const before = await transform.evaluate(e => (e as HTMLElement).style.transform);
+  if (!await page.locator(`nav a[href="${tree}/insights"]`).isVisible()) await page.locator('nav button[aria-haspopup="menu"]').filter({hasText:/Meer|Beheer|Menu/}).first().click();
   await page.locator(`nav a[href="${tree}/insights"]`).click();
   await expect(page.locator('#insights-question')).toBeVisible();
   await page.locator('#insights-question').fill('Unsent synthetic navigation check');

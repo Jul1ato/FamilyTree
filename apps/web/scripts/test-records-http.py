@@ -66,6 +66,7 @@ from branch_proposals where id='dddddddd-0000-4000-8000-000000000009';
               ('branch_save',{'p_id':proposal,'p_investigation':investigation,'p_version':0,'p_tree_revision':'stale','p_evidence_revision':'stale','p_proposal':{},'p_selections':{},'p_operations':[]},'service_role'),
               ('branch_commit',{'p_id':proposal,'p_version':-1},'authenticated'),
               ('branch_defer',{'p_id':proposal,'p_version':-1},'authenticated'),
+              ('save_person_research',{'p_tree':tree,'p_person':'aaaaaaaa-0000-4000-8000-000000000009','p_operation':'cccccccc-0000-4000-8000-000000000029','p_expected_updated_at':'2000-01-01T00:00:00Z','p_notes':'Stale synthetic research','p_explanation':'Synthetic conflict check'},'authenticated'),
             ]
             for route,payload,role in tests:
                 before=Path(temp,'postgres.log').read_text().count('ERROR:')
@@ -81,6 +82,7 @@ from branch_proposals where id='dddddddd-0000-4000-8000-000000000009';
 do $$begin
  if exists(select 1 from records_approvals where key='http-stale')
  or exists(select 1 from research_jobs where id='cccccccc-0000-4000-8000-000000000019')
+ or exists(select 1 from collaboration_operations where id='cccccccc-0000-4000-8000-000000000029')
  then raise exception 'Failed HTTP conflict left data';end if;
 end$$;
 """)
