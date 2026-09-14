@@ -1606,6 +1606,7 @@ export function ResearchWorkspace({
             }}
             onDone={(summary) => {
               onApplied?.(summary);
+              if(summary.treeChanged)window.dispatchEvent(new CustomEvent('tree-server-changed',{detail:{treeId}}));
               if (summary.failed === 0) {
                 window.dispatchEvent(
                   new CustomEvent("records-changed", { detail: { treeId } }),

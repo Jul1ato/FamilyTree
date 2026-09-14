@@ -1,14 +1,12 @@
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { fetchPrintPayload } from "@/lib/tree/fetch";
-import { buildIndexes } from "@/lib/tree/indexes";
-import { buildPrintModel } from "@/lib/tree/print-model";
+import { loadPrintSnapshot } from "@/lib/tree/print-snapshot";
 import { buildPrintDocument, isPrintPaper } from "@/lib/tree/print-document";
 import { type PrintPaper } from "@/lib/tree/print-page";
 import type { FilterMode } from "@/lib/tree/pedigree-v3";
 import { BranchChartDocument, BranchChartPreview } from "@/components/tree/BranchChartStatic";
 import { PrintOptions } from "@/components/tree/PrintOptions";
-import { scopePrintPayload, type PrintChart, type PrintFacts, type PrintStyle } from "@/lib/tree/print-options";
+import { type PrintChart, type PrintFacts, type PrintStyle } from "@/lib/tree/print-options";
 import { PrintToolbar } from "@/components/tree/PrintToolbar";
 import { getLocale, getT } from "@/lib/i18n/server";
 import "@/components/tree/branch-chart.css";
@@ -62,36 +60,24 @@ export default async function PrintPage({
   const t = await getT();
   const locale = await getLocale();
 
-  const [payload, { data: tree }] = await Promise.all([
-    fetchPrintPayload(db, treeId),
-    db.from("trees").select("name").eq("id", treeId).maybeSingle(),
-  ]);
-  if (payload.persons.length === 0) notFound();
-
-  const focusedId = payload.persons.some(p => p.id === one(sp.person)) ? one(sp.person)! : personId;
+  const { data: tree } = await db.from("trees").select("name").eq("id",treeId).maybeSingle();
+  const focusedId = one(sp.person) ?? personId;
   const chart = ["ancestors", "descendants", "hourglass", "close", "everyone"].includes(one(sp.chart) ?? "") ? one(sp.chart) as PrintChart : "current";
   const style: PrintStyle = one(sp.style) === "sepia" ? "sepia" : one(sp.style) === "mono" ? "mono" : "classic";
   const facts: PrintFacts = ["names", "birth", "death"].includes(one(sp.facts) ?? "") ? one(sp.facts) as PrintFacts : "years";
   const orientation = one(sp.orientation) === "portrait" ? "portrait" : one(sp.orientation) === "landscape" ? "landscape" : "auto";
   const size = one(sp.size) === "large" ? "large" : one(sp.size) === "comfortable" ? "comfortable" : "standard";
   const title = one(sp.title)?.slice(0, 100) ?? "";
-  const indexes = buildIndexes(chart === "current" ? payload : scopePrintPayload(payload, focusedId, chart, gensUp, gensDown));
-  const model = buildPrintModel(indexes, {
-    focusedId,
-    mode: chart === "current" ? mode : "everyone",
-    style,
-    facts,
-    gensUp,
-    gensDown,
-  });
+  const {model,persons}=await loadPrintSnapshot(db,treeId,chart,{focusedId,mode,style,facts,gensUp,gensDown});
+  if(!persons.length)notFound();
 
   const view = `view=${mode}&gensUp=${gensUp}&gensDown=${gensDown}`;
   const backHref = `/t/${treeId}/tree-v6/${personId}?${view}`;
-  const options = <PrintOptions key={JSON.stringify(sp)} locale={locale} action={`/t/${treeId}/print/${personId}`} persons={payload.persons.map(p => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))} values={{ chart, person: focusedId, title, view: mode, gensUp: String(gensUp), gensDown: String(gensDown), paper, style, facts, orientation, size }} />;
+  const options = <PrintOptions key={JSON.stringify(sp)} locale={locale} action={`/t/${treeId}/print/${personId}`} persons={persons} values={{ chart, person: focusedId, title, view: mode, gensUp: String(gensUp), gensDown: String(gensDown), paper, style, facts, orientation, size }} />;
 
   if (model.kind !== "ok") {
     return (
-      <div className="print-doc">
+      <div data-perf-ready="true" className="print-doc">
         {options}
         <PrintToolbar
           showPrint={false}
@@ -135,7 +121,7 @@ export default async function PrintPage({
   const previewDoc = paper === "sheet" ? doc : buildPrintDocument({ t, locale, model, mode: chart === "current" ? mode : "family", paper: "sheet", treeName: (tree?.name as string | undefined) ?? "", title });
 
   return (
-    <div className="print-doc">
+    <div data-perf-ready="true" className="print-doc">
       {options}
       <BranchChartPreview model={model} doc={previewDoc} />
       <PrintToolbar

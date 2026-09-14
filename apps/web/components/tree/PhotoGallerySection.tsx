@@ -243,6 +243,7 @@ export function PhotoGallerySection({
       const finish = (colorPath: string | null) => {
         if (shownPersonRef.current !== target) return;
         if (colorPath) {
+          window.dispatchEvent(new CustomEvent('photos-changed',{detail:{treeId}}));
           setPhotos((prev) =>
             prev.map((p) => (p.id === photoId ? { ...p, colorPath } : p))
           );
@@ -409,6 +410,7 @@ export function PhotoGallerySection({
         const result = await uploadPersonPhoto(treeId, target, fd);
         if (shownPersonRef.current !== target) return;
         if (result.ok) {
+          window.dispatchEvent(new CustomEvent('photos-changed',{detail:{treeId}}));
           const row = result.photo;
           // Filter by id before appending. Switching away and back
           // mid-upload runs a refetch that already contains this row,
@@ -438,6 +440,7 @@ export function PhotoGallerySection({
   }
 
   function handleSaved(row: PersonPhotoRow) {
+    window.dispatchEvent(new CustomEvent('photos-changed',{detail:{treeId}}));
     if (shownPersonRef.current !== personId) return;
     setPhotos((prev) =>
       prev.map((p) => (p.id === row.id ? rowToDrawerPhoto(row) : p)).sort(comparePhotos)
@@ -454,6 +457,7 @@ export function PhotoGallerySection({
         const result = await deletePersonPhoto(treeId, id);
         if (shownPersonRef.current !== personId) return;
         if (result.ok || result.error === "not_found") {
+          window.dispatchEvent(new CustomEvent('photos-changed',{detail:{treeId}}));
           setPhotos((prev) => prev.filter((p) => p.id !== id));
           setEditingId((cur) => (cur === id ? null : cur));
           setLightboxIndex(null);
@@ -490,6 +494,7 @@ export function PhotoGallerySection({
         );
         if (shownPersonRef.current !== personId) return;
         if (!result.ok) setActionError(result.message);
+        else window.dispatchEvent(new CustomEvent('photos-changed',{detail:{treeId}}));
         // Refetch on success too, not only on failure. The reorder
         // writes sort_order on every row, and the updated_at trigger
         // fires for all of them — so every photo's CAS token is now

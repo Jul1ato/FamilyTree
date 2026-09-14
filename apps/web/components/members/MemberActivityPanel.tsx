@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { buildGrid, type ActivityDay, type ContributionGrid as Grid } from "@/lib/members/activity";
+import { useCallback, useMemo } from "react";
+import {useSessionQuery} from "@/lib/query/provider";
+import {readJson} from "@/lib/query/store";
+import { buildGrid, type ActivityDay } from "@/lib/members/activity";
 import { MemberStatsRow } from "./MemberStatsRow";
 import { ContributionGrid } from "./ContributionGrid";
 
@@ -21,35 +23,11 @@ export function MemberActivityPanel({
   treeCreated: string | null;
   memberSince: string | null;
 }) {
-  const [grid, setGrid] = useState<Grid | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-
-    fetch(
-      `/api/trees/${treeId}/members/${userId}/activity?tz=${encodeURIComponent(tz)}`
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { days?: ActivityDay[] } | null) => {
-        if (cancelled) return;
-        if (!body?.days) {
-          setFailed(true);
-          return;
-        }
-        setGrid(buildGrid(body.days, treeCreated, memberSince, new Date()));
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [treeId, userId, treeCreated, memberSince]);
-
-  if (failed) return null;
+  const tz=Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
+  const loader=useCallback((signal:AbortSignal)=>readJson<{days:ActivityDay[]}>(`/api/trees/${treeId}/members/${userId}/activity?tz=${encodeURIComponent(tz)}`,signal),[treeId,userId,tz]);
+  const {data,error}=useSessionQuery('member-activity',{userId,tz},loader);
+  const grid=useMemo(()=>data?buildGrid(data.days,treeCreated,memberSince,new Date()):null,[data,treeCreated,memberSince]);
+  if(error&&!data)return null;
 
   return (
     <div className="space-y-3">

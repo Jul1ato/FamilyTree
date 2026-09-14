@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink as Link } from "./IntentLink";
 import { useInbox } from "@/components/collaboration/Inbox";
 import { useCollaborationLabels } from "@/components/collaboration/Provider";
 import { useLocale } from "@/lib/i18n/context";

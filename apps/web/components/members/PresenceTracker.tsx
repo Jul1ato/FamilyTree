@@ -17,6 +17,7 @@ export function PresenceTracker() {
     const touch = async () => {
       if (disposed || !userId || document.visibilityState !== "visible" ||
           pending || Date.now() - lastSent < 25_000) return;
+      if(!document.querySelector('[data-perf-ready="true"],[data-node="true"]'))return;
       pending = true;
       lastSent = Date.now();
       try {

@@ -51,7 +51,7 @@ export default async function ExportSettingsPage({
     ]);
 
   return (
-    <main className="mx-auto max-w-2xl p-6">
+    <main data-perf-ready="true" className="mx-auto max-w-2xl p-6">
       <div className="mb-6 flex items-baseline justify-between">
         <h2 className="text-xl font-semibold">{t("exportSettingsTitle")}</h2>
         <Link href={`/t/${treeId}/tree-v6`} className="text-sm text-neutral-500 underline">

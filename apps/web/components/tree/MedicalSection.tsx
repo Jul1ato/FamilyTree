@@ -158,7 +158,17 @@ function conditionToEdits(c: DrawerMedicalCondition): MedicalConditionEdits {
   };
 }
 
-export function MedicalSection({
+export function MedicalSection(props:Parameters<typeof MedicalSectionBody>[0]){
+  const t=useT();
+  const [openedFor,setOpenedFor]=useState<string|null>(null);
+  const opened=openedFor===props.personId;
+  return <details open={opened} onToggle={event=>setOpenedFor(event.currentTarget.open?props.personId:null)} className="border-t border-neutral-100">
+    <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-neutral-600">{t("medicalSection")}</summary>
+    {opened&&<MedicalSectionBody {...props}/>}
+  </details>;
+}
+
+function MedicalSectionBody({
   treeId,
   personId,
   editing,

@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); mock.rpc.
 it("records only authenticated visible visits and stops after signout/unmount", async () => {
   vi.useFakeTimers();
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-  const { unmount } = render(<PresenceTracker />);
+  const { unmount } = render(<><div data-perf-ready="true"/><PresenceTracker /></>);
   await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
   expect(mock.rpc).not.toHaveBeenCalled();
   await act(async () => { mock.callback!("SIGNED_IN", { user: { id: "member" } }); await Promise.resolve(); });

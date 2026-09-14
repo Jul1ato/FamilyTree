@@ -91,7 +91,7 @@ export default async function ChangesPage({
     : null;
 
   return (
-    <main className="mx-auto max-w-3xl p-6">
+    <main data-perf-ready="true" className="mx-auto max-w-3xl p-6">
       <div className="mb-1 flex items-baseline justify-between gap-4">
         <h2 className="text-xl font-semibold">
           {personName

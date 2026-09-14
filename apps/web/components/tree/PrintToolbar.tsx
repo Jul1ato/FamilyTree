@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useState, useEffect, useRef } from "react";
 import type { PrintModelOk } from "@/lib/tree/print-model";
 import type { PrintDocument } from "@/lib/tree/print-document";
 
@@ -73,13 +74,16 @@ export function PrintToolbar({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  const abort=useRef<AbortController|null>(null);
+  useEffect(()=>()=>abort.current?.abort(),[]);
   async function download() {
     if (!pdf || busy) return;
     setBusy(true);
     setFailed(false);
     try {
-      const { renderPrintPdf } = await import("@/lib/tree/print-pdf");
-      const bytes = await renderPrintPdf(pdf.model, pdf.doc);
+      abort.current=new AbortController();
+      const { renderPrintPdfOffThread } = await import("@/lib/tree/print-pdf-client");
+      const bytes = await renderPrintPdfOffThread(pdf.model, pdf.doc,abort.current.signal);
       const blob = new Blob([new Uint8Array(bytes)], {
         type: "application/pdf",
       });
@@ -126,7 +130,7 @@ export function PrintToolbar({
             ) : null}
             <span className="inline-flex overflow-hidden rounded-md border border-neutral-300 bg-white">
               {paperOptions.map((o) => (
-                <a
+                <Link
                   key={o.href}
                   href={o.href}
                   aria-current={o.active ? "page" : undefined}
@@ -146,7 +150,7 @@ export function PrintToolbar({
                       {o.sub}
                     </span>
                   ) : null}
-                </a>
+                </Link>
               ))}
             </span>
           </span>
@@ -157,12 +161,12 @@ export function PrintToolbar({
         ) : null}
 
         {backHref && backLabel ? (
-          <a
+          <Link
             href={backHref}
             className="ml-auto text-neutral-500 hover:text-neutral-900"
           >
             {backLabel}
-          </a>
+          </Link>
         ) : null}
       </div>
       {failed && downloadErrorLabel ? (

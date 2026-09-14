@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { collaboration } from "@/lib/collaboration/client";
 import type { Inbox as InboxData } from "@/lib/collaboration/types";
-import { useCollaboration, useCollaborationLabels } from "./Provider";
+import { useSharedInbox, useCollaborationLabels } from "./Provider";
 import {
   Avatar,
   EmptyState,
@@ -12,40 +12,8 @@ import {
   quietButton,
   Time,
 } from "./Primitives";
-export function useInbox(treeId: string) {
-  const enabled = useCollaboration();
-  const [data, setData] = useState<InboxData | null>(null);
-  const [error, setError] = useState(false);
-  const reload = useCallback(async () => {
-    if (!enabled) return;
-    try {
-      setData(await collaboration<InboxData>(treeId, "inbox"));
-      setError(false);
-    } catch {
-      setData(null);
-      setError(true);
-    }
-  }, [treeId, enabled]);
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    const poll = () => {
-      if (active && document.visibilityState === "visible") void reload();
-    };
-    poll();
-    const timer = setInterval(poll, 30000);
-    window.addEventListener("focus", poll);
-    window.addEventListener("collaboration-read", poll);
-    document.addEventListener("visibilitychange", poll);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", poll);
-      window.removeEventListener("collaboration-read", poll);
-      document.removeEventListener("visibilitychange", poll);
-    };
-  }, [enabled, reload]);
-  return { enabled, data, setData, error, reload };
+export function useInbox(_treeId: string) {
+  return useSharedInbox();
 }
 export function InboxLink({ treeId }: { treeId: string }) {
   const { enabled, data, error } = useInbox(treeId);
@@ -125,7 +93,7 @@ export function Inbox({ treeId }: { treeId: string }) {
   const visible = filter === "unread" ? items.filter((x) => !x.read_at) : items;
   if (!enabled) return <p className="p-6">{t.unavailable}</p>;
   return (
-    <main className="min-h-full bg-neutral-50/60 px-4 py-8 sm:px-8 sm:py-12">
+    <main data-inbox-shell data-perf-ready={data?"true":undefined} className="min-h-full bg-neutral-50/60 px-4 py-8 sm:px-8 sm:py-12">
       <div className="mx-auto max-w-5xl">
         <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>

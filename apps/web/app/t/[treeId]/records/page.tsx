@@ -104,7 +104,7 @@ export default async function RecordsPage({
   if (role !== "owner" && role !== "admin" && role !== "editor") notFound();
 
   return (
-    <main className="mx-auto max-w-5xl p-4 sm:p-6">
+    <main data-perf-ready="true" className="mx-auto max-w-5xl p-4 sm:p-6">
       <div className="mb-6 flex items-baseline justify-between gap-3">
         <h2 className="text-xl font-semibold">{t("navResearch")}</h2>
         <Link

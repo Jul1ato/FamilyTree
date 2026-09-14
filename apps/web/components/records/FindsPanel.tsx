@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useQueryScope, useSessionQuery, invalidateQueries } from "@/lib/query/provider";
+import { readJson } from "@/lib/query/store";
 import { useLocale, useT } from "@/lib/i18n/context";
 import {
   confidenceBucket,
@@ -88,10 +90,24 @@ export function FindsPanel({
   // a scope change (a different focus person) must always refetch, but
   // the initial mount for the scope it was rendered with should not.
   const initialScope = useRef(scoped);
-  const [hints, setHints] = useState<HintListItem[]>(initialHints ?? []);
-  const [loaded, setLoaded] = useState(initialHints != null);
+  const cacheScope=useQueryScope();
+  const load=useCallback(async(signal:AbortSignal)=>{
+    const body=await readJson<{ok:boolean;hints?:HintListItem[]}>(`/api/trees/${treeId}/hints${scoped?`?personId=${scoped}`:""}`,signal);
+    if(!body.ok)throw new Error("hints_unavailable");
+    return body.hints??[];
+  },[treeId,scoped]);
+  const query=useSessionQuery('record-metadata',{personId:scoped},load,true,initialHints??undefined);
+  const [localHints, setLocalHints] = useState<HintListItem[]>(initialHints ?? []);
+  const hints=cacheScope?query.data??initialHints??[]:localHints;
+  function setHints(next:HintListItem[]|((previous:HintListItem[])=>HintListItem[])){
+    if(cacheScope)query.setData(typeof next==='function'?next(query.current().data??initialHints??[]):next);
+    else setLocalHints(next);
+  }
+  const [localLoaded, setLoaded] = useState(initialHints != null);
+  const loaded=cacheScope?query.data!==undefined||initialHints!=null:localLoaded;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
 
   // "Why this may fit" — requested lazily once the list is loaded, never
   // for a hint that already has one or one already in flight. hintsRef
@@ -109,6 +125,7 @@ export function FindsPanel({
   const [pendingExplain, setPendingExplain] = useState<Set<string>>(new Set());
 
   useEffect(() => {
+    if(cacheScope)return;
     if (revision === 0 && initialHints != null && initialScope.current === scoped) {
       initialScope.current = scoped;
       return;
@@ -140,6 +157,7 @@ export function FindsPanel({
   // cancellation guard: unlike the mount effect above, nothing here races
   // an unmount or a scope change the way an initial load can.
   function refetch() {
+    if(cacheScope){void query.refresh();return;}
     setLoaded(false);
     setError(null);
     const qs = scoped ? `?personId=${scoped}` : "";
@@ -158,6 +176,7 @@ export function FindsPanel({
     const result = await decideHint(treeId, hintId, "dismissed");
     setBusyId(null);
     if (result.ok) {
+      if(cacheScope)invalidateQueries(cacheScope,'record-metadata');
       setHints((prev) => prev.filter((h) => h.id !== hintId));
     } else {
       setError(result.message);
@@ -365,6 +384,7 @@ export function FindsPanel({
           </div>
         )}
 
+        {query.error ? <p role="status"><button onClick={()=>void query.refresh()}>{t("retryLoad")}</button></p> : null}
         {error ? (
           <p role="status" className="mt-3 text-[13px] text-red-700">
             {error}
