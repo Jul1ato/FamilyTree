@@ -14,7 +14,9 @@ export function IntentLink(props: ComponentProps<typeof Link>) {
       ? "insights"
       : href.includes("/photos")
         ? "photos"
-        : null;
+        : href.includes("/sources")
+          ? "sources"
+          : null;
     if (
       !kind ||
       warmed.has(kind) ||
@@ -26,7 +28,8 @@ export function IntentLink(props: ComponentProps<typeof Link>) {
       .then(async () => {
         if (kind === "insights")
           await import("@/components/insights/InsightsLoader");
-        else await import("@/components/photos/PhotosLoader");
+        else if (kind === "photos") await import("@/components/photos/PhotosLoader");
+        else await import("@/components/sources/SourcesLoader");
       })
       .catch(() => {
         warmed.delete(kind);
