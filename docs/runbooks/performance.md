@@ -1,62 +1,114 @@
 # Performance verification and release
 
-Work only in the isolated implementation checkout. Staging shares the production
-database. Never use staging for fixture imports, repeat sweeps or SQL experiments.
+Staging shares production's database. Use an isolated checkout and disposable loopback services for every fixture, repeated browser run, write experiment and SQL regression test. Never point the benchmark at a hosted app or database. Keep credentials, raw family data and unsanitized production queries out of reports.
 
-## Local environment
+## Reproduce the environment
 
-Install dependencies with `npm ci` in `apps/web`, and Chromium with
-`npx playwright install chromium`. Install native PostgreSQL 17 and PostgREST 14.5.
-Run `RECORDS_POSTGREST_BIN=/path/to/postgrest npm run perf:environment`.
-On macOS set `DYLD_LIBRARY_PATH=/opt/homebrew/opt/postgresql@17/lib/postgresql`.
-This starts a disposable, loopback-only cluster, replays the real migration
-sequence and seeds 13,307 synthetic people. Ctrl-C removes the cluster.
-No environment files, hosted credentials or real archive are loaded. The local
-auth gateway is a test stand-in; the SQL and RLS are real PostgreSQL/PostgREST.
+In `apps/web`, run `npm ci` and `npx playwright install chromium`. Install native PostgreSQL 17, PostgREST 14.5 and Redis locally. No paid service is required. Run these in separate terminals, from `apps/web`:
 
-`npm run perf:seed -- --url postgresql://127.0.0.1:55432/postgres` is the separate
-seed command for an already migrated, empty local database. It refuses remote
-hosts, connection-string overrides and nonempty archives.
+```bash
+PERF_ARCHIVE_FIXTURE=1 \
+RECORDS_POSTGREST_BIN=/path/to/postgrest \
+DYLD_LIBRARY_PATH=/opt/homebrew/opt/postgresql@17/lib/postgresql \
+npm run perf:environment
+```
 
-Run `npm run perf:app -- build`, then `npm run perf:app -- start`. This wrapper
-requires the isolated fixture config and refuses application environment files.
-The dedicated session is written to ignored `scripts/perf/fixture-session.json`.
+```bash
+python3 scripts/perf/redis.py
+```
 
-## Measurements
+The first command initializes PostgreSQL on 55432, PostgREST on 55434 and the auth/storage gateway on 55433. It applies migrations and seeds 13,307 synthetic people, 64 synthetic images, one archive hint and collaboration settings. The second starts ephemeral Redis on 55436 and an HTTPS REST adapter on 55435, with a temporary local certificate. Ctrl-C removes each disposable service. No login service, archive or hosted Redis receives fixture data.
 
-Run `npm run perf:db -- --output ../../docs/reports/performance/sql-results.json`.
-This records 30 randomized samples per owner/editor/viewer read, after warm-up.
-Plans and results are synthetic. Do not commit unsanitized plans from a family
-archive: filter constants, query text, row content and identities first.
+For the **before** database only, set `PERF_MIGRATION_LIMIT=202609130002` on the environment command. Build the frozen baseline in a separate worktree. Use the implementation's absolute `scripts/perf/app.mjs` path from that worktree's `apps/web` directory so the same fixture configuration/preloads apply to both versions.
 
-Run `PERF_JOURNEYS=/path/to/manifest.json npm run perf:journeys`. The manifest is
-an array of `{name,start,ready,steps:[{name,click,usable,feedback?,optional?}]}`.
-Selectors must refer to real interactive content, never skeletons or network idle.
-The runner is sequential with randomized blocks, 30 measured repetitions, four
-storage/cache states, actual 31-second expiration waits, desktop and the specified
-mobile CPU/network settings. Document navigation and in-app steps are reported
-separately. Browser LCP comes from PerformanceObserver; no fallback is labeled LCP.
-Request count, encoded transport bytes, long tasks, event durations and Server-Timing
-are recorded. HTTP/Supabase transport duration must never be labeled SQL execution.
+```bash
+PERF_ARCHIVE_FIXTURE=1 npm run perf:app -- build
+PERF_ARCHIVE_FIXTURE=1 npm run perf:app -- start
+```
 
-Budgets remain those in the implementation specification. A failed selector or
-journey is an error, not a missing fast sample. Report nearest-rank p95, medians,
-all sample counts, failures and missing optional milestones explicitly.
+```bash
+node scripts/perf/transport.mjs
+```
 
-## Release and rollback
+The app listens on 3001; the browser uses the gzip proxy on `http://127.0.0.1:3000`. Local Next does not reproduce the hosted CDN's response compression by itself. The proxy preserves streaming SSR and changes only the fixture Supabase CSP origin from HTTPS to HTTP; deployed CSP is unchanged. The wrapper refuses application `.env` files and removes hosted service credentials. Its test preload returns a synthetic archive record and intentionally rejects external AI generation, allowing chart-failure behavior to be measured without charges. Redis limiter Lua and immutable archive-cache behavior still run normally.
 
-Run the required TypeScript, ESLint, Vitest, production build and isolated real
-PostgreSQL/PostgREST checks before deploying. Apply additive migrations locally
-first, then production only after baseline/correctness/write-latency review.
-Keep PT409 and the recovery's research hash/accounting/scheduling corrections.
-Backfill and verify all revision rows before switching application reads.
+Ignored `fixture-env.json`, `fixture-session.json` and `fixture-redis.json` contain only local session/configuration material, and must not be committed. `perf:seed` is available for an already migrated empty database; it rejects non-loopback targets, connection overrides and nonempty archives.
 
-Use `scripts/deploy-test.sh` and `scripts/promote-prod.sh` on the same clean commit.
-Rebuild with production configuration. Observe database health for 60 minutes
-after each release stage. Stop on timeout/retry/authorization/cache failures,
-write latency worsening over 10%, or warm-tree regression above max(10%,50 ms).
-Rollback the app to the previous production build independently of additive schema.
-Never revert application conflicts to SQLSTATE 40001.
+## Browser measurements
 
-Implementation/cache-rule and benchmark-result sections will be finalized with
-the tested release; the current implementation ledger is authoritative for status.
+```bash
+PERF_JOURNEYS=scripts/perf/all-journeys.json \
+PERF_OUTPUT=/private/output/journeys.json npm run perf:journeys
+```
+
+The runner uses 30 randomized blocks per desktop/mobile profile, four states per journey, fresh contexts for cold storage, retained caches for warm visits and real 31-second expiration waits. Inactive contexts are frozen. Full sweeps run sequentially; avoid builds, heavy tests or SQL experiments during them. Each independent repetition resets only the disposable Redis `ratelimit:*` keys so the robot does not exhaust a previous repetition's quota. Immutable archive cache entries remain warm, and deployed rate limits are unchanged.
+
+Use `PERF_SMOKE=1` for selector validation with no accepted samples; `PERF_PROFILES=desktop` or `mobile` can select one profile. Smoke output/snapshots belong in the private output directory. Failed journeys remain errors; do not remove them from the final sample counts. The manifest has actual start/step readiness selectors, optional mobile controls, URL transitions, select actions, history actions and downloads. Readiness checks real data, decoded images and React 19's hydrated control attachment, followed by a paint. It does not use network idle or skeletons.
+
+Desktop: 1440×1000, unthrottled. Mobile: 390×844, 4× CPU slowdown, 150 ms latency, 1.6 Mbps down, 750 Kbps up. Chromium version is stored in JSON. LCP is the actual PerformanceObserver metric. Click feedback, usable content, background refresh and optional PDF completion are separate. `usableMs` includes Playwright actionability; `interactionToUsableMs` and `clickToFeedbackMs` start at the browser click. HTTP/Supabase duration is not SQL execution. Expected AI-fixture failures remain recorded and must be distinguished from required content failures when reviewing logs.
+
+```bash
+python3 scripts/perf/summarize.py /private/output/after.json \
+  --compare /private/output/before.json --output /private/output/comparison.json
+```
+
+Report median, nearest-rank p95, all sample counts, errors, bytes, requests and unmeasured milestones. Budgets remain 100 ms feedback, 300 ms warm usability, 1.5 s desktop cold, 2.5 s mobile cold and 200 ms ordinary interactions. Any missed target stays open with a measured cause and next action.
+
+## SQL and correctness
+
+```bash
+npm run perf:db -- --url postgresql://127.0.0.1:55432/postgres \
+  --person-page --output /private/output/sql.json
+python3 scripts/perf/compact-plans.py /private/output/sql.json
+```
+
+Omit `--person-page` on the old schema. `db.py` runs 30 read-only EXPLAIN ANALYZE/BUFFERS repetitions per role/query. Use clean restored fixtures for comparable reads. `sql-review.py` records nested plans, the rejected candidate and rollback-only writes; `write-session.py` compares sustained write overhead in a separate local clone. Never run these against production or reset production statement statistics. `compact-plans.py` retains every timing/trigger sample and the nearest-p95 full plan per role/query/arm. Reports may include only synthetic or properly sanitized data.
+
+From `apps/web`, run TypeScript, ESLint, Vitest and a production build. From the root, run:
+
+```bash
+RECORDS_POSTGREST_BIN=/path/to/postgrest \
+DYLD_LIBRARY_PATH=/opt/homebrew/opt/postgresql@17/lib/postgresql \
+python3 apps/web/scripts/test-records-db.py
+```
+
+The native harness applies the actual migrations, validates RLS/revisions/rollback/projection equivalence, runs concurrent edits and confirms the recovery's seven conflict paths produce one PT409 HTTP response. Do not replace these with production-connected tests.
+
+## Cache and revision rules
+
+The query key includes user, tree, current access scope, resource and normalized parameters. Browsing freshness is 30 seconds; inactive entries expire after five minutes. The store caps at 100 entries/10 MiB, shares pending requests, cancels work without consumers, ignores superseded responses and retains prior content on refresh failure. Authorization failures clear inaccessible state. Cross-tab messages carry invalidation metadata only. Graphs, medical records, hidden-inclusive payloads and actionable approval plans stay outside this shared cache.
+
+IndexedDB v2 deletes unscoped legacy entries. Keys include user/tree/access/visible/schema version, and require an authorized tree context. Ordinary graphs remain in this separate cache. Session changes cancel writes and clear persistent data. View state is session-scoped and delayed writers cannot repopulate it after sign-out.
+
+Transactional statement triggers increment graph/Insights/access counters once per affected tree in deterministic order. Referenced places, cross-tree dependencies, visibility, membership/ownership changes, bulk statements and rollbacks are covered. Missing revision rows fail; they never mean unchanged. `get_tree_payload_snapshot` returns payload and version from the same MVCC snapshot. Old version strings force a full read; later unchanged ordinary reads return 204. Hidden-inclusive reads remain separate.
+
+Insights authorizes before cache access, keys compact statistics by data/access revisions, normalized scope/comparison, UTC date and calculation version, and retries a changed computation once. Cache lifetime is 15 minutes; evidence remains current/paginated and responds 409 to a mismatched expected snapshot. AI starts after charts are ready. Print caches its dedicated graph/layout separately from presentation options and generates PDFs in a worker on demand. Person pages fetch direct relatives first; editing explicitly loads the full current context before enabling graph-dependent controls.
+
+## Release, monitoring and rollback
+
+Freeze the tested commit after integrating current main without overwriting another checkout. Apply additive migrations only after local correctness/performance review and a valid pre-release health window. Remote application is a production change because staging shares the database. Backfill and verify revision rows, permissions and compatibility before switching reads. Preserve PT409, explicit conflict retry, research hashes/accounting and scheduler controls.
+
+Use `scripts/deploy-test.sh`, perform a limited authenticated staging smoke, and observe database health for 60 minutes. Promote the **same commit**, rebuilt with production settings, through `scripts/promote-prod.sh`. Merging must not bypass staging via an automatic production workflow. Capture the prior production deployment ID/URL and actual deployed SHA before promotion. A deployment built with preview settings cannot simply be repointed to production.
+
+```bash
+python3 apps/web/scripts/perf/monitor.py --project PROJECT_REF --minutes 60 \
+  --output /private/output/health.json
+```
+
+The monitor is read-only, authenticates through the existing CLI session or configured management token, and records rollback counters, connection use and sanitized error codes. Completion of a time window alone is not a pass. Stop on renewed PostgREST timeouts/retries, authorization/cache errors, warm-tree p95 regression over max(10%,50 ms), or unexplained sustained write regression over 10%. Investigate absolute and relative write changes rather than hiding a small-denominator effect. Repeat the limited production smoke and 60-minute observation after promotion.
+
+Roll back the application independently to the captured previous **production-configured** build if a gate fails. Retain additive revision/projection schema and the Supabase recovery correction. Never restore application-conflict SQLSTATE 40001. Record exact commits, deployment IDs, migration ledger, measurements, checks and remaining failures in the plan/results ledger.
+
+### September 14 migration ledger reconciliation
+
+The live ledger already contains `202609140001_archived_source_pdfs` and
+`202609140002_sourced_person_updates`. Their checked-in SQL was recovered from
+the existing workspace and compared with every deployed ledger statement
+(identical apart from whitespace and statement delimiters). These already applied
+additions must not be reapplied. The Polish constraints were also already present,
+but the upstream Polish file reused version 202609140002. It now has the unique,
+idempotent reconciliation version `202609141000_polish_locale`. Performance uses
+`202609141001_tree_read_revisions` and `202609141002_person_page_projection`.
+Verify these version/name pairs against the live ledger immediately before applying.
+The original frozen browser baseline ends before these independent source changes;
+they add scan metadata/source attachment and do not change the measured browsing RPCs.

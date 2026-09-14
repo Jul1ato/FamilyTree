@@ -337,13 +337,20 @@ The work is complete when critical journeys meet their budgets, database work is
 
 ## Implementation ledger
 
-Resolved release: `af117c3f2341db3529d1023aad5ca017eca822ed`, tree `c73409ba66d8627bc6e8294b40c74e30bfe7626e`. Staging ran this exact SHA. Production `b48447ac0a8d2ea80563b3eb8293868bffe71a20` is the CI author-normalized copy of this SHA, confirmed by Actions run 34782118389. Worktree: `/tmp/familytree-instant-navigation`, branch `codex/instant-navigation`. Original dirty workspace untouched.
+Original verified release: `af117c3f2341db3529d1023aad5ca017eca822ed`, tree `c73409ba66d8627bc6e8294b40c74e30bfe7626e`. Production `b48447ac0a8d2ea80563b3eb8293868bffe71a20` was its CI author-normalized copy (Actions 34782118389). Recovery stability was confirmed September 13, 20:39–21:53 UTC: no ERROR/FATAL events, rollback counter 401018924 unchanged, 10/60 connections. Deployed migration ledger was verified through `202609130002`. The isolated worktree is `/tmp/familytree-instant-navigation`, branch `codex/instant-navigation`; the original dirty workspace remains untouched.
 
-Live ledger verified through `202609130002_branch_revision_memory` on September 13. PT409, explicit conflict retry, branch hash compatibility, accounting and scheduler state are retained. No remote migration has been applied by this implementation.
+While this work was underway, person pages/sharing, photo cropping, note translation and Polish localization reached main. The user explicitly added person-page performance to this task. They are integrated through `c171502ce9f32c86f9005b3eaeb9742d60e1ad8f`; this same upstream commit is the final browser comparison baseline, including the new person pages. The earlier uncompressed desktop sweep is diagnostic only: local Next omits the CDN compression used by the hosted app.
 
-A: deployed definitions, policies, indexes and statement statistics captured read-only in an operator-private directory. Isolated native PostgreSQL/PostgREST fixture implemented; profiling pending stable acceptance.
-B–E: implementation pending. Local tools are not part of this release scope.
+| Package | Implementation commits | Verification and current dependencies |
+|---|---|---|
+| Measurement infrastructure | `8b14049`, `d43dda7`, `3bd8ade`, `0f86298` | Loopback PostgreSQL/PostgREST, synthetic 13,307-person fixture, Playwright, local gzip proxy and ephemeral Redis/archive stand-ins. Corrected browser repetitions pending. |
+| A: revisions and atomic reads | `3e7dda5`, `649844d`, `d43dda7` | Real SQL/RLS tests, 120 concurrent multi-tree edits, all seven single-response PT409 HTTP tests pass. Version p95 ≤2.054 ms; graph ≤93.382 ms. Payload rewrite rejected: <20% improvement and cross-tree equivalence failure. Migration 202609141001 tested locally; not remotely applied. |
+| B: scoped browsing/cache | `bd55d29` | Session/account/access isolation, 30-second freshness, bounded query cache, cancellation/invalidation, scoped IDB and cache-first graph tests pass. Browser expiry/view-state checks pending final sweep. |
+| C: Insights reuse | `44f35e4` | Compact revision-bound server statistics, briefing reuse, late AI, 409 evidence refresh. Snapshot and cache tests pass. |
+| D/E: pages/background | `845b704`, `e631090`, `3e7fffe` | Thumbnails, deferred history/medical, PDF worker, shared polling/backoff and intent code prefetch. Full pre-integration suite: 2094 passed, 8 skipped. Browser/complete integrated checks pending. Inbox delivery retained: existing worker does not establish the required latency guarantee. |
+| Added person pages | `bb07178` | Bounded SQL projection; full context only before editing; failed refresh retains page; revoked access clears it. 15 focused tests and real role/projection SQL tests pass. Profile SQL p95 ≤5.299 ms. Migration 202609141002 remains local. |
+| Integration/release | `8fc7d79`, `7a7281e`, `86f9985` | Preserves person sharing, photo/note work and Polish support. Automatic production-push workflow replaced by staging-first promotion. Final checks, push/merge, remote migration, staging and production health windows remain open. |
 
-Release gate: verify 60 minutes without new timeout/retry/authorization failures after the recovery's final correction, then baseline. The earlier containment observation included timeouts through 20:31:08 UTC and is not represented as a completely quiet window.
+Sustained write investigation: single-row median +0.060 ms (+13.8%), p95 +7.9%; 500-row bulk median +0.18%, p95 +3.1%. The absolute single-row counter-update cost was investigated and reduced with an UPDATE fast path. See machine-readable `sql-writes-session-final.json` for all samples. No recovery code, RLS or timeout setting was weakened.
 
-Recovery stability confirmed: no PostgreSQL ERROR/FATAL events from 20:39:00 through 21:53:47 UTC; rollback counter unchanged at 401018924 since 20:42, connections 10/60. Baseline collection released.
+Release health is monitored read-only. New production failures seen during other deployments reopen the quiet-window gate; they are not attributed to this isolated fixture. No hosted fixture, SQL experiment, migration or benchmark sweep has been run by this task.

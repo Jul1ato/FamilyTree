@@ -2,6 +2,7 @@
 import { chromium, type Page } from '@playwright/test';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import {resetFixtureLimits} from './reset-limits.mjs';
 
 type Step = { name: string; click?: string; mobileClick?:string; waitPathChange?:boolean; index?:number; waitUrl?:string; select?:string; value?:string; action?:'back'|'forward'|'download'; usable: string; feedback?: string; optional?: string };
 type Journey = { name: string; start: string; ready: string; returnToStart?:string; steps: Step[] };
@@ -109,13 +110,14 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
       }
     }};
 }
-function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output,JSON.stringify({browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,smoke,contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');}
+function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output,JSON.stringify({browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,smoke,rateLimitContract:'Disposable Redis rate-limit counters reset before each independent repetition; immutable archive caches retained; deployed limits unchanged.',contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');}
 process.once('SIGTERM',()=>{void browser.close().finally(()=>process.exit(143));});
 try{
  for(const profile of (process.env.PERF_PROFILES?.split(',')??['desktop','mobile']) as ('desktop'|'mobile')[]){
   if(!['desktop','mobile'].includes(profile))throw new Error('Unknown benchmark profile');
   seed=20260913+(profile==='mobile'?1:0);
   for(let block=-1;block<count;block++){
+   await resetFixtureLimits();
    const order=[...journeys];for(let i=order.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
    const opened=[];
    try{
