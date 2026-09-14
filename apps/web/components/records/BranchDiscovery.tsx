@@ -1,6 +1,6 @@
 "use client";
 import { polishUi } from "@/lib/i18n/inline";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { BranchMap } from "./BranchMap";
 import { personFieldLabel } from "@/lib/records/labels";
 import { useLocale, useT } from "@/lib/i18n/context";
@@ -95,12 +95,10 @@ export function BranchDiscovery({
   treeId,
   investigationId,
   running = false,
-  settingsOnly = false,
 }: {
   treeId: string;
   investigationId: string | null;
   running?: boolean;
-  settingsOnly?: boolean;
 }) {
   const { locale } = useLocale(),
     nl = locale === "nl",
@@ -110,11 +108,14 @@ export function BranchDiscovery({
     [enabled, setEnabled] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const descriptionId = useId();
+  const [loaded, setLoaded] = useState(false);
+  const [queueReady, setQueueReady] = useState(true);
   const loadGeneration = useRef(0);
   const load = useCallback(async () => {
     const generation = ++loadGeneration.current;
     const [data, settings] = await Promise.all([
-      settingsOnly ? Promise.resolve({ branches: [], enabled: true }) : request(
+      request(
         endpoint + (investigationId ? `?investigation=${investigationId}` : ""),
       ),
       request(`/api/trees/${treeId}/records/discovery`),
@@ -123,7 +124,9 @@ export function BranchDiscovery({
     setRows(data.branches ?? []);
     setAvailable(data.enabled === true);
     setEnabled(settings.enabled === true);
-  }, [endpoint, investigationId, treeId, settingsOnly]);
+    setQueueReady(settings.queueConfigured !== false);
+    setLoaded(true);
+  }, [endpoint, investigationId, treeId]);
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void load().catch((e) => setError(e.message));
@@ -146,9 +149,9 @@ export function BranchDiscovery({
       await load();
       if (!data.branch)
         setError(
-          nl
+          locale === "pl" ? polishUi("No connected branch yet. Search or inspect more nineteenth-century records.") : (nl
             ? "Nog geen verbonden familietak. Zoek of bekijk meer negentiende-eeuwse akten."
-            : "No connected branch yet. Search or inspect more nineteenth-century records.",
+            : "No connected branch yet. Search or inspect more nineteenth-century records."),
         );
     } catch (e) {
       setError((e as Error).message);
@@ -156,69 +159,113 @@ export function BranchDiscovery({
       setBusy(false);
     }
   }
-  if (!available) return null;
+  async function toggleDiscovery() {
+    setBusy(true);
+    setError("");
+    try {
+      await request(`/api/trees/${treeId}/records/discovery`, { enabled: !enabled });
+      setEnabled(!enabled);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!loaded) return (
+    <div className="rounded-xl border border-stone-200 bg-white p-5">
+      {error ? <p role="alert" className="text-sm text-red-800">{locale === "pl" ? polishUi("Could not load branch discovery.") : (nl ? "Ontdekkingen konden niet worden geladen." : "Could not load branch discovery.")}</p> :
+        <p role="status" className="text-sm text-stone-500">{locale === "pl" ? polishUi("Loading branch discovery…") : (nl ? "Ontdekkingen laden…" : "Loading branch discovery…")}</p>}
+      {error && <button type="button" className={`${button} mt-3`} onClick={() => { setError(""); void load().catch((e) => setError(e.message)); }}>{locale === "pl" ? polishUi("Try again") : (nl ? "Opnieuw proberen" : "Try again")}</button>}
+    </div>
+  );
+  if (!available) return investigationId ? null : <p className="text-sm text-stone-500">{locale === "pl" ? polishUi("Branch discovery is not available for this tree.") : (nl ? "Familietakken ontdekken is niet beschikbaar voor deze stamboom." : "Branch discovery is not available for this tree.")}</p>;
   return (
     <section
-      className="mb-6 space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4"
+      className="space-y-6"
       aria-label={locale === "pl" ? polishUi("Branch discoveries") : (nl ? "Familietakken ontdekken" : "Branch discoveries")}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-6">
         <div>
-          <h3 className="font-semibold text-emerald-950">
-            {locale === "pl" ? polishUi("Discover missing family branches") : (nl
-              ? "Ontdek ontbrekende familietakken"
-              : "Discover missing family branches")}
+          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
+            {locale === "pl" ? polishUi("New connections") : (nl ? "Nieuwe verbindingen" : "New connections")}
+          </p>
+          <h3 className="mt-2 font-serif text-2xl text-emerald-950 sm:text-3xl">
+            {locale === "pl" ? polishUi("Discover missing family branches") : (nl ? "Ontdek ontbrekende familietakken" : "Discover missing family branches")}
           </h3>
-          <p className="mt-1 max-w-2xl text-sm text-neutral-600">
-            {locale === "pl" ? polishUi("Connect people across historical records, check the evidence, and add your selected branch together.") : (nl
-              ? "Verbind personen uit historische akten, controleer de bronnen en voeg de gekozen tak samen toe."
-              : "Connect people across historical records, check the evidence, and add your selected branch together.")}
+          <p className="mt-3 max-w-xl text-sm leading-6 text-stone-500">
+            {locale === "pl" ? polishUi("Follow new leads in historical records. Check the evidence and decide which relatives belong in your tree.") : (nl
+              ? "Volg nieuwe sporen in historische akten. Controleer de bronnen en beslis welke familieleden bij jouw stamboom horen."
+              : "Follow new leads in historical records. Check the evidence and decide which relatives belong in your tree.")}
           </p>
         </div>
         {investigationId && (
-          <button
-            className={button}
-            disabled={busy || running}
-            onClick={() => void prepare()}
-          >
-            {locale === "pl" ? polishUi("Prepare branch") : (nl ? "Familietak voorbereiden" : "Prepare branch")}
+          <button type="button" className={primary} disabled={busy || running} onClick={() => void prepare()}>
+            {busy ? (locale === "pl" ? polishUi("Preparing…") : (nl ? "Voorbereiden…" : "Preparing…")) : (locale === "pl" ? polishUi("Prepare branch") : (nl ? "Familietak voorbereiden" : "Prepare branch"))}
           </button>
         )}
       </div>
       {!investigationId && (
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={enabled}
-            disabled={busy}
-            onChange={async (e) => {
-              const next = e.target.checked;
-              setBusy(true);
-              try {
-                await request(`/api/trees/${treeId}/records/discovery`, {
-                  enabled: next,
-                });
-                setEnabled(next);
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          />
-          <span>
-            {locale === "pl" ? polishUi("Automatically research Dutch family branches. Start with one ancestor, then at most two investigations weekly. Every addition requires your review.") : (nl
-              ? "Automatisch zoeken naar Nederlandse familietakken. Eerst één voorouder, daarna maximaal twee onderzoeken per week. Toevoegen gebeurt altijd na jouw beoordeling."
-              : "Automatically research Dutch family branches. Start with one ancestor, then at most two investigations weekly. Every addition requires your review.")}
-          </span>
-        </label>
+        <>
+          <ol className="grid gap-5 sm:grid-cols-3">
+            {[
+              [locale === "pl" ? polishUi("Start with an ancestor") : (nl ? "Een voorouder als start" : "Start with an ancestor"), locale === "pl" ? polishUi("We choose one ancestor to research in Dutch historical records.") : (nl ? "We kiezen één voorouder om in Nederlandse akten te onderzoeken." : "We choose one ancestor to research in Dutch historical records.")],
+              [locale === "pl" ? polishUi("Find the connections") : (nl ? "De verbanden vinden" : "Find the connections"), locale === "pl" ? polishUi("People and relationships in the evidence become a proposed family branch.") : (nl ? "Personen en relaties uit de bronnen vormen een voorgestelde familietak." : "People and relationships in the evidence become a proposed family branch.")],
+              [locale === "pl" ? polishUi("You decide") : (nl ? "Jij beslist" : "You decide"), locale === "pl" ? polishUi("Review the sources and choose what to add. Every addition needs your review.") : (nl ? "Bekijk de bronnen en kies wat wordt toegevoegd. Niets gebeurt zonder jouw beoordeling." : "Review the sources and choose what to add. Every addition needs your review.")],
+            ].map(([title, description], index) => (
+              <li key={title} className="text-sm">
+                <span aria-hidden="true" className="mb-3 flex h-8 w-8 items-center justify-center rounded-full border border-emerald-900/15 bg-white text-xs font-semibold text-emerald-800">{index + 1}</span>
+                <h4 className="font-semibold text-stone-800">{title}</h4>
+                <p className="mt-1.5 text-xs leading-5 text-stone-500">{description}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-5">
+              <div>
+                <h4 className="text-sm font-semibold text-stone-900">{locale === "pl" ? polishUi("Automatic research") : (nl ? "Automatisch onderzoek" : "Automatic research")}</h4>
+                <p id={descriptionId} className="mt-2 max-w-lg text-sm leading-6 text-stone-500">
+                  {locale === "pl" ? polishUi("One ancestor to begin with, then up to two investigations per week. You can turn this off at any time.") : (nl ? "Eerst één voorouder, daarna maximaal twee onderzoeken per week. Je kunt dit op elk moment uitschakelen." : "One ancestor to begin with, then up to two investigations per week. You can turn this off at any time.")}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                aria-label={locale === "pl" ? polishUi("Automatic research") : (nl ? "Automatisch onderzoek" : "Automatic research")}
+                aria-describedby={descriptionId}
+                disabled={busy || (!enabled && !queueReady)}
+                onClick={() => void toggleDiscovery()}
+                className={`inline-flex h-7 w-12 shrink-0 items-center rounded-full p-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 ${enabled ? "bg-emerald-800" : "bg-stone-300"}`}
+              >
+                <span aria-hidden="true" className={`h-5 w-5 rounded-full bg-white shadow-sm ${enabled ? "translate-x-5" : ""}`} />
+              </button>
+            </div>
+            <p role="status" className="mt-4 flex items-center gap-2 border-t border-stone-100 pt-4 text-xs text-stone-600">
+              <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${enabled ? "bg-emerald-600" : "bg-stone-400"}`} />
+              {busy ? (locale === "pl" ? polishUi("Saving…") : (nl ? "Opslaan…" : "Saving…")) : enabled ? (locale === "pl" ? polishUi("On · new investigations are scheduled automatically") : (nl ? "Ingeschakeld · nieuwe onderzoeken worden automatisch gepland" : "On · new investigations are scheduled automatically")) : (locale === "pl" ? polishUi("Off · turn on to discover new leads") : (nl ? "Uitgeschakeld · schakel in om nieuwe sporen te vinden" : "Off · turn on to discover new leads"))}
+            </p>
+            {!queueReady && <p className="mt-3 text-xs text-amber-800">{locale === "pl" ? polishUi("Automatic research is currently unavailable.") : (nl ? "Automatisch onderzoek is momenteel niet beschikbaar." : "Automatic research is currently unavailable.")}</p>}
+          </div>
+        </>
       )}
       {error && (
         <p role="alert" className="text-sm text-red-800">
           {errors[error]?.[nl ? 1 : 0] ?? error}
         </p>
       )}
-      {!settingsOnly && rows.map((row) => (
+      {!investigationId && (
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <h4 className="text-sm font-semibold text-stone-800">{locale === "pl" ? polishUi("Discovered branches") : (nl ? "Ontdekte familietakken" : "Discovered branches")} <span className="ml-2 rounded-full bg-stone-200/70 px-2 py-0.5 text-xs text-stone-600">{rows.length}</span></h4>
+            <button type="button" className="rounded-lg px-2 py-1 text-xs text-emerald-800 hover:bg-emerald-50 disabled:opacity-50" disabled={busy} onClick={async () => { setBusy(true); setError(""); try { await load(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}>{locale === "pl" ? polishUi("Refresh") : (nl ? "Vernieuwen" : "Refresh")}</button>
+          </div>
+          {rows.length === 0 && <div className="mt-3 rounded-xl border border-dashed border-stone-300 p-6 text-center">
+            <p className="text-sm font-medium text-stone-700">{locale === "pl" ? polishUi("No branches to review yet") : (nl ? "Nog geen familietakken om te beoordelen" : "No branches to review yet")}</p>
+            <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-stone-500">{enabled ? (locale === "pl" ? polishUi("Proposed branches will appear here when research finds new connections.") : (nl ? "Voorgestelde familietakken verschijnen hier zodra het onderzoek nieuwe verbindingen oplevert." : "Proposed branches will appear here when research finds new connections.")) : (locale === "pl" ? polishUi("Turn on automatic research, or prepare a branch from one of your investigations.") : (nl ? "Schakel automatisch onderzoek in, of bereid een familietak voor vanuit een van je onderzoeken." : "Turn on automatic research, or prepare a branch from one of your investigations."))}</p>
+          </div>}
+        </div>
+      )}
+      {rows.map((row) => (
         <BranchCard
           key={`${row.id}:${row.version}:${row.status}`}
           row={row}
