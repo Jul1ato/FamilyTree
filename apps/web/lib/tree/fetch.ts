@@ -139,6 +139,15 @@ export async function fetchRawPayload(
   return normalizeTreePayload(data as RawRpcResult | null);
 }
 
+// Bounded profile projection. Do not put hidden-inclusive profiles in IDB.
+export async function fetchPersonPagePayload(db: SupabaseClient, treeId: string, personId: string, includeHidden: boolean): Promise<TreePayload> {
+  const { data, error } = await db.rpc("get_person_page_payload", {
+    p_tree_id: treeId, p_person_id: personId, p_include_hidden: includeHidden,
+  });
+  if (error) throw error;
+  return normalizeTreePayload(data as RawRpcResult | null);
+}
+
 // Dedicated print projection: the same caller-owned RLS boundary, always
 // excluding hidden people, without the viewer's avatar and place data.
 export async function fetchPrintPayload(

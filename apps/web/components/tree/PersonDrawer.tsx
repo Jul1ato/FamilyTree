@@ -220,6 +220,7 @@ export interface PersonRelations {
 interface Props {
   presentation?: "drawer" | "page";
   canEdit?: boolean;
+  onPrepareEdit?: () => Promise<boolean>;
   treeId: string;
   person: TreePerson | null;
   relations: PersonRelations;
@@ -300,6 +301,7 @@ function PersonDrawerImpl({
   restricted = false,
   shareContext,
   onFocus,
+  onPrepareEdit,
   onCenterPerson,
   onClose,
   onPatchPerson,
@@ -315,6 +317,7 @@ function PersonDrawerImpl({
   const t = useT();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [preparingEdit, setPreparingEdit] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const photoSectionRef = useRef<HTMLDivElement | null>(null);
   const model3dSectionRef = useRef<HTMLDivElement | null>(null);
@@ -514,7 +517,12 @@ function PersonDrawerImpl({
             {restricted || !canEdit ? null : (
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  if (!editing && onPrepareEdit) {
+                    setPreparingEdit(true);
+                    try { if (!await onPrepareEdit()) return; }
+                    finally { setPreparingEdit(false); }
+                  }
                   if (editing && formDirty) {
                     setLeaveIntent("exitEdit");
                     return;
@@ -523,7 +531,8 @@ function PersonDrawerImpl({
                   setLeaveIntent(null);
                   setEditing((v) => !v);
                 }}
-                disabled={person.notes === null}
+                disabled={person.notes === null || preparingEdit}
+                aria-busy={preparingEdit}
                 className={btnSecondaryCls}
               >
                 {editing ? (
@@ -531,7 +540,7 @@ function PersonDrawerImpl({
                 ) : (
                   <PencilIcon className="h-3.5 w-3.5 text-neutral-400" />
                 )}
-                {editing ? t("done") : t("edit")}
+                {preparingEdit ? t("loading") : editing ? t("done") : t("edit")}
               </button>
             )}
             {presentation === "drawer" ? <button
