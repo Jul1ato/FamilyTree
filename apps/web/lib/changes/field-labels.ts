@@ -40,6 +40,7 @@ const FIELD_LABEL_KEYS: Record<string, TranslationKey> = {
   death_place: "deathPlace",
   alive: "status",
   notes: "notes",
+  research_notes: "researchNotes",
   is_placeholder: "fieldPlaceholder",
   privacy: "fieldPrivacy",
   avatar_path: "fieldPhoto",

@@ -1402,5 +1402,13 @@
   "personCopyLink": "Kopiuj link",
   "personShareVia": "Udostępnij przez…",
   "personShareFallback": "Udostępnianie jest niedostępne. Zaznacz powyższy link i skopiuj go ręcznie.",
-  "personEditContextFailed": "Nie udało się wczytać danych do edycji. Strona jest nadal dostępna; spróbuj ponownie wybrać Edytuj."
+  "personEditContextFailed": "Nie udało się wczytać danych do edycji. Strona jest nadal dostępna; spróbuj ponownie wybrać Edytuj.",
+  "navMore": "Więcej",
+  "navExplore": "Odkrywaj",
+  "navFamily": "Rodzina",
+  "navTreeTools": "Narzędzia drzewa",
+  "navSettings": "Ustawienia",
+  "familyStory": "Historia rodzinna",
+  "storyHelp": "Opowiedz historię życia w czytelnych akapitach. Odnośniki, niepewne odczyty i szczegóły badań zachowaj w sekcji Badania i źródła.",
+  "researchNotes": "Notatki badawcze"
 }

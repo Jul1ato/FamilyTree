@@ -2,14 +2,14 @@
 import { useEffect, useState } from "react";
 import { useLocale } from "@/lib/i18n/context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { attachPersonSource, prepareSourceUpload } from "@/app/t/[treeId]/records/source-actions";
+import { attachPersonSource, prepareSourceUpload, savePersonResearch } from "@/app/t/[treeId]/records/source-actions";
 import { SOURCE_MAX_BYTES, sourceCitationUrl, type SourceAttachmentInput } from "@/lib/records/source-input";
 import { LinkedNotes } from "./LinkedNotes";
 
 const copy = {
-  nl: { title: "Bronnen", add: "Bron toevoegen", intro: "Bewaar het origineel, wijs aan waar de informatie staat en leg uit wat het ondersteunt. De bronverwijzing en toelichting verschijnen samen in de notities en Geschiedenis.", name: "Titel van de bron", citation: "Auteur, datum en archief of herkomst", locator: "Pagina, aktenummer of vindplaats", assessment: "Soort bewijs", original: "Origineel document", research: "Onderzoek of transcriptie", family: "Familiegetuigenis", uncertain: "Onzeker / nader te onderzoeken", explanation: "Wat ondersteunt deze bron? Wat blijft onzeker?", file: "Origineel document (PDF of afbeelding, maximaal 10 MB)", url: "Of een blijvende bronlink", save: "Bron en toelichting opslaan", saving: "Bron wordt bewaard…", cancel: "Annuleren", full: "Volledige bronvermelding", unavailable: "Deze bron heeft nog geen document of link.", failed: "Bronnen konden niet worden geladen.", access: "Documenten hier zijn toegankelijk voor leden van deze stamboom. Gebruik Medische gegevens voor afgeschermde medische documenten.", done: "Bron, notitie en toelichting opgeslagen.", history: "Bekijk toelichting", tooLarge: "Het document is groter dan 10 MB.", empty: "Nog geen bronnen gekoppeld." },
-  en: { title: "Sources", add: "Add source", intro: "Preserve the original, identify the relevant passage, and explain what it supports. The citation and explanation are saved together in the notes and History.", name: "Source title", citation: "Author, date and archive or provenance", locator: "Page, record number or location", assessment: "Evidence type", original: "Original document", research: "Research or transcription", family: "Family testimony", uncertain: "Uncertain / needs research", explanation: "What does this source support? What remains uncertain?", file: "Original document (PDF or image, up to 10 MB)", url: "Or a permanent source link", save: "Save source and explanation", saving: "Preserving source…", cancel: "Cancel", full: "Full citation", unavailable: "This source has no document or link yet.", failed: "Could not load sources.", access: "Documents here are available to tree members. Use Medical information for restricted medical documents.", done: "Source, note and explanation saved.", history: "View explanation", tooLarge: "The document exceeds 10 MB.", empty: "No sources linked yet." },
-  pl: { title: "Źródła", add: "Dodaj źródło", intro: "Zachowaj oryginał, wskaż odpowiedni fragment i wyjaśnij, co potwierdza. Odnośnik i wyjaśnienie zostaną zapisane razem w notatkach i historii.", name: "Tytuł źródła", citation: "Autor, data oraz archiwum lub pochodzenie", locator: "Strona, numer aktu lub miejsce", assessment: "Rodzaj dowodu", original: "Oryginalny dokument", research: "Opracowanie lub transkrypcja", family: "Relacja rodzinna", uncertain: "Niepewne / wymaga badań", explanation: "Co potwierdza źródło? Co pozostaje niepewne?", file: "Oryginał (PDF lub obraz, do 10 MB)", url: "Lub trwały odnośnik do źródła", save: "Zapisz źródło i wyjaśnienie", saving: "Zapisywanie źródła…", cancel: "Anuluj", full: "Pełny opis źródła", unavailable: "To źródło nie ma jeszcze dokumentu ani odnośnika.", failed: "Nie udało się wczytać źródeł.", access: "Dokumenty są dostępne dla członków drzewa. Dokumenty medyczne z ograniczonym dostępem dodaj w sekcji medycznej.", done: "Zapisano źródło, notatkę i wyjaśnienie.", history: "Zobacz wyjaśnienie", tooLarge: "Dokument przekracza 10 MB.", empty: "Nie przypisano jeszcze źródeł." },
+  nl: { title: "Onderzoek en bronnen", researchTitle: "Onderzoeksnotities", editResearch: "Onderzoek bewerken", researchReason: "Wat is er veranderd en waarom?", saveResearch: "Onderzoek en toelichting opslaan", researchIntro: "Bewijs, tegenstrijdige gegevens en open vragen. Het familieverhaal staat afzonderlijk hierboven.", add: "Bron toevoegen", intro: "Bewaar het origineel, wijs aan waar de informatie staat en leg uit wat het ondersteunt. De bronverwijzing en toelichting verschijnen samen in Onderzoek en bronnen en Geschiedenis.", name: "Titel van de bron", citation: "Auteur, datum en archief of herkomst", locator: "Pagina, aktenummer of vindplaats", assessment: "Soort bewijs", original: "Origineel document", research: "Onderzoek of transcriptie", family: "Familiegetuigenis", uncertain: "Onzeker / nader te onderzoeken", explanation: "Wat ondersteunt deze bron? Wat blijft onzeker?", file: "Origineel document (PDF of afbeelding, maximaal 10 MB)", url: "Of een blijvende bronlink", save: "Bron en toelichting opslaan", saving: "Bron wordt bewaard…", cancel: "Annuleren", full: "Volledige bronvermelding", unavailable: "Deze bron heeft nog geen document of link.", failed: "Bronnen konden niet worden geladen.", access: "Documenten hier zijn toegankelijk voor leden van deze stamboom. Gebruik Medische gegevens voor afgeschermde medische documenten.", done: "Onderzoek en toelichting opgeslagen.", history: "Bekijk toelichting", tooLarge: "Het document is groter dan 10 MB.", empty: "Nog geen bronnen gekoppeld." },
+  en: { title: "Research & sources", researchTitle: "Research notes", editResearch: "Edit research", researchReason: "What changed and why?", saveResearch: "Save research and explanation", researchIntro: "Evidence, conflicting details and open questions. The family story is kept separately above.", add: "Add source", intro: "Preserve the original, identify the relevant passage, and explain what it supports. The citation and explanation are saved together in Research & sources and History.", name: "Source title", citation: "Author, date and archive or provenance", locator: "Page, record number or location", assessment: "Evidence type", original: "Original document", research: "Research or transcription", family: "Family testimony", uncertain: "Uncertain / needs research", explanation: "What does this source support? What remains uncertain?", file: "Original document (PDF or image, up to 10 MB)", url: "Or a permanent source link", save: "Save source and explanation", saving: "Preserving source…", cancel: "Cancel", full: "Full citation", unavailable: "This source has no document or link yet.", failed: "Could not load sources.", access: "Documents here are available to tree members. Use Medical information for restricted medical documents.", done: "Research and explanation saved.", history: "View explanation", tooLarge: "The document exceeds 10 MB.", empty: "No sources linked yet." },
+  pl: { title: "Badania i źródła", researchTitle: "Notatki badawcze", editResearch: "Edytuj badania", researchReason: "Co się zmieniło i dlaczego?", saveResearch: "Zapisz badania i wyjaśnienie", researchIntro: "Dowody, sprzeczne dane i otwarte pytania. Historia rodzinna znajduje się osobno powyżej.", add: "Dodaj źródło", intro: "Zachowaj oryginał, wskaż odpowiedni fragment i wyjaśnij, co potwierdza. Odnośnik i wyjaśnienie zostaną zapisane razem w sekcji Badania i źródła oraz w historii.", name: "Tytuł źródła", citation: "Autor, data oraz archiwum lub pochodzenie", locator: "Strona, numer aktu lub miejsce", assessment: "Rodzaj dowodu", original: "Oryginalny dokument", research: "Opracowanie lub transkrypcja", family: "Relacja rodzinna", uncertain: "Niepewne / wymaga badań", explanation: "Co potwierdza źródło? Co pozostaje niepewne?", file: "Oryginał (PDF lub obraz, do 10 MB)", url: "Lub trwały odnośnik do źródła", save: "Zapisz źródło i wyjaśnienie", saving: "Zapisywanie źródła…", cancel: "Anuluj", full: "Pełny opis źródła", unavailable: "To źródło nie ma jeszcze dokumentu ani odnośnika.", failed: "Nie udało się wczytać źródeł.", access: "Dokumenty są dostępne dla członków drzewa. Dokumenty medyczne z ograniczonym dostępem dodaj w sekcji medycznej.", done: "Zapisano badania i wyjaśnienie.", history: "Zobacz wyjaśnienie", tooLarge: "Dokument przekracza 10 MB.", empty: "Nie przypisano jeszcze źródeł." },
 };
 type Citation = { note: string; source: { id: string; title: string; citation: string; url: string | null } };
 const inputClass = "mt-1 w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm";
@@ -21,6 +21,12 @@ export function SourceSection({ treeId, personId, editing, personVersion, onSave
   const { locale } = useLocale();
   const t = copy[locale];
   const [sources, setSources] = useState<Citation[]>([]);
+  const [research, setResearch] = useState("");
+  const [researchVersion, setResearchVersion] = useState("");
+  const [researchEditVersion, setResearchEditVersion] = useState("");
+  const [researchOpen, setResearchOpen] = useState(false);
+  const [researchDraft, setResearchDraft] = useState("");
+  const [researchOperation, setResearchOperation] = useState(() => crypto.randomUUID());
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -35,21 +41,46 @@ export function SourceSection({ treeId, personId, editing, personVersion, onSave
     const controller = new AbortController();
     fetch(`/api/persons/${personId}/sources`, { cache: "no-store", signal: controller.signal })
       .then(async r => { if (!r.ok) throw new Error(); return r.json(); })
-      .then(body => { if (!controller.signal.aborted) { setSources(body.sources); setLoaded(true); setLoadError(false); } })
+      .then(body => { if (!controller.signal.aborted) { setSources(body.sources); setResearch(body.researchNotes ?? ""); setResearchVersion(body.updatedAt ?? ""); setLoaded(true); setLoadError(false); } })
       .catch(() => { if (!controller.signal.aborted) { setLoadError(true); setLoaded(true); } });
     return () => controller.abort();
   }, [personId, personVersion, revision]);
 
-  if (!editing && !loadError && (!loaded || sources.length === 0)) return null;
+  if (!editing && !loadError && (!loaded || (sources.length === 0 && !research))) return null;
   return <section className="border-t border-neutral-100 px-4 py-4" aria-label={t.title}>
-    <div className="mb-3 flex items-center justify-between gap-2">
-      <h3 className="text-sm font-semibold text-neutral-800">{t.title}</h3>
-      {editing && !open && <button type="button" className={buttonClass} onClick={() => {
+    <details open={editing || undefined}>
+    <summary className="cursor-pointer text-sm font-semibold text-neutral-800">{t.title}</summary>
+    <p className="mb-3 mt-2 text-sm text-neutral-600">{t.researchIntro}</p>
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      {editing && !open && !researchOpen && loaded && !loadError && <button type="button" className={buttonClass} onClick={() => {
         setDraft(null); setError(""); setDiscussionId(null); setOperationId(crypto.randomUUID()); setOpen(true);
       }}>{t.add}</button>}
+      {editing && !open && !researchOpen && loaded && !loadError && <button type="button" className={buttonClass} onClick={() => {
+        setResearchDraft(research); setResearchEditVersion(researchVersion); setResearchOperation(crypto.randomUUID()); setError(""); setResearchOpen(true);
+      }}>{t.editResearch}</button>}
     </div>
+    {research && !researchOpen && <div className="mb-4 whitespace-pre-wrap break-words text-sm text-neutral-700"><LinkedNotes text={research} /></div>}
+    {researchOpen && <form className="mb-4 space-y-3" onSubmit={async event => {
+      event.preventDefault(); setBusy(true); setError("");
+      const form = new FormData(event.currentTarget);
+      try {
+        const result = await savePersonResearch({treeId,personId,operationId:researchOperation,
+          expectedUpdatedAt:researchEditVersion,notes:researchDraft,explanation:String(form.get("researchReason") ?? "")});
+        if(!result.ok) throw new Error(result.message);
+        setResearch(researchDraft); setResearchOpen(false); setDiscussionId(result.discussionId);
+        setRevision(v=>v+1); onSaved(result.person);
+      } catch(e) { setError(e instanceof Error ? e.message : t.failed); setRevision(v=>v+1); }
+      finally { setBusy(false); }
+    }}>
+      <fieldset disabled={busy} className="space-y-3">
+        <label className="block text-sm">{t.researchTitle}<textarea className={inputClass} rows={10} maxLength={50000} value={researchDraft} onChange={e=>setResearchDraft(e.target.value)} /></label>
+        <label className="block text-sm">{t.researchReason}<textarea name="researchReason" className={inputClass} rows={2} required maxLength={4000} /></label>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <div className="flex gap-2"><button className={buttonClass} type="submit" disabled={researchDraft===research}>{busy?t.saving:t.saveResearch}</button><button className={buttonClass} type="button" onClick={()=>setResearchOpen(false)}>{t.cancel}</button></div>
+      </fieldset>
+    </form>}
     {loadError && <p role="alert" className="text-sm text-red-700">{t.failed}</p>}
-    {loaded && !sources.length && !loadError && <p className="text-sm text-neutral-500">{t.empty}</p>}
+    {loaded && !sources.length && !research && !loadError && <p className="text-sm text-neutral-500">{t.empty}</p>}
     <div className="space-y-3">{sources.map(({ source, note }) => {
       const safeUrl = sourceCitationUrl(source.url,note);
       return <article key={source.id} className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-sm">
@@ -103,5 +134,6 @@ export function SourceSection({ treeId, personId, editing, personVersion, onSave
         <div className="flex flex-wrap gap-2"><button type="submit" className={buttonClass}>{busy ? t.saving : t.save}</button><button type="button" className={buttonClass} onClick={() => setOpen(false)}>{t.cancel}</button></div>
       </fieldset>
     </form>}
+    </details>
   </section>;
 }

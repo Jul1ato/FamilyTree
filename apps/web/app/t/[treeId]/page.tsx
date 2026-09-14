@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { BranchDiscovery } from "@/components/records/BranchDiscovery";
 import { unstable_cache } from "next/cache";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { canManageMembers } from "@/lib/auth/member-perms";
@@ -88,7 +87,6 @@ export default async function TreeDashboard({
   return (
     <main data-perf-ready="true" className="mx-auto max-w-3xl p-6">
       <h2 className="mb-4 text-xl font-semibold">{t("dashboard")}</h2>
-      {["owner","admin","editor"].includes(membership?.role??"") && <BranchDiscovery treeId={treeId} investigationId={null}/>}
 
       <div className="mb-6 grid grid-cols-3 gap-3">
         <Stat label={t("persons")} value={personCount} />
