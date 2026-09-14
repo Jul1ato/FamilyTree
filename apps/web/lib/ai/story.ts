@@ -310,7 +310,7 @@ function systemPrompt(locale: Locale, treeName: string): string {
   const language =
     locale === "nl"
       ? "Dutch (Nederlands), in natural, modern Dutch — not translated-sounding English."
-      : "English.";
+      : locale === "pl" ? "Polish (polski), in natural, idiomatic Polish with accurate genealogical terminology. Preserve original names and places." : "English.";
 
   return [
     `You write the weekly story for a private family archive called "${treeName}". Each week one ancestor gets 250-400 words. Family members read it over breakfast; most of them have never heard of the person you are writing about.`,

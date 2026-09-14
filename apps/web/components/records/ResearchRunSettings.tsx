@@ -1,4 +1,5 @@
 "use client";
+import { polishUi } from "@/lib/i18n/inline";
 import { useState } from "react";
 import {
   countryFromPlace,
@@ -14,6 +15,22 @@ import {
   researchPrimary,
 } from "./research-styles";
 const copy = {
+  pl: {
+    scope: "Zakres badań", budget: "Maksymalny koszt tego badania (USD)", tier: "Szczegółowość badań",
+    standard: "Standardowe", deep: "Szczegółowe", country: "Inny kraj (kod dwuliterowy, np. PL)",
+    place: "Miejscowość lub region", from: "Od roku", to: "Do roku", automatic: "Użyj zapisanych danych",
+    run: "Zbadaj z pomocą AI", continue: "Kontynuuj z tym dodatkowym limitem",
+    limits: "Standardowe: 6 wyszukiwań, 10 dokumentów, 8 kroków AI. Szczegółowe: 30 wyszukiwań, 50 dokumentów, 24 kroki AI. Limit dzienny: 10 USD na drzewo i 50 USD łącznie. Zaplanowane badania mają osobny limit.",
+    manual: "Tylko wyszukiwanie ręczne — bez przeszukiwania automatycznego",
+    unknown: "Lokalizacja jest niejasna. Przed wyszukiwaniem dodaj kraj lub miejscowość.",
+    lead: "Zapisane wskazówki geograficzne", cost: "Szacunkowe zużycie", pending: "Oczekująca rezerwacja",
+    maximum: "Limit tego badania", sources: "Dostępne źródła automatyczne", none: "Brak dla tego zakresu",
+    legacy: "Dawniej zarezerwowany budżet (nie rzeczywiste wydatki)",
+    estimate: "Na podstawie liczby tokenów zgłoszonej przez dostawcę; to nie jest faktura. Nierozstrzygnięte żądania pozostają oczekujące.",
+    noLead: "Nie zapisano wskazówek geograficznych.", queued: "W kolejce", running: "Badanie trwa",
+    complete: "Badanie zakończone", partial: "Badanie zatrzymane z częściowymi wynikami", cancelled: "Badanie anulowane",
+    saved: "Badanie zakończone", last: "Ostatni ukończony krok",
+  },
   en: {
     scope: "Research scope",
     budget: "Maximum cost for this run (USD)",
@@ -103,7 +120,7 @@ export function ResearchRunSettings({
     override: GeographicOverride,
   ) => void;
 }) {
-  const t = copy[locale === "nl" ? "nl" : "en"];
+  const t = copy[locale === "pl" ? "pl" : locale === "nl" ? "nl" : "en"];
   const [tier, setTier] = useState<"standard" | "deep">("standard"),
     [budget, setBudget] = useState("0.50"),
     [country, setCountry] = useState(""),
@@ -305,7 +322,7 @@ export function ResearchCostStatus({
   locale: string;
   lastStep?: string;
 }) {
-  const t = copy[locale === "nl" ? "nl" : "en"];
+  const t = copy[locale === "pl" ? "pl" : locale === "nl" ? "nl" : "en"];
   const status =
     job.status in t
       ? t[
@@ -333,6 +350,7 @@ export function ResearchCostStatus({
                 finish: "Conclusion",
                 translate: "Translation",
               },
+              pl: { search: "Wyszukiwanie w archiwach", hydrate: "Pobranie dokumentu", read: "Odczyt dokumentu", assess: "Ocena dowodów", finish: "Wnioski", translate: "Tłumaczenie" },
               nl: {
                 search: "Archiefzoekopdracht",
                 hydrate: "Document opgehaald",
@@ -341,7 +359,7 @@ export function ResearchCostStatus({
                 finish: "Conclusie",
                 translate: "Vertaling",
               },
-            }[locale === "nl" ? "nl" : "en"] as Record<string, string>
+            }[locale === "pl" ? "pl" : locale === "nl" ? "nl" : "en"] as Record<string, string>
           )[lastStep] ?? t.saved}
         </p>
       )}
@@ -351,7 +369,7 @@ export function ResearchCostStatus({
           {job.research_scope.countries.join(", ")} ·{" "}
           {job.research_scope.yearFrom ?? "?"}–
           {job.research_scope.yearTo ?? "?"} ·{" "}
-          {job.locale === "nl" ? "Nederlands" : "English"}
+          {job.locale === "pl" ? "Polski" : job.locale === "nl" ? "Nederlands" : "English"}
         </p>
       )}
       {job.accounting_version === 2 ? (

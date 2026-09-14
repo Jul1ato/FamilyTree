@@ -185,7 +185,7 @@ export default async function MembersPage({
   // business, and the manager who needs it gone may not be its author.
   const locale = await getLocale();
   const shareRows = canManage ? await listBranchShares(treeId) : [];
-  const dateFmt = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "nl-NL", {
+  const dateFmt = new Intl.DateTimeFormat(locale === "pl" ? "pl-PL" : locale === "en" ? "en-GB" : "nl-NL", {
     dateStyle: "medium",
   });
   const shares = shareRows.map((s) => ({

@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locales";
 import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableTool";
 import { querySchema } from "@/lib/insights/types";
 import { loadDivorces } from "@/lib/insights/server";
@@ -196,7 +197,7 @@ export async function POST(
       tools.push(...buildInsightsTools(payload, events, insights.data, insightCharts));
     } catch { return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 }); }
   }
-  const locale: Locale = parsed.data.locale === "en" ? "en" : "nl";
+  const locale: Locale = resolveLocale(parsed.data.locale);
   const system = buildSystemPrompt(locale, insights ? "viewer" : role, treeName) + (insights ? INSIGHTS_PROMPT : "");
 
   // History is text-only on purpose. Replaying tool_use / tool_result

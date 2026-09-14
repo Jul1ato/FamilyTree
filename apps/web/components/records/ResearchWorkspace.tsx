@@ -1,4 +1,5 @@
 "use client";
+import { polishUi } from "@/lib/i18n/inline";
 import {
   ResearchRunSettings,
   ResearchCostStatus,
@@ -88,7 +89,7 @@ export function ResearchWorkspace({
   incoming?: { requestId: string; plan: ReviewPlan; hintId?: string } | null;
 }) {
   const { locale } = useLocale(),
-    t = researchCopy[locale === "nl" ? "nl" : "en"];
+    t = researchCopy[locale === "pl" ? "pl" : locale === "nl" ? "nl" : "en"];
   const translate = useT();
   const endpoint = `/api/trees/${treeId}/records/research`;
   const [enabled, setEnabled] = useState(initialResearch?.enabled ?? false),
@@ -1173,9 +1174,9 @@ export function ResearchWorkspace({
                       {source.plan && (
                         <details className="mt-4">
                           <summary className="cursor-pointer text-sm text-neutral-600">
-                            {locale === "nl"
+                            {locale === "pl" ? polishUi("Correct reading (original is preserved)") : (locale === "nl"
                               ? "Lezing corrigeren (origineel blijft bewaard)"
-                              : "Correct reading (original is preserved)"}
+                              : "Correct reading (original is preserved)")}
                           </summary>
                           <form
                             key={source.id}
@@ -1261,9 +1262,9 @@ export function ResearchWorkspace({
                                 </label>
                               ))}
                             <label className="block text-xs">
-                              {locale === "nl"
+                              {locale === "pl" ? polishUi("Reason for correction") : (locale === "nl"
                                 ? "Reden voor de correctie"
-                                : "Reason for correction"}
+                                : "Reason for correction")}
                               <input
                                 name="reason"
                                 required
@@ -1383,12 +1384,12 @@ export function ResearchWorkspace({
                         }{" "}
                         →{" "}
                         {r.kind === "parent_child"
-                          ? locale === "nl"
+                          ? locale === "pl" ? polishUi("parent") : (locale === "nl"
                             ? "ouder"
-                            : "parent"
-                          : locale === "nl"
+                            : "parent")
+                          : locale === "pl" ? polishUi("partner") : (locale === "nl"
                             ? "partner"
-                            : "partner"}{" "}
+                            : "partner")}{" "}
                         →{" "}
                         {
                           d.plan.persons.find((p) => p.ref === r.person2Ref)
@@ -1408,9 +1409,9 @@ export function ResearchWorkspace({
                             })
                           }
                         >
-                          {locale === "nl"
+                          {locale === "pl" ? polishUi("Refresh assessment") : (locale === "nl"
                             ? "Opnieuw beoordelen"
-                            : "Refresh assessment"}
+                            : "Refresh assessment")}
                         </button>
                       </div>
                     ) : d.status === "approved" ? (
@@ -1550,9 +1551,9 @@ export function ResearchWorkspace({
                 setDraftRetry(null);
               }}
             >
-              {locale === "nl"
+              {locale === "pl" ? polishUi("Use latest revision for my next save") : (locale === "nl"
                 ? "Laatste versie gebruiken voor mijn volgende opslag"
-                : "Use latest revision for my next save"}
+                : "Use latest revision for my next save")}
             </button>
           )}
           <RecordReviewPanel

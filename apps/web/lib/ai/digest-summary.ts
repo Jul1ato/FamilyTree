@@ -178,7 +178,7 @@ function systemPrompt(locale: Locale): string {
   return [
     `You write the opening of a private family archive's change email. The full list of changes appears underneath it; your few sentences answer the question "did anything happen that I should know about?".`,
     ``,
-    `Write in English.`,
+    locale === "pl" ? `Write in natural Polish (polski), preserving names, dates and archival references exactly.` : `Write in English.`,
     ``,
     `## The one hard rule`,
     `The list you are given is the entire world. Every name, date, place and relationship in your text must be in it, literally. You may not add a detail because it is plausible, and you may not infer a family connection that is not stated. Where the list is silent, write around it — never fill it in.`,

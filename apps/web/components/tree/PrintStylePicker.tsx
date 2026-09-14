@@ -1,12 +1,13 @@
+import { polishUi } from "@/lib/i18n/inline";
 import type { CSSProperties } from "react";
 import type { Locale } from "@/lib/i18n/translations";
 import type { PrintStyle } from "@/lib/tree/print-options";
 import { PrintPersonCard } from "./PrintPersonCard";
 
-const styles: Array<{ value: PrintStyle; en: [string, string]; nl: [string, string] }> = [
-  { value: "classic", en: ["Classic", "Serif names with blue and rose accents."], nl: ["Klassiek", "Schreefletters met blauwe en roze accenten."] },
-  { value: "sepia", en: ["Heritage", "Cream cards with warm brown accents."], nl: ["Erfgoed", "Crèmekleurige kaarten met warmbruine accenten."] },
-  { value: "mono", en: ["Ink saver", "White cards with black and gray borders."], nl: ["Inktbesparing", "Witte kaarten met zwarte en grijze randen."] },
+const styles: Array<{ value: PrintStyle; en: [string, string]; nl: [string, string]; pl: [string, string] }> = [
+  { value: "classic", pl: ["Klasyczny", "Nazwiska krojem szeryfowym z niebieskimi i różowymi akcentami."], en: ["Classic", "Serif names with blue and rose accents."], nl: ["Klassiek", "Schreefletters met blauwe en roze accenten."] },
+  { value: "sepia", pl: ["Dziedzictwo", "Kremowe karty z ciepłymi brązowymi akcentami."], en: ["Heritage", "Cream cards with warm brown accents."], nl: ["Erfgoed", "Crèmekleurige kaarten met warmbruine accenten."] },
+  { value: "mono", pl: ["Oszczędny wydruk", "Białe karty z czarnymi i szarymi obramowaniami."], en: ["Ink saver", "White cards with black and gray borders."], nl: ["Inktbesparing", "Witte kaarten met zwarte en grijze randen."] },
 ];
 
 export function PrintStylePicker({ locale, value, onChange }: {
@@ -17,13 +18,13 @@ export function PrintStylePicker({ locale, value, onChange }: {
   const en = locale === "en";
   return (
     <fieldset className="mb-7 min-w-0 border-b border-neutral-200 pb-7">
-      <legend className="mb-5 flex items-center gap-3 text-base font-semibold"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900 text-sm text-white">2</span>{en ? "Choose a style" : "Kies een stijl"}</legend>
+      <legend className="mb-5 flex items-center gap-3 text-base font-semibold"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900 text-sm text-white">2</span>{locale === "pl" ? polishUi("Choose a style") : (en ? "Choose a style" : "Kies een stijl")}</legend>
       <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-        {en ? "Style samples with fictional names and dates. Choose the look for your family chart." : "Stijlvoorbeelden met verzonnen namen en datums. Kies de uitstraling voor uw familiekaart."}
+        {locale === "pl" ? polishUi("Style samples with fictional names and dates. Choose the look for your family chart.") : (en ? "Style samples with fictional names and dates. Choose the look for your family chart." : "Stijlvoorbeelden met verzonnen namen en datums. Kies de uitstraling voor uw familiekaart.")}
       </p>
       <div className="mt-3 grid gap-3 md:grid-cols-3">
         {styles.map(({ value: style, ...copy }) => {
-          const [name, description] = copy[en ? "en" : "nl"];
+          const [name, description] = copy[locale];
           return (
             <label key={style} className="relative block min-w-0 cursor-pointer">
               <input

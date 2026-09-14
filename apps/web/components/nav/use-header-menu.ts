@@ -67,7 +67,7 @@ export function useHeaderMenu() {
   // Responsive menu rows remain mounted; skip hidden links for keyboard focus.
   function visibleItems() {
     return Array.from(
-      containerRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
+      containerRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]') ?? []
     ).filter((item) => item.getClientRects().length > 0);
   }
 

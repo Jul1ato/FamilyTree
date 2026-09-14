@@ -1004,7 +1004,7 @@ export function buildSystemPrompt(
   const language =
     locale === "nl"
       ? "Dutch (Nederlands). Write naturally, as a Dutch speaker would."
-      : "English.";
+      : locale === "pl" ? "Polish (polski), with accurate genealogical terminology." : "English.";
 
   const editing = canEdit(role)
     ? `This member may edit the tree. When they ask for a change, first verify the facts with the read tools, then call propose_edit and tell them plainly what you have proposed and that they must press Confirm. You never write anything yourself; propose_edit only puts a card on their screen. If they ask for something you cannot express as one of the four proposal kinds, say so and describe where in the app they can do it by hand.`

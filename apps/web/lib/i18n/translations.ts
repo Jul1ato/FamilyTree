@@ -1,4 +1,6 @@
-export type Locale = "nl" | "en";
+import type { Locale } from "./locales";
+export type { Locale } from "./locales";
+import pl from "./pl.json";
 
 // English is the canonical shape — Dutch must have exactly the same keys.
 const en = {
@@ -3615,7 +3617,7 @@ function interpolate(
   return str.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`));
 }
 
-export const translations: Record<Locale, TranslationDict> = { nl, en };
+export const translations: Record<Locale, TranslationDict> = { nl, en, pl };
 
 export function translate(
   locale: Locale,

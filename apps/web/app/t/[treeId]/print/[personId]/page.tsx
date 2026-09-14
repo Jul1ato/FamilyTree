@@ -110,7 +110,7 @@ export default async function PrintPage({
             <p className="mt-2 max-w-prose text-sm text-neutral-600">
               {t("printTooLargeBody", {
                 count: model.personCount.toLocaleString(
-                  locale === "en" ? "en-GB" : "nl-NL"
+                  locale === "pl" ? "pl-PL" : locale === "en" ? "en-GB" : "nl-NL"
                 ),
               })}
             </p>

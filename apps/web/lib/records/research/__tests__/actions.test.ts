@@ -10,6 +10,7 @@ it("rejects empty assessments and ungrounded evidence identifiers", () => {
   expect(schema.safeParse({ decision: { ...decision, action: "assess", evidenceId: id } }).success).toBe(false);
   expect(schema.safeParse({ decision: { ...decision, action: "translate", evidenceId: other, translation: "Translation", language: "en" } }).success).toBe(false);
   expect(schema.safeParse({ decision: { ...decision, action: "translate", evidenceId: id, translation: "Translation", language: "en" } }).success).toBe(true);
+  expect(schema.safeParse({ decision: { ...decision, action: "translate", evidenceId: id, translation: "Tłumaczenie", language: "pl" } }).success).toBe(true);
 });
 it("accepts only the actual source claims and candidates for a mention", () => {
   const { schema } = groundedDecision(emptyState(), [evidence]);
