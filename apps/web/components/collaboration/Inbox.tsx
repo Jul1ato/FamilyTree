@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { useSessionViewState } from "@/lib/query/provider";
 import { collaboration } from "@/lib/collaboration/client";
 import type { Inbox as InboxData } from "@/lib/collaboration/types";
 import { useSharedInbox, useCollaborationLabels } from "./Provider";
@@ -38,7 +39,7 @@ export function InboxLink({ treeId }: { treeId: string }) {
 export function Inbox({ treeId }: { treeId: string }) {
   const { enabled, data, setData, error, reload } = useInbox(treeId);
   const t = useCollaborationLabels();
-  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [filter, setFilter] = useSessionViewState<"all" | "unread">("inbox-filter", "all");
   const [older, setOlder] = useState<InboxData["items"]>([]);
   const [hasMore, setHasMore] = useState(true);
   const [busy, setBusy] = useState(false);
