@@ -14,7 +14,7 @@ import { inviteRateLimit, shareEmailRateLimit } from "@/lib/ratelimit";
 import { canManageMembers } from "@/lib/auth/member-perms";
 import { hashSharePassword } from "@/lib/tree/share-password";
 import type { FilterMode } from "@/lib/tree/pedigree-v3";
-import type { Locale } from "@/lib/i18n/translations";
+import { APP_NAMES } from "@/lib/i18n/locales";
 import logger from "@/lib/logger";
 
 type ShareExpiryOption = "1w" | "1m" | "1y";
@@ -34,7 +34,7 @@ export type InviteRole = "viewer" | "editor" | "admin";
 // in the app (besides the weekly digest and the Supabase auth copy) that
 // needs the product's display name outside a component tree, and three
 // short literals aren't worth a shared module.
-const APP_NAME: Record<Locale, string> = { nl: "Stamboom", en: "Family Tree" };
+const APP_NAME = APP_NAMES;
 
 /**
  * Renders and sends one of the two email flavors this file mints links
@@ -96,6 +96,7 @@ async function dispatchShareEmailUnsafe(opts: {
   const { default: ShareLinkEmail } = await import("@/emails/ShareLinkEmail");
   const element = createElement(ShareLinkEmail, {
     appName,
+    lang: locale,
     preheader: body,
     headline,
     body,

@@ -1,3 +1,4 @@
+import { getLocale } from "@/lib/i18n/server";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
@@ -230,7 +231,7 @@ export default async function LoginPage({
     const { data, error } = await db.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo, captchaToken },
+      options: { emailRedirectTo, captchaToken, data: { locale: await getLocale() } },
     });
     if (error) {
       signupRedirect({

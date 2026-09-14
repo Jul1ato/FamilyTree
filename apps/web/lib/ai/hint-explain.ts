@@ -141,6 +141,7 @@ const EXPLAIN_SCHEMA = {
 } as const;
 
 function systemPrompt(locale: Locale): string {
+  if (locale === "pl") return systemPrompt("en") + "\nWrite all explanations in natural Polish, preserving names, dates and source references. This overrides English output instructions.";
   if (locale === "nl") {
     return [
       `Je schrijft, voor elke gevraagde archiefvondst, twee of drie zinnen die uitleggen waarom die vondst waarschijnlijk bij deze persoon hoort — vóórdat iemand de akte zelf opent.`,

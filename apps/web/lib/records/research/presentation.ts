@@ -2,6 +2,12 @@ import { parseDateParts } from "@/lib/date";
 import { yearOf } from "../match";
 import type { Evidence } from "./contracts";
 
+const polishClaims: Record<string, string> = {
+  name: "Imię i nazwisko", firstName: "Imię", middleName: "Pozostałe imiona", surname: "Nazwisko",
+  birthDateRaw: "Data urodzenia", deathDateRaw: "Data zgonu", birthPlace: "Miejsce urodzenia", deathPlace: "Miejsce zgonu",
+  occupation: "Zawód", residence: "Miejsce zamieszkania", ageAtRecord: "Wiek podany w akcie", gender: "Płeć",
+  role: "Rola w akcie", relationship: "Pokrewieństwo",
+};
 const labels: Record<string, [string, string]> = {
   name: ["Full name", "Volledige naam"],
   firstName: ["First name", "Voornaam"],
@@ -19,6 +25,7 @@ const labels: Record<string, [string, string]> = {
   relationship: ["Relationship", "Familieverband"],
 };
 export function claimLabel(field: string, locale: string) {
+  if (locale === "pl") return polishClaims[field] ?? field;
   return labels[field]?.[locale === "nl" ? 1 : 0] ?? field;
 }
 export function mentionLabel(evidence: Evidence, ref: string) {

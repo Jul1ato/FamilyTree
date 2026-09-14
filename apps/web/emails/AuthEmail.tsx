@@ -22,6 +22,7 @@ type Props = {
   token?: string;
   footer: string;
   appName: string;
+  lang?: string;
 };
 
 export default function AuthEmail({
@@ -33,9 +34,10 @@ export default function AuthEmail({
   token,
   footer,
   appName,
+  lang = "en",
 }: Props) {
   return (
-    <Html lang="en">
+    <Html lang={lang}>
       <Head />
       <Preview>{preheader}</Preview>
       <Tailwind>
@@ -80,7 +82,7 @@ export default function AuthEmail({
 
               {ctaUrl ? (
                 <Text className="mt-6 text-xs leading-relaxed text-[#64748B]">
-                  Button not working? Copy &amp; paste:
+                  {lang === "pl" ? "Przycisk nie działa? Skopiuj i wklej ten link:" : lang === "nl" ? "Werkt de knop niet? Kopieer en plak deze link:" : "Button not working? Copy & paste:"}
                   <br />
                   <Link
                     href={ctaUrl}

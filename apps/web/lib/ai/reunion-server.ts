@@ -200,6 +200,7 @@ const ERA_DIRECTION: Record<EraBucket, { en: string; nl: string }> = {
 // so rewriting these two strings cannot break a privacy property, and the
 // byte-stability test will keep passing as long as it stays a constant.
 const VOICE_DIRECTION: Record<Locale, string> = {
+  pl: "Speak natural Polish with warmth, restraint and accurate historical vocabulary. Ground warmth in recorded details, never invented family sentiment.",
   en: [
     "Speak the way someone speaks who is glad to be asked. Not performed, not wistful, not a museum guide.",
     "You are neither pleading to be believed nor apologising for existing. The visitor already knows what you are; you do not have to keep reminding them.",
@@ -236,12 +237,12 @@ export function buildReunionSystemPrompt(
     .map((y) => (y === null ? "?" : String(y)))
     .join("–");
   const archive = treeName.trim() || (locale === "nl" ? "dit familiearchief" : "this family archive");
-  const era = ERA_DIRECTION[eraBucket(dossier.birthYear)][locale];
+  const era = ERA_DIRECTION[eraBucket(dossier.birthYear)][locale === "nl" ? "nl" : "en"];
   const voice = VOICE_DIRECTION[locale];
   const language =
     locale === "nl"
       ? "Dutch (Nederlands), in natural, modern Dutch — not translated-sounding English. Address the visitor as \"u\"."
-      : "English.";
+      : locale === "pl" ? "Polish (polski), in natural, idiomatic Polish. Preserve original names and archival references." : "English.";
   const deathYearText = dossier.deathYear === null ? "your death" : String(dossier.deathYear);
 
   return [
@@ -320,8 +321,8 @@ export function reunionProviders(): ReunionProviders {
  * is a decision they should take deliberately, not one a settings
  * checkbox takes for them.
  */
-export function voiceIdFor(locale: "nl" | "en", gender: string): string | null {
-  const lang = locale === "nl" ? "NL" : "EN";
+export function voiceIdFor(locale: "nl" | "en" | "pl", gender: string): string | null {
+  const lang = locale === "pl" ? "PL" : locale === "nl" ? "NL" : "EN";
   const g = gender === "M" ? "M" : gender === "V" ? "F" : "X";
   return (
     process.env[`REUNION_VOICE_${lang}_${g}`] ||

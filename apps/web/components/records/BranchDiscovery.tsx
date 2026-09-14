@@ -1,4 +1,5 @@
 "use client";
+import { polishUi } from "@/lib/i18n/inline";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BranchMap } from "./BranchMap";
 import { personFieldLabel } from "@/lib/records/labels";
@@ -157,19 +158,19 @@ export function BranchDiscovery({
   return (
     <section
       className="mb-6 space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4"
-      aria-label={nl ? "Familietakken ontdekken" : "Branch discoveries"}
+      aria-label={locale === "pl" ? polishUi("Branch discoveries") : (nl ? "Familietakken ontdekken" : "Branch discoveries")}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold text-emerald-950">
-            {nl
+            {locale === "pl" ? polishUi("Discover missing family branches") : (nl
               ? "Ontdek ontbrekende familietakken"
-              : "Discover missing family branches"}
+              : "Discover missing family branches")}
           </h3>
           <p className="mt-1 max-w-2xl text-sm text-neutral-600">
-            {nl
+            {locale === "pl" ? polishUi("Connect people across historical records, check the evidence, and add your selected branch together.") : (nl
               ? "Verbind personen uit historische akten, controleer de bronnen en voeg de gekozen tak samen toe."
-              : "Connect people across historical records, check the evidence, and add your selected branch together."}
+              : "Connect people across historical records, check the evidence, and add your selected branch together.")}
           </p>
         </div>
         {investigationId && (
@@ -178,7 +179,7 @@ export function BranchDiscovery({
             disabled={busy || running}
             onClick={() => void prepare()}
           >
-            {nl ? "Familietak voorbereiden" : "Prepare branch"}
+            {locale === "pl" ? polishUi("Prepare branch") : (nl ? "Familietak voorbereiden" : "Prepare branch")}
           </button>
         )}
       </div>
@@ -204,9 +205,9 @@ export function BranchDiscovery({
             }}
           />
           <span>
-            {nl
+            {locale === "pl" ? polishUi("Automatically research Dutch family branches. Start with one ancestor, then at most two investigations weekly. Every addition requires your review.") : (nl
               ? "Automatisch zoeken naar Nederlandse familietakken. Eerst één voorouder, daarna maximaal twee onderzoeken per week. Toevoegen gebeurt altijd na jouw beoordeling."
-              : "Automatically research Dutch family branches. Start with one ancestor, then at most two investigations weekly. Every addition requires your review."}
+              : "Automatically research Dutch family branches. Start with one ancestor, then at most two investigations weekly. Every addition requires your review.")}
           </span>
         </label>
       )}

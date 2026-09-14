@@ -12,7 +12,7 @@ export function presenceLabel(lastSeen: string | null, now: number, locale: Loca
     ? relative.format(-Math.floor(elapsed / 60_000), "minute")
     : elapsed < 86_400_000
       ? relative.format(-Math.floor(elapsed / 3_600_000), "hour")
-      : new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "nl-NL", {
+      : new Intl.DateTimeFormat(locale === "pl" ? "pl-PL" : locale === "en" ? "en-GB" : "nl-NL", {
           dateStyle: "medium", timeStyle: "short",
         }).format(seen);
   return { online: false, label: t("presenceLastSeen", { date }) };

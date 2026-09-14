@@ -124,7 +124,7 @@ export function TreeNav({
 function ResearchMenu({ recordsHref, active }: { recordsHref: string; active: boolean }) {
   const t = useT();
   const { locale } = useLocale();
-  const copy = researchCopy[locale === "nl" ? "nl" : "en"];
+  const copy = researchCopy[locale === "pl" ? "pl" : locale === "nl" ? "nl" : "en"];
   const params = useSearchParams();
   const selected = researchView(params.get("section") ?? (params.has("hintId") ? "records" : undefined));
   const { open, setOpen, containerRef, triggerRef, onTriggerKeyDown } = useHeaderMenu();

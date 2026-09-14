@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locales";
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
@@ -88,7 +89,7 @@ interface Binding {
    * call carries only a session key and a sentence — so they are stored
    * with the binding rather than re-derived from nothing.
    */
-  locale: "nl" | "en";
+  locale: "nl" | "en" | "pl";
   gender: string;
   /**
    * Epoch ms at create. The whole five minutes are charged up front (an
@@ -338,7 +339,7 @@ async function handleCreate(
     return NextResponse.json({ ok: false, error: "bad_person" }, { status: 400 });
   }
   // Same defaulting as every other route that takes a locale in the body.
-  const locale: "nl" | "en" = body.locale === "en" ? "en" : "nl";
+  const locale: "nl" | "en" | "pl" = resolveLocale(body.locale);
 
   const settings = await fetchTreeAiSettings(db, treeId);
   if (!settings.reunionEnabled || settings.reunionFace !== "stream") {

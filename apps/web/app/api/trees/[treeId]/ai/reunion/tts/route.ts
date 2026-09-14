@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locales";
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
@@ -69,7 +70,7 @@ export async function POST(
   if (text.length > MAX_TEXT_CHARS) {
     return NextResponse.json({ ok: false, error: "too_long" }, { status: 400 });
   }
-  const locale = parsed.data.locale === "en" ? "en" : "nl";
+  const locale = resolveLocale(parsed.data.locale);
   const gender = typeof parsed.data.gender === "string" ? parsed.data.gender : "X";
 
   const db = await createSupabaseServerClient();

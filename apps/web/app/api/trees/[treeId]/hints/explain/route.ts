@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locales";
 import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -90,7 +91,7 @@ export async function POST(
   ) {
     return NextResponse.json({ ok: false, error: "bad_request" }, { status: 400 });
   }
-  const locale: Locale = parsed.data.locale === "en" ? "en" : "nl";
+  const locale: Locale = resolveLocale(parsed.data.locale);
 
   const db = await createSupabaseServerClient();
   await ensureFreshSession(db as unknown as SupabaseClient);

@@ -54,7 +54,7 @@ export default async function MemberProfilePage({
   const isSelf = viewerId === userId;
   const name = memberDisplayName(profile, t, false);
 
-  const joined = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "nl-NL", {
+  const joined = new Intl.DateTimeFormat(locale === "pl" ? "pl-PL" : locale === "en" ? "en-GB" : "nl-NL", {
     dateStyle: "long",
     // Formatted on the server so the two passes cannot disagree about
     // what "8 August 2026" looks like — same call the members page makes.

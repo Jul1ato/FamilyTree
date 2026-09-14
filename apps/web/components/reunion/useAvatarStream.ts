@@ -78,7 +78,7 @@ export function useAvatarStream({
   personId: string;
   /** Sent once, at create, and stored with the binding so the moving
    *  portrait speaks in the same voice the audio layer would have used. */
-  locale: "nl" | "en";
+  locale: "nl" | "en" | "pl";
   enabled: boolean;
 }): AvatarStream {
   const [live, setLive] = useState(false);

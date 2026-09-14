@@ -20,7 +20,7 @@ export function CollectionBrowser({
   onChoose: (archive: string, archiveNumber: string, inventory: string) => void;
 }) {
   const { locale } = useLocale(),
-    t = researchCopy[locale === "nl" ? "nl" : "en"];
+    t = researchCopy[locale === "pl" ? "pl" : locale === "nl" ? "nl" : "en"];
   const [result, setResult] = useState<Browse | null>(null),
     [archive, setArchive] = useState(""),
     [number, setNumber] = useState(""),

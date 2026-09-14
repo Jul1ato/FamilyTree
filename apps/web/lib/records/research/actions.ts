@@ -15,7 +15,7 @@ export const Action = z.object({
   query: SearchQuery.nullable(),
   hitKey: z.string().max(400).nullable(),
   translation: z.string().max(12000).nullable(),
-  language: z.enum(["nl", "en", "de", "fr"]).nullable(),
+  language: z.enum(["nl", "en", "pl", "de", "fr"]).nullable(),
   evidenceId: z.string().uuid().nullable(),
   assessments: z.array(Assessment).max(20),
 });
@@ -63,7 +63,7 @@ export function groundedDecision(state: ResearchState, evidence: Evidence[]) {
       variants.push(z.object({ ...reference, action: z.literal("assess"), assessments: z.array(comparison).min(1).max(20) }));
     }
     if (record.plan.record.transcript) {
-      variants.push(z.object({ ...reference, action: z.literal("translate"), translation: z.string().min(1).max(12000), language: z.enum(["nl", "en", "de", "fr"]) }));
+      variants.push(z.object({ ...reference, action: z.literal("translate"), translation: z.string().min(1).max(12000), language: z.enum(["nl", "en", "pl", "de", "fr"]) }));
       if (!record.plan.persons.length) variants.push(z.object({ ...reference, action: z.literal("read") }));
     }
   }

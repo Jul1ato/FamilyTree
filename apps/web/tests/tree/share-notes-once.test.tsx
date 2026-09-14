@@ -26,6 +26,7 @@ import type { TreePayload, TreePerson } from "@/lib/tree/types";
 import { PersonDrawer as RealPersonDrawer } from "@/components/tree/PersonDrawer";
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(""),
 }));
 // Both of FamilyTreeViewerV6's dynamic() calls (PersonDrawer, AiChatPanel)

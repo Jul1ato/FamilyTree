@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locales";
 import { cookies } from "next/headers";
 import { RunBudget, ScopeOverride } from "@/lib/records/research/scope";
 import { personResearchScope } from "@/lib/records/research/scope-server";
@@ -368,12 +369,7 @@ export async function POST(
           .eq("id", user.id)
           .maybeSingle();
         const cookie = (await cookies()).get("locale")?.value;
-        const locale =
-          cookie === "en" || cookie === "nl"
-            ? cookie
-            : profile?.locale === "nl"
-              ? "nl"
-              : "en";
+        const locale = resolveLocale(cookie, resolveLocale(profile?.locale, "en"));
         const scope = await personResearchScope(
           db,
           target,
