@@ -95,3 +95,24 @@ export async function attachPersonSource(input: unknown) {
   return { ok: true as const, sourceId: data.sourceId as string, discussionId: data.discussionId as string,
     person: person ? { notes: person.notes as string, updatedAt: person.updated_at as string } : null };
 }
+
+
+const ResearchSchema=z.object({treeId:z.string().uuid(),personId:z.string().uuid(),
+  operationId:z.string().uuid(),expectedUpdatedAt:z.string().datetime({offset:true}),
+  notes:z.string().max(50000),explanation:z.string().trim().min(1).max(4000)});
+export async function savePersonResearch(input:unknown){
+  const parsed=ResearchSchema.safeParse(input);
+  if(!parsed.success)return {ok:false as const,message:parsed.error.issues[0].message};
+  const {db:raw,user}=await requireVerifiedUser();
+  if(!user)return {ok:false as const,message:"Please sign in."};
+  if(!(await recordScanUploadRateLimit.limit(user.id)).success)
+    return {ok:false as const,message:"Too many changes. Please try again later."};
+  const db=raw as unknown as SupabaseClient;const v=parsed.data;
+  const {data,error}=await db.rpc("save_person_research",{p_tree:v.treeId,p_person:v.personId,
+    p_operation:v.operationId,p_expected_updated_at:v.expectedUpdatedAt,p_notes:v.notes,p_explanation:v.explanation});
+  if(error)return {ok:false as const,message:error.code==="40001"?"This person changed. Reload the research before saving.":"Could not save the research and History explanation."};
+  const {data:person}=await db.from("persons").select("notes,updated_at").eq("id",v.personId).single();
+  revalidatePath(`/t/${v.treeId}/tree/${v.personId}`);
+  return {ok:true as const,discussionId:data.discussionId as string|null,
+    person:person?{notes:person.notes as string,updatedAt:person.updated_at as string}:null};
+}
