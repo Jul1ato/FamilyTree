@@ -165,6 +165,9 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
   }
   const scanRow = scan as { storage_path: string; mime_type: string };
+  if (!(IMAGE_MEDIA_TYPES as readonly string[]).includes(scanRow.mime_type)) {
+    return NextResponse.json({ ok: false, error: "unsupported_media", message: "PDF sources can be opened and cited; automatic extraction currently requires an image." }, { status: 400 });
+  }
   const mediaType = (IMAGE_MEDIA_TYPES as readonly string[]).includes(
     scanRow.mime_type
   )

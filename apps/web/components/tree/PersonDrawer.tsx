@@ -1,6 +1,7 @@
 "use client";
 import { ContentTranslation, useContentTranslation } from "./ContentTranslation";
 import { LinkedNotes } from "./LinkedNotes";
+import { SourceSection } from "./SourceSection";
 import { ExplanationField, useExplanation } from "@/components/collaboration/ExplanationField";
 import { PersonCollaboration } from "@/components/collaboration/PersonCollaboration";
 
@@ -675,6 +676,12 @@ function PersonDrawerImpl({
             hairline across the panel with no section under it. */}
         {restricted ? null : (
           <>
+            <SourceSection
+              key={`sources-${person.id}`}
+              treeId={treeId} personId={person.id} personVersion={person.updatedAt}
+              editing={editing}
+              onSaved={(saved) => { if (saved) onPatchPerson({ ...person, ...saved }); setJustSaved(true); }}
+            />
             <TimelineSection
               treeId={treeId}
               personId={person.id}
@@ -3476,7 +3483,7 @@ export function RelationDetailRow({ label, value }: { label: string; value: stri
     <div className="flex items-baseline justify-between gap-3 py-1">
       <dt className="shrink-0 text-xs text-neutral-500">{label}</dt>
       <dd className="min-w-0 break-words text-right text-xs text-neutral-800">
-        {value}
+        <LinkedNotes text={value} />
       </dd>
     </div>
   );
