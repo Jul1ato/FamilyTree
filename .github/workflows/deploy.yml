@@ -41,3 +41,20 @@ jobs:
           RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
           RECORDS_POSTGREST_BIN: ${{ runner.temp }}/postgrest/postgrest
         run: python3 apps/web/scripts/test-records-db.py
+
+  source-profile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install isolated PostgreSQL
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-16
+      - name: Profile source library SQL under owner, editor and viewer RLS
+        env:
+          RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
+        run: python3 apps/web/scripts/perf/sources-profile.py --output source-sql.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-sql
+          path: source-sql.json

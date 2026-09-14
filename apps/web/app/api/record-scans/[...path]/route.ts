@@ -1,3 +1,4 @@
+import { authorizedThumbnail } from "@/lib/media/authorized-thumbnail";
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
@@ -61,12 +62,22 @@ export async function GET(
 
   const { data: row } = await (db as unknown as SupabaseClient)
     .from("record_scans")
-    .select("id")
+    .select("id,mime_type")
     .eq("tree_id", treeId)
     .eq("storage_path", storagePath)
     .maybeSingle();
   if (!row) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
+
+  if(req.nextUrl.searchParams.get("thumbnail")==="1"){
+    if(!["image/jpeg","image/png","image/webp"].includes(row.mime_type))return NextResponse.json({error:"not_an_image"},{status:400});
+    const {data:revision,error}=await db.rpc("get_tree_read_revision",{p_tree_id:treeId});
+    if(error||!revision?.scope)return NextResponse.json({error:"forbidden"},{status:403});
+    try{
+      const bytes=await authorizedThumbnail("record-scans",storagePath,user.id,revision.scope);
+      return new NextResponse(bytes,{headers:{"Content-Type":"image/jpeg","Cache-Control":"private, no-store"}});
+    }catch{return NextResponse.json({error:"thumbnail_unavailable"},{status:503});}
   }
 
   const sv = serviceSupabase();

@@ -4,6 +4,7 @@ export type Resource =
   | "inbox"
   | "member-activity"
   | "photos"
+  | "sources"
   | "changes"
   | "record-metadata";
 export type Scope = { userId: string; treeId: string; accessScope: string };
@@ -101,6 +102,7 @@ export class QueryStore {
         "inbox",
         "member-activity",
         "photos",
+        "sources",
         "changes",
         "record-metadata",
       ].includes(key.resource)

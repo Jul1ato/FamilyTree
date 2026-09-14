@@ -20,7 +20,7 @@ it("reuses authorized thumbnail bytes without creating another storage URL",asyn
  expect(await response.text()).toBe("cached JPEG fixture");
  expect(mocks.member).toHaveBeenCalledWith(tree,"member");expect(mocks.from).toHaveBeenCalledWith("person_photos");
  expect(mocks.rpc).toHaveBeenCalledWith("get_tree_read_revision",{p_tree_id:tree});
- expect(mocks.cache).toHaveBeenCalledWith(expect.any(Function),["photo-thumbnail-v1","member","viewer:3",`${tree}/${person}/image.jpg`],{revalidate:300});
+ expect(mocks.cache).toHaveBeenCalledWith(expect.any(Function),["authorized-thumbnail-v1","person-photos","member","viewer:3",`${tree}/${person}/image.jpg`],{revalidate:300});
  expect(mocks.sign).not.toHaveBeenCalled();expect(response.headers.get("cache-control")).toBe("private, no-store");
 });
 it("does not consult cached bytes after membership is revoked",async()=>{

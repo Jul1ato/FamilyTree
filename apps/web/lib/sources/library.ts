@@ -23,3 +23,8 @@ export function sourceOpenUrl(source:LibrarySource,treeId:string){
 export function sourcePreview(source:LibrarySource,treeId:string){
   return source.mime && ["image/jpeg","image/png","image/webp"].includes(source.mime)?sourceDocumentPath(source,treeId):null;
 }
+
+/** Cards show three names. Full linked-person citations belong to details. */
+export function compactSourceList(data:SourceLibrary):SourceLibrary {
+ return {...data,items:data.items.map(source=>({...source,people:source.people.slice(0,3).map(person=>({...person,citation:""}))}))};
+}
