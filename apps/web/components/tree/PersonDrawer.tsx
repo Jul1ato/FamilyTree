@@ -1,5 +1,6 @@
 "use client";
 import { ContentTranslation, useContentTranslation } from "./ContentTranslation";
+import { LinkedNotes } from "./LinkedNotes";
 import { ExplanationField, useExplanation } from "@/components/collaboration/ExplanationField";
 import { PersonCollaboration } from "@/components/collaboration/PersonCollaboration";
 
@@ -1593,7 +1594,7 @@ function ReadView({
               {t("notes")}
             </div>
             <div className="whitespace-pre-wrap rounded-lg border border-neutral-200 bg-neutral-50 p-2.5 text-sm text-neutral-800">
-              {translateContent(person.notes)}
+              <LinkedNotes text={translateContent(person.notes)} />
             </div>
           </div>
         ) : null}
