@@ -273,7 +273,7 @@ export function RecordsWorkspace({
         </p>
       ) : null}
 
-      {(!view || view === "records") && <FindsPanel
+      {(!view || view === "records") && <FindsPanel key={`${treeId}:${focus?.deceased?focus.id:"all"}`}
         treeId={treeId}
         focus={focus}
         showEmptyState={reviewOnly || view === "records"}

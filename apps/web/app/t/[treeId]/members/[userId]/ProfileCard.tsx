@@ -47,7 +47,7 @@ export async function ProfileCard({
   const showLinkedPerson = !!linkedPerson && !linkedPerson.hidden;
 
   return (
-    <div className="rounded-lg border border-neutral-200 bg-white p-5">
+    <div data-perf-ready="true" className="rounded-lg border border-neutral-200 bg-white p-5">
       <div className="flex flex-col items-center text-center">
         <MemberAvatar userId={profile.userId} name={name} avatarUrl={profile.avatarUrl} size="xl" />
         <h2 className="mt-3 truncate text-lg font-semibold text-neutral-900">

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { TreePayload, TreePerson } from "@/lib/tree/types";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { collectAncestors, type AncestorLine } from "@/lib/tree/health";
-import { loadTreePayload, saveTreePayload } from "@/lib/tree/cache";
+import { loadTreePayload, saveTreePayload, deleteTreePayload } from "@/lib/tree/cache";
 import { formatDateEuropean, yearOf } from "@/lib/date";
 import { PersonPicker } from "@/components/tree/PersonPicker";
 import { Spinner } from "@/components/ui/Spinner";
@@ -108,6 +108,7 @@ export function HealthReport({
       if (cached) {
         setPayload(cached.payload);
         sinceVersion = cached.version;
+        if(cached.version&&Date.now()-cached.savedAt<30000)return;
       }
       try {
         const res = await fetch(
@@ -115,8 +116,9 @@ export function HealthReport({
           { cache: "no-store" }
         );
         if (cancelled) return;
-        if (res.status === 204) return; // IDB copy is fresh
+        if (res.status === 204) { if(cached)void saveTreePayload(treeId,cached.payload,cached.version); return; }
         if (!res.ok) {
+          if(res.status===401||res.status===403){setPayload(null);void deleteTreePayload(treeId);window.dispatchEvent(new CustomEvent('familytree-access-denied',{detail:{treeId}}));}
           if (!cached) setLoadError(true);
           return;
         }
@@ -254,7 +256,7 @@ export function HealthReport({
     rows?.filter((r) => r.lines.has("paternal") && !r.lines.has("maternal")).length ?? 0;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
+    <div data-perf-ready="true" className="mx-auto max-w-3xl px-4 py-8">
       <header className="mb-6">
         <h1 className="text-xl font-semibold tracking-tight text-neutral-900">
           {t("healthReportTitle")}

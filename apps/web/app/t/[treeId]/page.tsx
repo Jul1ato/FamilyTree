@@ -86,7 +86,7 @@ export default async function TreeDashboard({
     };
 
   return (
-    <main className="mx-auto max-w-3xl p-6">
+    <main data-perf-ready="true" className="mx-auto max-w-3xl p-6">
       <h2 className="mb-4 text-xl font-semibold">{t("dashboard")}</h2>
       {["owner","admin","editor"].includes(membership?.role??"") && <BranchDiscovery treeId={treeId} investigationId={null}/>}
 

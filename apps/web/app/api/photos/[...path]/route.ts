@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import { unstable_cache } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureFreshSession } from "@/lib/supabase/ensure-session";
@@ -26,7 +28,7 @@ export const dynamic = "force-dynamic";
 const SIGNED_URL_TTL_S = 3600;
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
 ) {
   const { path } = await params;
@@ -103,6 +105,19 @@ export async function GET(
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
+  if(req.nextUrl.searchParams.get('thumbnail')==='1'){
+    const {data:revision,error:revisionError}=await db.rpc('get_tree_read_revision',{p_tree_id:treeId});
+    if(revisionError||!revision?.scope)return NextResponse.json({error:'forbidden'},{status:403});
+    try{
+      const encoded=await unstable_cache(async()=>{
+        const original=await fetch(data.signedUrl,{signal:AbortSignal.timeout(15000),cache:'no-store'});
+        if(!original.ok)throw new Error('image_unavailable');
+        const bytes=await original.arrayBuffer();
+        return (await sharp(Buffer.from(bytes),{limitInputPixels:40_000_000}).rotate().resize({width:512,height:384,fit:'inside',withoutEnlargement:true}).jpeg({quality:78}).toBuffer()).toString('base64');
+      },['photo-thumbnail-v1',user.id,revision.scope,storagePath],{revalidate:300})();
+      return new NextResponse(new Uint8Array(Buffer.from(encoded,'base64')),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store'}});
+    }catch{return NextResponse.json({error:'thumbnail_unavailable'},{status:503});}
+  }
   return NextResponse.redirect(data.signedUrl, {
     status: 302,
     headers: {

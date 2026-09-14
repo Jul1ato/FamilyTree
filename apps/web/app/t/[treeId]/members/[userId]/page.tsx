@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -53,27 +54,6 @@ export default async function MemberProfilePage({
   const isSelf = viewerId === userId;
   const name = memberDisplayName(profile, t, false);
 
-  const [{ data: changeData }, { data: treeMeta }] = await Promise.all([
-    db.rpc("list_tree_changes", {
-      p_tree_id: treeId,
-      p_person_id: null,
-      p_before_created: null,
-      p_before_id: null,
-      p_limit: CHANGES_PAGE_SIZE,
-      p_actor: userId,
-      p_kinds: null,
-      p_from: null,
-      p_q: null,
-    }),
-    db.from("trees").select("created_at").eq("id", treeId).maybeSingle(),
-  ]);
-
-  const rows = (changeData ?? []) as ChangeRow[];
-  const [deletedState, avatarUrls] = await Promise.all([
-    deletedPersonStates(db, treeId, rows),
-    personAvatarUrls(db, treeId, rows),
-  ]);
-
   const joined = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "nl-NL", {
     dateStyle: "long",
     // Formatted on the server so the two passes cannot disagree about
@@ -124,22 +104,37 @@ export default async function MemberProfilePage({
         </div>
 
         <div className="min-w-0 space-y-5">
-          <MemberActivityPanel
-            treeId={treeId}
-            userId={userId}
-            treeCreated={(treeMeta as { created_at?: string } | null)?.created_at ?? null}
-            memberSince={profile.addedAt}
-          />
-
-          <MemberActivityFeed
-            treeId={treeId}
-            userId={userId}
-            rows={rows}
-            deletedState={deletedState}
-            avatarUrls={avatarUrls}
-          />
+          <Suspense fallback={<p role="status">{locale==='en'?'Loading activity…':'Activiteit laden…'}</p>}>
+            <ProfileActivity treeId={treeId} userId={userId} memberSince={profile.addedAt}/>
+          </Suspense>
         </div>
       </div>
     </main>
   );
+}
+
+async function ProfileActivity({treeId,userId,memberSince}:{treeId:string;userId:string;memberSince:string}){
+  const db=await createSupabaseServerClient();
+  const [{ data: changeData }, { data: treeMeta }] = await Promise.all([
+    db.rpc("list_tree_changes", {
+      p_tree_id: treeId,
+      p_person_id: null,
+      p_before_created: null,
+      p_before_id: null,
+      p_limit: CHANGES_PAGE_SIZE,
+      p_actor: userId,
+      p_kinds: null,
+      p_from: null,
+      p_q: null,
+    }),
+    db.from("trees").select("created_at").eq("id", treeId).maybeSingle(),
+  ]);
+
+  const rows = (changeData ?? []) as ChangeRow[];
+  const [deletedState, avatarUrls] = await Promise.all([
+    deletedPersonStates(db, treeId, rows),
+    personAvatarUrls(db, treeId, rows),
+  ]);
+
+  return <><MemberActivityPanel treeId={treeId} userId={userId} treeCreated={(treeMeta as {created_at?:string}|null)?.created_at??null} memberSince={memberSince}/><MemberActivityFeed treeId={treeId} userId={userId} rows={rows} deletedState={deletedState} avatarUrls={avatarUrls}/></>;
 }

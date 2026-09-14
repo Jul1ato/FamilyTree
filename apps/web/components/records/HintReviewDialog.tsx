@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useId } from "react";
 import dynamic from "next/dynamic";
+import {useQueryScope} from "@/lib/query/provider";
 import { useT } from "@/lib/i18n/context";
 import type { ApplyMode } from "@/lib/records/ai-settings";
 import type { ReviewPlan } from "@/lib/records/plan";
@@ -17,8 +18,8 @@ const permanent = new Set(["hint_decided", "not_found", "living_person", "bad_re
 type Resolution = { ok?: boolean; plan?: ReviewPlan; error?: string; url?: string };
 // Share only pending requests, never a cached permission decision or stale plan.
 const pending = new Map<string, Promise<Resolution>>();
-function resolve(treeId: string, hintId: string) {
-  const key = `${treeId}:${hintId}`;
+function resolve(treeId: string, hintId: string,sessionScope:string) {
+  const key = `${sessionScope}:${treeId}:${hintId}`;
   let request = pending.get(key);
   if (!request) {
     request = fetch(`/api/trees/${treeId}/hints/${hintId}/resolve`, {
@@ -38,18 +39,20 @@ export function HintReviewDialog({ treeId, hintId, modeCeiling, initialMode, onC
   onClose: () => void; onApplied?: (summary: ApplySummary) => void;
 }) {
   const t = useT();
+  const scope=useQueryScope(),instance=useId();
+  const sessionScope=scope?`${scope.userId}:${scope.accessScope}`:instance;
   const [attempt, setAttempt] = useState(0);
   const requestKey = `${treeId}:${hintId}:${attempt}`;
   const [result, setResult] = useState<{ key: string; body: Resolution } | null>(null);
   useEffect(() => {
     let active = true;
-    void resolve(treeId, hintId).then(body => {
+    void resolve(treeId, hintId,sessionScope).then(body => {
       if (active) setResult({ key: requestKey, body });
     }).catch(() => {
       if (active) setResult({ key: requestKey, body: { error: "provider_unavailable" } });
     });
     return () => { active = false; };
-  }, [treeId, hintId, requestKey]);
+  }, [treeId, hintId, requestKey,sessionScope]);
   const body = result?.key === requestKey ? result.body : null;
   return <ReviewDialog title={t("recReviewDialogTitle")} onClose={() => {
     window.dispatchEvent(new CustomEvent("records-changed", { detail: { treeId } }));
@@ -60,6 +63,7 @@ export function HintReviewDialog({ treeId, hintId, modeCeiling, initialMode, onC
           modeCeiling={modeCeiling} initialMode={initialMode} hintId={hintId} fromHint
           onDone={summary => {
             onApplied?.(summary);
+              if(summary.treeChanged)window.dispatchEvent(new CustomEvent('tree-server-changed',{detail:{treeId}}));
             if (summary.failed === 0) window.dispatchEvent(new CustomEvent("records-changed", { detail: { treeId } }));
           }} />
       : <div className="space-y-4">
