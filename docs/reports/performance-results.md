@@ -68,6 +68,18 @@ The first matched SQL experiment (`5e6c77d`, Actions 34870439851, PostgreSQL 16)
 
 Next-page and document-filter p95 values are ≤33.197 ms after this change. Linked-relative detail p95 drops from 8.369–8.657 ms to 3.714–4.005 ms. This read-only rewrite changes no index or write path and meets the adoption threshold. Samples and representative plans: `performance/sql-source-visibility.json.gz`.
 
-Relative-name search still misses the 150 ms SQL target: optimized p95 is 556.401–616.139 ms. The nested plan shows roughly 476–508 ms in JIT compilation, plus repeated searches over linked people. A subsequent candidate (`202609149003`, commit `826c8a7`) materializes matching relatives once and joins their source links; it is under matched performance/equivalence verification. No timeout, RLS policy or global JIT setting was changed.
+In that first experiment, relative-name search still missed the 150 ms SQL target: optimized p95 was 556.401–616.139 ms. The nested plan showed roughly 476–508 ms in JIT compilation, plus repeated searches over linked people. A subsequent candidate materialized matching relatives once and joined their source links. Its results stayed identical, but compilation still dominated, so migration `202609149003` also disables JIT only within this bounded read function. The caller's setting is restored on return, as verified by the native SQL suite. No timeout, RLS policy, index, write path or global JIT setting changed.
+
+The final matched run (`4bf8e7f`, Actions 34872648527) retains 900 samples and all 15 exact JSON comparisons in `performance/sql-sources-final.json.gz`. Every optimized read meets the 150 ms SQL budget:
+
+| Read | Original p95 across roles (ms) | Final p95 across roles (ms) |
+|---|---:|---:|
+| Initial library | 579.676–611.001 | 27.136–35.331 |
+| Next page | 584.151–607.059 | 27.350–34.928 |
+| Documents | 213.690–288.073 | 27.764–35.900 |
+| Relative-name search | 574.434–589.301 | 17.301–19.683 |
+| Linked-relative details | 8.638–9.306 | 4.319–5.050 |
+
+These are matched comparisons within the final GitHub runner. Differences in original timings between separate runner experiments are not claimed as improvements. Nested plans reflect each function's own JIT configuration. Both Sources migrations are accepted; neither is remotely applied yet.
 
 Application CI at `5e6c77d` passed TypeScript, lint and 2,234 tests (eight skipped; 214 files passed, one skipped). The native PostgreSQL/PostgREST job passed all migration, authorization, concurrent-edit and eight single-response conflict checks. Current Sources browser correctness and release gates remain open; these are SQL and automated application results, not deployed page timings.
