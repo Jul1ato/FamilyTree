@@ -214,6 +214,7 @@ export function RecordsWorkspace({
     <div className="space-y-5">
       {!reviewOnly && <div hidden={view === "records"}><ResearchWorkspace
         treeId={treeId}
+        visible={view !== "records"}
         focus={focus}
         section={view === "records" ? undefined : view}
         initialResearch={initialResearch}

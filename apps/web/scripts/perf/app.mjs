@@ -8,6 +8,9 @@ const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/(SUPA
 if(process.argv[2]!=='build' && process.env.PERF_ARCHIVE_FIXTURE==='1')env.NODE_OPTIONS=[env.NODE_OPTIONS??'', '--import='+new URL('./fixture-network.mjs',import.meta.url).pathname].join(' ');
 if(process.env.PERF_ARCHIVE_FIXTURE==='1'){
  env.OPENAI_API_KEY='local-fixture-never-a-real-key';
+ env.RECORDS_RESEARCH_ENABLED='true';
+ env.RECORDS_RESEARCH_V2_ENABLED='true';
+ env.RECORDS_BRANCH_DISCOVERY_ENABLED='true';
  const redis=JSON.parse(readFileSync(new URL('./fixture-redis.json',import.meta.url)));
  if(redis.UPSTASH_REDIS_REST_URL!=='https://127.0.0.1:55435')throw new Error('Local Redis fixture required');
  Object.assign(env,redis);

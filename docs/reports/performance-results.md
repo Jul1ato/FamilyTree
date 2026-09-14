@@ -24,9 +24,15 @@ Native PostgreSQL 17, 13,307 synthetic people; dedicated authenticated owner/edi
 | viewer | members | 1.946 / 2.323 | 1.902 / 2.200 |
 | viewer | person-page | full graph above | 4.678 / 5.104 |
 
-Version lookups drop from about 10.5–10.9 ms p95 to about 2 ms. Full graph and print SQL remain within measurement variation; no payload rewrite was deployed. Person pages use a projection of the person and direct relatives (at most 5.299 ms p95 in this fixture), retaining caller-owned RLS and the original field/visibility semantics. The editing context is fetched separately on demand.
+Version lookups drop from about 10.5–10.9 ms p95 to about 2 ms. This initial revision comparison left graph and print SQL within measurement variation. A later matched conditional-place comparison is recorded below; no performance change is remotely deployed yet. Person pages use a projection of the person and direct relatives (at most 5.299 ms p95 in this fixture), retaining caller-owned RLS and the original field/visibility semantics. The editing context is fetched separately on demand.
 
 The experimental visible-people materialization improved execution only 10–11% and failed equivalence for schema-permitted cross-tree relationship endpoints in every role. It was rejected. Existing bounded Photos, Records counts, Changes, member activity and Inbox plans met the 150 ms SQL budget; no additional index was justified. Sparse inbox/records rows and highly compressible synthetic photo data limit extrapolation to richer archives.
+
+## Conditional place lookups and Research bootstrap
+
+A second graph experiment retained the original relation semantics and replaced two unconditional place joins with unique scalar lookups inside the partner-only CASE expressions. Thirty randomized samples per role/arm gave original versus optimized p50/p95: owner 112.868/116.830 → 59.751/62.995 ms; editor 112.011/116.032 → 59.690/63.206 ms; viewer 111.321/116.400 → 60.159/62.578 ms. These are matched measurements within this experiment, not a direct comparison with the earlier host-load profile. All twelve complete JSON comparisons passed across roles, hidden inclusion and cross-tree endpoints/places. Migration 202609141003 changes no write path, index, RLS, timeout or recovery function. Samples and plans: `performance/sql-conditional-places.json`.
+
+Branch discovery previously blocked the Records bootstrap on a full genealogy load to return thirty ancestor choices. The replacement selects only id, name and birth date for thirty visible deceased people through the current caller’s RLS. Initial picker p95 is ≤0.113 ms; substring search p95 ≤7.830 ms, thirty samples per role/read (`performance/sql-research-picker.json`). Branch cards and settings now share one authorized GET, mounted tab returns reuse the loaded view for thirty seconds, and expired checks retain local review choices. Changed remote versions require explicit refresh; writes are never replayed.
 
 ## Write overhead investigation
 
@@ -38,7 +44,7 @@ Machine-readable timing samples and representative query plans are in `performan
 
 ## Browser journeys and remaining gates
 
-The final baseline is `c171502ce9f32c86f9005b3eaeb9742d60e1ad8f`, including the newly added person pages/sharing and Polish localization. The after build includes the same upstream changes. Results are pending the full repeated sweep; passing smoke tests are not presented as percentile evidence.
+The final baseline is `6dbcaa7`, including person pages/sharing, Polish, source documents, membership controls and the new Branch discovery page. The after build includes the same upstream changes. Results are pending the full repeated sweep; passing smoke tests are not presented as percentile evidence.
 
 The harness checks hydrated controls, decoded photos, populated evidence/review content and updated print navigation. Click feedback, usable content, optional PDF completion, real LCP, long tasks, interaction duration, compressed bytes, request counts and server stages are separate measurements. Automatic AI generation intentionally fails against a local fixture so chart usability does not depend on a paid external service. The local Redis adapter executes real limiter Lua; archive responses are synthetic.
 

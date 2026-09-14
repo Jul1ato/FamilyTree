@@ -239,5 +239,34 @@
         "usable": "button:has-text(\"Wissel van persoon\")"
       }
     ]
+  },
+  {
+    "name": "branch-discovery-revisit",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/records?section=discovery",
+    "ready": "section[aria-label=\"Familietakken ontdekken\"] button:has-text(\"Vernieuwen\"):enabled",
+    "returnToStart": "nav button:has-text(\"Familietakken ontdekken\")",
+    "steps": [
+      {
+        "name": "investigations",
+        "click": "nav button:has-text(\"Onderzoeken\")",
+        "usable": "select[aria-label=\"Wie wil je onderzoeken?\"]:has(option:not([value=\"\"]))"
+      },
+      {
+        "name": "discovery",
+        "click": "nav button:has-text(\"Familietakken ontdekken\")",
+        "feedback": "nav button[aria-current=\"page\"]:has-text(\"Familietakken ontdekken\")",
+        "usable": "section[aria-label=\"Familietakken ontdekken\"] button:has-text(\"Vernieuwen\"):enabled"
+      },
+      {
+        "name": "refresh",
+        "click": "section[aria-label=\"Familietakken ontdekken\"] button:has-text(\"Vernieuwen\")",
+        "usable": "section[aria-label=\"Familietakken ontdekken\"] button:has-text(\"Vernieuwen\"):enabled"
+      },
+      {
+        "name": "records",
+        "click": "nav button:has-text(\"Akten beoordelen\")",
+        "usable": "button:has-text(\"Beoordeel\")"
+      }
+    ]
   }
 ]

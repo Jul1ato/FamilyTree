@@ -7,7 +7,7 @@ import {
   ResearchError,
   errorResponse,
 } from "@/lib/records/research/access";
-import { researchEnabled } from "@/lib/records/research/runtime";
+import { researchEnabled, queueConfigured } from "@/lib/records/research/runtime";
 import {
   branchesEnabled,
   prepareBranch,
@@ -23,10 +23,11 @@ export async function GET(
   { params }: { params: Promise<{ treeId: string }> },
 ) {
   try {
+    const includeSettings = new URL(req.url).searchParams.get("includeSettings") === "1";
     const { treeId } = await params,
       { db, user } = await researchAccess(treeId);
     if (!researchEnabled() || !branchesEnabled())
-      return Response.json({ ok: true, enabled: false, branches: [] });
+      return Response.json({ ok: true, enabled: false, branches: [], ...(includeSettings ? {settings:{available:false}} : {}) });
     if (!(await treePayloadRateLimit.limit(`branches:${user.id}`)).success)
       throw new ResearchError("rate_limited", 429);
     let query = db
@@ -40,9 +41,15 @@ export async function GET(
       await readInvestigation(db, treeId, id);
       query = query.eq("investigation_id", id);
     }
-    const { data, error } = await query;
+    const [{ data, error }, settings] = await Promise.all([
+      query,
+      includeSettings ? db.from("branch_discovery_settings").select("enabled").eq("tree_id", treeId).maybeSingle() : null,
+    ]);
     if (error) throw new ResearchError("branch_unavailable", 503);
-    return Response.json({ ok: true, enabled: true, branches: data });
+    if (settings?.error) throw new ResearchError("settings_unavailable", 503);
+    return Response.json({ ok: true, enabled: true, branches: data,
+      ...(includeSettings ? {settings:{available:true,enabled:settings?.data?.enabled ?? false,queueConfigured:queueConfigured()}} : {}),
+    });
   } catch (e) {
     return errorResponse(e);
   }

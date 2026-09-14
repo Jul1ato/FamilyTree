@@ -6,6 +6,7 @@ import {
   fireEvent,
   waitFor,
   cleanup,
+  act,
 } from "@testing-library/react";
 import { BranchDiscovery } from "@/components/records/BranchDiscovery";
 import { LocaleProvider } from "@/lib/i18n/context";
@@ -34,7 +35,7 @@ beforeEach(() => {
       if (url.includes("/discovery"))
         return Response.json({ ok: true, enabled: false });
       if (!body)
-        return Response.json({ ok: true, enabled: true, branches: [row] });
+        return Response.json({ ok: true, enabled: true, branches: [row], settings:{enabled:false,queueConfigured:true} });
       calls.push(body);
       if (body.action === "save") {
         if (failSave)
@@ -71,6 +72,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 function mount() {
   return render(
@@ -82,6 +84,43 @@ function mount() {
     </LocaleProvider>,
   );
 }
+it("reuses mounted discovery data for thirty seconds without replaying reads or writes", async () => {
+  const now = vi.spyOn(Date,"now").mockReturnValue(100_000);
+  const content = (active:boolean) => <LocaleProvider initialLocale="en"><BranchDiscovery treeId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" investigationId={null} active={active} /></LocaleProvider>;
+  const {rerender} = render(content(true));
+  await screen.findByRole("switch",{name:"Automatic research"});
+  expect(fetch).toHaveBeenCalledTimes(1);
+  rerender(content(false));now.mockReturnValue(101_000);
+  await act(async()=>{rerender(content(true));});
+  expect(screen.getByRole("switch",{name:"Automatic research"})).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(calls).toEqual([]);
+});
+it("keeps failed local choices when expired browsing discovers a newer review", async () => {
+  const now = vi.spyOn(Date,"now").mockReturnValue(100_000);
+  const content = (active:boolean) => <LocaleProvider initialLocale="en"><BranchDiscovery treeId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" investigationId={null} active={active} /></LocaleProvider>;
+  const {rerender} = render(content(true));
+  await screen.findByRole("heading",{name:"Family of Jan Example"});
+  failSave = true;
+  fireEvent.change(screen.getAllByRole("combobox",{name:"Identity"})[0],{target:{value:anchor}});
+  await waitFor(()=>expect(calls.some(call=>call.action==='save')).toBe(true));
+  await screen.findByRole('button',{name:'Retry saving my choices'});
+  rerender(content(false));
+  row={...row,version:2};now.mockReturnValue(131_000);
+  rerender(content(true));
+  expect(screen.getByRole("heading",{name:"Family of Jan Example"})).toBeTruthy();
+  await screen.findByRole("alert");
+  expect((screen.getAllByRole("combobox",{name:"Identity"})[0] as HTMLSelectElement).value).toBe(anchor);
+  expect(calls.filter(call=>call.action==='save')).toHaveLength(1);
+  expect(calls.some(call=>call.action==='approve')).toBe(false);
+});
+it("aborts abandoned discovery reads", async () => {
+  const signals:AbortSignal[]=[];
+  vi.stubGlobal('fetch',vi.fn((_url:string,init:RequestInit)=>{signals.push(init.signal as AbortSignal);return new Promise(()=>{});}));
+  const {unmount}=mount();
+  await waitFor(()=>expect(signals).toHaveLength(1));
+  unmount();expect(signals.every(signal=>signal.aborted)).toBe(true);
+});
 it("saves sequential versions and clears dependent selections when an identity changes", async () => {
   mount();
   await screen.findByRole("heading", { name: "Family of Jan Example" });
