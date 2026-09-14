@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { buildIndexes } from "@/lib/tree/indexes";
 import { withCreatedPerson } from "@/lib/tree/created-person";
 import type { TreePayload, TreePerson, TreeRelation } from "@/lib/tree/types";
+import { PersonPageShare } from "./PersonPageShare";
 import { PersonDrawer } from "./PersonDrawer";
 
 export function PersonPage({ treeId, personId, initialPayload, canManagePrivacy, canEdit }: {
@@ -35,6 +36,7 @@ export function PersonPage({ treeId, personId, initialPayload, canManagePrivacy,
   return (
     <main className="min-h-full bg-neutral-50 px-3 py-5 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-4xl">
+        <div className="mb-3 flex justify-end"><PersonPageShare treeId={treeId} personId={personId} /></div>
         <PersonDrawer presentation="page" treeId={treeId} person={person}
           relations={{ parents: relatives(indexes.parentsOf.get(personId)), partners: relatives(indexes.partnersOf.get(personId)), children: relatives(indexes.childrenOf.get(personId)) }}
           allPersons={payload.persons} indexes={indexes} canManagePrivacy={canManagePrivacy} canEdit={canEdit}

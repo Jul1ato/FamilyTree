@@ -44,3 +44,9 @@ it("allows privacy managers to open their hidden people", async () => {
   expect(mocks.payload).toHaveBeenCalledWith(expect.anything(), "t1", true);
   expect(result.props.canManagePrivacy).toBe(true);
 });
+
+it("requires a session before loading private person data", async () => {
+  mocks.session = null;
+  await expect(PersonProfilePage({ params })).rejects.toThrow("redirect");
+  expect(mocks.payload).not.toHaveBeenCalled();
+});
