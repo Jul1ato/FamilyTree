@@ -76,3 +76,7 @@ Migration `202609149002` reuses the already-authorized tree visibility decision 
 Earlier Linux-runner diagnostics had JIT enabled and exposed hundreds of milliseconds of compilation overhead in this bounded read. The function therefore also disables JIT locally and restores the caller setting on return, verified by the native SQL suite. Production already disables JIT, so its measured gain comes from the query rewrites. Diagnostic samples/plans remain in `performance/sql-source-visibility.json.gz` and `performance/sql-source-jit-diagnostic.json.gz`; their absolute timings are not the primary deployment comparison.
 
 Current application CI passes TypeScript, lint and 2,234 tests (eight skipped; 214 files passed, one skipped). The real PostgreSQL/PostgREST suite passes migration, authorization, equivalence, rollback, concurrent-edit and all eight single-response conflict checks. Sources browser correctness, final build and release gates remain open.
+
+## Pre-release health observation
+
+September 14, 17:12:44–18:12:45 UTC: the full 60-minute read-only window passed with no ERROR/FATAL events, no missing samples and no database stop condition. Seven rollback-counter increments had no associated database errors. The previous window contained a tree-payload timeout at 16:27 UTC and was not accepted. Full sanitized samples are in `performance/health-pre-release.json`. This is the pre-release gate; staging and production observations still remain, and no performance migration or application deployment has been applied by this task.

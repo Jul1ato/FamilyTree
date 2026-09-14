@@ -1,0 +1,474 @@
+{
+  "databaseStopCondition": false,
+  "startedAt": "2026-09-14T17:12:44.637554+00:00",
+  "endedAt": "2026-09-14T18:12:45.048565+00:00",
+  "samples": [
+    {
+      "at": "2026-09-14T17:12:44.637723+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60
+    },
+    {
+      "at": "2026-09-14T17:13:39.987735+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:14:35.642485+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:15:31.460208+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:16:27.057976+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:17:22.419497+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:18:17.860646+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:19:13.197616+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:20:08.513802+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:21:03.853969+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:21:59.288173+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:22:54.745525+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:23:50.150863+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:24:45.644246+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:25:41.258307+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:26:36.852381+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:27:32.218462+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:28:27.775641+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:29:24.277947+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:30:19.780431+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:31:15.336330+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:32:10.894271+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:33:06.326008+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:34:01.750052+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:34:57.184062+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:35:52.871955+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:36:48.333601+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:37:43.691455+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:38:39.129755+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:39:34.448176+00:00",
+      "xact_rollback": 401019017,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:40:29.830198+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 18,
+      "capacity": 60,
+      "rollbacksSincePrevious": 7
+    },
+    {
+      "at": "2026-09-14T17:41:25.324370+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 17,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:42:20.642660+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 17,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:43:16.268236+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:44:11.787753+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:45:07.494614+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:46:03.075539+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:46:58.496777+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:47:54.184808+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:48:49.815399+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:49:45.193920+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:50:40.642370+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:51:36.264651+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 19,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:52:31.821998+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 17,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:53:27.275845+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:54:22.668799+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:55:18.158030+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:56:13.584198+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:57:09.319674+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:58:04.696237+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:59:00.095487+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T17:59:55.620255+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:00:51.018385+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:01:46.519303+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:02:42.027716+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:03:37.520369+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:04:33.129648+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:05:28.661024+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:06:24.067667+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:07:19.386059+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:08:14.973354+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:09:10.419229+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:10:05.739017+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:11:01.227446+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:11:57.365503+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-14T18:12:44.665958+00:00",
+      "xact_rollback": 401019024,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    }
+  ],
+  "sampleFailures": 0,
+  "errors": {
+    "result": []
+  },
+  "complete": true,
+  "assessment": "Passed pre-release observation: no ERROR/FATAL events, no sample failures, no database stop condition. Seven rollback-count increments occurred without associated database errors. No performance migration or application deployment had been applied by this task."
+}
