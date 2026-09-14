@@ -1,0 +1,3892 @@
+{
+  "environment": "local synthetic fixture; SQL execution excludes HTTP",
+  "summary": [
+    {
+      "role": "owner",
+      "read": "version",
+      "samples": 30,
+      "medianMs": 9.3965,
+      "p95Ms": 10.525
+    },
+    {
+      "role": "owner",
+      "read": "graph",
+      "samples": 30,
+      "medianMs": 88.987,
+      "p95Ms": 94.496
+    },
+    {
+      "role": "owner",
+      "read": "print",
+      "samples": 30,
+      "medianMs": 43.307,
+      "p95Ms": 47.124
+    },
+    {
+      "role": "owner",
+      "read": "members",
+      "samples": 30,
+      "medianMs": 1.9195,
+      "p95Ms": 2.188
+    },
+    {
+      "role": "editor",
+      "read": "version",
+      "samples": 30,
+      "medianMs": 9.621500000000001,
+      "p95Ms": 10.747
+    },
+    {
+      "role": "editor",
+      "read": "graph",
+      "samples": 30,
+      "medianMs": 88.2645,
+      "p95Ms": 92.222
+    },
+    {
+      "role": "editor",
+      "read": "print",
+      "samples": 30,
+      "medianMs": 44.018,
+      "p95Ms": 49.733
+    },
+    {
+      "role": "editor",
+      "read": "members",
+      "samples": 30,
+      "medianMs": 1.924,
+      "p95Ms": 2.219
+    },
+    {
+      "role": "viewer",
+      "read": "version",
+      "samples": 30,
+      "medianMs": 9.4795,
+      "p95Ms": 10.853
+    },
+    {
+      "role": "viewer",
+      "read": "graph",
+      "samples": 30,
+      "medianMs": 88.70400000000001,
+      "p95Ms": 92.945
+    },
+    {
+      "role": "viewer",
+      "read": "print",
+      "samples": 30,
+      "medianMs": 44.214,
+      "p95Ms": 48.627
+    },
+    {
+      "role": "viewer",
+      "read": "members",
+      "samples": 30,
+      "medianMs": 1.9455,
+      "p95Ms": 2.323
+    }
+  ],
+  "samples": [
+    {
+      "block": 0,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.219,
+      "planningMs": 0.043,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 48.627,
+      "planningMs": 0.036,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.422,
+      "planningMs": 0.037,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 88.137,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 92.945,
+      "planningMs": 0.038,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 46.385,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.925,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 10.02,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 89.046,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.133,
+      "planningMs": 0.035,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.198,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 0,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.954,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 42.206,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 8.967,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 42.839,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.822,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.829,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 85.125,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.359,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 82.382,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 42.723,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.85,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 8.849,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 1,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 88.758,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 86.713,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 88.722,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 46.214,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.244,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.783,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 2.078,
+      "planningMs": 0.036,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 42.892,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.558,
+      "planningMs": 0.038,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.843,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 88.692,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.462,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 2,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.006,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 43.951,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 87.582,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.952,
+      "planningMs": 0.035,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 90.822,
+      "planningMs": 0.036,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.07,
+      "planningMs": 0.036,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 45.437,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.24,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 41.428,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 85.259,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.809,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.603,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 3,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.834,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 44.13,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.941,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.788,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.715,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 86.538,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 88.146,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.967,
+      "planningMs": 0.036,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 10.362,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.92,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 87.605,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 10.805,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 4,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 44.526,
+      "planningMs": 0.037,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.921,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 44.065,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 46.008,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.979,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.814,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 45.0,
+      "planningMs": 0.043,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 92.222,
+      "planningMs": 0.038,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 91.879,
+      "planningMs": 0.035,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 11.088,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 88.349,
+      "planningMs": 0.036,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.629,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 5,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.992,
+      "planningMs": 0.037,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.932,
+      "planningMs": 0.122,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 45.808,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 10.299,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 2.188,
+      "planningMs": 0.037,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.04,
+      "planningMs": 0.039,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.366,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 88.194,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 42.216,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 88.909,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 89.687,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.029,
+      "planningMs": 0.037,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 6,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 44.257,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.122,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 88.851,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 44.091,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 88.144,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 48.86,
+      "planningMs": 0.036,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.523,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 44.221,
+      "planningMs": 0.035,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.35,
+      "planningMs": 0.029,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 10.009,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.045,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.887,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 7,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 89.296,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.293,
+      "planningMs": 0.039,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.129,
+      "planningMs": 0.04,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 44.438,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 89.081,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 11.014,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 43.688,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.472,
+      "planningMs": 0.035,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 44.161,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 2.048,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.796,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 89.249,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 8,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 95.506,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 47.993,
+      "planningMs": 0.038,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.958,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 87.881,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 85.584,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 8.82,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.808,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 84.927,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.395,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 42.376,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 8.955,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.219,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 9,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.758,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 41.711,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.961,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.383,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 90.801,
+      "planningMs": 0.03,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.201,
+      "planningMs": 0.036,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.875,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 87.076,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 89.065,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 47.935,
+      "planningMs": 0.043,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.736,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 44.562,
+      "planningMs": 0.03,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 10,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.721,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 92.02,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 49.733,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.331,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 92.357,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.154,
+      "planningMs": 0.036,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 10.459,
+      "planningMs": 0.039,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.918,
+      "planningMs": 0.036,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 88.686,
+      "planningMs": 0.029,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.984,
+      "planningMs": 0.036,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 10.828,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 45.04,
+      "planningMs": 0.037,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 11,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 42.954,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.91,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.778,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 8.978,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 89.96,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 90.192,
+      "planningMs": 0.037,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.29,
+      "planningMs": 0.035,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.796,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 42.283,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 42.497,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.079,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 43.577,
+      "planningMs": 0.03,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 12,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 87.591,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 91.183,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 47.508,
+      "planningMs": 0.046,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 2.011,
+      "planningMs": 0.052,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 91.391,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 10.071,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.173,
+      "planningMs": 0.04,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 10.032,
+      "planningMs": 0.037,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.926,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.283,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 43.035,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 93.095,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 13,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 47.084,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 89.895,
+      "planningMs": 0.035,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 48.277,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.028,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 10.097,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.965,
+      "planningMs": 0.039,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 92.551,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.436,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 84.803,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 41.79,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.802,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.247,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 14,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 45.277,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.055,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.893,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.394,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 42.224,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 85.174,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 91.843,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 10.119,
+      "planningMs": 0.036,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 88.197,
+      "planningMs": 0.036,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 47.124,
+      "planningMs": 0.039,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 44.085,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.838,
+      "planningMs": 0.036,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 15,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.906,
+      "planningMs": 0.038,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.0,
+      "planningMs": 0.036,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 89.825,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 97.359,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 92.945,
+      "planningMs": 0.042,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 49.758,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 44.274,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.74,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.805,
+      "planningMs": 0.028,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.348,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.998,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 44.506,
+      "planningMs": 0.035,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 16,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.323,
+      "planningMs": 0.037,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 10.094,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.007,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 90.403,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 86.258,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 42.819,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 82.987,
+      "planningMs": 0.029,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 42.388,
+      "planningMs": 0.029,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.004,
+      "planningMs": 0.029,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.864,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.642,
+      "planningMs": 0.028,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.436,
+      "planningMs": 0.029,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 17,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 42.686,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.191,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.41,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 92.041,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 49.221,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.772,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 91.435,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 2.172,
+      "planningMs": 0.036,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 10.368,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.863,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.847,
+      "planningMs": 0.037,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 89.149,
+      "planningMs": 0.03,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 18,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 47.579,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.906,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 46.504,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 10.19,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 90.424,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 94.496,
+      "planningMs": 0.039,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 89.433,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 51.908,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.98,
+      "planningMs": 0.038,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.818,
+      "planningMs": 0.027,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.008,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 43.406,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 19,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.363,
+      "planningMs": 0.028,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 41.982,
+      "planningMs": 0.029,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 8.955,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 43.039,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 82.575,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.723,
+      "planningMs": 0.036,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 41.822,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 85.568,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.138,
+      "planningMs": 0.028,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.23,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 88.332,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 2.038,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 20,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.611,
+      "planningMs": 0.027,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.989,
+      "planningMs": 0.026,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 43.922,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 88.086,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.182,
+      "planningMs": 0.038,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 2.042,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.067,
+      "planningMs": 0.023,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 8.768,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 41.794,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 42.187,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 85.68,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 89.608,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 21,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 10.621,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 91.97,
+      "planningMs": 0.028,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 10.388,
+      "planningMs": 0.028,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 43.268,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.788,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.215,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.577,
+      "planningMs": 0.038,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.7,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 86.737,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.193,
+      "planningMs": 0.036,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 43.154,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 83.206,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 22,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.772,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.716,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.406,
+      "planningMs": 0.036,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 83.874,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 8.845,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 41.058,
+      "planningMs": 0.03,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 83.732,
+      "planningMs": 0.038,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.744,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.975,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.807,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.219,
+      "planningMs": 0.028,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 87.187,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 23,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 46.86,
+      "planningMs": 0.038,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 86.084,
+      "planningMs": 0.033,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 91.234,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 10.79,
+      "planningMs": 0.036,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 88.055,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 2.14,
+      "planningMs": 0.036,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 45.223,
+      "planningMs": 0.029,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 8.965,
+      "planningMs": 0.028,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.012,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.687,
+      "planningMs": 0.024,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.688,
+      "planningMs": 0.023,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.143,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 24,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 43.149,
+      "planningMs": 0.029,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 10.853,
+      "planningMs": 0.028,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.776,
+      "planningMs": 0.029,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.733,
+      "planningMs": 0.026,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 42.866,
+      "planningMs": 0.023,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 88.029,
+      "planningMs": 0.03,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.614,
+      "planningMs": 0.027,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 46.705,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 83.917,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 85.674,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 42.383,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.229,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 25,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.948,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 84.583,
+      "planningMs": 0.027,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 1.71,
+      "planningMs": 0.029,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 86.322,
+      "planningMs": 0.028,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 45.04,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.975,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 9.739,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.063,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.907,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 43.743,
+      "planningMs": 0.03,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 43.949,
+      "planningMs": 0.03,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 88.419,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 26,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 10.769,
+      "planningMs": 0.04,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 90.6,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.869,
+      "planningMs": 0.035,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 10.747,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.773,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 44.278,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 88.031,
+      "planningMs": 0.035,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 50.162,
+      "planningMs": 0.039,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.868,
+      "planningMs": 0.029,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.143,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.328,
+      "planningMs": 0.036,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 10.202,
+      "planningMs": 0.036,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 27,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 89.396,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.299,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 89.437,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 9.492,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 42.319,
+      "planningMs": 0.033,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 1.854,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 9.194,
+      "planningMs": 0.031,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 1.704,
+      "planningMs": 0.03,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 41.781,
+      "planningMs": 0.028,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 8.863,
+      "planningMs": 0.032,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 43.052,
+      "planningMs": 0.034,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 84.717,
+      "planningMs": 0.034,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 28,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 83.504,
+      "planningMs": 0.032,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "editor",
+      "read": "print",
+      "executionMs": 42.387,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:print::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "editor",
+      "read": "version",
+      "executionMs": 8.996,
+      "planningMs": 0.031,
+      "planRef": "samples:editor:version::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "viewer",
+      "read": "graph",
+      "executionMs": 88.98,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:graph::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "owner",
+      "read": "version",
+      "executionMs": 10.525,
+      "planningMs": 0.046,
+      "planRef": "samples:owner:version::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "owner",
+      "read": "print",
+      "executionMs": 45.354,
+      "planningMs": 0.04,
+      "planRef": "samples:owner:print::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "viewer",
+      "read": "print",
+      "executionMs": 44.154,
+      "planningMs": 0.032,
+      "planRef": "samples:viewer:print::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "owner",
+      "read": "graph",
+      "executionMs": 88.495,
+      "planningMs": 0.031,
+      "planRef": "samples:owner:graph::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "viewer",
+      "read": "members",
+      "executionMs": 2.114,
+      "planningMs": 0.033,
+      "planRef": "samples:viewer:members::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "viewer",
+      "read": "version",
+      "executionMs": 10.408,
+      "planningMs": 0.034,
+      "planRef": "samples:viewer:version::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "editor",
+      "read": "graph",
+      "executionMs": 123.834,
+      "planningMs": 0.035,
+      "planRef": "samples:editor:graph::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "editor",
+      "read": "members",
+      "executionMs": 2.354,
+      "planningMs": 0.039,
+      "planRef": "samples:editor:members::",
+      "triggers": []
+    },
+    {
+      "block": 29,
+      "role": "owner",
+      "read": "members",
+      "executionMs": 2.289,
+      "planningMs": 0.045,
+      "planRef": "samples:owner:members::",
+      "triggers": []
+    }
+  ],
+  "plans": {
+    "samples:editor:members::": {
+      "Plan": {
+        "Node Type": "ProjectSet",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 5.27,
+        "Plan Rows": 1000,
+        "Plan Width": 32,
+        "Actual Startup Time": 2.179,
+        "Actual Total Time": 2.18,
+        "Actual Rows": 3,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 641,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Plans": [
+          {
+            "Node Type": "Result",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 0.0,
+            "Total Cost": 0.01,
+            "Plan Rows": 1,
+            "Plan Width": 0,
+            "Actual Startup Time": 0.0,
+            "Actual Total Time": 0.001,
+            "Actual Rows": 1,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 0,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.043,
+      "Triggers": [],
+      "Execution Time": 2.219
+    },
+    "samples:viewer:print::": {
+      "Plan": {
+        "Node Type": "Result",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 0.26,
+        "Plan Rows": 1,
+        "Plan Width": 32,
+        "Actual Startup Time": 48.605,
+        "Actual Total Time": 48.606,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 1854,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.036,
+      "Triggers": [],
+      "Execution Time": 48.627
+    },
+    "samples:editor:version::": {
+      "Plan": {
+        "Node Type": "Result",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 0.26,
+        "Plan Rows": 1,
+        "Plan Width": 32,
+        "Actual Startup Time": 10.721,
+        "Actual Total Time": 10.721,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 1398,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.034,
+      "Triggers": [],
+      "Execution Time": 10.747
+    },
+    "samples:editor:graph::": {
+      "Plan": {
+        "Node Type": "Result",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 0.26,
+        "Plan Rows": 1,
+        "Plan Width": 32,
+        "Actual Startup Time": 92.2,
+        "Actual Total Time": 92.201,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 2618,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 835,
+        "Temp Written Blocks": 835
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.038,
+      "Triggers": [],
+      "Execution Time": 92.222
+    },
+    "samples:owner:graph::": {
+      "Plan": {
+        "Node Type": "Result",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 0.26,
+        "Plan Rows": 1,
+        "Plan Width": 32,
+        "Actual Startup Time": 94.473,
+        "Actual Total Time": 94.474,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 2618,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 835,
+        "Temp Written Blocks": 835
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.039,
+      "Triggers": [],
+      "Execution Time": 94.496
+    },
+    "samples:editor:print::": {
+      "Plan": {
+        "Node Type": "Result",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 0.26,
+        "Plan Rows": 1,
+        "Plan Width": 32,
+        "Actual Startup Time": 49.713,
+        "Actual Total Time": 49.713,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 1852,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.031,
+      "Triggers": [],
+      "Execution Time": 49.733
+    },
+    "samples:viewer:members::": {
+      "Plan": {
+        "Node Type": "ProjectSet",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 5.27,
+        "Plan Rows": 1000,
+        "Plan Width": 32,
+        "Actual Startup Time": 2.289,
+        "Actual Total Time": 2.29,
+        "Actual Rows": 3,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 641,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Plans": [
+          {
+            "Node Type": "Result",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 0.0,
+            "Total Cost": 0.01,
+            "Plan Rows": 1,
+            "Plan Width": 0,
+            "Actual Startup Time": 0.0,
+            "Actual Total Time": 0.001,
+            "Actual Rows": 1,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 0,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.037,
+      "Triggers": [],
+      "Execution Time": 2.323
+    },
+    "samples:owner:version::": {
+      "Plan": {
+        "Node Type": "Result",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 0.26,
+        "Plan Rows": 1,
+        "Plan Width": 32,
+        "Actual Startup Time": 10.502,
+        "Actual Total Time": 10.502,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 1398,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.046,
+      "Triggers": [],
+      "Execution Time": 10.525
+    },
+    "samples:viewer:graph::": {
+      "Plan": {
+        "Node Type": "Result",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 0.26,
+        "Plan Rows": 1,
+        "Plan Width": 32,
+        "Actual Startup Time": 92.921,
+        "Actual Total Time": 92.922,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 2626,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 835,
+        "Temp Written Blocks": 835
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.042,
+      "Triggers": [],
+      "Execution Time": 92.945
+    },
+    "samples:owner:print::": {
+      "Plan": {
+        "Node Type": "Result",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 0.26,
+        "Plan Rows": 1,
+        "Plan Width": 32,
+        "Actual Startup Time": 47.103,
+        "Actual Total Time": 47.104,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 1852,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.039,
+      "Triggers": [],
+      "Execution Time": 47.124
+    },
+    "samples:viewer:version::": {
+      "Plan": {
+        "Node Type": "Result",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 0.26,
+        "Plan Rows": 1,
+        "Plan Width": 32,
+        "Actual Startup Time": 10.834,
+        "Actual Total Time": 10.835,
+        "Actual Rows": 1,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 1402,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.028,
+      "Triggers": [],
+      "Execution Time": 10.853
+    },
+    "samples:owner:members::": {
+      "Plan": {
+        "Node Type": "ProjectSet",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 5.27,
+        "Plan Rows": 1000,
+        "Plan Width": 32,
+        "Actual Startup Time": 2.153,
+        "Actual Total Time": 2.154,
+        "Actual Rows": 3,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 641,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Plans": [
+          {
+            "Node Type": "Result",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 0.0,
+            "Total Cost": 0.01,
+            "Plan Rows": 1,
+            "Plan Width": 0,
+            "Actual Startup Time": 0.0,
+            "Actual Total Time": 0.0,
+            "Actual Rows": 1,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 0,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "Planning": {
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "Planning Time": 0.037,
+      "Triggers": [],
+      "Execution Time": 2.188
+    }
+  },
+  "planContract": "Every execution sample retained. Full plans are the nearest-p95 representative per role/query/arm; trigger timings remain per sample."
+}
