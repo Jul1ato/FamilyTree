@@ -19,7 +19,7 @@ python3 scripts/perf/redis.py
 
 The first command initializes PostgreSQL on 55432, PostgREST on 55434 and the auth/storage gateway on 55433. It applies migrations and seeds 13,307 synthetic people, 64 synthetic images, one archive hint and collaboration settings. The second starts ephemeral Redis on 55436 and an HTTPS REST adapter on 55435, with a temporary local certificate. Ctrl-C removes each disposable service. No login service, archive or hosted Redis receives fixture data.
 
-For the **before** database only, set `PERF_MIGRATION_LIMIT=202609130002` on the environment command. Build the frozen baseline in a separate worktree. Use the implementation's absolute `scripts/perf/app.mjs` path from that worktree's `apps/web` directory so the same fixture configuration/preloads apply to both versions.
+For the **before** database only, set `PERF_MIGRATION_LIMIT=202609130002` on the environment command, then apply the independent source migrations 202609140001/002 and Polish reconciliation 202609141000 to match baseline `6dbcaa7`. Do not apply performance migrations 202609141001–1003 to the before database. Build the frozen baseline in a separate worktree. Use the implementation's absolute `scripts/perf/app.mjs` path from that worktree's `apps/web` directory so the same fixture configuration/preloads apply to both versions.
 
 ```bash
 PERF_ARCHIVE_FIXTURE=1 npm run perf:app -- build
@@ -30,7 +30,7 @@ PERF_ARCHIVE_FIXTURE=1 npm run perf:app -- start
 node scripts/perf/transport.mjs
 ```
 
-The app listens on 3001; the browser uses the gzip proxy on `http://127.0.0.1:3000`. Local Next does not reproduce the hosted CDN's response compression by itself. The proxy preserves streaming SSR and changes only the fixture Supabase CSP origin from HTTPS to HTTP; deployed CSP is unchanged. The wrapper refuses application `.env` files and removes hosted service credentials. Its test preload returns a synthetic archive record and intentionally rejects external AI generation, allowing chart-failure behavior to be measured without charges. Redis limiter Lua and immutable archive-cache behavior still run normally.
+The app listens on 3001; the browser uses the gzip proxy on `http://127.0.0.1:3000`. Local Next does not reproduce the hosted CDN's response compression by itself. The proxy preserves streaming SSR and changes only the fixture Supabase CSP origin from HTTPS to HTTP; deployed CSP is unchanged. The wrapper refuses application `.env` files and removes hosted service credentials. With `PERF_ARCHIVE_FIXTURE=1`, Research, Research v2 and Branch discovery are explicitly enabled in both builds. Automatic research remains unscheduled because no QStash credentials are configured. Its test preload returns a synthetic archive record and intentionally rejects external AI generation, allowing chart-failure behavior to be measured without charges. Redis limiter Lua and immutable archive-cache behavior still run normally.
 
 Ignored `fixture-env.json`, `fixture-session.json` and `fixture-redis.json` contain only local session/configuration material, and must not be committed. `perf:seed` is available for an already migrated empty database; it rejects non-loopback targets, connection overrides and nonempty archives.
 
@@ -108,7 +108,8 @@ the existing workspace and compared with every deployed ledger statement
 additions must not be reapplied. The Polish constraints were also already present,
 but the upstream Polish file reused version 202609140002. It now has the unique,
 idempotent reconciliation version `202609141000_polish_locale`. Performance uses
-`202609141001_tree_read_revisions` and `202609141002_person_page_projection`.
+`202609141001_tree_read_revisions`, `202609141002_person_page_projection` and `202609141003_conditional_payload_places`.
 Verify these version/name pairs against the live ledger immediately before applying.
-The original frozen browser baseline ends before these independent source changes;
-they add scan metadata/source attachment and do not change the measured browsing RPCs.
+The final frozen browser baseline includes these independent source changes, Branch discovery and current membership controls.
+
+`payload-review.py` compares the original graph with conditional place lookups, including twelve exact role/visibility/cross-tree equivalence cases. `research-picker.py` profiles the bounded initial and substring ancestor queries. Both reject remote database targets. Run `npx tsx scripts/perf/state-correctness.mts` outside timed sweeps to verify browser history, expired view state and a real worker-generated PDF.
