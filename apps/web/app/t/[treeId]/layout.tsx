@@ -1,3 +1,4 @@
+import { QueryProvider } from "@/lib/query/provider";
 import Link from "next/link";
 import { CollaborationProvider } from "@/components/collaboration/Provider";
 import { notFound, redirect } from "next/navigation";
@@ -115,6 +116,8 @@ export default async function TreeLayout({
   }
 
   if (!membership) notFound();
+  const { data: readRevision, error: revisionError } = await db.rpc("get_tree_read_revision", { p_tree_id: treeId });
+  if (revisionError || !readRevision?.scope) throw new Error("revision_unavailable");
 
   // Drives the "Request edit access" button in the header. Only queried
   // for viewers — owners/editors don't see the button and don't pay for
@@ -164,6 +167,7 @@ export default async function TreeLayout({
   // can be any height it likes and the page below always starts exactly
   // under it.
   return (
+    <QueryProvider key={`${user.id}:${treeId}:${readRevision.scope}`} scope={{userId:user.id,treeId,accessScope:readRevision.scope}}>
     <CollaborationProvider key={treeId} enabled={collaborationEnabled === true}>
       <div className="flex h-dvh flex-col print:h-auto">
         {/* print:hidden — the print page lives under this layout so it
@@ -244,5 +248,6 @@ export default async function TreeLayout({
         </div>
       </div>
     </CollaborationProvider>
+    </QueryProvider>
   );
 }

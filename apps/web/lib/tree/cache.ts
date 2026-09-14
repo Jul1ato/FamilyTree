@@ -8,10 +8,23 @@
 // we don't need `idb` or `idb-keyval`.
 
 import type { TreePayload } from "./types";
+import type { Scope } from '@/lib/query/store';
 
 const DB_NAME = "familytree";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "trees";
+const contexts=new Map<string,Scope>();
+let sessionGeneration=0;
+export function authorizeTreeCache(treeId:string,scope:Scope){
+  contexts.set(treeId,scope);
+  return ()=>{if(contexts.get(treeId)===scope)contexts.delete(treeId);};
+}
+function scopedKey(treeId:string){const scope=contexts.get(treeId);return scope?JSON.stringify([scope.userId,treeId,scope.accessScope,'visible','schema-v2']):null;}
+export async function clearTreeCacheSession(){
+  sessionGeneration++;contexts.clear();
+  for(const pending of pendingWrites.values())clearTimeout(pending.timer);pendingWrites.clear();
+  try {const db=await openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).clear();tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});}catch{/* optional storage */}
+}
 
 export interface CachedTree {
   payload: TreePayload;
@@ -30,6 +43,8 @@ function openDb(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
+      // Version 1 keys had no user/scope. Never migrate their family contents.
+      if(db.objectStoreNames.contains(STORE))db.deleteObjectStore(STORE);
       if (!db.objectStoreNames.contains(STORE)) {
         db.createObjectStore(STORE);
       }
@@ -41,12 +56,13 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 export async function loadTreePayload(treeId: string): Promise<CachedTree | null> {
+  const key=scopedKey(treeId),generation=sessionGeneration;if(!key)return null;
   try {
     const db = await openDb();
     return await new Promise<CachedTree | null>((resolve, reject) => {
       const tx = db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).get(treeId);
-      req.onsuccess = () => resolve((req.result as CachedTree | undefined) ?? null);
+      const req = tx.objectStore(STORE).get(key);
+      req.onsuccess = () => resolve(generation===sessionGeneration&&scopedKey(treeId)===key?((req.result as CachedTree | undefined) ?? null):null);
       req.onerror = () => reject(req.error);
     });
   } catch {
@@ -61,12 +77,14 @@ export async function saveTreePayload(
   payload: TreePayload,
   version: string
 ): Promise<void> {
+  const key=scopedKey(treeId),generation=sessionGeneration;if(!key)return;
   try {
     const db = await openDb();
+    if(generation!==sessionGeneration||key!==scopedKey(treeId))return;
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
       const entry: CachedTree = { payload, version, savedAt: Date.now() };
-      tx.objectStore(STORE).put(entry, treeId);
+      tx.objectStore(STORE).put(entry, key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -76,11 +94,12 @@ export async function saveTreePayload(
 }
 
 export async function deleteTreePayload(treeId: string): Promise<void> {
+  const key=scopedKey(treeId);if(!key)return;
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).delete(treeId);
+      tx.objectStore(STORE).delete(key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -107,26 +126,28 @@ const PAYLOAD_DEBOUNCE_MS = 150;
 
 const pendingWrites = new Map<
   string,
-  { payload: TreePayload; timer: ReturnType<typeof setTimeout> }
+  { payload: TreePayload; timer: ReturnType<typeof setTimeout>; key:string }
 >();
 
 export function schedulePayloadWrite(treeId: string, payload: TreePayload): void {
   if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent('tree-data-changed',{detail:{treeId}}));
+  const key=scopedKey(treeId);if(!key)return;
   const existing = pendingWrites.get(treeId);
   if (existing) clearTimeout(existing.timer);
   const timer = setTimeout(() => {
     pendingWrites.delete(treeId);
-    void saveTreePayload(treeId, payload, "");
+    if(scopedKey(treeId)===key)void saveTreePayload(treeId, payload, "");
   }, PAYLOAD_DEBOUNCE_MS);
-  pendingWrites.set(treeId, { payload, timer });
+  pendingWrites.set(treeId, { payload, timer, key });
 }
 
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
     if (pendingWrites.size === 0) return;
-    for (const [treeId, { payload, timer }] of pendingWrites) {
+    for (const [treeId, { payload, timer, key }] of pendingWrites) {
       clearTimeout(timer);
-      void saveTreePayload(treeId, payload, "");
+      if(scopedKey(treeId)===key)void saveTreePayload(treeId, payload, "");
     }
     pendingWrites.clear();
   });

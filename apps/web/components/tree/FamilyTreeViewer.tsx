@@ -362,11 +362,11 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
         };
         // Debounced — rapid edits coalesce into one 550KB IDB write.
         // pagehide listener flushes outstanding writes on navigation.
-        schedulePayloadWrite(treeId, next);
+        if (!showHidden) schedulePayloadWrite(treeId, next);
         return next;
       });
     },
-    [treeId]
+    [treeId, showHidden]
   );
 
   const patchRelations = useCallback(
@@ -387,11 +387,11 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
             ...add,
           ],
         };
-        schedulePayloadWrite(treeId, next);
+        if (!showHidden) schedulePayloadWrite(treeId, next);
         return next;
       });
     },
-    [treeId]
+    [treeId, showHidden]
   );
 
   // A person created in the drawer isn't in `localPayload` — it was
@@ -404,11 +404,11 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
         if (!prev) return prev;
         const next = withCreatedPerson(prev, person, relations);
         if (next === prev) return prev;
-        schedulePayloadWrite(treeId, next);
+        if (!showHidden) schedulePayloadWrite(treeId, next);
         return next;
       });
     },
-    [treeId]
+    [treeId, showHidden]
   );
 
   // Applied after a successful "Hide this person and their family"
@@ -439,7 +439,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
                 ([p1, p2]) => !idSet.has(p1) && !idSet.has(p2)
               ),
             };
-        schedulePayloadWrite(treeId, next);
+        if (!showHidden) schedulePayloadWrite(treeId, next);
         return next;
       });
     },
@@ -531,13 +531,13 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
         const next = { ...prev, persons };
         // Debounced like the other optimistic paths — the prefetch
         // batch may overlap with a concurrent drawer edit.
-        schedulePayloadWrite(treeId, next);
+        if (!showHidden) schedulePayloadWrite(treeId, next);
         return next;
       });
     })();
 
     return () => ac.abort();
-  }, [currentFocusId, localPayload, indexes, treeId]);
+  }, [currentFocusId, localPayload, indexes, treeId, showHidden]);
 
   // ── pan & zoom ────────────────────────────────────────────────────
   // Design notes:
@@ -778,7 +778,7 @@ function FamilyTreeViewerImpl({ treeId, focusedId, canManagePrivacy }: Props) {
       setDrawerOpen(true);
       window.history.pushState(null, "", `/t/${treeId}/tree/${id}`);
     },
-    [treeId]
+    [treeId, showHidden]
   );
 
   // Sync currentFocusId when the user navigates with the browser back/forward buttons.

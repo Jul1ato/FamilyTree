@@ -78,6 +78,7 @@ import {
 import type { OutMsg as LayoutWorkerOut } from "@/lib/tree/layout.worker";
 import {
   loadTreePayload,
+  deleteTreePayload,
   saveTreePayload,
   schedulePayloadWrite,
 } from "@/lib/tree/cache";
@@ -776,6 +777,10 @@ export function FamilyTreeViewerV6({
   }, [currentFocusId]);
   const [base, setBase] = useState<BaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing,setRefreshing]=useState(false);
+  const [refreshFailed,setRefreshFailed]=useState(false);
+  const hasContent=useRef(false);
+  useEffect(()=>{hasContent.current=!!base;},[base]);
   // ?view= / ?gensUp= / ?gensDown= — the toolbar's own state, kept in the
   // URL. Not a debug flag like the two above: a view someone arranged is
   // a thing they want to hand over. Reload keeps it, a pasted link opens
@@ -837,6 +842,7 @@ export function FamilyTreeViewerV6({
   // Unprivileged viewers never see the control; the API still gates
   // the flag server-side via can_manage_privacy().
   const [showHidden, setShowHidden] = useState(false);
+  const loadedVisibility=useRef(showHidden);
   // Deferred slider values: the input thumb and toolbar number track
   // `gensUp` / `gensDown` eagerly so dragging feels instant, but the
   // expensive layout recompute reads the deferred values so React can
@@ -899,6 +905,11 @@ export function FamilyTreeViewerV6({
   // row's id or its decoded dates.
   const [reloadKey, setReloadKey] = useState(0);
   const reloadTree = useCallback(() => setReloadKey((n) => n + 1), []);
+  useEffect(()=>{
+    const changed=(event:Event)=>{if((event as CustomEvent).detail?.treeId===treeId)reloadTree();};
+    window.addEventListener('tree-graph-invalidated',changed);
+    return ()=>window.removeEventListener('tree-graph-invalidated',changed);
+  },[treeId,reloadTree]);
   // Vondsten badge counts: person id -> unreviewed find count. Fetched
   // once (see the effect below); bumped by hintsRefreshKey after the
   // records overlay closes with something decided, same "reload on
@@ -1133,7 +1144,7 @@ export function FamilyTreeViewerV6({
         `${base}/${personId}${qs}`
       );
     },
-    [treeId, share]
+    [treeId, share, showHidden]
   );
 
   const inspectPerson = useCallback((personId: string) => {
@@ -1756,6 +1767,8 @@ export function FamilyTreeViewerV6({
   // same warm-load feel.
   useEffect(() => {
     let cancelled = false;
+    const controller=new AbortController();
+    if(loadedVisibility.current!==showHidden){loadedVisibility.current=showHidden;hasContent.current=false;setBase(null);}
     (async () => {
       // Share mode has no session and no member-scoped cache to read —
       // a bare-treeId IDB key would otherwise collide with a member's
@@ -1778,13 +1791,16 @@ export function FamilyTreeViewerV6({
           indexMs: it1 - it0,
         });
         sinceVersion = cached.version;
+        if(cached.version && Date.now()-cached.savedAt<30_000)return;
       }
       try {
+        setRefreshing(true);setRefreshFailed(false);setError(null);
         const t0 = performance.now();
         let res: Response;
         if (share) {
           res = await fetch(`/api/share/${share.code}/payload?since=`, {
             cache: "no-store",
+            signal:controller.signal,
             priority: "high",
           } as RequestInit);
         } else {
@@ -1796,13 +1812,14 @@ export function FamilyTreeViewerV6({
             // priority: "high" races the payload against the worker chunk
             // on the network — without it the browser scheduler can park
             // the payload behind other low-priority fetches.
-            { cache: "no-store", priority: "high" } as RequestInit
+            { cache: "no-store", signal:controller.signal, priority: "high" } as RequestInit
           );
         }
         if (cancelled) return;
-        if (res.status === 204) return; // IDB copy is fresh
+        if (res.status === 204) {if(cached)void saveTreePayload(treeId,cached.payload,cached.version);return;}
         if (!res.ok) {
-          if (!cached) setError(`payload fetch ${res.status}`);
+          if(res.status===401 || res.status===403){setBase(null);void deleteTreePayload(treeId);if(!share)window.dispatchEvent(new CustomEvent('familytree-access-denied',{detail:{treeId}}));setError(`payload fetch ${res.status}`);return;}
+          if (!cached && !hasContent.current) setError(`payload fetch ${res.status}`); else setRefreshFailed(true);
           return;
         }
         const body = (await res.json()) as {
@@ -1826,11 +1843,12 @@ export function FamilyTreeViewerV6({
         if (body.version && !showHidden && !share)
           saveTreePayload(treeId, body.payload, body.version);
       } catch (e) {
-        if (!cancelled && !cached) setError((e as Error).message);
-      }
+        if (!cancelled){if(!cached && !hasContent.current)setError((e as Error).message);else setRefreshFailed(true);}
+      } finally {if(!cancelled)setRefreshing(false);}
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [treeId, showHidden, reloadKey, share]);
 
@@ -1841,7 +1859,8 @@ export function FamilyTreeViewerV6({
   useEffect(() => {
     if (!canEdit || share) return;
     let cancelled = false;
-    fetch(`/api/trees/${treeId}/hints?view=counts`, { cache: "no-store" })
+    const abort = new AbortController();
+    const load = () => fetch(`/api/trees/${treeId}/hints?view=counts`, { cache: "no-store", signal: abort.signal })
       .then((res) => res.json())
       .then((body: { ok?: boolean; counts?: Record<string, number> }) => {
         if (cancelled || !body.ok) return;
@@ -1850,9 +1869,10 @@ export function FamilyTreeViewerV6({
       .catch(() => {
         /* A missing badge is not worth an error banner. */
       });
-    return () => {
-      cancelled = true;
-    };
+    const ready = () => !!document.querySelector('[data-node="true"] button');
+    const observer = new MutationObserver(() => { if (ready()) { observer.disconnect(); void load(); } });
+    if (ready()) void load(); else observer.observe(document.body, { childList: true, subtree: true });
+    return () => { cancelled = true; abort.abort(); observer.disconnect(); };
   }, [treeId, canEdit, share, hintsRefreshKey]);
 
   // Optimistic patch callbacks for the drawer. Mutations apply locally
@@ -1872,7 +1892,7 @@ export function FamilyTreeViewerV6({
             p.id === updated.id ? updated : p
           ),
         };
-        if (!share) schedulePayloadWrite(treeId, nextPayload);
+        if (!share && !showHidden) schedulePayloadWrite(treeId, nextPayload);
         return {
           ...prev,
           payload: nextPayload,
@@ -1880,7 +1900,7 @@ export function FamilyTreeViewerV6({
         };
       });
     },
-    [treeId, share]
+    [treeId, share, showHidden]
   );
 
   const patchRelations = useCallback(
@@ -1898,7 +1918,7 @@ export function FamilyTreeViewerV6({
             ...add,
           ],
         };
-        if (!share) schedulePayloadWrite(treeId, nextPayload);
+        if (!share && !showHidden) schedulePayloadWrite(treeId, nextPayload);
         return {
           ...prev,
           payload: nextPayload,
@@ -1906,7 +1926,7 @@ export function FamilyTreeViewerV6({
         };
       });
     },
-    [treeId, share]
+    [treeId, share, showHidden]
   );
 
   // A person created in the drawer isn't in `base` — the payload was
@@ -1919,7 +1939,7 @@ export function FamilyTreeViewerV6({
         if (!prev) return prev;
         const nextPayload = withCreatedPerson(prev.payload, person, relations);
         if (nextPayload === prev.payload) return prev;
-        if (!share) schedulePayloadWrite(treeId, nextPayload);
+        if (!share && !showHidden) schedulePayloadWrite(treeId, nextPayload);
         return {
           ...prev,
           payload: nextPayload,
@@ -1927,7 +1947,7 @@ export function FamilyTreeViewerV6({
         };
       });
     },
-    [treeId, share]
+    [treeId, share, showHidden]
   );
 
   // V6 has no "show hidden" toggle, so a successful bulk-hide always
@@ -1946,7 +1966,7 @@ export function FamilyTreeViewerV6({
             ([p1, p2]) => !idSet.has(p1) && !idSet.has(p2)
           ),
         };
-        if (!share) schedulePayloadWrite(treeId, nextPayload);
+        if (!share && !showHidden) schedulePayloadWrite(treeId, nextPayload);
         return {
           ...prev,
           payload: nextPayload,
@@ -1954,7 +1974,7 @@ export function FamilyTreeViewerV6({
         };
       });
     },
-    [treeId, share]
+    [treeId, share, showHidden]
   );
 
   // Relations summary for the drawer. Maps id arrays through personById
@@ -3664,8 +3684,9 @@ export function FamilyTreeViewerV6({
   return (
     // h-full, not calc(100vh - 50px): the tree layout owns the header
     // height now, so the viewer just fills whatever box it is given.
-    <div className="flex h-full flex-row">
+    <div data-perf-refreshing={refreshing} className="flex h-full flex-row">
       <div className="flex min-w-0 flex-1 flex-col">
+      {refreshFailed&&<p role="status" className="px-4 py-1 text-xs text-neutral-600"><button onClick={()=>setReloadKey(value=>value+1)}>{t("retryLoad")}</button></p>}
       {/* Toolbar. Two rows: the controls a family member actually touches on
           top, a quiet status line underneath. Engine version, render
           timings, edge counts and lint are developer signals — they moved
