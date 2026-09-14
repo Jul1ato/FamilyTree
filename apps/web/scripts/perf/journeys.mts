@@ -30,7 +30,14 @@ async function usable(page: Page, selector: string) {
     if(performance.now()-hydrationStarted>30000)throw new Error('Control did not hydrate');
     await new Promise(resolve=>setTimeout(resolve,16));
   }
-  if(selector.includes('img'))await page.waitForFunction(selector=>{const image=document.querySelector(selector);return image instanceof HTMLImageElement && image.complete && image.naturalWidth>0;},selector,{timeout:30000});
+  if(selector.includes('img')){
+    if(selector.includes(':has-text')){
+      // Playwright text selectors are not valid document.querySelector CSS.
+      const image=await page.locator(selector).first().elementHandle();
+      try{await page.waitForFunction(image=>image instanceof HTMLImageElement && image.complete && image.naturalWidth>0,image,{timeout:30000});}
+      finally{await image?.dispose();}
+    }else await page.waitForFunction(selector=>{const image=document.querySelector(selector);return image instanceof HTMLImageElement && image.complete && image.naturalWidth>0;},selector,{timeout:30000});
+  }
   // One paint after the real rendered state, including hydration/primary controls.
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }
