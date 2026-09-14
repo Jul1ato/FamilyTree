@@ -115,7 +115,6 @@ export default async function RecordsPage({
         </Link>
       </div>
 
-      <p className="mb-6 text-sm text-neutral-600">{t("recPageIntro")}</p>
 
       <ResearchPageWorkspace
         treeId={treeId}
