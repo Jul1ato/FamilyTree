@@ -9,6 +9,7 @@ const get=(query="")=>GET(new NextRequest(`https://example.test/api?${query}`),{
 beforeEach(()=>{vi.clearAllMocks();mocks.session.mockResolvedValue({user:{id:"member"},db:{rpc:mocks.rpc}});mocks.limit.mockResolvedValue({success:true});mocks.rpc.mockResolvedValue({data:{items:[],total:0},error:null});});
 it("uses the caller-scoped library RPC with bounded filters and pages",async()=>{
  const response=await get("q=%20archive%20&kind=documents&page=9999999");expect(response.status).toBe(200);expect(response.headers.get("cache-control")).toBe("private, no-store");
+ expect(response.headers.get("server-timing")).toMatch(/^auth;dur=[\d.]+, limiter;dur=[\d.]+, sources_supabase;dur=[\d.]+$/);
  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("get_tree_source_library",{p_tree:tree,p_query:"archive",p_kind:"documents",p_page:100000,p_source:null,p_people_page:1});
 });
 it.each([401,403])("returns %s so the session cache clears inaccessible content",async status=>{
