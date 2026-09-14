@@ -107,6 +107,7 @@ function drawerProps(payload: TreePayload, focus = "DAD") {
     allPersons: payload.persons,
     indexes,
     canManagePrivacy: false,
+    canEdit: true,
     onFocus: vi.fn(),
     onClose: vi.fn(),
     onPatchPerson: vi.fn(),

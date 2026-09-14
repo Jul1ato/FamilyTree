@@ -114,6 +114,14 @@ export async function updatePerson(
 
   const db = await createSupabaseServerClient();
 
+  // Re-read database permissions before resolving places or attempting a write.
+  // A viewer can SELECT the person, so a zero-row RLS UPDATE must not be
+  // mistaken for a concurrent edit just because the person remains visible.
+  const { data: canWrite, error: permissionError } = await db.rpc("can_write_tree", { t: treeId });
+  if (permissionError || canWrite !== true) {
+    return { ok: false, error: "forbidden", message: "You don't have permission to edit this tree." };
+  }
+
   // A death date always means deceased. Force alive=false even if the
   // client sent Living/Unknown — DB trigger enforces the same rule.
   const deathDateRaw = edits.deathDateRaw.trim() || null;
