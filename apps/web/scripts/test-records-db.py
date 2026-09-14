@@ -106,6 +106,26 @@ do $$begin
 end$$;
 """)
         print("PASS four concurrent branch approvals")
+        # Disjoint person rows spanning the same two trees contend only on
+        # shared revision/hash rows. Every statement must finish without a
+        # deadlock or a lost counter increment, even with concurrent imports.
+        run(psql,input="""
+insert into persons(id,tree_id,name,source_id)
+ select md5('concurrency-'||t||'-'||w)::uuid,case when t=1 then 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid else 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab'::uuid end,'Concurrent synthetic',900000+w
+ from generate_series(1,2) t cross join generate_series(1,4) w;
+create table perf_revision_before as select * from tree_read_revisions;
+""")
+        def edit_both(worker):
+            for _ in range(30):
+                run(psql,input=f"""begin;set local statement_timeout='10s';set local lock_timeout='5s';
+set local role authenticated;set local request.jwt.claim.sub='11111111-1111-4111-8111-111111111111';
+update persons set name=name||'.' where source_id={900001+worker};commit;""")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(edit_both,range(4)))
+        run(psql,input="""do $$begin
+ if exists(select 1 from tree_read_revisions r join perf_revision_before b using(tree_id) where r.graph_revision<>b.graph_revision+120) then raise exception 'Lost concurrent revision increment';end if;
+end$$;drop table perf_revision_before;""")
+        print("PASS 120 concurrent multi-tree edits; no deadlocks or lost revision increments")
         import runpy
         runpy.run_path(str(ROOT/"apps/web/scripts/test-records-http.py"))["verify_http"](psql, run, temp, port)
     except subprocess.CalledProcessError as error:

@@ -52,4 +52,5 @@ supabase/.temp/
 .venv/
 __pycache__/
 apps/web/scripts/perf/fixture-*.json
+!apps/web/scripts/perf/fixture-record.json
 apps/web/test-results/

@@ -1,0 +1,194 @@
+{
+  "warning": "Cumulative statistics include the incident; not a corrected acceptance baseline. No statistics reset. Query text and family content omitted.",
+  "statements": [
+    {
+      "queryid": "1133400449278458174",
+      "calls": 1914,
+      "total_exec_time": 1693100.564927,
+      "mean_exec_time": 884.587546983804,
+      "max_exec_time": 7932.304859,
+      "rows": 1914,
+      "function": "get_tree_payload_slim"
+    },
+    {
+      "queryid": "-3867240754770884267",
+      "calls": 2554,
+      "total_exec_time": 496373.226969,
+      "mean_exec_time": 194.351302650352,
+      "max_exec_time": 7603.73448,
+      "rows": 2554,
+      "function": "collaboration_api"
+    },
+    {
+      "queryid": "3817642966608140659",
+      "calls": 877,
+      "total_exec_time": 397271.257123,
+      "mean_exec_time": 452.988890676169,
+      "max_exec_time": 6984.790829,
+      "rows": 877,
+      "function": "get_default_focus_person"
+    },
+    {
+      "queryid": "-2433831898295242648",
+      "calls": 1655,
+      "total_exec_time": 371162.118594,
+      "mean_exec_time": 224.267141144411,
+      "max_exec_time": 7808.664744,
+      "rows": 1655,
+      "function": "get_tree_version"
+    },
+    {
+      "queryid": "-162127590892561961",
+      "calls": 2379,
+      "total_exec_time": 297978.755182,
+      "mean_exec_time": 125.25378528037,
+      "max_exec_time": 5435.404498,
+      "rows": 2379,
+      "function": "get_person_events"
+    },
+    {
+      "queryid": "1133400449278458174",
+      "calls": 66,
+      "total_exec_time": 68754.391471,
+      "mean_exec_time": 1041.73320410606,
+      "max_exec_time": 7941.767699,
+      "rows": 66,
+      "function": "get_tree_payload_slim"
+    },
+    {
+      "queryid": "-5959051155454410466",
+      "calls": 662,
+      "total_exec_time": 59550.4129,
+      "mean_exec_time": 89.9553064954683,
+      "max_exec_time": 5622.960666,
+      "rows": 662,
+      "function": "list_tree_members"
+    },
+    {
+      "queryid": "469259318941651390",
+      "calls": 1199,
+      "total_exec_time": 50825.007484,
+      "mean_exec_time": 42.3894974845705,
+      "max_exec_time": 1815.181852,
+      "rows": 1199,
+      "function": "collaboration_deliver"
+    },
+    {
+      "queryid": "-6848020799602993044",
+      "calls": 314,
+      "total_exec_time": 49465.132394,
+      "mean_exec_time": 157.532268770701,
+      "max_exec_time": 3314.694137,
+      "rows": 314,
+      "function": "research_investigations"
+    },
+    {
+      "queryid": "-570181746890384175",
+      "calls": 1552,
+      "total_exec_time": 49330.176364,
+      "mean_exec_time": 31.7849074510309,
+      "max_exec_time": 3292.337882,
+      "rows": 1552,
+      "function": "get_person_medical_conditions"
+    },
+    {
+      "queryid": "-7157079714160195720",
+      "calls": 230,
+      "total_exec_time": 48809.038436,
+      "mean_exec_time": 212.213210591304,
+      "max_exec_time": 1875.894,
+      "rows": 230,
+      "function": "list_hint_scan_candidates"
+    },
+    {
+      "queryid": "625186438986016242",
+      "calls": 914,
+      "total_exec_time": 33058.848585,
+      "mean_exec_time": 36.169418583151,
+      "max_exec_time": 639.021094,
+      "rows": 914,
+      "function": "branch_evidence_revision"
+    },
+    {
+      "queryid": "-7375591443519272422",
+      "calls": 1821,
+      "total_exec_time": 32402.010295,
+      "mean_exec_time": 17.793525697419,
+      "max_exec_time": 1652.194766,
+      "rows": 1821,
+      "function": "get_person_photos"
+    },
+    {
+      "queryid": "3817642966608140659",
+      "calls": 179,
+      "total_exec_time": 31488.857378,
+      "mean_exec_time": 175.915404346369,
+      "max_exec_time": 1209.632104,
+      "rows": 179,
+      "function": "get_default_focus_person"
+    },
+    {
+      "queryid": "4006716221531914729",
+      "calls": 367,
+      "total_exec_time": 27605.829543,
+      "mean_exec_time": 75.220243986376,
+      "max_exec_time": 2926.05924,
+      "rows": 367,
+      "function": "list_tree_member_profiles"
+    },
+    {
+      "queryid": "567125954507731887",
+      "calls": 1338,
+      "total_exec_time": 25104.342885,
+      "mean_exec_time": 18.7625881053812,
+      "max_exec_time": 3915.481086,
+      "rows": 1338,
+      "function": "get_person_medical_documents"
+    },
+    {
+      "queryid": "-2649927875294380444",
+      "calls": 5826,
+      "total_exec_time": 21817.876012,
+      "mean_exec_time": 3.74491520974939,
+      "max_exec_time": 685.020192,
+      "rows": 5826,
+      "function": "get_person_details"
+    },
+    {
+      "queryid": "-573108238837859412",
+      "calls": 192,
+      "total_exec_time": 17333.955085,
+      "mean_exec_time": 90.2810160677084,
+      "max_exec_time": 2226.130003,
+      "rows": 192,
+      "function": "list_tree_changes"
+    },
+    {
+      "queryid": "8829349048214281393",
+      "calls": 8,
+      "total_exec_time": 15834.277715,
+      "mean_exec_time": 1979.284714375,
+      "max_exec_time": 4461.606564,
+      "rows": 8,
+      "function": "branch_tree_revision"
+    },
+    {
+      "queryid": "-1293814346909364561",
+      "calls": 127,
+      "total_exec_time": 14054.874956,
+      "mean_exec_time": 110.668306740157,
+      "max_exec_time": 2080.872187,
+      "rows": 127,
+      "function": "get_tree_medical_conditions"
+    },
+    {
+      "queryid": "21494341686165728",
+      "calls": 6,
+      "total_exec_time": 13324.725918,
+      "mean_exec_time": 2220.787653,
+      "max_exec_time": 5016.145886,
+      "rows": 6,
+      "function": "get_tree_print_payload"
+    }
+  ]
+}

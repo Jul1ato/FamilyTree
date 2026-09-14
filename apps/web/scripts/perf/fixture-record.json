@@ -1,0 +1,49 @@
+{
+  "Person": [
+    {
+      "@pid": "Person:fixture-child",
+      "PersonName": {
+        "PersonNameFirstName": "Synthetic",
+        "PersonNameLastName": "Family 7"
+      },
+      "Gender": "Vrouw",
+      "BirthDate": {
+        "Year": "1757",
+        "Month": "8",
+        "Day": "11"
+      }
+    }
+  ],
+  "Event": {
+    "@eid": "Event1",
+    "EventType": "Geboorte",
+    "EventDate": {
+      "Year": "1757",
+      "Month": "8",
+      "Day": "11"
+    }
+  },
+  "RelationEP": [
+    {
+      "PersonKeyRef": "Person:fixture-child",
+      "EventKeyRef": "Event1",
+      "RelationType": "Kind"
+    }
+  ],
+  "Source": {
+    "SourceType": "BS Geboorte",
+    "SourceDate": {
+      "Year": "1757",
+      "Month": "8",
+      "Day": "11"
+    },
+    "SourcePlace": {
+      "Place": "Synthetic place 18"
+    },
+    "SourceReference": {
+      "InstitutionName": "Synthetic archive",
+      "DocumentNumber": "PERF-1"
+    },
+    "RecordGUID": "{dddddddd-dddd-4ddd-8ddd-dddddddddddd}"
+  }
+}

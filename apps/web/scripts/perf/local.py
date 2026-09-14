@@ -33,6 +33,7 @@ def migrate(url):
         version = path.name.split('_')[0]
         return int(version)/10 if version in {'00085','00095','00215'} else int(version)
     for path in sorted((ROOT/'supabase/migrations').glob('*.sql'), key=order):
+        if os.environ.get('PERF_MIGRATION_LIMIT') and int(path.name.split('_')[0])>int(os.environ['PERF_MIGRATION_LIMIT']):continue
         query(url, path.read_text())
     query(url, """create or replace function auth.uid() returns uuid language sql stable as $$
       select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),auth.jwt()->>'sub')::uuid$$;""")
