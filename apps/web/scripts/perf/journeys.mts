@@ -10,8 +10,9 @@ if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname)) throw
 const manifest = process.env.PERF_JOURNEYS;
 if (!manifest) throw new Error('Set PERF_JOURNEYS to a reviewed journey manifest (see docs/runbooks/performance.md)');
 const journeys: Journey[] = JSON.parse(readFileSync(manifest, 'utf8'));
-const count = Number(process.env.PERF_SAMPLES ?? 30);
-if (!Number.isInteger(count) || count < 30) throw new Error('At least 30 measured repetitions are required');
+const smoke=process.env.PERF_SMOKE==='1';
+const count = smoke?0:Number(process.env.PERF_SAMPLES ?? 30);
+if (!smoke && (!Number.isInteger(count) || count < 30)) throw new Error('At least 30 measured repetitions are required');
 const output = process.env.PERF_OUTPUT ?? '../../docs/reports/performance/journeys.json';
 const session = JSON.parse(readFileSync(new URL('./fixture-session.json', import.meta.url), 'utf8'));
 if (session.cookies.some((c: {domain:string}) => !['127.0.0.1','localhost','::1'].includes(c.domain))) throw new Error('Dedicated local session required');
@@ -21,12 +22,13 @@ let seed = 20260913;
 const random = () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 2 ** 32);
 async function usable(page: Page, selector: string) {
   await page.locator(selector).first().waitFor({state:'visible',timeout:30000});
+  if(selector.includes('img'))await page.waitForFunction(selector=>{const image=document.querySelector(selector);return image instanceof HTMLImageElement && image.complete && image.naturalWidth>0;},selector,{timeout:30000});
   // One paint after the real rendered state, including hydration/primary controls.
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }
 async function click(page:Page,selector:string,index=0){
   const target=page.locator(selector).first();
-  if(!await target.isVisible() && selector.includes('/insights') || !await target.isVisible() && selector.includes('/members') || !await target.isVisible() && selector.includes('/tree-v6')){
+  if(!await target.isVisible() && selector.startsWith('nav a')){
     const menu=page.locator('nav button[aria-haspopup="menu"]').filter({hasText:/Beheer|Menu/}).first();if(await menu.isVisible())await menu.click();
   }
   const chosen=page.locator(selector+':visible').nth(index);
@@ -58,7 +60,8 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
         }}).observe({type,buffered:true,durationThreshold:16} as PerformanceObserverInit); } catch { /* browser capability is recorded */ }
       }
     });
-    const errors:string[]=[];page.on('pageerror',()=>errors.push('pageerror'));
+    const errors:string[]=[];page.on('pageerror',error=>{errors.push('pageerror');if(smoke)console.log('PAGEERROR',error.message);});
+    const outstanding=new Set<string>();page.on('request',r=>outstanding.add(r.url()));page.on('requestfinished',r=>outstanding.delete(r.url()));page.on('requestfailed',r=>{outstanding.delete(r.url());if(smoke)console.log('REQUESTFAILED',r.url(),r.failure());});
     let bytes=0,requests=0;const stages:unknown[]=[];
     cdp.on('Network.loadingFinished',e=>{bytes+=e.encodedDataLength;});
     page.on('request',()=>requests++);
@@ -92,11 +95,12 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
       if(block>=0)samples.push({journey:journey.name,profile,state,block,startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError)});
       }catch(error){
         if(block>=0)samples.push({journey:journey.name,profile,state,block,error:'journey_failed',reason:String(error).split('\n')[0],errors:[...errors]});
-        console.log('ERROR',profile,block,journey.name,state,String(error).split('\n')[0]);
+        console.log('ERROR',profile,block,journey.name,state,String(error).split('\n').slice(0,7).join('\n'));
+        if(smoke){console.log('PENDING', [...outstanding]);console.log('ERRORS',errors);const path=dirname(output)+'/'+journey.name+'-'+state;writeFileSync(path+'.txt',await page.locator('body').innerText());await page.screenshot({path:path+'.png',timeout:5000}).catch(()=>{});} 
       }
     }};
 }
-function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output,JSON.stringify({browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');}
+function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output,JSON.stringify({browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,smoke,contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');}
 process.once('SIGTERM',()=>{void browser.close().finally(()=>process.exit(143));});
 try{
  for(const profile of (process.env.PERF_PROFILES?.split(',')??['desktop','mobile']) as ('desktop'|'mobile')[]){
@@ -108,14 +112,14 @@ try{
    try{
     for(const journey of order){
      const item=await openJourney(profile,journey);opened.push(item);
-     for(const state of ['cold','warm','within30'] as const)await item.measure(state,block);
+     for(const state of (smoke?['cold']:['cold','warm','within30']) as ('cold'|'warm'|'within30')[])await item.measure(state,block);
      await item.cdp.send('Page.setWebLifecycleState',{state:'frozen'});
      save();console.log(profile,block,journey.name,'visits complete');
     }
     // All contexts are inactive while the clock expires naturally. One shared
     // wait avoids repeating an identical quiet period for every journey.
-    await new Promise(resolve=>setTimeout(resolve,31000));
-    for(const item of opened){await item.cdp.send('Page.setWebLifecycleState',{state:'active'});await item.measure('expired',block);await item.context.close();save();}
+    if(!smoke){await new Promise(resolve=>setTimeout(resolve,31000));
+    for(const item of opened){await item.cdp.send('Page.setWebLifecycleState',{state:'active'});await item.measure('expired',block);await item.context.close();save();}}
    }finally{for(const item of opened)await item.context.close();}
    console.log(profile,block,'block complete');
   }

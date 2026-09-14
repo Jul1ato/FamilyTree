@@ -16,8 +16,19 @@
         "usable": "[data-node=\"true\"] button"
       },
       {
+        "name": "drawer",
+        "click": "button:has-text(\"Details tonen\")",
+        "feedback": "aside header button[aria-label=\"Close\"]",
+        "usable": "aside header button:has-text(\"Bewerken\"):enabled"
+      },
+      {
         "name": "another-person",
-        "click": "[data-node=\"true\"] button",
+        "click": "aside li button:has-text(\"Synthetic\")",
+        "usable": "aside header button:has-text(\"Bewerken\"):enabled"
+      },
+      {
+        "name": "close-drawer",
+        "click": "aside header button[aria-label=\"Close\"]",
         "usable": "[data-node=\"true\"] button"
       }
     ]
@@ -113,16 +124,34 @@
         "usable": "label:has(input[name=\"style\"][value=\"sepia\"]:checked)"
       },
       {
+        "name": "paper-controls",
+        "click": "label:has(input[type=\"checkbox\"]):has-text(\"Afdrukken op papier\")",
+        "usable": "select[name=\"paper\"]"
+      },
+      {
+        "name": "paper",
+        "select": "select[name=\"paper\"]",
+        "value": "a3",
+        "usable": "select[name=\"paper\"]"
+      },
+      {
         "name": "generate",
         "click": "button:has-text(\"Kaart maken\")",
-        "usable": ".print-canvas-inner"
+        "usable": ".print-canvas-inner",
+        "waitUrl": "paper=a3"
       },
       {
         "name": "pdf",
         "action": "download",
         "click": "button:has-text(\"Pdf downloaden\")",
         "usable": ".print-canvas-inner"
+      },
+      {
+        "name": "restore",
+        "click": "a:has-text(\"Standaardinstellingen\")",
+        "usable": ".print-canvas-inner"
       }
-    ]
+    ],
+    "returnToStart": "a:has-text(\"Standaardinstellingen\")"
   }
 ]
