@@ -2,8 +2,10 @@
 // Keep streaming SSR: flush each upstream chunk instead of buffering the page.
 import http from 'node:http';
 import {createGzip,constants} from 'node:zlib';
+const beforePort=process.env.PERF_COMPARE_BEFORE_PORT;
+if(beforePort && beforePort!=='3002')throw new Error('Comparison app must use loopback port 3002');
 const server=http.createServer((request,response)=>{
- const upstream=http.request({hostname:'127.0.0.1',port:3001,path:request.url,method:request.method,headers:{...request.headers,'accept-encoding':'identity'}},incoming=>{
+ const upstream=http.request({hostname:'127.0.0.1',port:beforePort && request.headers['x-perf-variant']==='before'?3002:3001,path:request.url,method:request.method,headers:{...request.headers,'accept-encoding':'identity'}},incoming=>{
   const headers={...incoming.headers,'x-perf-transport':'loopback-gzip'};
   // Production CSP permits HTTPS Supabase; the isolated gateway uses HTTP.
   if(headers['content-security-policy'])headers['content-security-policy']=String(headers['content-security-policy']).replaceAll('https://127.0.0.1:55433','http://127.0.0.1:55433');
