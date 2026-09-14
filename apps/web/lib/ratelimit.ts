@@ -373,3 +373,7 @@ export const forgotPasswordDedupe = {
 
 export const collaborationReadRateLimit = makeLimiter("collaboration-read", 180, 60);
 export const collaborationWriteRateLimit = makeLimiter("collaboration-write", 40, 60);
+
+/** Automatic display translations, bounded separately from interactive AI. */
+export const contentTranslationRateLimit = makeLimiter("api-content-translation", 20, 60);
+export const contentTranslationDailyRateLimit = makeLimiter("api-content-translation-day", 200, 86_400);

@@ -1,4 +1,5 @@
 "use client";
+import { ContentTranslation, useContentTranslation } from "./ContentTranslation";
 import { ExplanationField, useExplanation } from "@/components/collaboration/ExplanationField";
 import { PersonCollaboration } from "@/components/collaboration/PersonCollaboration";
 
@@ -604,6 +605,19 @@ function PersonDrawerImpl({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <ContentTranslation
+          key={person.id}
+          treeId={treeId}
+          enabled={!restricted && !editing}
+          texts={[
+            person.notes ?? "",
+            ...personEvents.events.flatMap((event) => [
+              event.profession ?? "",
+              event.kind === "alias" ? "" : event.specification ?? "",
+              event.info ?? "",
+            ]),
+          ]}
+        >
         {editing && person.notes !== null ? (
           <EditForm
             treeId={treeId}
@@ -760,6 +774,7 @@ function PersonDrawerImpl({
             </Link>
           </div>
         )}
+        </ContentTranslation>
       </div>
 
     </aside>
@@ -971,7 +986,13 @@ function TimelineRow({
   // everything else together with dots — "Doop · Kolobrzeg (Polen)" —
   // so a place, a profession and a free-text note were all just items
   // in a run, and the reader had to infer which was which.
-  const rows = timelineFacts(e, t);
+  const translateContent = useContentTranslation();
+  const rows = timelineFacts({
+    ...e,
+    profession: e.profession ? translateContent(e.profession) : e.profession,
+    specification: e.specification && e.kind !== "alias" ? translateContent(e.specification) : e.specification,
+    info: e.info ? translateContent(e.info) : e.info,
+  }, t);
 
   return (
     <li className="rounded-md border border-neutral-200 px-2 py-1 text-sm">
@@ -1437,6 +1458,7 @@ function ReadView({
   personEvents: PersonEvents;
 }) {
   const t = useT();
+  const translateContent = useContentTranslation();
   const events = personEvents.events;
   // Burial/cremation and manner-of-death both live in life_events, not
   // on the person row — they'd otherwise only be findable by scrolling
@@ -1525,7 +1547,7 @@ function ReadView({
             <Row
               label={t("eventDeathCircumstance")}
               value={circumstances
-                .map((e) => capitalizeFirst(e.specification ?? "") || t("eventDeathCircumstance"))
+                .map((e) => capitalizeFirst(translateContent(e.specification ?? "")) || t("eventDeathCircumstance"))
                 .join(" · ")}
             />
           ) : null}
@@ -1540,7 +1562,7 @@ function ReadView({
               {t("notes")}
             </div>
             <div className="whitespace-pre-wrap rounded-lg border border-neutral-200 bg-neutral-50 p-2.5 text-sm text-neutral-800">
-              {person.notes}
+              {translateContent(person.notes)}
             </div>
           </div>
         ) : null}
