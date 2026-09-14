@@ -12,7 +12,7 @@ Interface and email copy is static: opening a screen or sending an authenticatio
 - Weekly digests, stories and unsubscribe pages use the recipient's profile preference. Generated summaries and stories request that language; the existing model-failure behavior remains in place.
 - HTML language tags, plain-text parts, verification URLs, codes and link-expiry copy are covered in tests. Tests mock delivery; they do not email family members.
 
-Apply `202609140002_polish_locale.sql` before enabling the Polish selector. It also allows Polish in stored hint explanations and research runs. `supabase/tests/polish-locale.sql` verifies profile creation and updates inside a transaction that rolls back.
+Apply `202609141000_polish_locale.sql` before enabling the Polish selector. It also allows Polish in stored hint explanations and research runs. `supabase/tests/polish-locale.sql` verifies profile creation and updates inside a transaction that rolls back.
 
 ## Historical content
 
