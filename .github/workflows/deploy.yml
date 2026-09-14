@@ -53,7 +53,7 @@ jobs:
       - name: Profile source library SQL under owner, editor and viewer RLS
         env:
           RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
-        run: python3 apps/web/scripts/perf/sources-profile.py --output source-sql.json
+        run: python3 apps/web/scripts/perf/sources-profile.py --compare --output source-sql.json
       - uses: actions/upload-artifact@v4
         with:
           name: source-sql

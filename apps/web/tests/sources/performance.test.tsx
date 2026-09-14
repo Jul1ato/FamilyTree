@@ -33,3 +33,10 @@ it("clears retained source content when the current permission check fails",asyn
  const first=open(user);await screen.findByRole("heading",{name:"Synthetic source"});first.unmount();now+=31000;
  open(user);await screen.findByRole("alert");expect(screen.queryByRole("heading",{name:"Synthetic source"})).toBeNull();
 });
+
+it("refreshes the library after a source save without discarding the search draft",async()=>{
+ const user=`sources-${sequence++}`,fetcher=vi.fn().mockImplementation(async()=>Response.json(data));vi.stubGlobal("fetch",fetcher);
+ open(user);await screen.findByRole("heading",{name:"Synthetic source"});fireEvent.change(screen.getByRole("textbox",{name:"Search sources"}),{target:{value:"Draft"}});
+ window.dispatchEvent(new CustomEvent("sources-changed",{detail:{treeId:"tree"}}));
+ await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(2));expect((screen.getByRole("textbox",{name:"Search sources"}) as HTMLInputElement).value).toBe("Draft");
+});

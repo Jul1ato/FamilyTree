@@ -12,4 +12,6 @@ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111
  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/source-'||i||case when i%2=0 then '.jpg' else '.pdf' end,
  case when i%2=0 then 'image/jpeg' else 'application/pdf' end,perf_fixture_uuid('source-'||i),now()
 from generate_series(1,64) i;
+update sources s set url='http://127.0.0.1:3000/api/record-scans/'||rs.storage_path
+from record_scans rs where rs.source_id=s.id and rs.tree_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 analyze;
