@@ -1,4 +1,6 @@
 {
+  "investigations": "Badania",
+  "recordsInbox": "Akta do sprawdzenia",
   "stoppedContext": "Badania przerwano, ponieważ nie udało się wczytać pełnego kontekstu rodziny. Spróbuj ponownie uruchomić „Badania z pomocą AI”. Żaden wynik nie został dokończony.",
   "stoppedVisibility": "Badania przerwano, ponieważ jeden z przodków w tym badaniu nie jest już dostępny. Sprawdź wybraną osobę i kontekst rodziny przed ponowną próbą.",
   "stoppedBudget": "Badania przerwano po osiągnięciu skonfigurowanego limitu wydatków. Wszystkie dotychczas zapisane ustalenia są nadal dostępne.",
