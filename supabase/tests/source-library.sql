@@ -1,4 +1,7 @@
 begin;
+do $$ begin
+ if not coalesce((select 'jit=off'=any(proconfig) from pg_proc where oid='get_tree_source_library(uuid,text,text,integer,uuid,integer)'::regprocedure),false) then raise exception 'Expected bounded source read to avoid per-request JIT compilation'; end if;
+end $$;
 insert into auth.users(id) values('77777777-1111-4111-8111-111111111111'),('88888888-1111-4111-8111-111111111111'),('99999999-1111-4111-8111-111111111111');
 insert into trees(id,name,owner_id) values('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','Library tree','77777777-1111-4111-8111-111111111111'),('bbbbbbbb-bbbb-4bbb-8bbb-aaaaaaaaaaaa','Other library','99999999-1111-4111-8111-111111111111');
 insert into memberships(tree_id,user_id,role) values('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','88888888-1111-4111-8111-111111111111','viewer');
@@ -17,7 +20,9 @@ insert into record_scans(tree_id,uploaded_by,storage_path,mime_type,source_id,ap
 set local role authenticated;
 set local request.jwt.claim.sub='88888888-1111-4111-8111-111111111111';
 do $$ declare r jsonb; begin
+ perform set_config('jit','on',true);
  r:=get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa');
+ if current_setting('jit')<>'on' then raise exception 'Source function changed the caller JIT setting'; end if;
  if (r->>'total')::int<>3 or jsonb_array_length(r->'items')<>3 then raise exception 'Sources duplicated or hidden source visible: %',r; end if;
  if r::text like '%Hidden name%' or r::text like '%Secret source%' or r::text like '%Other tree source%' then raise exception 'Hidden or cross-tree details leaked'; end if;
  r:=get_tree_source_library('aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','','documents',1,'bbbbbbbb-0000-4000-8000-000000000001',2);
