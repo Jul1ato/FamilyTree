@@ -78,12 +78,13 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
     const errors:string[]=[];page.on('pageerror',error=>{errors.push('pageerror');if(smoke)console.log('PAGEERROR',error.message);});
     const outstanding=new Set<string>();page.on('request',r=>outstanding.add(r.url()));page.on('requestfinished',r=>outstanding.delete(r.url()));page.on('requestfailed',r=>{outstanding.delete(r.url());if(smoke)console.log('REQUESTFAILED',r.url(),r.failure());});
     let bytes=0,requests=0;const stages:unknown[]=[];
+    const httpErrors:Array<{path:string;status:number}>=[];
     cdp.on('Network.loadingFinished',e=>{bytes+=e.encodedDataLength;});
     page.on('request',()=>requests++);
-    page.on('response',r=>{const timing=r.headers()['server-timing'];if(timing)stages.push({path:new URL(r.url()).pathname.replace(/[0-9a-f-]{36}/g,':id'),timing});if(r.status()>=500)errors.push(`http_${r.status()}`);});
+    page.on('response',r=>{const path=new URL(r.url()).pathname.replace(/[0-9a-f-]{36}/g,':id');const timing=r.headers()['server-timing'];if(timing)stages.push({path,timing});if(r.status()>=400)httpErrors.push({path,status:r.status()});if(r.status()>=500)errors.push(`http_${r.status()}`);});
     return {context,cdp,measure:async(state:'cold'|'warm'|'within30'|'expired',block:number)=>{
       try{
-      const start=performance.now();const beforeBytes=bytes,beforeRequests=requests;const firstError=errors.length,firstStage=stages.length;
+      const start=performance.now();const beforeBytes=bytes,beforeRequests=requests;const firstError=errors.length,firstStage=stages.length,firstHttpError=httpErrors.length;
       if(state==='cold'||state==='warm')await page.goto(base+journey.start,{waitUntil:'domcontentloaded'});
       else if(journey.returnToStart)await click(page,journey.returnToStart);
       await usable(page,journey.ready);
@@ -109,7 +110,7 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
         transitions.push({name:step.name,feedbackMs,clickToFeedbackMs,usableMs,interactionToUsableMs:interactionToUsable,refreshCompleteMs,optionalMs});
       }
       const metrics=await page.evaluate(()=>({...(window as unknown as {__perf:object}).__perf,resources:performance.getEntriesByType('resource').length}));
-      if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError)});
+      if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError),httpErrorDetails:httpErrors.slice(firstHttpError)});
       }catch(error){
         if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,error:'journey_failed',reason:String(error).split('\n')[0],errors:[...errors]});
         console.log('ERROR',profile,block,journey.name,state,String(error).split('\n').slice(0,7).join('\n'));
