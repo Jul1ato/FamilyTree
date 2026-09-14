@@ -44,8 +44,10 @@ Machine-readable timing samples and representative query plans are in `performan
 
 ## Browser journeys and remaining gates
 
-The final baseline is `6dbcaa7`, including person pages/sharing, Polish, source documents, membership controls and the new Branch discovery page. The after build includes the same upstream changes. Results are pending the full repeated sweep; passing smoke tests are not presented as percentile evidence.
+The final baseline is `6dbcaa7`, including person pages/sharing, Polish, source documents, membership controls and the new Branch discovery page. The after build includes these plus the later `f52c7cf` navigation grouping and family-story/research separation. The baseline remains frozen; the extra source read is bounded and independent reads are parallelized after visibility authorization. Results are pending the full repeated sweep; passing smoke tests are not presented as percentile evidence.
 
 The harness checks hydrated controls, decoded photos, populated evidence/review content and updated print navigation. Click feedback, usable content, optional PDF completion, real LCP, long tasks, interaction duration, compressed bytes, request counts and server stages are separate measurements. Automatic AI generation intentionally fails against a local fixture so chart usability does not depend on a paid external service. The local Redis adapter executes real limiter Lua; archive responses are synthetic.
 
 Open acceptance gates: final browser budgets/sample counts; warm-tree regression threshold; complete integrated TypeScript/lint/Vitest/build checks; additive migration backfill/permission verification; staging smoke plus 60-minute database health window; same-commit production promotion plus 60-minute health window. Any final missed budget must remain named here with its cause and next action.
+
+Integration follow-up: live ledger 202609142001 adds research notes. Its stale-edit exception used 40001; additive correction 202609142002 restores the recovery’s PT409 behavior, with both old/new application conflict codes accepted during rollout. New local HTTP regression requires one response and no surviving operation row. Current completed application CI (`57fe076`, Actions 34866480911): 208 files passed, one skipped; 2,207 tests passed, eight skipped. Latest integration verification is pending.

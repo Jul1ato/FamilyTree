@@ -16,10 +16,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ per
   const { data: visible, error: visibilityError } = await db.rpc("medical_person_visible", { p_person_id: personId });
   if (visibilityError) return NextResponse.json({ error: "source_lookup_failed" }, { status: 500 });
   if (!visible) return NextResponse.json({ sources: [] }, { headers: { "Cache-Control": "private, no-store" } });
-  const { data: person, error: personError } = await db.from("persons").select("research_notes,updated_at").eq("id",personId).maybeSingle();
-  if (personError || !person) return NextResponse.json({ error: "source_lookup_failed" }, { status: 500 });
-  const { data, error } = await db.from("person_sources")
-    .select("note,source:sources!inner(id,title,citation,url)").eq("person_id", personId);
-  if (error) return NextResponse.json({ error: "source_lookup_failed" }, { status: 500 });
+  const [{ data: person, error: personError }, { data, error }] = await Promise.all([
+    db.from("persons").select("research_notes,updated_at").eq("id",personId).maybeSingle(),
+    db.from("person_sources").select("note,source:sources!inner(id,title,citation,url)").eq("person_id", personId),
+  ]);
+  if (personError || !person || error) return NextResponse.json({ error: "source_lookup_failed" }, { status: 500 });
   return NextResponse.json({ sources: data ?? [], researchNotes: person.research_notes, updatedAt: person.updated_at }, { headers: { "Cache-Control": "private, no-store" } });
 }
