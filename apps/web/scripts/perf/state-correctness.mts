@@ -27,6 +27,8 @@ try {
   await page.locator(`nav a[href="${tree}/insights"]`).click();
   await expect(page.locator('#insights-question')).toBeVisible();
   await page.locator('#insights-question').fill('Unsent synthetic navigation check');
+  const scroll = await page.locator('[data-session-scroll-pane]').evaluate(element => element.scrollTop);
+  expect(scroll).toBeGreaterThan(0);
   await page.goBack();
   await expect(page.locator('[data-node="true"] button').first()).toBeVisible();
   await expect.poll(() => transform.evaluate(e => (e as HTMLElement).style.transform)).toBe(before);
@@ -34,7 +36,9 @@ try {
   checks.push('Tree zoom, selected drawer and viewport survive browser back');
   await page.goForward();
   await expect(page.locator('#insights-question')).toHaveValue('Unsent synthetic navigation check');
+  await expect.poll(() => page.locator('[data-session-scroll-pane]').evaluate(element => element.scrollTop)).toBe(scroll);
   checks.push('Unsent Insights input survives browser forward');
+  checks.push('Nested page scroll survives browser forward');
   await page.waitForTimeout(31000); // Exercise the specified real cache expiration.
   await page.goBack();
   await expect(page.locator('[data-node="true"] button').first()).toBeVisible();

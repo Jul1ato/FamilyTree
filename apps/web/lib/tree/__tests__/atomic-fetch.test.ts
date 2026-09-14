@@ -24,8 +24,8 @@ it("never treats a hidden-inclusive request as unchanged",async()=>{
   expect((await fetchTreePayloadIfChanged(db,'tree','v2:7:2',true)).payload).not.toBeNull();
   expect(rpc).toHaveBeenCalledWith('get_tree_payload_snapshot',{p_tree_id:'tree',p_include_hidden:true});
 });
-it("propagates missing revisions and access denial instead of an unchanged result",async()=>{
-  const rpc=vi.fn().mockResolvedValue({data:null,error:{code:'PT403'}});
-  await expect(fetchTreePayloadIfChanged({rpc} as unknown as SupabaseClient,'tree','v2:7:2')).rejects.toEqual({code:'PT403'});
+it.each(['PT403','PT503'])("propagates %s instead of an unchanged result",async(code)=>{
+  const rpc=vi.fn().mockResolvedValue({data:null,error:{code}});
+  await expect(fetchTreePayloadIfChanged({rpc} as unknown as SupabaseClient,'tree','v2:7:2')).rejects.toEqual({code});
   expect(rpc).toHaveBeenCalledTimes(1);
 });

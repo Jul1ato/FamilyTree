@@ -2,6 +2,7 @@ import { QueryProvider } from "@/lib/query/provider";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { MembershipRefresh } from "@/components/members/MembershipRefresh";
+import { SessionScrollPane } from "@/components/nav/SessionScrollPane";
 import { CollaborationProvider } from "@/components/collaboration/Provider";
 import { notFound, redirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
@@ -248,9 +249,9 @@ export default async function TreeLayout({
           print:overflow-visible — paper has no scrollbar. A chart taller
           than the window would otherwise print as its first screenful
           and nothing else, which looks like a complete page. */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible">
+        <SessionScrollPane>
           {children}
-        </div>
+        </SessionScrollPane>
       </div>
     </CollaborationProvider>
     </QueryProvider>
