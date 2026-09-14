@@ -109,7 +109,7 @@ additions must not be reapplied. The Polish constraints were also already presen
 but the upstream Polish file reused version 202609140002. It now has the unique,
 idempotent reconciliation version `202609141000_polish_locale`. Performance uses
 `202609141001_tree_read_revisions`, `202609141002_person_page_projection` and `202609141003_conditional_payload_places`.
-The live ledger subsequently added `202609142001_family_story_research`; retain that applied migration and add `202609149001_research_note_conflict_code` to prevent serialization retries on stale research edits. Verify these version/name pairs against the live ledger immediately before applying.
+The live ledger subsequently added `202609142001_family_story_research` and `202609142002_tree_source_library`; retain those applied migrations and add `202609149001_research_note_conflict_code` to prevent serialization retries on stale research edits. Sources optimization uses `202609149002_source_library_visibility`; the follow-up `202609149003_source_library_person_search` remains a candidate until its matched verification passes. Verify these version/name pairs against the live ledger immediately before applying.
 The final frozen browser baseline includes these independent source changes, Branch discovery and current membership controls.
 
 `payload-review.py` compares the original graph with conditional place lookups, including twelve exact role/visibility/cross-tree equivalence cases. `research-picker.py` profiles the bounded initial and substring ancestor queries. Both reject remote database targets. Run `npx tsx scripts/perf/state-correctness.mts` outside timed sweeps to verify browser history, expired view state and a real worker-generated PDF.

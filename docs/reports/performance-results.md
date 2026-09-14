@@ -53,3 +53,21 @@ Open acceptance gates: final browser budgets/sample counts; warm-tree regression
 Integration follow-up: live ledger 202609142001 adds research notes. Its stale-edit exception used 40001; additive correction 202609149001 restores the recovery’s PT409 behavior, with both old/new application conflict codes accepted during rollout. New local HTTP regression requires one response and no surviving operation row. Current completed application CI (`57fe076`, Actions 34866480911): 208 files passed, one skipped; 2,207 tests passed, eight skipped. Latest integration verification is pending.
 
 Navigation comparison caveat: later upstream navigation removes the Photos submenu and makes Photos a direct destination. The after manifest omits that obsolete menu-opening step; the gallery/pagination/detail comparisons remain. Insights and other secondary destinations now open through More. These UI differences are included in actual click-to-usable timings, not hidden as selector failures.
+
+## Added Sources library
+
+Sources was added on main after the nine-journey baseline was frozen. The separate before application is `4168cc9`. Its synthetic source fixture has 500 sources, 10,000 person links and 64 documents in addition to the 13,307-person tree. Sources browser results remain pending.
+
+The first matched SQL experiment (`5e6c77d`, Actions 34870439851, PostgreSQL 16) recorded 900 randomized samples: 30 per role/read/variant. All 15 complete JSON comparisons passed. Replacing repeated `medical_person_visible` lookups with the already-authorized tree decision, while retaining caller RLS, produced these initial-list p50/p95 values:
+
+| Role | Original ms | Optimized ms |
+|---|---:|---:|
+| Owner | 1367.252 / 1500.974 | 25.196 / 26.436 |
+| Editor | 1372.042 / 1412.426 | 25.487 / 26.240 |
+| Viewer | 1428.550 / 1484.290 | 32.215 / 32.955 |
+
+Next-page and document-filter p95 values are ≤33.197 ms after this change. Linked-relative detail p95 drops from 8.369–8.657 ms to 3.714–4.005 ms. This read-only rewrite changes no index or write path and meets the adoption threshold. Samples and representative plans: `performance/sql-source-visibility.json.gz`.
+
+Relative-name search still misses the 150 ms SQL target: optimized p95 is 556.401–616.139 ms. The nested plan shows roughly 476–508 ms in JIT compilation, plus repeated searches over linked people. A subsequent candidate (`202609149003`, commit `826c8a7`) materializes matching relatives once and joins their source links; it is under matched performance/equivalence verification. No timeout, RLS policy or global JIT setting was changed.
+
+Application CI at `5e6c77d` passed TypeScript, lint and 2,234 tests (eight skipped; 214 files passed, one skipped). The native PostgreSQL/PostgREST job passed all migration, authorization, concurrent-edit and eight single-response conflict checks. Current Sources browser correctness and release gates remain open; these are SQL and automated application results, not deployed page timings.
