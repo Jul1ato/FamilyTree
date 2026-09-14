@@ -1,4 +1,4 @@
--- Run after 202609140002_polish_locale.sql. No emails are dispatched by these SQL inserts.
+-- Run after 202609141000_polish_locale.sql. No emails are dispatched by these SQL inserts.
 begin;
 do $$
 declare u uuid := gen_random_uuid(); v text; lang text;
