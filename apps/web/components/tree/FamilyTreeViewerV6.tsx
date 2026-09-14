@@ -4493,12 +4493,14 @@ export function FamilyTreeViewerV6({
           onClick={closeDrawer}
         />
         <PersonDrawer
+          key={canEdit && !share ? "editable" : "read-only"}
           treeId={treeId}
           person={selectedPerson ?? null}
           relations={drawerRelations}
           allPersons={base.payload.persons}
           indexes={base.indexes}
           canManagePrivacy={canManagePrivacy}
+          canEdit={canEdit && !share}
           restricted={!!share}
           shareContext={drawerShareContext}
           onFocus={navigateToFocus}
