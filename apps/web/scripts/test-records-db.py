@@ -54,6 +54,7 @@ alter default privileges in schema public grant all on functions to anon,authent
         paths = {ROOT / name for name in tracked}
         paths.add(ROOT/"supabase/migrations/202609130001_records_conflict_codes.sql")
         paths.add(ROOT/"supabase/migrations/202609130002_branch_revision_memory.sql")
+        paths.add(ROOT/"supabase/migrations/202609140001_tree_read_revisions.sql")
         paths.add(ROOT/"supabase/migrations/202609090002_records_research.sql")
         paths.add(ROOT/"supabase/migrations/202609090003_records_function_permissions.sql")
         paths.add(ROOT/"supabase/migrations/202609090007_branch_discovery.sql")
@@ -61,7 +62,7 @@ alter default privileges in schema public grant all on functions to anon,authent
         paths.add(ROOT/"supabase/migrations/202609090009_archive_index.sql")
         for path in sorted(paths, key=order):
             run(psql + ["-f", str(path)])
-        for name in ("records-research.sql", "branch-discovery.sql", "branch-scheduling-index.sql", "research-accounting.sql"):
+        for name in ("records-research.sql", "branch-discovery.sql", "branch-scheduling-index.sql", "research-accounting.sql", "tree-read-revisions.sql"):
             run(psql + ["-f", str(ROOT/"supabase/tests"/name)])
             print(f"PASS {name}")
         run(psql, input="""
