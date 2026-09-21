@@ -13,5 +13,11 @@
     }
   ],
   "healthObservation": "Restarted the pre-release health observation; the interrupted observation is not an acceptance window.",
-  "authoritativeRun": "https://github.com/Jul1ato/FamilyTree/actions/runs/35590070267"
+  "authoritativeRun": "https://github.com/Jul1ato/FamilyTree/actions/runs/35590822125",
+  "cancelledRuns": [
+    {
+      "id": 35590070267,
+      "reason": "Stopped before completion after independent local smoke exposed a tree centering race; superseded by corrected application e1c71fd."
+    }
+  ]
 }

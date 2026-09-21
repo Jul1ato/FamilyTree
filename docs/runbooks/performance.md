@@ -144,17 +144,21 @@ Health observations also reject any gap over 120 seconds between samples (includ
 
 ### Unattended CI comparison
 
-`Isolated browser performance` runs the full before/after/Sources sequence on one
-disposable standard GitHub runner. Dispatch it manually, or add the
+`Isolated browser performance` uses separate disposable standard GitHub runners
+for main desktop, main mobile, and Sources. Each before/after pair stays on the
+same runner; no timing sample is compared across hosts. Dispatch it manually, or add the
 `performance-benchmark` label to an internal PR. It does not run on every push,
 uses no deployment credentials, and cannot modify a hosted database. Its
 `smoke_only` input checks setup, browser state, PDF/original-document behavior,
 and both desktop/mobile selector sets without accepted timing samples.
 
 The controller is `apps/web/scripts/perf/compare.py --output OUTPUT_DIRECTORY`.
-It builds frozen revisions 6dbcaa7 and 4168cc9 with the implementation's pinned
-dependencies, runs thirty complete before/after blocks per profile sequentially,
-and only then adds the separate Sources fixture. Each phase verifies sample
+Its `--suite all|main|sources` and `--profiles desktop,mobile` options partition
+independent comparisons without overlapping sweeps on a runner. It builds frozen
+revisions 6dbcaa7 and 4168cc9 with the implementation's pinned dependencies and
+runs thirty complete before/after blocks per selected profile sequentially.
+Sources uses a separate fixture (or is added after both main sweeps when running
+the default `all` suite). Each phase verifies sample
 counts and fails on required-content errors or a warm-tree regression. The
 artifact contains compressed raw JSON, summaries, correctness results, logs,
 exact commits, and runner platform. No fixture sessions or worktrees are
