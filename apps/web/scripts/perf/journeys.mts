@@ -1,6 +1,8 @@
 /** Sequential, randomized browser measurements. No network-idle readiness. */
 import { chromium, type Page } from '@playwright/test';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import {resetFixtureLimits} from './reset-limits.mjs';
 
@@ -19,6 +21,11 @@ const session = JSON.parse(readFileSync(new URL('./fixture-session.json', import
 if (session.cookies.some((c: {domain:string}) => !['127.0.0.1','localhost','::1'].includes(c.domain))) throw new Error('Dedicated local session required');
 const browser = await chromium.launch();
 const samples: Record<string, unknown>[] = [];
+const startedAt = new Date().toISOString();
+const harnessCommit = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+const manifestSha256 = createHash('sha256').update(readFileSync(manifest)).digest('hex');
+let complete = false;
+let journeyFailures = 0;
 let seed = 20260913;
 const random = () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 2 ** 32);
 async function usable(page: Page, selector: string) {
@@ -113,13 +120,14 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
       const metrics=await page.evaluate(()=>({...(window as unknown as {__perf:object}).__perf,resources:performance.getEntriesByType('resource').length}));
       if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError),httpErrorDetails:httpErrors.slice(firstHttpError)});
       }catch(error){
+        journeyFailures++;
         if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,error:'journey_failed',reason:String(error).split('\n')[0],errors:[...errors],httpErrorDetails:httpErrors.slice(firstHttpError)});
         console.log('ERROR',profile,block,journey.name,state,String(error).split('\n').slice(0,7).join('\n'));
         if(smoke){console.log('PENDING', [...outstanding]);console.log('ERRORS',errors);const path=dirname(output)+'/'+journey.name+'-'+state;writeFileSync(path+'.txt',await page.locator('body').innerText());await page.screenshot({path:path+'.png',timeout:5000}).catch(()=>{});} 
       }
     }};
 }
-function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output,JSON.stringify({browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,smoke,rateLimitContract:'Disposable Redis rate-limit counters reset before each independent repetition; immutable archive caches retained; deployed limits unchanged.',contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');}
+function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output+'.partial',JSON.stringify({startedAt,savedAt:new Date().toISOString(),complete,journeyFailures,harnessCommit,manifestSha256,applicationCommit:process.env.PERF_APP_COMMIT??null,browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,smoke,rateLimitContract:'Disposable Redis rate-limit counters reset before each independent repetition; immutable archive caches retained; deployed limits unchanged.',contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');renameSync(output+'.partial',output);}
 process.once('SIGTERM',()=>{void browser.close().finally(()=>process.exit(143));});
 try{
  for(const profile of (process.env.PERF_PROFILES?.split(',')??['desktop','mobile']) as ('desktop'|'mobile')[]){
@@ -144,5 +152,6 @@ try{
    console.log(profile,block,'block complete');
   }
  }
+ complete = true;
 }finally{await browser.close();save();}
-if(samples.some(s=>s.error))process.exitCode=1;
+if(journeyFailures)process.exitCode=1;
