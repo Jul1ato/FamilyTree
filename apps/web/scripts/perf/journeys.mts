@@ -16,6 +16,11 @@ const journeys: Journey[] = JSON.parse(readFileSync(manifest, 'utf8'));
 const smoke=process.env.PERF_SMOKE==='1';
 const count = smoke?0:Number(process.env.PERF_SAMPLES ?? 30);
 if (!smoke && (!Number.isInteger(count) || count < 30)) throw new Error('At least 30 measured repetitions are required');
+// Reproduce a whole interrupted block without discarding the original run.
+// A recovered report still requires 30 complete blocks per profile; retain both
+// raw files and document the external interruption when combining them.
+const selectedBlocks = process.env.PERF_BLOCKS?.split(',').map(Number);
+if (selectedBlocks && (smoke || !selectedBlocks.length || selectedBlocks.some(block => !Number.isInteger(block) || block < 0 || block >= count) || new Set(selectedBlocks).size !== selectedBlocks.length)) throw new Error('PERF_BLOCKS must name distinct measured blocks within PERF_SAMPLES');
 const output = process.env.PERF_OUTPUT ?? '../../docs/reports/performance/journeys.json';
 const session = JSON.parse(readFileSync(new URL('./fixture-session.json', import.meta.url), 'utf8'));
 if (session.cookies.some((c: {domain:string}) => !['127.0.0.1','localhost','::1'].includes(c.domain))) throw new Error('Dedicated local session required');
@@ -91,6 +96,7 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
     page.on('response',r=>{const path=new URL(r.url()).pathname.replace(/[0-9a-f-]{36}/g,':id');const timing=r.headers()['server-timing'];if(timing)stages.push({path,timing});if(r.status()>=400)httpErrors.push({path,status:r.status()});if(r.status()>=500)errors.push(`http_${r.status()}`);});
     return {context,cdp,measure:async(state:'cold'|'warm'|'within30'|'expired',block:number)=>{
       const firstHttpError=httpErrors.length;
+      const visitStartedAt=new Date().toISOString();
       try{
       const start=performance.now();const beforeBytes=bytes,beforeRequests=requests;const firstError=errors.length,firstStage=stages.length;
       if(state==='cold'||state==='warm')await page.goto(base+journey.start,{waitUntil:'domcontentloaded'});
@@ -118,24 +124,25 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
         transitions.push({name:step.name,feedbackMs,clickToFeedbackMs,usableMs,clickToUsableMs,refreshCompleteMs,optionalMs});
       }
       const metrics=await page.evaluate(()=>({...(window as unknown as {__perf:object}).__perf,resources:performance.getEntriesByType('resource').length}));
-      if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError),httpErrorDetails:httpErrors.slice(firstHttpError)});
+      if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,visitStartedAt,visitEndedAt:new Date().toISOString(),startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError),httpErrorDetails:httpErrors.slice(firstHttpError)});
       }catch(error){
         journeyFailures++;
-        if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,error:'journey_failed',reason:String(error).split('\n')[0],errors:[...errors],httpErrorDetails:httpErrors.slice(firstHttpError)});
+        if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,visitStartedAt,visitEndedAt:new Date().toISOString(),error:'journey_failed',reason:String(error).split('\n')[0],failurePath:new URL(page.url()).pathname.replace(/[0-9a-f-]{36}/g,':id'),errors:[...errors],httpErrorDetails:httpErrors.slice(firstHttpError)});
         console.log('ERROR',profile,block,journey.name,state,String(error).split('\n').slice(0,7).join('\n'));
         if(smoke){console.log('PENDING', [...outstanding]);console.log('ERRORS',errors);const path=dirname(output)+'/'+journey.name+'-'+state;writeFileSync(path+'.txt',await page.locator('body').innerText());await page.screenshot({path:path+'.png',timeout:5000}).catch(()=>{});} 
       }
     }};
 }
-function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output+'.partial',JSON.stringify({startedAt,savedAt:new Date().toISOString(),complete,journeyFailures,harnessCommit,manifestSha256,applicationCommit:process.env.PERF_APP_COMMIT??null,browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,smoke,rateLimitContract:'Disposable Redis rate-limit counters reset before each independent repetition; immutable archive caches retained; deployed limits unchanged.',contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');renameSync(output+'.partial',output);}
+function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output+'.partial',JSON.stringify({startedAt,savedAt:new Date().toISOString(),complete,journeyFailures,selectedBlocks:selectedBlocks??null,harnessCommit,manifestSha256,applicationCommit:process.env.PERF_APP_COMMIT??null,browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,smoke,rateLimitContract:'Disposable Redis rate-limit counters reset before each independent repetition; immutable archive caches retained; deployed limits unchanged.',contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');renameSync(output+'.partial',output);}
 process.once('SIGTERM',()=>{void browser.close().finally(()=>process.exit(143));});
 try{
  for(const profile of (process.env.PERF_PROFILES?.split(',')??['desktop','mobile']) as ('desktop'|'mobile')[]){
   if(!['desktop','mobile'].includes(profile))throw new Error('Unknown benchmark profile');
   seed=20260913+(profile==='mobile'?1:0);
   for(let block=-1;block<count;block++){
-   await resetFixtureLimits();
    const order=[...journeys];for(let i=order.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+   if(block>=0 && selectedBlocks && !selectedBlocks.includes(block))continue;
+   await resetFixtureLimits();
    const opened=[];
    try{
     for(const journey of order){
