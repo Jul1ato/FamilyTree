@@ -164,3 +164,7 @@ artifact contains compressed raw JSON, summaries, correctness results, logs,
 exact commits, and runner platform. No fixture sessions or worktrees are
 uploaded. Browser timings must be compared within this matched runner; local
 Mac timings are diagnostic and are not mixed into its percentiles.
+
+For unattended health windows, dispatch `Database health` with `release_observation=true`. It uses the existing CI database connection, read-only transactions, unchanged five-second query timeout, and sixty minutes of server-timestamped counter/capacity samples. Download `release-health-observation`, require `observationPassed`, and separately audit Supabase ERROR/FATAL logs over its exact `startedAt`–`endedAt` range. `logAuditRequired` stays true in the raw observation; counter success alone is not a release pass. No new credential or permission is added.
+
+Use `PERF_SMOKE_EXPIRE=1 PERF_SMOKE=1` to exercise all four states, including real expiration, without accepted timing samples. Visible-image readiness considers the current viewport after scroll restoration; off-screen native lazy images are not primary visible content. The independent Sources comparison can be dispatched with `sources_only=true`.

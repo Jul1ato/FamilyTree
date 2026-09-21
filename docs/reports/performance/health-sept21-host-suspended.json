@@ -1,0 +1,475 @@
+{
+  "databaseStopCondition": false,
+  "observationInterrupted": true,
+  "maxSampleGapSeconds": 1907.730998,
+  "startedAt": "2026-09-21T10:33:47.633327+00:00",
+  "endedAt": "2026-09-21T12:53:37.733373+00:00",
+  "samples": [
+    {
+      "at": "2026-09-21T10:33:47.633577+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 20,
+      "capacity": 60
+    },
+    {
+      "at": "2026-09-21T10:34:43.288874+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 20,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:35:38.931207+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 20,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:36:34.417398+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 20,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:37:30.301239+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 20,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:38:25.798415+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:39:21.270274+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:40:16.749747+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:41:13.025366+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:42:08.617151+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:43:04.118785+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:43:59.697648+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:44:55.393669+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 18,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:45:50.848429+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 18,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:46:46.356316+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:47:41.953788+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:48:37.855094+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:49:33.390613+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:50:29.052558+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:51:24.585065+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:52:20.119427+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:53:15.623449+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:54:11.053481+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:55:06.655561+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:56:02.331272+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:56:57.783369+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:57:53.584329+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:59:13.899237+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 16,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T11:31:01.630235+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T11:47:38.218377+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:01:41.505019+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:16:20.980371+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:17:35.608742+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:18:33.942925+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:19:30.363162+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:20:25.773004+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:21:21.073131+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:27:16.739685+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:28:33.628204+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:29:42.911883+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:30:48.658083+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:31:45.959683+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:32:41.515383+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:33:36.829947+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:34:32.262842+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:35:27.751355+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:36:23.152440+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:37:18.503382+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:38:13.933800+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:39:11.430906+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:40:07.099729+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:41:03.555795+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:41:59.236104+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:42:54.672284+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:43:50.624028+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:44:45.955629+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:45:41.281160+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:46:36.683412+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:47:32.197683+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:48:27.723636+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:49:23.087507+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:50:18.661186+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:51:24.539008+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:52:21.100505+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:53:16.514555+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T12:53:37.349487+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 14,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    }
+  ],
+  "sampleFailures": 0,
+  "errors": {
+    "result": []
+  },
+  "complete": true
+}
