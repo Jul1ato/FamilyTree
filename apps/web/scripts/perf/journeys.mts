@@ -95,7 +95,7 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
         }}).observe({type,buffered:true,durationThreshold:16} as PerformanceObserverInit); } catch { /* browser capability is recorded */ }
       }
     });
-    const errors:string[]=[];page.on('pageerror',error=>{errors.push('pageerror');if(smoke)console.log('PAGEERROR',error.message);});
+    const errors:string[]=[];page.on('pageerror',error=>{errors.push('pageerror');console.log('PAGEERROR',profile,journey.name,error.stack??error.message);});
     const outstanding=new Set<string>();page.on('request',r=>outstanding.add(r.url()));page.on('requestfinished',r=>outstanding.delete(r.url()));page.on('requestfailed',r=>{outstanding.delete(r.url());if(smoke)console.log('REQUESTFAILED',r.url(),r.failure());});
     let bytes=0,requests=0;const stages:unknown[]=[];
     const httpErrors:Array<{path:string;status:number}>=[];
