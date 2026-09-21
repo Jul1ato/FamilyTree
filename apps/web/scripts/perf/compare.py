@@ -25,7 +25,7 @@ WEB = ROOT/'apps/web'
 SCRIPTS = WEB/'scripts/perf'
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--output', type=Path, required=True)
-p.add_argument('--suite', choices=['all','main','sources'], default='all')
+p.add_argument('--suite', choices=['all','main','sources','print'], default='all')
 p.add_argument('--profiles', default='desktop,mobile')
 p.add_argument('--smoke-only', action='store_true', help='Validate all setups/selectors without accepted timing samples')
 a = p.parse_args()
@@ -128,6 +128,11 @@ try:
  apply_local(['202609141001_tree_read_revisions','202609141002_person_page_projection','202609141003_conditional_payload_places','202609142001_family_story_research','202609142002_tree_source_library','202609149001_research_note_conflict_code','202609149002_source_library_visibility','202609149003_source_library_person_search'])
  app=start(['node',str(SCRIPTS/'app.mjs'),'start'],'app-after')
  ready('http://127.0.0.1:3001/login',app)
+ if a.suite == 'print':
+  stage('print_error_diagnostic')
+  manifest=output/'print-journey.json'
+  manifest.write_text(json.dumps([journey for journey in json.loads((SCRIPTS/'all-journeys.json').read_text()) if journey['name']=='print-style-download']))
+  sweep(str(manifest),'print-diagnostic',after_commit,smoke=a.smoke_only)
  if a.suite in ['all','main']:
   stage('state_correctness_and_after_smoke')
   run(['npx','tsx','scripts/perf/state-correctness.mts'],'state-correctness',{'PERF_OUTPUT':str(output/'state-correctness.json')})
