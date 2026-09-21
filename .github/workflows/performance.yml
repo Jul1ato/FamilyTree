@@ -12,10 +12,14 @@ on:
         description: Run only the independent Sources comparison
         type: boolean
         default: false
+      diagnostic_print:
+        description: Reproduce print browser errors independently of timing comparisons
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: isolated-browser-performance-${{ inputs.sources_only && 'sources' || 'all' }}
+  group: isolated-browser-performance-${{ inputs.diagnostic_print && 'print' || inputs.sources_only && 'sources' || 'all' }}
   cancel-in-progress: false
 jobs:
   compare:
@@ -25,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.sources_only && '[{"name":"sources","suite":"sources","profiles":"desktop,mobile"}]' || '[{"name":"main-desktop","suite":"main","profiles":"desktop"},{"name":"main-mobile","suite":"main","profiles":"mobile"},{"name":"sources","suite":"sources","profiles":"desktop,mobile"}]') }}
+        include: ${{ fromJSON(inputs.diagnostic_print && '[{"name":"print","suite":"print","profiles":"desktop,mobile"}]' || inputs.sources_only && '[{"name":"sources","suite":"sources","profiles":"desktop,mobile"}]' || '[{"name":"main-desktop","suite":"main","profiles":"desktop"},{"name":"main-mobile","suite":"main","profiles":"mobile"},{"name":"sources","suite":"sources","profiles":"desktop,mobile"}]') }}
     env:
       RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
     steps:
