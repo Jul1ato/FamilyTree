@@ -1,0 +1,64 @@
+name: Isolated browser performance
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      smoke_only:
+        description: Validate setups and correctness without measured sweeps
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: isolated-browser-performance
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'performance-benchmark' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
+      RECORDS_POSTGREST_BIN: ${{ runner.temp }}/postgrest/postgrest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Fetch frozen comparison revisions
+        run: git fetch --depth=1 origin 6dbcaa745508829ab5526ca5f8a2213339b21826 4168cc9224b8b51472aaaba52410ae55aac47d11
+      - name: Install disposable fixture tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-16 redis-server
+          mkdir -p "$RUNNER_TEMP/postgrest"
+          gh release download v14.5 --repo PostgREST/postgrest --pattern postgrest-v14.5-linux-static-x86-64.tar.xz --dir "$RUNNER_TEMP/postgrest"
+          tar -xJf "$RUNNER_TEMP/postgrest/postgrest-v14.5-linux-static-x86-64.tar.xz" -C "$RUNNER_TEMP/postgrest"
+      - run: npm ci
+        working-directory: apps/web
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Run sequential before, after and Sources comparisons
+        env:
+          SMOKE_ONLY: ${{ inputs.smoke_only }}
+        run: |
+          if [ "$SMOKE_ONLY" = true ]; then
+            python3 apps/web/scripts/perf/compare.py --output "$RUNNER_TEMP/performance-results" --smoke-only
+          else
+            python3 apps/web/scripts/perf/compare.py --output "$RUNNER_TEMP/performance-results"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-performance
+          path: |
+            ${{ runner.temp }}/performance-results/*.json.gz
+            ${{ runner.temp }}/performance-results/*.log.gz
+          retention-days: 30
