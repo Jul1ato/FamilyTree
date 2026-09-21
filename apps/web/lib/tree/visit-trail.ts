@@ -11,6 +11,17 @@
 // browser's own back button still reaches further.
 export const TRAIL_MAX = 12;
 
+/** Native history changes can leave Next's cached page props at an older focal.
+ * Only accept a person route within this exact tree/share, never another page's
+ * trailing UUID (for example a source detail or another tree). */
+export function focusFromTreePath(pathname: string, basePath: string, fallbackId: string): string {
+  if (!pathname.startsWith(`${basePath}/`)) return fallbackId;
+  const personId = pathname.slice(basePath.length + 1).replace(/\/$/, "");
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(personId)
+    ? personId.toLowerCase()
+    : fallbackId;
+}
+
 /**
  * Append a newly-focused person to the visit trail.
  *

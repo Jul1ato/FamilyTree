@@ -1,5 +1,23 @@
 import { describe, test, expect } from "vitest";
-import { appendToTrail, trailFromHistoryState, TRAIL_MAX } from "../visit-trail";
+import { appendToTrail, focusFromTreePath, trailFromHistoryState, TRAIL_MAX } from "../visit-trail";
+
+describe("focusFromTreePath", () => {
+  const person = "b0ba9bd4-671e-45af-8dcb-7d6a19ea96dd";
+  const base = "/t/current-tree/tree-v6";
+  test("restores a native-history focal instead of stale cached page props", () => {
+    expect(focusFromTreePath(`${base}/${person}`, base, "old-focal")).toBe(person);
+  });
+  test("does not treat another page or another tree's UUID as this tree's focal", () => {
+    for (const path of [`/t/current-tree/sources/${person}`, `/t/other-tree/tree-v6/${person}`, `${base}/${person}/edit`, `${base}/not-a-person`]) {
+      expect(focusFromTreePath(path, base, "old-focal")).toBe("old-focal");
+    }
+  });
+  test("scopes share history to the exact share and falls back on its root route", () => {
+    expect(focusFromTreePath(`/share/code/${person}/`, "/share/code", "root")).toBe(person);
+    expect(focusFromTreePath(`/share/other/${person}`, "/share/code", "root")).toBe("root");
+    expect(focusFromTreePath("/share/code", "/share/code", "root")).toBe("root");
+  });
+});
 
 describe("appendToTrail", () => {
   test("appends a person not seen before", () => {

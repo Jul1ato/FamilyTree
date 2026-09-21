@@ -48,7 +48,7 @@ import {
 } from "@/components/ui/useMediaQuery";
 import { PersonPeekBar } from "./PersonPeekBar";
 import { Dialog } from "@/components/ui/Dialog";
-import { appendToTrail, trailFromHistoryState } from "@/lib/tree/visit-trail";
+import { appendToTrail, focusFromTreePath, trailFromHistoryState } from "@/lib/tree/visit-trail";
 import {
   cullRect,
   runwayPx,
@@ -757,7 +757,11 @@ export function FamilyTreeViewerV6({
   const packing =
     packingParam === "on" || packingParam === "off" ? packingParam : undefined;
   const [serverFocusedId, setServerFocusedId] = useState(focusedId);
-  const [currentFocusId, setCurrentFocusId] = useState(focusedId);
+  const [currentFocusId, setCurrentFocusId] = useState(() => focusFromTreePath(
+    typeof window === "undefined" ? "" : window.location.pathname,
+    share ? `/share/${share.code}` : `/t/${treeId}/tree-v6`,
+    focusedId,
+  ));
   // Inspecting a card must not change the root used by the layout worker.
   const [inspectedPersonId, setInspectedPersonId] = useState<string | null>(null);
   const selectedPersonId = inspectedPersonId ?? currentFocusId;
@@ -769,7 +773,9 @@ export function FamilyTreeViewerV6({
   // first, person in view last. `trailRef` mirrors it so
   // `navigateToFocus` can read the current trail without taking it as a
   // dependency (its identity is baked into every card's onClick).
-  const [trail, setTrail] = useState<string[]>([focusedId]);
+  const [trail, setTrail] = useState<string[]>(() => typeof window === "undefined"
+    ? [currentFocusId]
+    : trailFromHistoryState(window.history.state, currentFocusId));
   const trailRef = useRef<string[]>(trail);
   // Same trick for the focal: lets navigateToFocus short-circuit a click
   // on the person already in view without re-creating the callback.
@@ -1174,19 +1180,20 @@ export function FamilyTreeViewerV6({
   // unexpected URL shapes.
   useEffect(() => {
     const onPopState = (e: PopStateEvent) => {
-      setInspectedPersonId(null);
-      const parts = window.location.pathname.split("/");
-      const id = parts[parts.length - 1];
-      if (!id || id.length !== 36) {
+      const basePath = share ? `/share/${share.code}` : `/t/${treeId}/tree-v6`;
+      const id = focusFromTreePath(window.location.pathname, basePath, "");
+      if (!id) {
         // A share URL with no person segment (back to /share/{code}
         // itself) ends in the share code, not a person id — land on the
         // shared root rather than ignoring the event.
-        if (!share) return;
+        if (!share || window.location.pathname.replace(/\/$/, "") !== basePath) return;
+        setInspectedPersonId(null);
         setCurrentFocusId(share.rootPersonId);
         trailRef.current = [share.rootPersonId];
         setTrail([share.rootPersonId]);
         return;
       }
+      setInspectedPersonId(null);
       setCurrentFocusId(id);
       // Restore the breadcrumb stored on the entry we landed on. Entries
       // Next.js wrote itself (the initial load) carry no trail — those
@@ -1197,7 +1204,7 @@ export function FamilyTreeViewerV6({
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [share]);
+  }, [share, treeId]);
 
   // Imperative pan/zoom state
   const viewportRef = useRef<HTMLDivElement | null>(null);
