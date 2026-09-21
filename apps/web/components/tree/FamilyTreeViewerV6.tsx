@@ -203,6 +203,7 @@ interface BaseState {
 }
 
 interface LayoutState {
+  identity: string;
   layout: PedigreeLayout;
   // Grid spatial index built in the worker alongside the layout.
   // Used by cardsView to cull in O(visible cells) instead of O(nodes).
@@ -865,6 +866,7 @@ export function FamilyTreeViewerV6({
   // a fresh worker post and the canvas thrashes.
   const gensUpDeferred = useDeferredValue(gensUp);
   const gensDownDeferred = useDeferredValue(gensDown);
+  const layoutIdentity = `${currentFocusId}:${mode}:${gensUpDeferred}:${gensDownDeferred}:${showHidden}:${placement}:${packing}`;
   const [query, setQuery] = useState("");
   // Deferred query for the linear-scan search filter — keystrokes
   // update the input immediately, the filter lags behind one tick.
@@ -2129,7 +2131,7 @@ export function FamilyTreeViewerV6({
   const [layoutState, setLayoutState] = useState<LayoutState | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
-  const requestStartRef = useRef<Map<number, number>>(new Map());
+  const requestStartRef = useRef<Map<number, { startedAt:number; identity:string }>>(new Map());
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -2147,13 +2149,15 @@ export function FamilyTreeViewerV6({
     w.addEventListener("message", (ev: MessageEvent<LayoutWorkerOut>) => {
       if (ev.data.type !== "layout-v3") return;
       if (ev.data.id !== reqIdRef.current) return;
-      const start = requestStartRef.current.get(ev.data.id);
+      const request = requestStartRef.current.get(ev.data.id);
       requestStartRef.current.delete(ev.data.id);
+      if (!request) return;
       const layoutMs =
-        start !== undefined ? performance.now() - start : 0;
+        performance.now() - request.startedAt;
       const layout = ev.data.layout;
       const grid = ev.data.grid;
       setLayoutState({
+        identity: request.identity,
         layout,
         grid,
         layoutMs,
@@ -2192,7 +2196,7 @@ export function FamilyTreeViewerV6({
         if (k < id) requestStartRef.current.delete(k);
       }
     }
-    requestStartRef.current.set(id, performance.now());
+    requestStartRef.current.set(id, { startedAt:performance.now(), identity:layoutIdentity });
     w.postMessage({
       type: "compute-v3",
       id,
@@ -2211,6 +2215,7 @@ export function FamilyTreeViewerV6({
     gensDownDeferred,
     placement,
     packing,
+    layoutIdentity,
   ]);
 
   // Main-thread fallback when the worker isn't available. Runs the
@@ -2248,6 +2253,7 @@ export function FamilyTreeViewerV6({
         layout.bbox.h,
       );
       setLayoutState({
+        identity: layoutIdentity,
         layout,
         grid,
         layoutMs: t1 - t0,
@@ -2266,6 +2272,7 @@ export function FamilyTreeViewerV6({
     gensDownDeferred,
     placement,
     packing,
+    layoutIdentity,
   ]);
 
   // ── pan/zoom helpers (premium feel: rubber-band, inertia, tweens) ─
@@ -2564,7 +2571,10 @@ export function FamilyTreeViewerV6({
   }, [layoutState, recomputeMinScale]);
 
   useEffect(() => {
-    if (!layoutState) return;
+    // A focus/filter change keeps the previous canvas visible while its
+    // worker runs. Never fit the new focal against that previous layout:
+    // its coordinates and an in-flight centering tween belong to another view.
+    if (!layoutState || layoutState.identity !== viewportIdentity) return;
     const last = lastFittedDimsRef.current;
     const focal = layoutState.layout.nodes.get(currentFocusId);
     if (
@@ -2582,6 +2592,7 @@ export function FamilyTreeViewerV6({
     if (last && last.key === viewportKey && focal && last.x != null && last.y != null) {
       // A data refresh may shift layout coordinates. Keep the focal's screen
       // position (and the user's pan/zoom) instead of snapping back to centre.
+      cancelAnimations();
       txRef.current += (last.x - focal.x) * scaleRef.current;
       tyRef.current += (last.y - focal.y) * scaleRef.current;
       applyTransform();
@@ -2598,7 +2609,7 @@ export function FamilyTreeViewerV6({
       syncScaleDisplay(); applyTransform();
     } else if (isFirst) fitToScreen();
     else centerOnFocus();
-  }, [layoutState, currentFocusId, fitToScreen, centerOnFocus, viewportMemory, viewportKey, base, syncScaleDisplay, applyTransform]);
+  }, [layoutState, currentFocusId, fitToScreen, centerOnFocus, viewportMemory, viewportKey, viewportIdentity, base, syncScaleDisplay, applyTransform, cancelAnimations]);
 
   // Store only view metadata, outside the animation loop. The slot's generation
   // guard prevents cleanup after logout from resurrecting cleared session data.
@@ -2607,10 +2618,10 @@ export function FamilyTreeViewerV6({
   useLayoutEffect(() => () => {
     const layout = layoutStateRef.current;
     const rect = rectRef.current;
-    if (!layout || !rect || !lastFittedDimsRef.current) return;
+    if (!layout || layout.identity !== viewportIdentity || !rect || !lastFittedDimsRef.current) return;
     viewportMemory.write({ ...readView(), canvasW:layout.canvasW, canvasH:layout.canvasH,
       width:rect.width, height:rect.height, ...viewportDetailsRef.current });
-  }, [viewportMemory, readView]);
+  }, [viewportMemory, viewportIdentity, readView]);
 
   // Sizes `rectRef`/`minScaleRef` from the real viewport element and
   // keeps them in sync via ResizeObserver.
