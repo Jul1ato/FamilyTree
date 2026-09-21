@@ -101,6 +101,8 @@ try:
  stage('starting_disposable_fixture')
  database=start([sys.executable,str(SCRIPTS/'environment.py')],'database',{'PERF_MIGRATION_LIMIT':'202609130002'})
  ready('http://127.0.0.1:55433/rest/v1/',database,allow_http_error=True)
+ status['databaseJit']=query('postgresql://127.0.0.1:55432/postgres','show jit;').strip()
+ if status['databaseJit']!='off':raise RuntimeError('Browser fixture must match production JIT-off setting')
  redis=start([sys.executable,str(SCRIPTS/'redis.py')],'redis')
  for _ in range(30):
   if redis.poll() is not None:raise RuntimeError('Redis fixture exited')
