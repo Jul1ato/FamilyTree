@@ -21,9 +21,18 @@ try {
   await page.goto(base+tree+'/tree-v6/'+person);
   await expect(page.locator('[data-node="true"] button').first()).toBeVisible();
   await expect(page.locator('aside header button').filter({hasText:'Bewerken'})).toBeEnabled();
+  // Rapid consecutive focus changes must wait for their matching worker layout,
+  // otherwise an old centering animation can move the new canvas off screen.
+  await page.locator('[data-node="true"] button').first().click();
+  await expect(page.locator('aside header button').filter({hasText:'Bewerken'})).toBeEnabled();
   const originalPath = new URL(page.url()).pathname;
   await page.locator('aside li button').filter({hasText:'Synthetic'}).first().click();
   await page.waitForURL(url => url.pathname !== originalPath);
+  await page.locator('aside header button[aria-label="Close"]').click();
+  await expect(page.locator('[data-node="true"] button').first()).toBeVisible();
+  await page.getByRole('button',{name:'Details tonen',exact:true}).click();
+  await expect(page.locator('aside header button').filter({hasText:'Bewerken'})).toBeEnabled();
+  checks.push('Rapid relative navigation keeps tree cards visible after closing the drawer');
   const selectedName = await page.locator('aside header .font-semibold').first().innerText();
   await page.getByRole('button',{name:'Inzoomen (+)',exact:true}).click();
   await page.waitForTimeout(600); // Finish the intentional zoom animation before taking a snapshot.
