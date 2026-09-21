@@ -73,7 +73,10 @@ if __name__=='__main__':
         data=Path(temp)/'db';started=False;process=None
         try:
             run('initdb','-D',str(data),'-A','trust')
-            run('pg_ctl','-D',str(data),'-l',str(Path(temp)/'postgres.log'),'-o',f'-p 55432 -h 127.0.0.1 -k {temp}','start');started=True
+            # Production has JIT disabled. Set it at disposable server startup
+            # so every pooled PostgREST connection and both comparison arms
+            # inherit the same setting, including the original Sources alias.
+            run('pg_ctl','-D',str(data),'-l',str(Path(temp)/'postgres.log'),'-o',f'-p 55432 -h 127.0.0.1 -k {temp} -c jit=off','start');started=True
             url='postgresql://127.0.0.1:55432/postgres';migrate(url)
             query(url,'begin;'+Path(__file__).with_name('seed.sql').read_text()+'commit;')
             if os.environ.get('PERF_ARCHIVE_FIXTURE')=='1':query(url,Path(__file__).with_name('seed-review.sql').read_text())
