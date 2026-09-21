@@ -1,6 +1,11 @@
 name: Database health
 on:
   workflow_dispatch:
+    inputs:
+      release_observation:
+        description: Observe read-only counters for sixty minutes; audit database logs separately
+        type: boolean
+        default: false
   schedule:
     - cron: '*/5 * * * *'
 permissions:
@@ -11,10 +16,22 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: ${{ inputs.release_observation && 70 || 3 }}
     steps:
       - uses: actions/checkout@v7
       - name: Detect retry storms and connection pressure
+        if: ${{ !inputs.release_observation }}
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: python3 scripts/check-database-health.py
+      - name: Observe database counters and capacity for sixty minutes
+        if: ${{ inputs.release_observation }}
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: python3 scripts/observe-database-health.py
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && inputs.release_observation }}
+        with:
+          name: release-health-observation
+          path: health-observation.json
+          retention-days: 30
