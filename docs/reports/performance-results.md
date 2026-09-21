@@ -1,6 +1,30 @@
 # Performance results
 
-Release status: implementation and local SQL verification complete; final browser measurements, integrated tests and remote rollout remain in progress. No performance migration has been applied remotely by this task.
+**Release status:** application implementation and integrated verification pass. The final production-setting browser comparisons are running in [Actions 35614065081](https://github.com/Jul1ato/FamilyTree/actions/runs/35614065081). PR 35 remains draft; no performance migration, staging deployment or production deployment has been applied by this task.
+
+The user-expanded scope includes person detail pages, Research / Branch discovery and Sources list/detail. The original dirty checkout remains untouched. Work is in the durable `familytree-instant-release` worktree on `codex/instant-release-continuation`, pushed to `codex/instant-navigation`.
+
+## Verification and release gates
+
+- **Application:** Actions 35590824373 passes TypeScript, lint and 2,237 Vitest tests (eight skipped). The final application change is `e1c71fd`; its production build and 98 focused tree tests also pass. Later commits change measurement infrastructure, monitoring or documentation.
+- **Database:** native SQL/RLS, result equivalence, transactional rollback, 120 concurrent multi-tree edits and all eight single-response PT409 HTTP checks pass. The first CI attempt exceeded disposable PostgREST startup readiness after SQL checks passed; the unchanged rerun passed. No application timeout was raised.
+- **Browser correctness:** desktop/mobile smoke passes all nine journeys. Six state/PDF checks cover rapid relative navigation, Back/Forward focal selection, viewport/zoom, unsent input, nested scroll, expired refresh and a real PDF download with responsive controls. Four Sources checks cover original-image navigation, retained search/scroll, failed refresh and failed thumbnails. Expired mobile Sources readiness also passes after correcting the harness to inspect visible images.
+- **Pre-release health:** the current complete sixty-minute counter observation and matching database log audit pass; exact window below.
+- **Still required:** final browser measurements and error/regression review; final report/PR checks and merge; seven reviewed additive migrations plus backfill/grant verification; staging smoke and sixty-minute health; same-commit production promotion, smoke and sixty-minute health. Normal signed-in UI access is required for hosted smoke.
+
+## Browser measurement contract and status
+
+The nine-journey before build is frozen at `6dbcaa7`; the after build also incorporates subsequent upstream navigation grouping, family-story/research separation and Sources. Sources has its own matched before build at `4168cc9`, because it did not exist at the earlier baseline. Each before/after comparison uses one isolated runner. Desktop, mobile and Sources have separate jobs; samples are never combined across hosts.
+
+The fixture contains 13,307 synthetic people, real PostgreSQL/RLS and Redis limiter execution, a local production build, compressed transport and synthetic archive responses. The Sources fixture adds 500 sources, 10,000 person links and 64 documents. Chromium 153 uses desktop 1440×1000 or mobile 390×844 with 4× CPU slowdown, 150 ms network latency, 1.6 Mbps download and 750 Kbps upload. Every journey/profile/cache-state requires 30 randomized repetitions and a real 31-second expiry. Production JIT is off; the final browser fixture asserts the same setting before opening pooled connections.
+
+Readiness requires actual content, hydrated controls and decoded images intersecting the viewport. Feedback, usable content, revalidation and optional PDF completion are separate. Real LCP, long tasks, interaction duration, compressed bytes, requests and HTTP Server-Timing are retained; HTTP transport is not presented as SQL execution. Automatic AI briefing deliberately returns a synthetic HTTP 500, proving charts remain usable without paid generation.
+
+Budgets remain 100 ms feedback, 300 ms warm usable content, 1.5 s desktop cold, 2.5 s mobile cold and 200 ms ordinary interactions. Final misses must identify the journey, measurement, cause and next action. A warm-tree regression over `max(10%, 50 ms)` stops release. No numeric browser budget is claimed passed from smoke tests or SQL timings alone.
+
+Earlier Linux timing runs inherited PostgreSQL's default JIT setting; all their timings are diagnostic, including the completed 1,080-before/1,080-after desktop run. That diagnostic found no tree regression but did miss several absolute budgets. Laptop-suspended and failed-readiness runs are also excluded in full, with raw evidence retained. A single print page error in the first Linux run lacked its error text; 120 local and 240 Linux diagnostic print visits subsequently completed with zero errors or failed downloads. Its cause remains unclassified, not claimed fixed. The final harness always retains page-error stacks.
+
+The detailed interruption, harness-correction and diagnostic history is preserved in [verification-history-sept21.md](performance/verification-history-sept21.md). Authoritative browser results will be added here after all final jobs complete.
 
 ## SQL execution
 
@@ -42,22 +66,9 @@ For 500-row statements, baseline p50/p95 was 96.676/116.197 ms; with revisions 9
 
 Machine-readable timing samples and representative query plans are in `performance/sql-baseline-current.json`, `sql-after.json`, `sql-review.json`, and `sql-writes-session-final.json`. All data and query constants are synthetic. Every timing is retained; full plans are the nearest-p95 representative per role/query/arm.
 
-## Browser journeys and remaining gates
-
-The final baseline is `6dbcaa7`, including person pages/sharing, Polish, source documents, membership controls and the new Branch discovery page. The after build includes these plus the later `f52c7cf` navigation grouping and family-story/research separation. The baseline remains frozen; the extra source read is bounded and independent reads are parallelized after visibility authorization. Results are pending the full repeated sweep; passing smoke tests are not presented as percentile evidence.
-
-The harness checks hydrated controls, decoded photos, populated evidence/review content and updated print navigation. Click feedback, usable content, optional PDF completion, real LCP, long tasks, interaction duration, compressed bytes, request counts and server stages are separate measurements. Automatic AI generation intentionally fails against a local fixture so chart usability does not depend on a paid external service. The local Redis adapter executes real limiter Lua; archive responses are synthetic.
-
-Open acceptance gates: final browser budgets/sample counts; warm-tree regression threshold; complete integrated TypeScript/lint/Vitest/build checks; additive migration backfill/permission verification; staging smoke plus 60-minute database health window; same-commit production promotion plus 60-minute health window. Any final missed budget must remain named here with its cause and next action.
-
-Integration follow-up: live ledger 202609142001 adds research notes. Its stale-edit exception used 40001; additive correction 202609149001 restores the recovery’s PT409 behavior, with both old/new application conflict codes accepted during rollout. New local HTTP regression requires one response and no surviving operation row. Current completed application CI (`57fe076`, Actions 34866480911): 208 files passed, one skipped; 2,207 tests passed, eight skipped. Latest integration verification is pending.
-
-Navigation comparison caveat: later upstream navigation removes the Photos submenu and makes Photos a direct destination. The after manifest omits that obsolete menu-opening step; the gallery/pagination/detail comparisons remain. Insights and other secondary destinations now open through More. These UI differences are included in actual click-to-usable timings, not hidden as selector failures.
-
-
 ## Added Sources library
 
-Sources was added after the nine-journey baseline was frozen. Its separate before application is `4168cc9`. The fixture has 500 synthetic sources, 10,000 person links and 64 documents alongside the 13,307-person tree. Browser results remain pending. The implementation adds scoped list/detail reuse, retained search drafts, client navigation, compact card metadata, authorized sized previews and originals on demand.
+Sources was added after the nine-journey baseline was frozen. Its separate before application is `4168cc9`. The fixture has 500 synthetic sources, 10,000 person links and 64 documents alongside the 13,307-person tree. The final production-setting browser comparison is running in Actions 35614065081. The implementation adds scoped list/detail reuse, retained search drafts, client navigation, compact card metadata, authorized sized previews and originals on demand.
 
 The authoritative SQL comparison uses production's verified JIT-off setting in both arms. Production is PostgreSQL 17.6 with no database/role JIT override (`performance/database-jit-settings.json`). The matched isolated PostgreSQL 16 run at `399e6db` (Actions 34875896543) retains 900 randomized samples and 15 passing complete JSON comparisons in `performance/sql-sources-production-setting.json.gz`.
 
@@ -75,46 +86,16 @@ Migration `202609149002` reuses the already-authorized tree visibility decision 
 
 Earlier Linux-runner diagnostics had JIT enabled and exposed hundreds of milliseconds of compilation overhead in this bounded read. The function therefore also disables JIT locally and restores the caller setting on return, verified by the native SQL suite. Production already disables JIT, so its measured gain comes from the query rewrites. Diagnostic samples/plans remain in `performance/sql-source-visibility.json.gz` and `performance/sql-source-jit-diagnostic.json.gz`; their absolute timings are not the primary deployment comparison.
 
-Current application CI passes TypeScript, lint and 2,234 tests (eight skipped; 214 files passed, one skipped). The real PostgreSQL/PostgREST suite passes migration, authorization, equivalence, rollback, concurrent-edit and all eight single-response conflict checks. Sources browser correctness, final build and release gates remain open.
-
-## Pre-release health observation
-
-September 14, 17:12:44–18:12:45 UTC: the full 60-minute read-only window passed with no ERROR/FATAL events, no missing samples and no database stop condition. Seven rollback-counter increments had no associated database errors. The previous window contained a tree-payload timeout at 16:27 UTC and was not accepted. Full sanitized samples are in `performance/health-pre-release.json`. This is the pre-release gate; staging and production observations still remain, and no performance migration or application deployment has been applied by this task.
-
-## September 21 browser verification
-
-Local Chromium 153 correctness checks pass for tree focal selection/zoom/viewport after Back, retained unsent Insights input and nested scroll after Forward, expired refresh retaining that state, and a real PDF worker/download while presentation controls remain responsive. This found and fixed URL focal restoration (`fb1efd8`) and focus-induced scroll capture (`aaf1953`). Sources checks pass for authorized original-image navigation, retained search/scroll, failed-refresh content retention with retry, and failed-thumbnail fallback with working details/relative/original navigation. These are correctness checks, not latency percentiles; their synthetic results are committed as `state-correctness-sept21.json` and `sources-correctness-sept21.json`.
-
-The local baseline timing run was interrupted by macOS clamshell sleep at 09:49–10:03 UTC. Its incomplete raw samples remain in `journeys-baseline-sept21-interrupted.json.gz` as diagnostic evidence and are excluded in full from acceptance. All before/after and Sources timings are being rerun on one isolated CI runner (Actions 35590070267 at `e46788b`). No laptop timings will be mixed into that comparison.
-
-Two September 21 health windows were not accepted: the first was interrupted by host sleep; the second recorded 13 existing PostgREST timeouts (10 tree payload, two Sources and one other) before any performance deployment. Both incomplete observations are retained. A fresh read-only observation began at 10:33:47 UTC. No performance migration has been applied remotely.
-
-The expanded local navigation smoke found a centering race: rapid relative changes could fit against the previous worker layout, then an old tween moved the new canvas into empty space. Commit `e1c71fd` associates each worker/fallback result with its input identity, waits for the matching layout before centering, and cancels obsolete centering during refresh. Both complete desktop/mobile smoke profiles now pass with zero journey failures; all 98 tree tests and a fresh production build pass. The correctness harness also verifies the rapid-relative sequence alongside its earlier state/PDF checks. Failed and passing smoke JSON files are both retained.
-
-The initial CI browser run 35590070267 was cancelled after that local failure, without accepted results. The replacement run is 35590822125 at `9482129`, with independent main-desktop, main-mobile and Sources jobs; each comparison runs its before and after arms on the same host. This avoids exceeding the CI job duration while preserving sequential measured work within each matched comparison. Integrated verification 35590197163 passed TypeScript, lint, 2,237 tests (eight skipped), native database checks and Sources SQL; verification of the final layout fix is running in 35590824373.
-
-## First completed desktop comparison
-
-Actions 35590822125 (`9482129`, Chromium 153, Linux x86_64) completed 1,080 before and 1,080 after visits with 30 samples per journey/state and no required-content journey failures. The same runner measured both arms. Warm tree transition p95 improves 993.878→525.209 ms; within-30-second revisit improves 978.996→515.991 ms. Neither crosses the regression stop threshold, but both miss the 300 ms target. Ordinary interaction p95 stays at or below 96 ms across all nine desktop journeys. Raw samples, summary and runner provenance are retained as `ci-desktop-*.json.gz`.
-
-The run records 120 expected synthetic AI-briefing HTTP 500 responses, plus one unexpected browser page error during a cold print visit. The original harness did not retain that error's message outside smoke mode. Print correctness/download passed, but the error remains an open investigation; a diagnostic print run now records full browser error details. It is not reported as an error-free result.
-
-Many 300 ms targets remain unmet: document reloads still incur authorization/rendering, current evidence/approval reads remain fresh, and some tree layout transitions exceed the target. Desktop cold Research entry is 1,524 ms, Insights 2,446 ms, Photos 2,482 ms and tree transition 1,520 ms. All per-step failures remain explicit in the machine-readable summary; mobile and Sources results must be evaluated before release.
-
-The first Sources timing job completed 480 visits with 32 failed readiness checks. Local reproduction showed the viewport had correctly restored near the bottom of the library, while the test waited for an off-screen lazy image at the top. The revised harness checks decoded images in the visible viewport and re-resolves nodes after refresh; all four mobile visit states now pass. The failed raw run is retained as `ci-sources-diagnostic-journeys-sources.json.gz`; the complete matched Sources comparison is rerunning in Actions 35610818049 at `ea73af5`. No failed sample is silently dropped.
-
-Laptop suspension invalidated the local health observation despite its eventual error-log query returning no errors. Its complete record is retained as `health-sept21-host-suspended.json`. The existing database-health workflow now supports a continuous sixty-minute observation using its existing read-only backup connection (Actions 35610456028). Counter/capacity completion still requires a separate Supabase ERROR/FATAL log audit over the exact server-timestamp window. No performance migration or release has been applied.
-
-The local print diagnostic completed 120 visits (30 per state) with zero browser errors, failed journeys or failed downloads; samples are in `print-local-diagnostic-sept21.json.gz` and are diagnostic only. A Linux desktop/mobile reproduction with full browser error messages is running in Actions 35612195578. The corrected Sources comparison is Actions 35611076171; queued run 35610818049 was cancelled without samples. The continuous health observation is Actions 35611121109; initial run 35610456028 was cancelled to separate its concurrency group from the existing scheduled checks. These cancellations are infrastructure changes and contribute no acceptance results.
-
-### Browser fixture JIT correction
-
-The browser controller inherited PostgreSQL's default JIT setting, unlike the production-aligned SQL profiling harness. Its original Sources RPC alias therefore did not explicitly inherit production's JIT-off setting. Commit `4669e2e` disables JIT at disposable server startup for every pooled connection and records/asserts `databaseJit: off` before measurements. All earlier Linux browser timing artifacts, including the completed desktop comparison above, are diagnostic only and do not establish production-aligned acceptance. Their numerical results remain preserved.
-
-The incomplete main-mobile run 35590822125 and corrected-image Sources run 35611076171 were cancelled after finding this setup discrepancy. Actions 35614065081 reruns all three matched comparisons with JIT off in both arms. The isolated print run 35612195578 remains useful for reproducing the earlier runtime error, not for latency comparison. Production-setting SQL results remain valid and unchanged.
-
-The isolated Linux print diagnostic (Actions 35612195578, `20b8a67`) passed all 240 visits: 30 per desktop/mobile/state, zero browser errors, zero failed journeys and successful downloads. Combined with the 120 clean local visits, the earlier single print page error did not reproduce in 360 further diagnostic visits. Its cause is unclassified because the original run omitted the error text; it is not claimed fixed. Full browser error messages are now retained, and the production-setting comparison will provide the final current error accounting. Linux diagnostic raw data, log and provenance are retained as `ci-print-*.gz`; these are not production-setting timing acceptance.
-
 ## Current pre-release health gate
 
-Actions 35611121109 observed September 21, 14:17:16–15:17:16 UTC for 3,600.010 seconds. All 66 samples succeeded; maximum sample gap was 56.255 seconds, rollback counter stayed at 401019146, and connection pressure remained below the threshold. The separate Supabase log audit, performed after the observation completed, found no ERROR/FATAL entries in the enclosing 14:17:16–15:17:17 UTC interval. Both counter observation and log audit passed. Exact records are `health-ci-pre-release-sept21.json` and `health-ci-pre-release-sept21-log-audit.json`. Staging and production observations remain separate required gates.
+[Actions 35611121109](https://github.com/Jul1ato/FamilyTree/actions/runs/35611121109) observed September 21, 14:17:16–15:17:16 UTC for 3,600.010 seconds. All 66 samples succeeded; maximum gap was 56.255 seconds, rollback counter stayed at 401019146 and connection pressure remained below the threshold. A separate Supabase log audit found no ERROR/FATAL entries in the enclosing 14:17:16–15:17:17 UTC interval. Records: `performance/health-ci-pre-release-sept21.json` and `performance/health-ci-pre-release-sept21-log-audit.json`.
+
+Earlier failed/interrupted windows remain retained. One recorded 13 existing production timeouts before any performance deployment; a later uninterrupted full window is the accepted gate. Staging and production still require their own observations and exact-window log audits.
+
+## Remote migration and deployment status
+
+At the latest September 21 preflight, main and staging are `4168cc9`; production is its old CI author-amended copy `59d1c99` on deployment `dpl_D55cyfGknyFqJ9mEeSTuiLpHqESa`. Vercel authentication works. These must be re-resolved immediately before release.
+
+Seven reviewed migration versions remain unapplied: `202609141000`, `202609141001`, `202609141002`, `202609141003`, `202609149001`, `202609149002`, `202609149003`. Existing source/story/library migrations must not be replayed. Reconcile the ledger before retrying an uncertain migration response. Verify revision backfill, RLS, grants, triggers, snapshot functions and PT409 after application.
+
+Staging shares production's database. Only additive reviewed migrations may be applied there; no hosted seed or repeated benchmark is permitted. Deploy a clean merged commit with `scripts/deploy-test.sh`, then promote that exact commit with `scripts/promote-prod.sh` after staging smoke and health pass. Retain additive schema and the recovery's PT409 correction if the application must roll back.
