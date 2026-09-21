@@ -68,7 +68,7 @@ Machine-readable timing samples and representative query plans are in `performan
 
 ## Added Sources library
 
-Sources was added after the nine-journey baseline was frozen. Its separate before application is `4168cc9`. The fixture has 500 synthetic sources, 10,000 person links and 64 documents alongside the 13,307-person tree. The final production-setting browser comparison is running in Actions 35614065081. The implementation adds scoped list/detail reuse, retained search drafts, client navigation, compact card metadata, authorized sized previews and originals on demand.
+Sources was added after the nine-journey baseline was frozen. Its separate before application is `4168cc9`. The fixture has 500 synthetic sources, 10,000 person links and 64 documents alongside the 13,307-person tree. The first production-setting browser comparison completed in Actions 35614065081. A measured query-navigation follow-up is being verified separately. The implementation adds scoped list/detail reuse, retained search drafts, client navigation, compact card metadata, authorized sized previews and originals on demand.
 
 The authoritative SQL comparison uses production's verified JIT-off setting in both arms. Production is PostgreSQL 17.6 with no database/role JIT override (`performance/database-jit-settings.json`). The matched isolated PostgreSQL 16 run at `399e6db` (Actions 34875896543) retains 900 randomized samples and 15 passing complete JSON comparisons in `performance/sql-sources-production-setting.json.gz`.
 
@@ -99,3 +99,21 @@ At the latest September 21 preflight, main and staging are `4168cc9`; production
 Seven reviewed migration versions remain unapplied: `202609141000`, `202609141001`, `202609141002`, `202609141003`, `202609149001`, `202609149002`, `202609149003`. Existing source/story/library migrations must not be replayed. Reconcile the ledger before retrying an uncertain migration response. Verify revision backfill, RLS, grants, triggers, snapshot functions and PT409 after application.
 
 Staging shares production's database. Only additive reviewed migrations may be applied there; no hosted seed or repeated benchmark is permitted. Deploy a clean merged commit with `scripts/deploy-test.sh`, then promote that exact commit with `scripts/promote-prod.sh` after staging smoke and health pass. Retain additive schema and the recovery's PT409 correction if the application must roll back.
+
+## Sources browser results and measured follow-up
+
+The Sources job in Actions 35614065081 (`4669e2e`, JIT off in both arms) completed all 480 visits: 30 per arm/profile/cache state, zero journey failures, zero HTTP errors and zero browser page errors. All four Sources correctness checks passed. Raw data, summary and provenance are retained as `performance/ci-sources-initial-production-*.json.gz`.
+
+| Sources step | Desktop before → after p95 | Mobile before → after p95 |
+|---|---:|---:|
+| Cold library entry | 2,511.8 → 790.6 ms | 3,857.8 → 3,142.3 ms |
+| Within-30-second entry | 74.5 → 28.1 ms | 146.7 → 59.0 ms |
+| Within-30-second next page | 1,582.9 → 117.2 ms | 2,400.0 → 449.1 ms |
+| Within-30-second details | 895.5 → 112.8 ms | 574.0 → 374.4 ms |
+| Within-30-second search results | 666.1 → 113.7 ms | 962.6 → 356.3 ms |
+
+Desktop cold and within-30-second steps all meet their usable-content targets. Desktop warm document entry (513.5 ms), warm pagination (449.3 ms) and expired pagination (383.5 ms) remain above 300 ms. Mobile cold entry exceeds 2.5 seconds; most mobile warm/expired actions and seven of nine within-30-second steps exceed 300 ms. Several mobile feedback timings also exceed 100 ms. Ordinary event-duration p95 is 48 ms desktop and 40 ms mobile, meeting the 200 ms interaction target. The complete summary lists every group, budget and milestone.
+
+Whole-journey cold compressed bytes/requests p95 fall from 1,217,729/231 to 478,527/68 on desktop and 599,000/89 to 386,604/42 on mobile. Within-30-second totals fall from 504,360/148 to 16,335/7 desktop and 198,136/55 to 7,112/7 mobile. These totals cover the whole journey, not only entry. Sources Supabase HTTP stage p95 is 128.2 ms desktop and 94.3 ms mobile; it includes transport and is separate from SQL execution.
+
+Inspection of the measured mobile misses found that query-only filters and pagination still used full Next router navigation even when client data was fresh. The follow-up updates query state through Next's supported native-history integration and reads live search parameters, preserving normal navigation for different pages, modified clicks and other trees. Server data requests remain authorized; cache policy is unchanged. New tests cover query history, stale server props and cached Back navigation, with a real-browser assertion that query pagination/Back/Forward make no server-shell requests and retain the unsent search. A fresh matched Sources comparison is required before accepting this follow-up. Cold mobile entry and separate detail-page navigation still need profiling if they remain over budget.
