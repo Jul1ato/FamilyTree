@@ -8,6 +8,10 @@ on:
         description: Validate setups and correctness without measured sweeps
         type: boolean
         default: false
+      sources_only:
+        description: Run only the independent Sources comparison
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,16 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: main-desktop
-            suite: main
-            profiles: desktop
-          - name: main-mobile
-            suite: main
-            profiles: mobile
-          - name: sources
-            suite: sources
-            profiles: desktop,mobile
+        include: ${{ fromJSON(inputs.sources_only && '[{"name":"sources","suite":"sources","profiles":"desktop,mobile"}]' || '[{"name":"main-desktop","suite":"main","profiles":"desktop"},{"name":"main-mobile","suite":"main","profiles":"mobile"},{"name":"sources","suite":"sources","profiles":"desktop,mobile"}]') }}
     env:
       RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
     steps:

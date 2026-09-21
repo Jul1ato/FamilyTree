@@ -14,6 +14,7 @@ const manifest = process.env.PERF_JOURNEYS;
 if (!manifest) throw new Error('Set PERF_JOURNEYS to a reviewed journey manifest (see docs/runbooks/performance.md)');
 const journeys: Journey[] = JSON.parse(readFileSync(manifest, 'utf8'));
 const smoke=process.env.PERF_SMOKE==='1';
+const expireSmoke=smoke && process.env.PERF_SMOKE_EXPIRE==='1';
 const count = smoke?0:Number(process.env.PERF_SAMPLES ?? 30);
 if (!smoke && (!Number.isInteger(count) || count < 30)) throw new Error('At least 30 measured repetitions are required');
 // Reproduce a whole interrupted block without discarding the original run.
@@ -43,12 +44,19 @@ async function usable(page: Page, selector: string) {
     await new Promise(resolve=>setTimeout(resolve,16));
   }
   if(selector.includes('img')){
-    if(selector.includes(':has-text')){
-      // Playwright text selectors are not valid document.querySelector CSS.
-      const image=await page.locator(selector).first().elementHandle();
-      try{await page.waitForFunction(image=>image instanceof HTMLImageElement && image.complete && image.naturalWidth>0,image,{timeout:30000});}
-      finally{await image?.dispose();}
-    }else await page.waitForFunction(selector=>{const image=document.querySelector(selector);return image instanceof HTMLImageElement && image.complete && image.naturalWidth>0;},selector,{timeout:30000});
+    const imageStarted=performance.now();
+    // Restored scroll may put the first thumbnail outside the viewport, where
+    // native lazy loading correctly does not fetch it. Check the images users
+    // can actually see, re-resolving the locator if a refresh replaces a node.
+    while(!await page.locator(selector).evaluateAll(elements=>elements.length>0 && elements.every(element=>{
+      if(!(element instanceof HTMLImageElement))return true;
+      const rect=element.getBoundingClientRect();
+      if(rect.width===0 || rect.height===0 || rect.bottom<=0 || rect.top>=innerHeight || rect.right<=0 || rect.left>=innerWidth)return true;
+      return element.complete && element.naturalWidth>0;
+    }))){
+      if(performance.now()-imageStarted>30000)throw new Error('Visible image did not decode');
+      await new Promise(resolve=>setTimeout(resolve,16));
+    }
   }
   // One paint after the real rendered state, including hydration/primary controls.
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -147,13 +155,13 @@ try{
    try{
     for(const journey of order){
      const item=await openJourney(profile,journey);opened.push(item);
-     for(const state of (smoke?['cold']:['cold','warm','within30']) as ('cold'|'warm'|'within30')[])await item.measure(state,block);
+     for(const state of (smoke&&!expireSmoke?['cold']:['cold','warm','within30']) as ('cold'|'warm'|'within30')[])await item.measure(state,block);
      await item.cdp.send('Page.setWebLifecycleState',{state:'frozen'});
      save();console.log(profile,block,journey.name,journey.variant??'','visits complete');
     }
     // All contexts are inactive while the clock expires naturally. One shared
     // wait avoids repeating an identical quiet period for every journey.
-    if(!smoke){await new Promise(resolve=>setTimeout(resolve,31000));
+    if(!smoke||expireSmoke){await new Promise(resolve=>setTimeout(resolve,31000));
     for(const item of opened){await item.cdp.send('Page.setWebLifecycleState',{state:'active'});await item.measure('expired',block);await item.context.close();save();}}
    }finally{for(const item of opened)await item.context.close();}
    console.log(profile,block,'block complete');
