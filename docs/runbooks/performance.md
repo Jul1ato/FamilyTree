@@ -30,6 +30,8 @@ PERF_ARCHIVE_FIXTURE=1 npm run perf:app -- start
 node scripts/perf/transport.mjs
 ```
 
+The disposable PostgreSQL server explicitly starts with `jit=off`, matching production for both application variants and all PostgREST pool connections. The comparison controller verifies this setting and records it in `status.json`.
+
 The app listens on 3001; the browser uses the gzip proxy on `http://127.0.0.1:3000`. Local Next does not reproduce the hosted CDN's response compression by itself. The proxy preserves streaming SSR and changes only the fixture Supabase CSP origin from HTTPS to HTTP; deployed CSP is unchanged. The wrapper refuses application `.env` files and removes hosted service credentials. With `PERF_ARCHIVE_FIXTURE=1`, Research, Research v2 and Branch discovery are explicitly enabled in both builds. Automatic research remains unscheduled because no QStash credentials are configured. Its test preload returns a synthetic archive record and intentionally rejects external AI generation, allowing chart-failure behavior to be measured without charges. Redis limiter Lua and immutable archive-cache behavior still run normally.
 
 Ignored `fixture-env.json`, `fixture-session.json` and `fixture-redis.json` contain only local session/configuration material, and must not be committed. `perf:seed` is available for an already migrated empty database; it rejects non-loopback targets, connection overrides and nonempty archives.
