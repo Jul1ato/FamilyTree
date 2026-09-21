@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: database-health
+  group: ${{ inputs.release_observation && 'release-health-observation' || 'database-health' }}
   cancel-in-progress: false
 jobs:
   check:
