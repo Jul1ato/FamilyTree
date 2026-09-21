@@ -125,3 +125,17 @@ For browser comparison, create a local-only `get_tree_source_library_before` ali
 Run `npx tsx scripts/perf/sources-correctness.mts` after seeding, outside measured sweeps. It checks source search drafts and nested scroll across history, expired failed refresh, authorized original images and thumbnail failures. It makes no saves and requests only loopback fixture services.
 
 Sources list/detail results use the scoped session query cache. Lists retain three linked names and omit linked-person citations that cards do not display; details retain their paginated citations. Successful source changes invalidate source queries across tabs using metadata-only events. Document previews authorize the exact scan row and current access scope before reading the server thumbnail cache. Originals remain available on demand.
+
+### Interrupted local runs
+
+Keep the Mac awake with its lid open throughout measured runs. A temporary
+`caffeinate -i` process prevents idle sleep but does not override lid closure.
+If operating-system logs establish a host suspension, preserve the original raw
+run (including failures), identify the entire affected profile/block, and rerun
+that block with `PERF_PROFILES=desktop PERF_BLOCKS=9` (example). The randomization
+seed still advances through skipped blocks, so ordering remains reproducible.
+Never use this option to discard a slow or failing application sample. Combine
+only documented host-interrupted replacements; verify that the final dataset has
+thirty complete repetitions for every journey/profile/state, and publish the
+interrupted raw run and replacement alongside it. `selectedBlocks` and per-visit
+wall-clock timestamps record recovery provenance.
