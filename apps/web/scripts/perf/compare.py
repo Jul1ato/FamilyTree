@@ -25,16 +25,22 @@ WEB = ROOT/'apps/web'
 SCRIPTS = WEB/'scripts/perf'
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--output', type=Path, required=True)
+p.add_argument('--suite', choices=['all','main','sources'], default='all')
+p.add_argument('--profiles', default='desktop,mobile')
 p.add_argument('--smoke-only', action='store_true', help='Validate all setups/selectors without accepted timing samples')
 a = p.parse_args()
+profiles = a.profiles.split(',')
+if not profiles or len(set(profiles)) != len(profiles) or any(value not in ['desktop','mobile'] for value in profiles):
+ p.error('Profiles must be distinct desktop/mobile values')
 output = a.output.resolve()
 output.mkdir(parents=True, exist_ok=True)
 env = {key:value for key,value in os.environ.items() if not any(secret in key for secret in ['SUPABASE','UPSTASH','OPENAI','ANTHROPIC','QSTASH','RESEND','CRON_SECRET'])}
 env['PERF_ARCHIVE_FIXTURE'] = '1'
+env['PERF_PROFILES'] = a.profiles
 processes = []
 handles = []
 after_commit = subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
-status = {'startedAt':time.time(),'afterCommit':after_commit,'baselineCommit':BASELINE,'sourcesBaselineCommit':SOURCES_BASELINE,'platform':platform.platform(),'machine':platform.machine(),'smokeOnly':a.smoke_only,'complete':False}
+status = {'startedAt':time.time(),'afterCommit':after_commit,'baselineCommit':BASELINE,'sourcesBaselineCommit':SOURCES_BASELINE,'platform':platform.platform(),'machine':platform.machine(),'smokeOnly':a.smoke_only,'suite':a.suite,'profiles':profiles,'complete':False}
 
 def stage(name):
  status.update(stage=name,updatedAt=time.time())
@@ -87,7 +93,7 @@ def sweep(manifest,name,commit,smoke=False):
  if not data['complete'] or data['journeyFailures']:raise RuntimeError(name+' incomplete or failed')
  if not smoke:
   groups=collections.Counter((sample.get('variant'),sample['profile'],sample['journey'],sample['state']) for sample in data['samples'])
-  expected=len(json.loads((SCRIPTS/manifest).read_text()))*2*4
+  expected=len(json.loads((SCRIPTS/manifest).read_text()))*len(profiles)*4
   if len(groups)!=expected or set(groups.values())!={30}:raise RuntimeError(name+' must have thirty repetitions in every group')
  return data
 
@@ -102,55 +108,59 @@ try:
   time.sleep(1)
  else:raise RuntimeError('Redis fixture did not create its local configuration')
  apply_local(['202609140001_archived_source_pdfs','202609140002_sourced_person_updates','202609141000_polish_locale'])
- baseline=worktree(BASELINE,'baseline-worktree')
- stage('building_baseline_and_after')
- run(['node',str(SCRIPTS/'app.mjs'),'build'],'build-baseline',cwd=baseline)
+ stage('building_after')
  run(['node',str(SCRIPTS/'app.mjs'),'build'],'build-after')
- app=start(['node',str(SCRIPTS/'app.mjs'),'start'],'app-baseline',cwd=baseline)
- ready('http://127.0.0.1:3001/login',app)
  proxy=start(['node',str(SCRIPTS/'transport.mjs')],'transport')
- ready('http://127.0.0.1:3000/login',proxy)
- stage('baseline_smoke')
- sweep('baseline-6dbcaa7-journeys.json','baseline-smoke',BASELINE,smoke=True)
- if not a.smoke_only:
-  stage('baseline_measured_sweep')
-  sweep('baseline-6dbcaa7-journeys.json','journeys-before',BASELINE)
- stop(app)
+ if a.suite in ['all','main']:
+  baseline=worktree(BASELINE,'baseline-worktree')
+  stage('building_baseline')
+  run(['node',str(SCRIPTS/'app.mjs'),'build'],'build-baseline',cwd=baseline)
+  app=start(['node',str(SCRIPTS/'app.mjs'),'start'],'app-baseline',cwd=baseline)
+  ready('http://127.0.0.1:3001/login',app)
+  ready('http://127.0.0.1:3000/login',proxy)
+  stage('baseline_smoke')
+  sweep('baseline-6dbcaa7-journeys.json','baseline-smoke',BASELINE,smoke=True)
+  if not a.smoke_only:
+   stage('baseline_measured_sweep')
+   sweep('baseline-6dbcaa7-journeys.json','journeys-before',BASELINE)
+  stop(app)
  stage('applying_local_performance_migrations')
  apply_local(['202609141001_tree_read_revisions','202609141002_person_page_projection','202609141003_conditional_payload_places','202609142001_family_story_research','202609142002_tree_source_library','202609149001_research_note_conflict_code','202609149002_source_library_visibility','202609149003_source_library_person_search'])
  app=start(['node',str(SCRIPTS/'app.mjs'),'start'],'app-after')
  ready('http://127.0.0.1:3001/login',app)
- stage('state_correctness_and_after_smoke')
- run(['npx','tsx','scripts/perf/state-correctness.mts'],'state-correctness',{'PERF_OUTPUT':str(output/'state-correctness.json')})
- sweep('all-journeys.json','after-smoke',after_commit,smoke=True)
- if not a.smoke_only:
-  stage('after_measured_sweep')
-  sweep('all-journeys.json','journeys-after',after_commit)
-  run(['python3','scripts/perf/summarize.py',str(output/'journeys-after.json'),'--compare',str(output/'journeys-before.json'),'--output',str(output/'main-comparison.json')],'summarize-main')
-  comparison=json.loads((output/'main-comparison.json').read_text())
-  if any(row.get('treeRegressionStop') for row in comparison['comparison']):raise RuntimeError('Warm tree regression stop condition')
- stage('setting_up_sources_comparison')
- query('postgresql://127.0.0.1:55432/postgres','begin;'+(SCRIPTS/'seed-sources.sql').read_text()+'commit;')
- original=(ROOT/'supabase/migrations/202609142002_tree_source_library.sql').read_text()
- query('postgresql://127.0.0.1:55432/postgres',original.replace('get_tree_source_library','get_tree_source_library_before'))
- query('postgresql://127.0.0.1:55432/postgres',"notify pgrst, 'reload schema';")
- sources_before=worktree(SOURCES_BASELINE,'sources-baseline-worktree')
- run(['node',str(SCRIPTS/'app.mjs'),'build'],'build-sources-before',cwd=sources_before)
- source_app=start(['node',str(SCRIPTS/'app.mjs'),'start'],'app-sources-before',{'PERF_APP_PORT':'3002','PERF_SOURCE_BEFORE':'1'},sources_before)
- ready('http://127.0.0.1:3002/login',source_app)
- stop(proxy)
- proxy=start(['node',str(SCRIPTS/'transport.mjs')],'sources-transport',{'PERF_COMPARE_BEFORE_PORT':'3002'})
- ready('http://127.0.0.1:3000/login',proxy)
- stage('sources_correctness_and_smoke')
- run(['npx','tsx','scripts/perf/sources-correctness.mts'],'sources-correctness',{'PERF_OUTPUT':str(output/'sources-correctness.json')})
- sweep('sources-journeys.json','sources-smoke',f'before={SOURCES_BASELINE};after={after_commit}',smoke=True)
- if 'PERF: original Sources RPC alias active' not in (output/'app-sources-before.log').read_text():raise RuntimeError('Original Sources RPC alias was not selected')
- if not a.smoke_only:
-  stage('sources_measured_sweep')
-  data=sweep('sources-journeys.json','journeys-sources',f'before={SOURCES_BASELINE};after={after_commit}')
-  for variant in ['before','after']:
-   (output/f'sources-{variant}.json').write_text(json.dumps({**data,'samples':[sample for sample in data['samples'] if sample['variant']==variant]},indent=2)+'\n')
-  run(['python3','scripts/perf/summarize.py',str(output/'sources-after.json'),'--compare',str(output/'sources-before.json'),'--output',str(output/'sources-comparison.json')],'summarize-sources')
+ if a.suite in ['all','main']:
+  stage('state_correctness_and_after_smoke')
+  run(['npx','tsx','scripts/perf/state-correctness.mts'],'state-correctness',{'PERF_OUTPUT':str(output/'state-correctness.json')})
+  sweep('all-journeys.json','after-smoke',after_commit,smoke=True)
+  if not a.smoke_only:
+   stage('after_measured_sweep')
+   sweep('all-journeys.json','journeys-after',after_commit)
+   run(['python3','scripts/perf/summarize.py',str(output/'journeys-after.json'),'--compare',str(output/'journeys-before.json'),'--output',str(output/'main-comparison.json')],'summarize-main')
+   comparison=json.loads((output/'main-comparison.json').read_text())
+   if any(row.get('treeRegressionStop') for row in comparison['comparison']):raise RuntimeError('Warm tree regression stop condition')
+ if a.suite in ['all','sources']:
+  stage('setting_up_sources_comparison')
+  query('postgresql://127.0.0.1:55432/postgres','begin;'+(SCRIPTS/'seed-sources.sql').read_text()+'commit;')
+  original=(ROOT/'supabase/migrations/202609142002_tree_source_library.sql').read_text()
+  query('postgresql://127.0.0.1:55432/postgres',original.replace('get_tree_source_library','get_tree_source_library_before'))
+  query('postgresql://127.0.0.1:55432/postgres',"notify pgrst, 'reload schema';")
+  sources_before=worktree(SOURCES_BASELINE,'sources-baseline-worktree')
+  run(['node',str(SCRIPTS/'app.mjs'),'build'],'build-sources-before',cwd=sources_before)
+  source_app=start(['node',str(SCRIPTS/'app.mjs'),'start'],'app-sources-before',{'PERF_APP_PORT':'3002','PERF_SOURCE_BEFORE':'1'},sources_before)
+  ready('http://127.0.0.1:3002/login',source_app)
+  stop(proxy)
+  proxy=start(['node',str(SCRIPTS/'transport.mjs')],'sources-transport',{'PERF_COMPARE_BEFORE_PORT':'3002'})
+  ready('http://127.0.0.1:3000/login',proxy)
+  stage('sources_correctness_and_smoke')
+  run(['npx','tsx','scripts/perf/sources-correctness.mts'],'sources-correctness',{'PERF_OUTPUT':str(output/'sources-correctness.json')})
+  sweep('sources-journeys.json','sources-smoke',f'before={SOURCES_BASELINE};after={after_commit}',smoke=True)
+  if 'PERF: original Sources RPC alias active' not in (output/'app-sources-before.log').read_text():raise RuntimeError('Original Sources RPC alias was not selected')
+  if not a.smoke_only:
+   stage('sources_measured_sweep')
+   data=sweep('sources-journeys.json','journeys-sources',f'before={SOURCES_BASELINE};after={after_commit}')
+   for variant in ['before','after']:
+    (output/f'sources-{variant}.json').write_text(json.dumps({**data,'samples':[sample for sample in data['samples'] if sample['variant']==variant]},indent=2)+'\n')
+   run(['python3','scripts/perf/summarize.py',str(output/'sources-after.json'),'--compare',str(output/'sources-before.json'),'--output',str(output/'sources-comparison.json')],'summarize-sources')
  status['complete']=True
  stage('complete')
 except Exception as error:

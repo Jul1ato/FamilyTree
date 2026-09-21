@@ -18,6 +18,19 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'performance-benchmark' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: main-desktop
+            suite: main
+            profiles: desktop
+          - name: main-mobile
+            suite: main
+            profiles: mobile
+          - name: sources
+            suite: sources
+            profiles: desktop,mobile
     env:
       RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
     steps:
@@ -48,16 +61,18 @@ jobs:
       - name: Run sequential before, after and Sources comparisons
         env:
           SMOKE_ONLY: ${{ inputs.smoke_only }}
+          PERF_SUITE: ${{ matrix.suite }}
+          PERF_PROFILE_SET: ${{ matrix.profiles }}
         run: |
           if [ "$SMOKE_ONLY" = true ]; then
-            python3 apps/web/scripts/perf/compare.py --output "$RUNNER_TEMP/performance-results" --smoke-only
+            python3 apps/web/scripts/perf/compare.py --output "$RUNNER_TEMP/performance-results" --suite "$PERF_SUITE" --profiles "$PERF_PROFILE_SET" --smoke-only
           else
-            python3 apps/web/scripts/perf/compare.py --output "$RUNNER_TEMP/performance-results"
+            python3 apps/web/scripts/perf/compare.py --output "$RUNNER_TEMP/performance-results" --suite "$PERF_SUITE" --profiles "$PERF_PROFILE_SET"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-performance
+          name: browser-performance-${{ matrix.name }}
           path: |
             ${{ runner.temp }}/performance-results/*.json.gz
             ${{ runner.temp }}/performance-results/*.log.gz
