@@ -20,7 +20,6 @@ jobs:
     timeout-minutes: 360
     env:
       RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
-      RECORDS_POSTGREST_BIN: ${{ runner.temp }}/postgrest/postgrest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,6 +40,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/postgrest"
           gh release download v14.5 --repo PostgREST/postgrest --pattern postgrest-v14.5-linux-static-x86-64.tar.xz --dir "$RUNNER_TEMP/postgrest"
           tar -xJf "$RUNNER_TEMP/postgrest/postgrest-v14.5-linux-static-x86-64.tar.xz" -C "$RUNNER_TEMP/postgrest"
+          echo "RECORDS_POSTGREST_BIN=$RUNNER_TEMP/postgrest/postgrest" >> "$GITHUB_ENV"
       - run: npm ci
         working-directory: apps/web
       - run: npx playwright install --with-deps chromium
