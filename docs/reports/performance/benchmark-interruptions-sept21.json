@@ -1,0 +1,16 @@
+{
+  "events": [
+    {
+      "start": "2026-09-21T09:49:41Z",
+      "end": "2026-09-21T10:03:20Z",
+      "source": "macOS pmset power log",
+      "reason": "Clamshell Sleep",
+      "profile": "desktop",
+      "block": 9,
+      "journeyFailures": 2,
+      "affectedJourney": "trees-person-navigation",
+      "replacementPolicy": "Preserve original raw run, rerun every journey/state in the entire affected block, retain replacement separately, and verify thirty final repetitions per group."
+    }
+  ],
+  "healthObservation": "Restarted the pre-release health observation; the interrupted observation is not an acceptance window."
+}

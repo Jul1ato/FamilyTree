@@ -37,6 +37,9 @@ try:
  errors=api('/analytics/endpoints/logs?'+params);complete=True
 except Exception:errors=None;complete=False
 stop=any(r.get('application')=='postgrest' and r.get('code') in ['57014','40001','40P01','PT503'] for r in (errors or {}).get('result',[]))
-result={'databaseStopCondition':stop,'startedAt':start.isoformat(),'endedAt':end.isoformat(),'samples':samples,'sampleFailures':failures,'errors':errors,'complete':complete}
+sample_times=[start,*[datetime.fromisoformat(row['at']) for row in samples],end]
+max_gap=max((later-earlier).total_seconds() for earlier,later in zip(sample_times,sample_times[1:]))
+interrupted=max_gap>120
+result={'databaseStopCondition':stop,'observationInterrupted':interrupted,'maxSampleGapSeconds':max_gap,'startedAt':start.isoformat(),'endedAt':end.isoformat(),'samples':samples,'sampleFailures':failures,'errors':errors,'complete':complete}
 a.output.write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({'complete':complete,'errors':errors,'sampleFailures':failures}),flush=True)
-if not complete or failures or stop:raise SystemExit(1)
+if not complete or failures or stop or interrupted:raise SystemExit(1)

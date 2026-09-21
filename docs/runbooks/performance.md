@@ -139,3 +139,5 @@ only documented host-interrupted replacements; verify that the final dataset has
 thirty complete repetitions for every journey/profile/state, and publish the
 interrupted raw run and replacement alongside it. `selectedBlocks` and per-visit
 wall-clock timestamps record recovery provenance.
+
+Health observations also reject any gap over 120 seconds between samples (including the window boundaries). A sleeping host cannot produce a passing sixty-minute gate by merely resuming later.
