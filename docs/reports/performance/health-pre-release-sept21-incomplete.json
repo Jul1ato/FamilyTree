@@ -1,0 +1,173 @@
+{
+  "startedAt": "2026-09-21T10:13:37.635090+00:00",
+  "samples": [
+    {
+      "at": "2026-09-21T10:13:37.635319+00:00",
+      "xact_rollback": 401019128,
+      "numbackends": 23,
+      "capacity": 60
+    },
+    {
+      "at": "2026-09-21T10:14:33.221865+00:00",
+      "xact_rollback": 401019130,
+      "numbackends": 23,
+      "capacity": 60,
+      "rollbacksSincePrevious": 2
+    },
+    {
+      "at": "2026-09-21T10:15:28.763384+00:00",
+      "xact_rollback": 401019131,
+      "numbackends": 25,
+      "capacity": 60,
+      "rollbacksSincePrevious": 1
+    },
+    {
+      "at": "2026-09-21T10:16:24.395051+00:00",
+      "xact_rollback": 401019132,
+      "numbackends": 23,
+      "capacity": 60,
+      "rollbacksSincePrevious": 1
+    },
+    {
+      "at": "2026-09-21T10:17:20.104204+00:00",
+      "xact_rollback": 401019135,
+      "numbackends": 27,
+      "capacity": 60,
+      "rollbacksSincePrevious": 3
+    },
+    {
+      "at": "2026-09-21T10:18:25.044823+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 28,
+      "capacity": 60,
+      "rollbacksSincePrevious": 11
+    },
+    {
+      "at": "2026-09-21T10:19:20.853981+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 28,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:20:16.458108+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 28,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:21:11.925041+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 26,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:22:07.521210+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 27,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:23:03.325760+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 26,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:23:58.781136+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 25,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:24:54.637424+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 27,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:25:50.094675+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 27,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:26:46.050261+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 25,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:27:41.644408+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 22,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:28:38.261209+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 22,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:29:35.253776+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 21,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:30:30.946534+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 20,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:31:26.544467+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 20,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:32:22.132837+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 20,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    },
+    {
+      "at": "2026-09-21T10:33:17.572087+00:00",
+      "xact_rollback": 401019146,
+      "numbackends": 20,
+      "capacity": 60,
+      "rollbacksSincePrevious": 0
+    }
+  ],
+  "sampleFailures": 0,
+  "complete": false,
+  "databaseStopCondition": true,
+  "endedAt": "2026-09-21T10:33:46.220172+00:00",
+  "errors": {
+    "result": [
+      {
+        "application": "postgrest",
+        "code": "57014",
+        "count": 13,
+        "last_seen": "2026-09-21T10:18:10.752000"
+      }
+    ]
+  },
+  "stopReason": "Stopped early after confirmed PostgREST 57014 timeouts in the existing production application; not an acceptance window."
+}

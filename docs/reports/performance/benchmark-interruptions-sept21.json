@@ -9,8 +9,9 @@
       "block": 9,
       "journeyFailures": 2,
       "affectedJourney": "trees-person-navigation",
-      "replacementPolicy": "Preserve original raw run, rerun every journey/state in the entire affected block, retain replacement separately, and verify thirty final repetitions per group."
+      "replacementPolicy": "Entire interrupted local run retained as diagnostic only. Before, after and Sources comparisons rerun together on one isolated CI host; no samples from this run enter accepted percentiles."
     }
   ],
-  "healthObservation": "Restarted the pre-release health observation; the interrupted observation is not an acceptance window."
+  "healthObservation": "Restarted the pre-release health observation; the interrupted observation is not an acceptance window.",
+  "authoritativeRun": "https://github.com/Jul1ato/FamilyTree/actions/runs/35590070267"
 }

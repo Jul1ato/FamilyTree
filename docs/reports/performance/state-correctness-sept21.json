@@ -1,0 +1,13 @@
+{
+  "browser": "153.0.8010.12",
+  "checks": [
+    "Tree zoom, selected drawer and viewport survive browser back",
+    "Unsent Insights input survives browser forward",
+    "Nested page scroll survives browser forward",
+    "Expired refresh preserves tree viewport and unsent input",
+    "PDF comes from a worker; style controls respond and downloaded bytes are a PDF"
+  ],
+  "applicationCommit": "aaf1953",
+  "environment": "Local Chromium with disposable synthetic PostgreSQL/PostgREST fixture",
+  "measuredPercentiles": false
+}

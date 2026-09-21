@@ -1,0 +1,12 @@
+{
+  "browser": "153.0.8010.12",
+  "checks": [
+    "Open original loads the authorized image in a separate tab",
+    "Browser back restores the unsent source search and nested scroll",
+    "An expired failed refresh retains source cards and unsent search with an explicit retry",
+    "A failed thumbnail falls back to an icon and leaves details, relatives and original navigation usable"
+  ],
+  "applicationCommit": "aaf1953",
+  "environment": "Local Chromium with disposable synthetic PostgreSQL/PostgREST fixture",
+  "measuredPercentiles": false
+}

@@ -80,3 +80,11 @@ Current application CI passes TypeScript, lint and 2,234 tests (eight skipped; 2
 ## Pre-release health observation
 
 September 14, 17:12:44–18:12:45 UTC: the full 60-minute read-only window passed with no ERROR/FATAL events, no missing samples and no database stop condition. Seven rollback-counter increments had no associated database errors. The previous window contained a tree-payload timeout at 16:27 UTC and was not accepted. Full sanitized samples are in `performance/health-pre-release.json`. This is the pre-release gate; staging and production observations still remain, and no performance migration or application deployment has been applied by this task.
+
+## September 21 browser verification
+
+Local Chromium 153 correctness checks pass for tree focal selection/zoom/viewport after Back, retained unsent Insights input and nested scroll after Forward, expired refresh retaining that state, and a real PDF worker/download while presentation controls remain responsive. This found and fixed URL focal restoration (`fb1efd8`) and focus-induced scroll capture (`aaf1953`). Sources checks pass for authorized original-image navigation, retained search/scroll, failed-refresh content retention with retry, and failed-thumbnail fallback with working details/relative/original navigation. These are correctness checks, not latency percentiles; their synthetic results are committed as `state-correctness-sept21.json` and `sources-correctness-sept21.json`.
+
+The local baseline timing run was interrupted by macOS clamshell sleep at 09:49–10:03 UTC. Its incomplete raw samples remain in `journeys-baseline-sept21-interrupted.json.gz` as diagnostic evidence and are excluded in full from acceptance. All before/after and Sources timings are being rerun on one isolated CI runner (Actions 35590070267 at `e46788b`). No laptop timings will be mixed into that comparison.
+
+Two September 21 health windows were not accepted: the first was interrupted by host sleep; the second recorded 13 existing PostgREST timeouts (10 tree payload, two Sources and one other) before any performance deployment. Both incomplete observations are retained. A fresh read-only observation began at 10:33:47 UTC. No performance migration has been applied remotely.
