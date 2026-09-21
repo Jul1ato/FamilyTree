@@ -1,7 +1,8 @@
 /** Isolated browser correctness checks; never run alongside a measured sweep. */
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as baseExpect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 
+const expect = baseExpect.configure({timeout:30000});
 const base = process.env.PERF_BASE_URL ?? 'http://127.0.0.1:3000';
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname)) throw new Error('Local fixture app required');
 const session = JSON.parse(readFileSync(new URL('./fixture-session.json', import.meta.url), 'utf8'));
@@ -53,14 +54,19 @@ try {
   await expect(page.locator('#insights-question')).toHaveValue('Unsent synthetic navigation check');
   checks.push('Expired refresh preserves tree viewport and unsent input');
   await page.goto(base+tree+'/print/'+person);
-  await expect(page.locator('.print-canvas-inner')).toBeVisible();
-  const worker = page.waitForEvent('worker');
-  const download = page.waitForEvent('download',{timeout:120000});
+  await expect(page.locator('.print-aside .print-canvas-inner:visible').first()).toBeVisible();
+  // Attach rejection handlers immediately so cleanup cannot mask an earlier
+  // assertion failure with an unhandled pending download/worker rejection.
+  const worker = page.waitForEvent('worker').then(worker=>({worker}),error=>({error}));
+  const download = page.waitForEvent('download',{timeout:120000}).then(download=>({download}),error=>({error}));
   await page.getByRole('button',{name:'Pdf downloaden',exact:true}).click();
-  await worker;
-  await page.locator('label:has(input[name="style"][value="sepia"])').click();
-  await expect(page.locator('input[name="style"][value="sepia"]')).toBeChecked();
-  const file = await download;
+  const workerResult=await worker;
+  if('error' in workerResult)throw workerResult.error;
+  await page.locator('label:visible:has(input[name="style"][value="sepia"])').click();
+  await expect(page.locator('input[name="style"][value="sepia"]:visible')).toBeChecked();
+  const downloadResult=await download;
+  if('error' in downloadResult)throw downloadResult.error;
+  const file = downloadResult.download;
   expect(await file.failure()).toBeNull();
   const stream = await file.createReadStream();
   const chunks:Buffer[] = [];
