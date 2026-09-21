@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: isolated-browser-performance
+  group: isolated-browser-performance-${{ inputs.sources_only && 'sources' || 'all' }}
   cancel-in-progress: false
 jobs:
   compare:
