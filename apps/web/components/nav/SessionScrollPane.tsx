@@ -32,13 +32,33 @@ export function SessionScrollPane({ children }: { children: React.ReactNode }) {
     const mutation = new MutationObserver(observeChildren);
     mutation.observe(node, { childList: true });
     observeChildren();
-    return () => { resize.disconnect(); mutation.disconnect(); };
+    // Focus/scrollIntoView can move the pane immediately before navigation,
+    // while the browser's scroll event is still queued. Capture that position
+    // before Next replaces the outgoing content and clamps its scroll to zero.
+    const remember = () => { if (!restoring.current) memory.write(node.scrollTop); };
+    const beforeLink = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link instanceof HTMLAnchorElement && link.target !== "_blank" && link.origin === window.location.origin) remember();
+    };
+    window.addEventListener("popstate", remember, true);
+    window.addEventListener("pagehide", remember);
+    document.addEventListener("click", beforeLink, true);
+    document.addEventListener("submit", remember, true);
+    return () => {
+      resize.disconnect(); mutation.disconnect();
+      window.removeEventListener("popstate", remember, true);
+      window.removeEventListener("pagehide", remember);
+      document.removeEventListener("click", beforeLink, true);
+      document.removeEventListener("submit", remember, true);
+    };
   }, [memory]);
+  // Input events also snapshot focus-induced scrolling before its queued scroll event.
   const userScroll = () => { restoring.current = false; };
   return <div ref={pane} data-session-scroll-pane
     className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible"
     onWheel={userScroll} onTouchStart={userScroll} onPointerDown={userScroll}
     onKeyDown={event => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) userScroll(); }}
+    onInputCapture={event => { if (!restoring.current) memory.write(event.currentTarget.scrollTop); }}
     onScroll={event => { if (!restoring.current) memory.write(event.currentTarget.scrollTop); }}>
     {children}
   </div>;
