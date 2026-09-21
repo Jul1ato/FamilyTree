@@ -1,5 +1,5 @@
 "use client";
-import { notFound } from "next/navigation";
+import { notFound, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { useSessionQuery } from "@/lib/query/provider";
 import { QueryError, readJson } from "@/lib/query/store";
@@ -7,7 +7,9 @@ import { useLocale } from "@/lib/i18n/context";
 import { parseSourceSearch, type SourceLibrary } from "@/lib/sources/library";
 import { SourcesWorkspace, SourceDetails } from "./SourcesWorkspace";
 export function SourcesLoader({treeId,sourceId=null,search}:{treeId:string;sourceId?:string|null;search:{q?:string;kind?:string;page?:string;peoplePage?:string}}){
- const {locale}=useLocale();const parsed=parseSourceSearch(search);
+ const {locale}=useLocale();
+ const currentSearch=useSearchParams();
+ const parsed=parseSourceSearch(currentSearch?Object.fromEntries(currentSearch):search);
  const params=new URLSearchParams({q:parsed.query,kind:parsed.kind,page:String(parsed.page),peoplePage:String(parsed.peoplePage),...(sourceId?{source:sourceId}:{})}).toString();
  const loader=useCallback((signal:AbortSignal)=>readJson<SourceLibrary>(`/api/trees/${treeId}/sources?${params}`,signal),[treeId,params]);
  const result=useSessionQuery("sources",{sourceId,...parsed},loader);

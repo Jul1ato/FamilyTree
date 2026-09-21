@@ -1,5 +1,5 @@
 "use client";
-import { IntentLink as Link } from "@/components/nav/IntentLink";
+import { SourceQueryLink as Link, navigateSourceQuery } from "./SourceQueryLink";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSessionViewState } from "@/lib/query/provider";
@@ -30,7 +30,7 @@ export function SourcesWorkspace({treeId,data,failed,query,kind,page}:{treeId:st
  const href=(next=1,filter=kind,q=query)=>`/t/${treeId}/sources?${new URLSearchParams({page:String(next),kind:filter,q})}`;
  return <main data-perf-ready={!failed} className={shell}>
   <header className="mb-7"><h1 className="text-3xl font-semibold tracking-tight text-neutral-950">{t.title}</h1><p className="mt-2 text-sm text-neutral-500">{t.intro}</p></header>
-  <form action={`/t/${treeId}/sources`} onSubmit={event=>{event.preventDefault();router.push(href(1,kind,searchDraft));}} className="mb-5 flex flex-wrap gap-2">
+  <form action={`/t/${treeId}/sources`} onSubmit={event=>{event.preventDefault();const next=href(1,kind,searchDraft);if(!navigateSourceQuery(next))router.push(next);}} className="mb-5 flex flex-wrap gap-2">
    <input name="kind" type="hidden" value={kind}/>
    <input name="q" value={searchDraft} onChange={event=>setSearchDraft(event.target.value)} maxLength={100} aria-label={t.search} placeholder={t.placeholder} className="min-h-11 min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white px-4 text-sm sm:max-w-xl"/>
    <button className={button}>{t.submit}</button>{query && <Link href={href(1,kind,"")} className={button}>{t.clear}</Link>}

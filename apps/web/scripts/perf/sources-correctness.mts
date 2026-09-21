@@ -47,6 +47,30 @@ try {
   results.checks.push('An expired failed refresh retains source cards and unsent search with an explicit retry');
   await context.close();
 
+  const queryContext = await browser.newContext({storageState: session, viewport: {width: 1440, height: 1000}});
+  const queryPage = await queryContext.newPage();
+  await queryPage.goto(library);
+  await expect(queryPage.getByRole('heading', {name: 'Synthetic source 64', exact: true})).toBeVisible();
+  const queryInput = queryPage.locator('main input[name="q"]');
+  await queryInput.fill('Preserved pagination draft');
+  let serverNavigations = 0;
+  let sourceReads = 0;
+  queryPage.on('request', request => {
+    if (new URL(request.url()).searchParams.has('_rsc')) serverNavigations++;
+    if (new URL(request.url()).pathname === tree.replace('/t/', '/api/trees/') + '/sources') sourceReads++;
+  });
+  await queryPage.locator('main nav[aria-label="Bronnen"]').getByRole('link', {name: 'Volgende'}).click();
+  await expect(queryPage.getByRole('heading', {name: 'Synthetic source 28', exact: true})).toBeVisible();
+  await queryPage.goBack();
+  await expect(queryPage.getByRole('heading', {name: 'Synthetic source 64', exact: true})).toBeVisible();
+  await expect(queryInput).toHaveValue('Preserved pagination draft');
+  await queryPage.goForward();
+  await expect(queryPage.getByRole('heading', {name: 'Synthetic source 28', exact: true})).toBeVisible();
+  expect(serverNavigations).toBe(0);
+  expect(sourceReads).toBe(1);
+  results.checks.push('Query pagination and Back/Forward retain the draft, reuse cached data and make no server-shell navigation request');
+  await queryContext.close();
+
   const failedImages = await browser.newContext({storageState: session, viewport: {width: 1440, height: 1000}});
   const failedPage = await failedImages.newPage();
   await failedPage.route('**/api/record-scans/**?thumbnail=1', route => route.fulfill({status: 503, contentType: 'application/json', body: '{}'}));
