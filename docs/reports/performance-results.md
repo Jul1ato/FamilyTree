@@ -1,6 +1,6 @@
 # Performance results
 
-**Release status (September 22):** the initial desktop and Sources production-setting comparisons completed. Mobile stopped on a fixture HTTP 502 during its baseline, before the after run. GitHub is refusing new jobs because of an account billing/spending restriction. Local verification continues, including a verified streamed-page hydration fix and Sources query-navigation follow-up. PR 35 remains draft; this task has not applied a remote migration or deployed staging/production.
+**Release status (September 22):** PR35 remains draft and this task has not applied a remote migration or deployed staging/production. Full local tests and builds pass. The complete same-Mac Sources comparison identified a mobile cold-entry regression; authorized server-rendered bootstrapping and removal of eager header prefetch address its request waterfall, with new matched measurements pending. Fresh main-page comparisons also remain required. GitHub cannot start jobs because of an account billing/spending restriction, and local verification preserves/rejects lid-sleep interruptions. The latest uninterrupted live database health window and exact error-log audit pass.
 
 The user-expanded scope includes person detail pages, Research / Branch discovery and Sources list/detail. The original dirty checkout remains untouched. Work is in the durable `familytree-instant-release` worktree on `codex/instant-release-continuation`, pushed to `codex/instant-navigation`.
 
