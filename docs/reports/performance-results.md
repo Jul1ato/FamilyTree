@@ -151,3 +151,19 @@ Sources recovery retains every complete paired block ending before the interrupt
 
 
 The Sources desktop recovery has completed all thirty blocks on the same Mac: 28 retained complete blocks plus freshly repeated blocks 28/29. Mobile measurements are underway. The main-page controller now supports the same strict recovery separately for its before and after arms. Ten focused recovery tests pass; the intentional synthetic briefing HTTP 500 stays recorded, and no other HTTP/page failure can be excluded as an expected briefing failure. These changes affect verification infrastructure only.
+
+
+## Final Sources desktop measurements (September 22)
+
+The same-Mac recovered desktop comparison completes 120 before and 120 after visits, thirty per cache state, with zero journey/HTTP/page failures. All 36 usable-content groups meet their respective 1.5-second cold or 300-ms cached targets; every measured feedback group meets 100 ms. Ordinary event-duration p95 is 24 ms. These numbers are local macOS/Chromium measurements, not deployed timings or a comparison against earlier Linux results.
+
+| Sources desktop step | Before p95 | After p95 |
+|---|---:|---:|
+| Cold entry | 768.4 ms | 210.5 ms |
+| Cold detail navigation | 866.0 ms | 115.4 ms |
+| Cold pagination | 799.6 ms | 167.3 ms |
+| Within-30-second entry | 32.5 ms | 31.6 ms |
+| Within-30-second details | 850.0 ms | 82.5 ms |
+| Within-30-second pagination | 750.1 ms | 67.7 ms |
+
+Twenty-eight complete paired blocks come from the preserved first run; the two missing blocks were measured anew on the identical fixture/application and browser. Both arms are present in every retained block. All original samples, recovery decisions, provenance and final desktop summaries are in `sources-sleep-interrupted-sept22*.gz` and `sources-recovered-desktop-sept22-*.gz`. The latest application behavior includes Sources native query navigation and the hydration fix; later commits change recovery infrastructure/documentation only. The combined Sources job is still collecting mobile measurements, so this section closes only desktop Sources targets.
