@@ -43,7 +43,7 @@ PERF_JOURNEYS=scripts/perf/all-journeys.json \
 PERF_OUTPUT=/private/output/journeys.json npm run perf:journeys
 ```
 
-The runner uses 30 randomized blocks per desktop/mobile profile, four states per journey, fresh contexts for cold storage, retained caches for warm visits and real 31-second expiration waits. Inactive contexts are frozen. Full sweeps run sequentially; avoid builds, heavy tests or SQL experiments during them. A one-second runner heartbeat rejects a scheduling gap over ten seconds (including lid sleep) and records the interruption in the raw report. Repeat the interrupted run; do not count it as valid timing evidence. The state and Sources correctness checks apply the same guard so a long sleep cannot masquerade as the intended 31-second cache expiry. Each independent repetition resets only the disposable Redis `ratelimit:*` keys so the robot does not exhaust a previous repetition's quota. Immutable archive cache entries remain warm, and deployed rate limits are unchanged.
+The runner uses 30 randomized blocks per desktop/mobile profile, four states per journey, fresh contexts for cold storage, retained caches for warm visits and real 31-second expiration waits. Inactive contexts are frozen. Full sweeps run sequentially; avoid builds, heavy tests or SQL experiments during them. A one-second runner heartbeat rejects a scheduling gap over ten seconds (including lid sleep) and records the interruption in the raw report. Do not count an interrupted block as valid timing evidence. Sources supports verified recovery of complete earlier blocks as described below; the whole interrupted run never becomes an uninterrupted pass. The state and Sources correctness checks apply the same guard so a long sleep cannot masquerade as the intended 31-second cache expiry. Each independent repetition resets only the disposable Redis `ratelimit:*` keys so the robot does not exhaust a previous repetition's quota. Immutable archive cache entries remain warm, and deployed rate limits are unchanged.
 
 Use `PERF_SMOKE=1` for selector validation with no accepted samples; `PERF_PROFILES=desktop` or `mobile` can select one profile. Smoke output/snapshots belong in the private output directory. Failed journeys remain errors; do not remove them from the final sample counts. Use `baseline-6dbcaa7-journeys.json` for the frozen baseline. Current `all-journeys.json` reflects the later navigation merge: Photos is a direct link, so the obsolete photos-menu step is removed; gallery and subsequent steps retain their names/readiness for comparison. The manifest has actual start/step readiness selectors, optional mobile controls, URL transitions, select actions, history actions and downloads. Readiness checks real data, decoded images and React 19's hydrated control attachment, followed by a paint. It does not use network idle or skeletons.
 
@@ -55,6 +55,22 @@ python3 scripts/perf/summarize.py /private/output/after.json \
 ```
 
 Report median, nearest-rank p95, all sample counts, errors, bytes, requests and unmeasured milestones. Budgets remain 100 ms feedback, 300 ms warm usability, 1.5 s desktop cold, 2.5 s mobile cold and 200 ms ordinary interactions. Any missed target stays open with a measured cause and next action.
+
+## Resuming a Sources comparison after laptop sleep
+
+Sources compares both application variants inside each independent randomized block. The controller can retain every whole block that finished before a recorded scheduling interruption and repeat the entire partial block. It never selects by latency, replaces a complete slow block, drops a browser/HTTP failure, or mixes hosts. Database health still requires one uninterrupted sixty-minute window and cannot be recovered this way.
+
+Use a clean committed checkout and a new output directory:
+
+```bash
+python3 scripts/perf/compare.py --suite sources --profiles desktop,mobile \
+  --resume-sources /private/prior-run/journeys-sources.json \
+  --confirm-same-host --output /private/recovered-run
+```
+
+`--confirm-same-host` is required only for older raw runs that predate host fingerprints; the operator must know they ran on this exact computer. OS/architecture, browser, viewport, manifest, JIT setting, application and measurement-engine code must match. Only documentation and recovery-controller changes are allowed between the recorded commits. Every resumed fragment uses a newly seeded identical local fixture and the usual unmeasured warm-up. The report records these separate fragments and all retained/excluded blocks rather than claiming uninterrupted execution.
+
+If interrupted again, supply each original raw report with another `--resume-sources` argument, including the new `journeys-sources-desktop.json` and/or `journeys-sources-mobile.json` files that exist. Do not supply an already-combined report. Original files remain unchanged and their SHA-256 digests are recorded. Completion still requires thirty unique full blocks per requested profile, each containing both variants and all four states. Run `python3 -m unittest discover -s scripts/perf -p test_block_recovery.py` to verify the recovery rules.
 
 ## SQL and correctness
 
