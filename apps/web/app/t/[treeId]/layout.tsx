@@ -189,7 +189,7 @@ export default async function TreeLayout({
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-wrap sm:gap-3">
             <Link
               href="/trees"
-              prefetch={true}
+              prefetch={false}
               aria-label={t("navBackToTrees")}
               className="shrink-0 text-sm text-neutral-500 hover:text-neutral-900"
             >
