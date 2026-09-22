@@ -6,6 +6,7 @@ Requires the real PostgreSQL/PostgREST fixture tools and installed Playwright.
 import argparse
 import collections
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ import urllib.error
 import urllib.request
 
 from local import ROOT, query
+from block_recovery import recover_blocks
 
 BASELINE = '6dbcaa745508829ab5526ca5f8a2213339b21826'
 SOURCES_BASELINE = '4168cc9224b8b51472aaaba52410ae55aac47d11'
@@ -28,7 +30,11 @@ p.add_argument('--output', type=Path, required=True)
 p.add_argument('--suite', choices=['all','main','sources','print'], default='all')
 p.add_argument('--profiles', default='desktop,mobile')
 p.add_argument('--smoke-only', action='store_true', help='Validate all setups/selectors without accepted timing samples')
+p.add_argument('--resume-sources', type=Path, action='append', default=[], help='Original Sources raw JSON from this same machine; repeat for each prior fragment')
+p.add_argument('--confirm-same-host', action='store_true', help='Attest that legacy fragments without a host fingerprint were captured on this machine')
 a = p.parse_args()
+if a.resume_sources and (a.suite != 'sources' or a.smoke_only):
+ p.error('Sources recovery requires --suite sources and measured runs')
 profiles = a.profiles.split(',')
 if not profiles or len(set(profiles)) != len(profiles) or any(value not in ['desktop','mobile'] for value in profiles):
  p.error('Profiles must be distinct desktop/mobile values')
@@ -41,6 +47,35 @@ processes = []
 handles = []
 after_commit = subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 status = {'startedAt':time.time(),'afterCommit':after_commit,'baselineCommit':BASELINE,'sourcesBaselineCommit':SOURCES_BASELINE,'platform':platform.platform(),'machine':platform.machine(),'smokeOnly':a.smoke_only,'suite':a.suite,'profiles':profiles,'complete':False}
+status['hostFingerprint']=hashlib.sha256(platform.node().encode()).hexdigest()
+resume_reports=[]
+if a.resume_sources and subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True).strip():
+ raise RuntimeError('Recovery requires a clean committed checkout')
+source_journeys=json.loads((SCRIPTS/'sources-journeys.json').read_text())
+for raw_path in a.resume_sources:
+ raw_path=raw_path.resolve()
+ prior=json.loads((raw_path.parent/'status.json').read_text())
+ report=json.loads(raw_path.read_text())
+ if report.get('recoveredBlocks'):raise RuntimeError('Supply original raw fragments, not an already-combined report')
+ if prior.get('platform')!=status['platform'] or prior.get('machine')!=status['machine'] or prior.get('databaseJit')!='off':
+  raise RuntimeError('Recovery requires the same machine/platform and JIT-off fixture')
+ prior_host=prior.get('hostFingerprint')
+ if prior_host!=status['hostFingerprint'] and (prior_host or not a.confirm_same_host):
+  raise RuntimeError('Host differs, or legacy host provenance needs --confirm-same-host')
+ previous_commit=prior['afterCommit']
+ expected_commit=f'before={SOURCES_BASELINE};after={previous_commit}'
+ if report.get('applicationCommit')!=expected_commit:raise RuntimeError('Unexpected Sources baseline/application provenance')
+ if report.get('manifestSha256')!=hashlib.sha256((SCRIPTS/'sources-journeys.json').read_bytes()).hexdigest():
+  raise RuntimeError('Sources journey manifest changed')
+ changed=subprocess.check_output(['git','diff','--name-only',previous_commit,after_commit],cwd=ROOT,text=True).splitlines()
+ allowed={'apps/web/scripts/perf/compare.py','apps/web/scripts/perf/block_recovery.py','apps/web/scripts/perf/test_block_recovery.py'}
+ if any(path not in allowed and not path.startswith('docs/') for path in changed):
+  raise RuntimeError('Application, fixture or measurement engine changed; recovery prohibited')
+ label=f'{raw_path.parent.name}/{raw_path.name}'
+ resume_reports.append((label,report))
+ status.setdefault('recoveryInputs',[]).append({'rawReport':str(raw_path),'sha256':hashlib.sha256(raw_path.read_bytes()).hexdigest(),
+  'afterCommit':previous_commit,'sameHostAttested':not bool(prior_host),'verifiedNonApplicationChanges':changed})
+if resume_reports:recover_blocks(resume_reports,source_journeys,profiles)
 
 def stage(name):
  status.update(stage=name,updatedAt=time.time())
@@ -166,7 +201,26 @@ try:
   if 'PERF: original Sources RPC alias active' not in (output/'app-sources-before.log').read_text():raise RuntimeError('Original Sources RPC alias was not selected')
   if not a.smoke_only:
    stage('sources_measured_sweep')
-   data=sweep('sources-journeys.json','journeys-sources',f'before={SOURCES_BASELINE};after={after_commit}')
+   if resume_reports:
+    missing=recover_blocks(resume_reports,source_journeys,profiles)['missing']
+    for profile in profiles:
+     if not missing[profile]:continue
+     name='journeys-sources-'+profile
+     status.setdefault('sourceRawRunFiles',[]).append(name+'.json')
+     stage('sources_recovery_'+profile)
+     run(['npm','run','perf:journeys'],name,{'PERF_PROFILES':profile,'PERF_BLOCKS':','.join(map(str,missing[profile])),
+      'PERF_SAMPLES':'30','PERF_JOURNEYS':str(SCRIPTS/'sources-journeys.json'),'PERF_OUTPUT':str(output/(name+'.json')),
+      'PERF_APP_COMMIT':f'before={SOURCES_BASELINE};after={after_commit}'})
+     resume_reports.append((f'{output.name}/{name}.json',json.loads((output/(name+'.json')).read_text())))
+    recovered=recover_blocks(resume_reports,source_journeys,profiles)
+    if not recovered['complete']:raise RuntimeError('Sources recovery still lacks complete blocks')
+    data={**resume_reports[-1][1],'complete':True,'selectedBlocks':None,'recoveredBlocks':True,
+     'applicationCommit':f'before={SOURCES_BASELINE};after={after_commit}','samples':recovered['samples'],'recovery':recovered['recovery'],
+     'continuity':{'wholeBlockRecovery':True,'allRetainedBlocksFinishBeforeAnyRecordedInterruption':True}}
+    (output/'journeys-sources.json').write_text(json.dumps(data,indent=2)+'\n')
+    status['sourceRecovery']=recovered['recovery']
+   else:
+    data=sweep('sources-journeys.json','journeys-sources',f'before={SOURCES_BASELINE};after={after_commit}')
    for variant in ['before','after']:
     (output/f'sources-{variant}.json').write_text(json.dumps({**data,'samples':[sample for sample in data['samples'] if sample['variant']==variant]},indent=2)+'\n')
    run(['python3','scripts/perf/summarize.py',str(output/'sources-after.json'),'--compare',str(output/'sources-before.json'),'--output',str(output/'sources-comparison.json')],'summarize-sources')
