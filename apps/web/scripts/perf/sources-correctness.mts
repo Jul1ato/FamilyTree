@@ -1,6 +1,7 @@
 /** Read-only Sources checks against the synthetic local fixture. Run outside timed sweeps. */
 import { chromium, expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
+import {watchContinuity} from './continuity.mjs';
 
 const base = process.env.PERF_BASE_URL ?? 'http://127.0.0.1:3000';
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname)) throw new Error('Local fixture app required');
@@ -9,6 +10,7 @@ if (session.cookies.some((cookie: {domain: string}) => !['127.0.0.1', 'localhost
 const tree = '/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const library = base + tree + '/sources?kind=documents';
 const browser = await chromium.launch();
+const continuity = watchContinuity();
 const results = {browser: browser.version(), checks: [] as string[]};
 try {
   const context = await browser.newContext({storageState: session, viewport: {width: 1440, height: 1000}});
@@ -38,7 +40,7 @@ try {
   results.checks.push('Browser back restores the unsent source search and nested scroll');
   await page.goForward();
   await expect(page.getByRole('heading', {name: 'Synthetic source 48', exact: true})).toBeVisible();
-  await page.waitForTimeout(31000);
+  await page.waitForTimeout(31000); continuity.assert();
   await page.route('**/api/trees/*/sources?*', route => route.fulfill({status: 503, contentType: 'application/json', body: '{"error":"fixture_unavailable"}'}));
   await page.goBack();
   await expect(input).toHaveValue('Unsent synthetic source query');
@@ -84,6 +86,9 @@ try {
   await failedImages.close();
 } finally {
   await browser.close();
-  if (process.env.PERF_OUTPUT) writeFileSync(process.env.PERF_OUTPUT, JSON.stringify(results, null, 2) + '\n');
-  console.log(JSON.stringify(results));
+  continuity.stop();
+  const report = {...results, continuity: continuity.snapshot()};
+  if (process.env.PERF_OUTPUT) writeFileSync(process.env.PERF_OUTPUT, JSON.stringify(report, null, 2) + '\n');
+  console.log(JSON.stringify(report));
+  continuity.assert();
 }

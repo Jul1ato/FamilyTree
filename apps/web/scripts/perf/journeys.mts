@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import {resetFixtureLimits} from './reset-limits.mjs';
+import {watchContinuity} from './continuity.mjs';
 
 type Step = { name: string; click?: string; mobileClick?:string; waitPathChange?:boolean; index?:number; waitUrl?:string; select?:string; fill?:string; value?:string; action?:'back'|'forward'|'download'; usable: string; feedback?: string; optional?: string };
 type Journey = { name: string; variant?:"before"|"after"; start: string; ready: string; returnToStart?:string; steps: Step[] };
@@ -26,6 +27,7 @@ const output = process.env.PERF_OUTPUT ?? '../../docs/reports/performance/journe
 const session = JSON.parse(readFileSync(new URL('./fixture-session.json', import.meta.url), 'utf8'));
 if (session.cookies.some((c: {domain:string}) => !['127.0.0.1','localhost','::1'].includes(c.domain))) throw new Error('Dedicated local session required');
 const browser = await chromium.launch();
+const continuity = watchContinuity();
 const samples: Record<string, unknown>[] = [];
 const startedAt = new Date().toISOString();
 const harnessCommit = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
@@ -103,6 +105,7 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
     page.on('request',()=>requests++);
     page.on('response',r=>{const path=new URL(r.url()).pathname.replace(/[0-9a-f-]{36}/g,':id');const timing=r.headers()['server-timing'];if(timing)stages.push({path,timing});if(r.status()>=400)httpErrors.push({path,status:r.status()});if(r.status()>=500)errors.push(`http_${r.status()}`);});
     return {context,cdp,measure:async(state:'cold'|'warm'|'within30'|'expired',block:number)=>{
+      continuity.assert();
       const firstHttpError=httpErrors.length;
       const visitStartedAt=new Date().toISOString();
       try{
@@ -141,7 +144,7 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
       }
     }};
 }
-function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output+'.partial',JSON.stringify({startedAt,savedAt:new Date().toISOString(),complete,journeyFailures,selectedBlocks:selectedBlocks??null,harnessCommit,manifestSha256,applicationCommit:process.env.PERF_APP_COMMIT??null,browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,smoke,rateLimitContract:'Disposable Redis rate-limit counters reset before each independent repetition; immutable archive caches retained; deployed limits unchanged.',contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');renameSync(output+'.partial',output);}
+function save(){mkdirSync(dirname(output),{recursive:true});writeFileSync(output+'.partial',JSON.stringify({startedAt,savedAt:new Date().toISOString(),complete:complete&&!continuity.snapshot().interruption,continuity:continuity.snapshot(),journeyFailures,selectedBlocks:selectedBlocks??null,harnessCommit,manifestSha256,applicationCommit:process.env.PERF_APP_COMMIT??null,browser:browser.version(),viewport:{desktop:[1440,1000],mobile:[390,844]},expirationWaitMs:31000,smoke,rateLimitContract:'Disposable Redis rate-limit counters reset before each independent repetition; immutable archive caches retained; deployed limits unchanged.',contract:'Sequential actual UI transitions; fresh contexts for cold storage; real 31-second expiry with inactive pages frozen, no overlapping sweeps. Initial cold/warm visits are document navigation; within30/expired return through app links. LCP from PerformanceObserver. Transport is not SQL execution.',samples},null,2)+'\n');renameSync(output+'.partial',output);}
 process.once('SIGTERM',()=>{void browser.close().finally(()=>process.exit(143));});
 try{
  for(const profile of (process.env.PERF_PROFILES?.split(',')??['desktop','mobile']) as ('desktop'|'mobile')[]){
@@ -167,6 +170,7 @@ try{
    console.log(profile,block,'block complete');
   }
  }
+ continuity.assert();
  complete = true;
-}finally{await browser.close();save();}
+}finally{await browser.close();continuity.stop();save();}
 if(journeyFailures)process.exitCode=1;
