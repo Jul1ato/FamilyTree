@@ -56,7 +56,7 @@ python3 scripts/perf/summarize.py /private/output/after.json \
 
 Report median, nearest-rank p95, all sample counts, errors, bytes, requests and unmeasured milestones. Budgets remain 100 ms feedback, 300 ms warm usability, 1.5 s desktop cold, 2.5 s mobile cold and 200 ms ordinary interactions. Any missed target stays open with a measured cause and next action.
 
-## Resuming a Sources comparison after laptop sleep
+## Resuming comparisons after laptop sleep
 
 Sources compares both application variants inside each independent randomized block. The controller can retain every whole block that finished before a recorded scheduling interruption and repeat the entire partial block. It never selects by latency, replaces a complete slow block, drops a browser/HTTP failure, or mixes hosts. Database health still requires one uninterrupted sixty-minute window and cannot be recovered this way.
 
@@ -71,6 +71,8 @@ python3 scripts/perf/compare.py --suite sources --profiles desktop,mobile \
 `--confirm-same-host` is required only for older raw runs that predate host fingerprints; the operator must know they ran on this exact computer. OS/architecture, browser, viewport, manifest, JIT setting, application and measurement-engine code must match. Only documentation and recovery-controller changes are allowed between the recorded commits. Every resumed fragment uses a newly seeded identical local fixture and the usual unmeasured warm-up. The report records these separate fragments and all retained/excluded blocks rather than claiming uninterrupted execution.
 
 If interrupted again, supply each original raw report with another `--resume-sources` argument, including the new `journeys-sources-desktop.json` and/or `journeys-sources-mobile.json` files that exist. Do not supply an already-combined report. Original files remain unchanged and their SHA-256 digests are recorded. Completion still requires thirty unique full blocks per requested profile, each containing both variants and all four states. Run `python3 -m unittest discover -s scripts/perf -p test_block_recovery.py` to verify the recovery rules.
+
+For main-page comparisons, use `--suite main` with `--resume-main-before /private/prior/journeys-before.json` and/or `--resume-main-after /private/prior/journeys-after.json`. Repeat either argument for subsequent original fragments such as `journeys-before-mobile.json`. Baseline and after blocks stay separate; every required profile/journey/state still needs thirty samples in each arm. Real browser/HTTP errors prevent recovery. Only the existing synthetic HTTP 500 at `/api/trees/:id/insights/briefing` in the Insights journey is allowed, and its error records remain in the combined output. The ten recovery tests verify this exception cannot hide a page error or another failing endpoint.
 
 ## SQL and correctness
 

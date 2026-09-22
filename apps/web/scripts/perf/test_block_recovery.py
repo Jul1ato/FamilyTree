@@ -36,4 +36,19 @@ class RecoveryTests(unittest.TestCase):
  def test_duplicate_samples_are_rejected(self):
   broken=report([0]);broken['samples'].append(copy.deepcopy(broken['samples'][0]))
   with self.assertRaisesRegex(ValueError,'Duplicate samples'):self.recover(broken)
+ def test_only_the_documented_synthetic_briefing_failure_is_retained(self):
+  data=report([0,1]);journeys=[{**row,'name':'insights-topic-evidence'} for row in JOURNEYS]
+  for row in data['samples']:
+   row.update(journey='insights-topic-evidence',errors=['http_500'],errorDelta=['http_500'],
+    httpErrorDetails=[{'path':'/api/trees/:id/insights/briefing','status':500}])
+  result=recover_blocks([('fixture',data)],journeys,['desktop'],count=2,allow_briefing_failure=True)
+  self.assertTrue(result['complete']);self.assertEqual(len(result['samples']),16)
+  self.assertEqual(result['samples'][0]['errors'],['http_500'])
+  data['samples'][0]['httpErrorDetails'][0]['path']='/api/trees/:id/payload'
+  with self.assertRaisesRegex(ValueError,'browser/HTTP'):
+   recover_blocks([('fixture',data)],journeys,['desktop'],count=2,allow_briefing_failure=True)
+ def test_briefing_exception_never_allows_a_page_error(self):
+  data=report([0]);data['samples'][0].update(journey='insights-topic-evidence',errors=['pageerror'])
+  with self.assertRaisesRegex(ValueError,'browser/HTTP'):
+   recover_blocks([('fixture',data)],[{'name':'insights-topic-evidence','variant':'before'}],['desktop'],count=2,allow_briefing_failure=True)
 if __name__=='__main__':unittest.main()
