@@ -59,6 +59,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.5",
+    "esbuild": "0.27.7",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.2.12",
     "fake-indexeddb": "^6.2.5",

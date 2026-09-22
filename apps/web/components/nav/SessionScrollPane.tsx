@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { sessionViewSlot, useQueryScope } from "@/lib/query/provider";
 
@@ -60,6 +60,10 @@ export function SessionScrollPane({ children }: { children: React.ReactNode }) {
     onKeyDown={event => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) userScroll(); }}
     onInputCapture={event => { if (!restoring.current) memory.write(event.currentTarget.scrollTop); }}
     onScroll={event => { if (!restoring.current) memory.write(event.currentTarget.scrollTop); }}>
-    {children}
+    {/* Keep streamed children in their own reconciliation boundary. If a
+        child suspends while this host div hydrates, replaying the div can
+        claim its DOM node twice. A keyed fragment retains the server markup
+        without adding a wrapper or remounting content on navigation. */}
+    <Fragment key="page-content">{children}</Fragment>
   </div>;
 }

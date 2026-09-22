@@ -98,6 +98,8 @@ def sweep(manifest,name,commit,smoke=False):
  return data
 
 try:
+ stage('checking_streamed_hydration')
+ run(['npx','tsx',str(SCRIPTS/'hydration-correctness.mts')],'hydration-correctness',{'PERF_OUTPUT':str(output/'hydration-correctness.json')})
  stage('starting_disposable_fixture')
  database=start([sys.executable,str(SCRIPTS/'environment.py')],'database',{'PERF_MIGRATION_LIMIT':'202609130002'})
  ready('http://127.0.0.1:55433/rest/v1/',database,allow_http_error=True)
