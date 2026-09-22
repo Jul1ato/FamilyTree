@@ -19,7 +19,7 @@ try {
   await page.goto(library);
   const card = page.locator('main a').filter({has: page.getByRole('heading', {name: 'Synthetic source 48', exact: true})});
   await expect(card).toBeVisible();
-  const input = page.locator('main input[name="q"]');
+  const input = page.locator('main input[name="q"]:visible');
   await input.fill('Unsent synthetic source query');
   await card.scrollIntoViewIfNeeded();
   const pane = page.locator('[data-session-scroll-pane]');
@@ -62,7 +62,7 @@ try {
   const initialResponse = await queryPage.goto(library);
   expect(await initialResponse!.text()).toContain('Synthetic source 64');
   await expect(queryPage.getByRole('heading', {name: 'Synthetic source 64', exact: true})).toBeVisible();
-  const queryInput = queryPage.locator('main input[name="q"]');
+  const queryInput = queryPage.locator('main input[name="q"]:visible');
   await queryInput.fill('Preserved pagination draft');
   await queryPage.locator('main nav[aria-label="Bronnen"]').getByRole('link', {name: 'Volgende'}).click();
   await expect(queryPage.getByRole('heading', {name: 'Synthetic source 28', exact: true})).toBeVisible();
