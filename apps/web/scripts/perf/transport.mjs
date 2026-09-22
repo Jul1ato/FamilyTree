@@ -16,7 +16,10 @@ const server=http.createServer((request,response)=>{
   else incoming.pipe(response);
   response.on('close',()=>incoming.destroy());
  });
- upstream.on('error',()=>{if(!response.headersSent)response.writeHead(502);response.end();});
+ upstream.on('error',error=>{
+  console.error('LOOPBACK_UPSTREAM_ERROR',JSON.stringify({path:request.url?.split('?')[0],code:error.code,reusedSocket:upstream.reusedSocket,responseStarted:response.headersSent}));
+  if(!response.headersSent)response.writeHead(502);response.end();
+ });
  request.pipe(upstream);request.on('aborted',()=>upstream.destroy());
 });
 server.listen(3000,'127.0.0.1',()=>console.log('Local compression proxy http://127.0.0.1:3000 -> 127.0.0.1:3001'));

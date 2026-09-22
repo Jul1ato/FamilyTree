@@ -58,6 +58,8 @@ Report median, nearest-rank p95, all sample counts, errors, bytes, requests and 
 
 ## SQL and correctness
 
+Run `npx tsx scripts/perf/hydration-correctness.mts` from `apps/web` for the streamed-page hydration regression. It bundles the actual scroll pane with Next's bundled production React runtime, substitutes only navigation/session context, and runs in an empty browser document without any service or credentials. Thirty positive controls must reproduce React's host replay mismatch; thirty protected panes must retain both their server container and content without errors. Removing the fragment from the real component makes the check fail. The comparison controller includes this check and records its result before starting fixtures.
+
 ```bash
 npm run perf:db -- --url postgresql://127.0.0.1:55432/postgres \
   --person-page --output /private/output/sql.json
