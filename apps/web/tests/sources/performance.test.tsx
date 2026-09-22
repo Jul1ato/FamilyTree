@@ -8,9 +8,10 @@ vi.mock("next/link",()=>({default:({prefetch:_prefetch,...props}:React.Component
 vi.mock("@/lib/supabase/client",()=>({createSupabaseBrowserClient:()=>({auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})}})}));
 vi.mock("@/lib/tree/cache",()=>({authorizeTreeCache:()=>()=>{},clearTreeCacheSession:vi.fn(),deleteTreePayload:vi.fn()}));
 import {QueryProvider} from "@/lib/query/provider";
+import type {SourceLibrary} from "@/lib/sources/library";
 import {SourcesLoader} from "@/components/sources/SourcesLoader";
 let sequence=0;
-const data={items:[{id:"source",title:"Synthetic source",citation:"Synthetic citation",kind:"references",url:null,mime:null,storagePath:null,peopleCount:0,people:[]}],total:1,page:1,pageSize:36,peoplePage:1,peoplePageSize:12};
+const data:SourceLibrary={items:[{id:"source",title:"Synthetic source",citation:"Synthetic citation",kind:"references",url:null,mime:null,storagePath:null,peopleCount:0,people:[]}],total:1,page:1,pageSize:36,peoplePage:1,peoplePageSize:12};
 function open(user:string){return render(<QueryProvider scope={{userId:user,treeId:"tree",accessScope:"viewer:1"}}><SourcesLoader treeId="tree" search={{}}/></QueryProvider>);}
 afterEach(()=>{cleanup();navigation.search=null;vi.restoreAllMocks();vi.unstubAllGlobals();});
 it("reuses a fresh library on return and preserves an unsubmitted search",async()=>{
@@ -56,4 +57,40 @@ it("follows query history without stale server props and reuses the previous pag
  expect(fetcher).toHaveBeenCalledTimes(2);
  navigation.search="page=1";rendered.rerender(view());await screen.findByRole("heading",{name:"Page 1"});
  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it("renders first source cards in server HTML and hydrates without a duplicate data read",async()=>{
+ const {renderToString}=await import("react-dom/server");
+ const user=`sources-${sequence++}`,fetcher=vi.fn().mockResolvedValue(Response.json(data));vi.stubGlobal("fetch",fetcher);
+ const view=<QueryProvider scope={{userId:user,treeId:"tree",accessScope:"viewer:1"}}><SourcesLoader treeId="tree" search={{}} bootstrap={{userId:user,treeId:"tree",sourceId:null,readAt:Date.now(),data,failed:false}}/></QueryProvider>;
+ const container=document.createElement("div");container.innerHTML=renderToString(view);document.body.appendChild(container);
+ expect(container.textContent).toContain("Synthetic source");
+ const heading=container.querySelector("h2");
+ const rendered=render(view,{container,hydrate:true});
+ await screen.findByRole("heading",{name:"Synthetic source"});expect(fetcher).not.toHaveBeenCalled();
+ expect(container.querySelector("h2")).toBe(heading);rendered.unmount();container.remove();
+});
+it("refreshes an aged server snapshot without hiding its source cards",async()=>{
+ const user=`sources-${sequence++}`,fetcher=vi.fn().mockRejectedValue(new Error("offline"));vi.stubGlobal("fetch",fetcher);
+ render(<QueryProvider scope={{userId:user,treeId:"tree",accessScope:"viewer:1"}}><SourcesLoader treeId="tree" search={{}} bootstrap={{userId:user,treeId:"tree",sourceId:null,readAt:Date.now()-31000,data,failed:false}}/></QueryProvider>);
+ await screen.findByRole("button",{name:"Try again"});expect(screen.getByRole("heading",{name:"Synthetic source"})).toBeTruthy();expect(fetcher).toHaveBeenCalledTimes(1);
+});
+it.each(["user","tree","source","query"])("ignores a bootstrap for a different %s",async mismatch=>{
+ const user=`sources-${sequence++}`,fetcher=vi.fn().mockResolvedValue(Response.json({...data,items:[{...data.items[0],title:"Current source"}]}));vi.stubGlobal("fetch",fetcher);
+ if(mismatch==="query")navigation.search="page=2";
+ render(<QueryProvider scope={{userId:user,treeId:"tree",accessScope:"viewer:1"}}><SourcesLoader treeId="tree" search={{}} bootstrap={{userId:mismatch==="user"?"other":user,treeId:mismatch==="tree"?"other":"tree",sourceId:mismatch==="source"?"other":null,readAt:Date.now(),data,failed:false}}/></QueryProvider>);
+ expect(screen.queryByRole("heading",{name:"Synthetic source"})).toBeNull();await screen.findByRole("heading",{name:"Current source"});expect(fetcher).toHaveBeenCalledTimes(1);
+});
+it("recovers a failed server read and still refreshes on later expired returns",async()=>{
+ let now=100000;vi.spyOn(Date,"now").mockImplementation(()=>now);
+ const user=`sources-${sequence++}`,fetcher=vi.fn().mockImplementation(async()=>Response.json(data));vi.stubGlobal("fetch",fetcher);
+ const view=()=><QueryProvider scope={{userId:user,treeId:"tree",accessScope:"viewer:1"}}><SourcesLoader treeId="tree" search={{}} bootstrap={{userId:user,treeId:"tree",sourceId:null,readAt:100000,data:null,failed:true}}/></QueryProvider>;
+ const first=render(view());await screen.findByRole("heading",{name:"Synthetic source"});expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();first.unmount();now+=31000;
+ render(view());await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(2));
+});
+it("keeps newer cached content when returning with an older server snapshot",async()=>{
+ const user=`sources-${sequence++}`,fetcher=vi.fn().mockResolvedValue(Response.json({...data,items:[{...data.items[0],title:"Newer source"}]}));vi.stubGlobal("fetch",fetcher);
+ const first=open(user);await screen.findByRole("heading",{name:"Newer source"});first.unmount();
+ render(<QueryProvider scope={{userId:user,treeId:"tree",accessScope:"viewer:1"}}><SourcesLoader treeId="tree" search={{}} bootstrap={{userId:user,treeId:"tree",sourceId:null,readAt:Date.now()-31000,data,failed:false}}/></QueryProvider>);
+ await screen.findByRole("heading",{name:"Newer source"});expect(screen.queryByRole("heading",{name:"Synthetic source"})).toBeNull();expect(fetcher).toHaveBeenCalledTimes(1);
 });

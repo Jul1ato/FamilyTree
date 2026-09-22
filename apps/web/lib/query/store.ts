@@ -150,7 +150,7 @@ export class QueryStore {
       }
     };
   }
-  set<T>(key: Key, data: T, fromFetch = false) {
+  set<T>(key: Key, data: T, fromFetch = false, updatedAt = this.now()) {
     const e = this.entry(key);
     const bytes = new TextEncoder().encode(JSON.stringify(data)).byteLength;
     if (!fromFetch) {
@@ -173,7 +173,10 @@ export class QueryStore {
     if (total > MAX_BYTES) throw new Error("query_capacity");
     e.bytes = bytes;
     e.usedAt = this.now();
-    e.state = { data, refreshing: false, updatedAt: this.now() };
+    // A server-rendered snapshot keeps its original age on Back/Forward.
+    // Never let a future server clock extend freshness beyond a normal read.
+    const readAt = Number.isFinite(updatedAt) ? Math.min(updatedAt, this.now()) : 0;
+    e.state = { data, refreshing: false, updatedAt: readAt };
     this.emit(e);
   }
   fetch<T>(

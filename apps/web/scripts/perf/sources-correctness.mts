@@ -51,16 +51,19 @@ try {
 
   const queryContext = await browser.newContext({storageState: session, viewport: {width: 1440, height: 1000}});
   const queryPage = await queryContext.newPage();
-  await queryPage.goto(library);
-  await expect(queryPage.getByRole('heading', {name: 'Synthetic source 64', exact: true})).toBeVisible();
-  const queryInput = queryPage.locator('main input[name="q"]');
-  await queryInput.fill('Preserved pagination draft');
+  const pageErrors: string[] = [];
+  queryPage.on('pageerror', error => pageErrors.push(error.message));
   let serverNavigations = 0;
   let sourceReads = 0;
   queryPage.on('request', request => {
     if (new URL(request.url()).searchParams.has('_rsc')) serverNavigations++;
     if (new URL(request.url()).pathname === tree.replace('/t/', '/api/trees/') + '/sources') sourceReads++;
   });
+  const initialResponse = await queryPage.goto(library);
+  expect(await initialResponse!.text()).toContain('Synthetic source 64');
+  await expect(queryPage.getByRole('heading', {name: 'Synthetic source 64', exact: true})).toBeVisible();
+  const queryInput = queryPage.locator('main input[name="q"]');
+  await queryInput.fill('Preserved pagination draft');
   await queryPage.locator('main nav[aria-label="Bronnen"]').getByRole('link', {name: 'Volgende'}).click();
   await expect(queryPage.getByRole('heading', {name: 'Synthetic source 28', exact: true})).toBeVisible();
   await queryPage.goBack();
@@ -70,6 +73,8 @@ try {
   await expect(queryPage.getByRole('heading', {name: 'Synthetic source 28', exact: true})).toBeVisible();
   expect(serverNavigations).toBe(0);
   expect(sourceReads).toBe(1);
+  expect(pageErrors).toEqual([]);
+  results.checks.push('Initial HTML contains source cards and hydration adds no duplicate API read or page error');
   results.checks.push('Query pagination and Back/Forward retain the draft, reuse cached data and make no server-shell navigation request');
   await queryContext.close();
 
