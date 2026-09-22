@@ -1,4 +1,4 @@
-"""Recover whole randomized Sources blocks; never select samples by their speed."""
+"""Recover whole randomized blocks; never select samples by their speed."""
 from collections import defaultdict
 from datetime import datetime
 
@@ -7,7 +7,7 @@ STATES = {'cold', 'warm', 'within30', 'expired'}
 def instant(value):
  return datetime.fromisoformat(value.replace('Z', '+00:00'))
 
-def recover_blocks(reports, journeys, profiles, count=30):
+def recover_blocks(reports, journeys, profiles, count=30, allow_briefing_failure=False):
  expected={(row['name'],row.get('variant'),state) for row in journeys for state in STATES}
  blocks={};provenance=[];reference=None
  for label,report in reports:
@@ -24,7 +24,11 @@ def recover_blocks(reports, journeys, profiles, count=30):
   cutoff=instant(interruption['from']) if interruption else None
   grouped=defaultdict(list)
   for sample in report['samples']:
-   if sample.get('error') or sample.get('errors') or sample.get('errorDelta') or sample.get('httpErrorDetails'):
+   errors=sample.get('errors',[]);delta=sample.get('errorDelta',[]);http=sample.get('httpErrorDetails',[])
+   expected_briefing=(allow_briefing_failure and sample.get('journey')=='insights-topic-evidence'
+    and all(error=='http_500' for error in errors+delta) and len(delta)==len(http)
+    and all(row.get('path')=='/api/trees/:id/insights/briefing' and row.get('status')==500 for row in http))
+   if sample.get('error') or ((errors or delta or http) and not expected_briefing):
     raise ValueError('Cannot discard or recover around browser/HTTP failures')
    profile=sample['profile'];block=sample['block']
    if profile not in profiles or type(block) is not int or not 0<=block<count:

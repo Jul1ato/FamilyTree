@@ -31,10 +31,14 @@ p.add_argument('--suite', choices=['all','main','sources','print'], default='all
 p.add_argument('--profiles', default='desktop,mobile')
 p.add_argument('--smoke-only', action='store_true', help='Validate all setups/selectors without accepted timing samples')
 p.add_argument('--resume-sources', type=Path, action='append', default=[], help='Original Sources raw JSON from this same machine; repeat for each prior fragment')
+p.add_argument('--resume-main-before', type=Path, action='append', default=[], help='Original main-page baseline raw JSON from this same machine')
+p.add_argument('--resume-main-after', type=Path, action='append', default=[], help='Original main-page after raw JSON from this same machine')
 p.add_argument('--confirm-same-host', action='store_true', help='Attest that legacy fragments without a host fingerprint were captured on this machine')
 a = p.parse_args()
 if a.resume_sources and (a.suite != 'sources' or a.smoke_only):
  p.error('Sources recovery requires --suite sources and measured runs')
+if (a.resume_main_before or a.resume_main_after) and (a.suite != 'main' or a.smoke_only):
+ p.error('Main recovery requires --suite main and measured runs')
 profiles = a.profiles.split(',')
 if not profiles or len(set(profiles)) != len(profiles) or any(value not in ['desktop','mobile'] for value in profiles):
  p.error('Profiles must be distinct desktop/mobile values')
@@ -48,11 +52,12 @@ handles = []
 after_commit = subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 status = {'startedAt':time.time(),'afterCommit':after_commit,'baselineCommit':BASELINE,'sourcesBaselineCommit':SOURCES_BASELINE,'platform':platform.platform(),'machine':platform.machine(),'smokeOnly':a.smoke_only,'suite':a.suite,'profiles':profiles,'complete':False}
 status['hostFingerprint']=hashlib.sha256(platform.node().encode()).hexdigest()
-resume_reports=[]
-if a.resume_sources and subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True).strip():
+resume_groups={'sources':[],'before':[],'after':[]}
+resume_inputs=[(kind,path) for kind,paths in [('sources',a.resume_sources),('before',a.resume_main_before),('after',a.resume_main_after)] for path in paths]
+if resume_inputs and subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True).strip():
  raise RuntimeError('Recovery requires a clean committed checkout')
 source_journeys=json.loads((SCRIPTS/'sources-journeys.json').read_text())
-for raw_path in a.resume_sources:
+for kind,raw_path in resume_inputs:
  raw_path=raw_path.resolve()
  prior=json.loads((raw_path.parent/'status.json').read_text())
  report=json.loads(raw_path.read_text())
@@ -63,19 +68,26 @@ for raw_path in a.resume_sources:
  if prior_host!=status['hostFingerprint'] and (prior_host or not a.confirm_same_host):
   raise RuntimeError('Host differs, or legacy host provenance needs --confirm-same-host')
  previous_commit=prior['afterCommit']
- expected_commit=f'before={SOURCES_BASELINE};after={previous_commit}'
- if report.get('applicationCommit')!=expected_commit:raise RuntimeError('Unexpected Sources baseline/application provenance')
- if report.get('manifestSha256')!=hashlib.sha256((SCRIPTS/'sources-journeys.json').read_bytes()).hexdigest():
-  raise RuntimeError('Sources journey manifest changed')
+ expected_commit=f'before={SOURCES_BASELINE};after={previous_commit}' if kind=='sources' else BASELINE if kind=='before' else previous_commit
+ manifest_name={'sources':'sources-journeys.json','before':'baseline-6dbcaa7-journeys.json','after':'all-journeys.json'}[kind]
+ if report.get('applicationCommit')!=expected_commit:raise RuntimeError('Unexpected baseline/application provenance')
+ if prior.get('baselineCommit')!=BASELINE or prior.get('sourcesBaselineCommit')!=SOURCES_BASELINE:
+  raise RuntimeError('Frozen comparison revisions changed')
+ if report.get('manifestSha256')!=hashlib.sha256((SCRIPTS/manifest_name).read_bytes()).hexdigest():
+  raise RuntimeError('Journey manifest changed')
  changed=subprocess.check_output(['git','diff','--name-only',previous_commit,after_commit],cwd=ROOT,text=True).splitlines()
  allowed={'apps/web/scripts/perf/compare.py','apps/web/scripts/perf/block_recovery.py','apps/web/scripts/perf/test_block_recovery.py'}
  if any(path not in allowed and not path.startswith('docs/') for path in changed):
   raise RuntimeError('Application, fixture or measurement engine changed; recovery prohibited')
  label=f'{raw_path.parent.name}/{raw_path.name}'
- resume_reports.append((label,report))
- status.setdefault('recoveryInputs',[]).append({'rawReport':str(raw_path),'sha256':hashlib.sha256(raw_path.read_bytes()).hexdigest(),
+ resume_groups[kind].append((label,report))
+ status.setdefault('recoveryInputs',[]).append({'kind':kind,'rawReport':str(raw_path),'sha256':hashlib.sha256(raw_path.read_bytes()).hexdigest(),
   'afterCommit':previous_commit,'sameHostAttested':not bool(prior_host),'verifiedNonApplicationChanges':changed})
-if resume_reports:recover_blocks(resume_reports,source_journeys,profiles)
+for kind,reports in resume_groups.items():
+ if reports:
+  manifest_name={'sources':'sources-journeys.json','before':'baseline-6dbcaa7-journeys.json','after':'all-journeys.json'}[kind]
+  recover_blocks(reports,json.loads((SCRIPTS/manifest_name).read_text()),profiles,allow_briefing_failure=kind!='sources')
+resume_reports=resume_groups['sources']
 
 def stage(name):
  status.update(stage=name,updatedAt=time.time())
@@ -132,6 +144,27 @@ def sweep(manifest,name,commit,smoke=False):
   if len(groups)!=expected or set(groups.values())!={30}:raise RuntimeError(name+' must have thirty repetitions in every group')
  return data
 
+def recovered_main_sweep(manifest,name,commit,reports):
+ if not reports:return sweep(manifest,name,commit)
+ journeys=json.loads((SCRIPTS/manifest).read_text())
+ missing=recover_blocks(reports,journeys,profiles,allow_briefing_failure=True)['missing']
+ for profile in profiles:
+  if not missing[profile]:continue
+  fragment=name+'-'+profile
+  status.setdefault('rawRunFiles',{}).setdefault(name,[]).append(fragment+'.json')
+  stage(fragment+'_recovery')
+  run(['npm','run','perf:journeys'],fragment,{'PERF_PROFILES':profile,'PERF_BLOCKS':','.join(map(str,missing[profile])),
+   'PERF_SAMPLES':'30','PERF_JOURNEYS':str(SCRIPTS/manifest),'PERF_OUTPUT':str(output/(fragment+'.json')),'PERF_APP_COMMIT':commit})
+  reports.append((f'{output.name}/{fragment}.json',json.loads((output/(fragment+'.json')).read_text())))
+ recovered=recover_blocks(reports,journeys,profiles,allow_briefing_failure=True)
+ if not recovered['complete']:raise RuntimeError('Main recovery still lacks complete blocks')
+ data={**reports[-1][1],'complete':True,'selectedBlocks':None,'recoveredBlocks':True,'applicationCommit':commit,
+  'samples':recovered['samples'],'recovery':recovered['recovery'],
+  'continuity':{'wholeBlockRecovery':True,'allRetainedBlocksFinishBeforeAnyRecordedInterruption':True}}
+ (output/(name+'.json')).write_text(json.dumps(data,indent=2)+'\n')
+ status.setdefault('mainRecovery',{})[name]=recovered['recovery']
+ return data
+
 try:
  stage('checking_streamed_hydration')
  run(['npx','tsx',str(SCRIPTS/'hydration-correctness.mts')],'hydration-correctness',{'PERF_OUTPUT':str(output/'hydration-correctness.json')})
@@ -161,7 +194,7 @@ try:
   sweep('baseline-6dbcaa7-journeys.json','baseline-smoke',BASELINE,smoke=True)
   if not a.smoke_only:
    stage('baseline_measured_sweep')
-   sweep('baseline-6dbcaa7-journeys.json','journeys-before',BASELINE)
+   recovered_main_sweep('baseline-6dbcaa7-journeys.json','journeys-before',BASELINE,resume_groups['before'])
   stop(app)
  stage('applying_local_performance_migrations')
  apply_local(['202609141001_tree_read_revisions','202609141002_person_page_projection','202609141003_conditional_payload_places','202609142001_family_story_research','202609142002_tree_source_library','202609149001_research_note_conflict_code','202609149002_source_library_visibility','202609149003_source_library_person_search'])
@@ -178,7 +211,7 @@ try:
   sweep('all-journeys.json','after-smoke',after_commit,smoke=True)
   if not a.smoke_only:
    stage('after_measured_sweep')
-   sweep('all-journeys.json','journeys-after',after_commit)
+   recovered_main_sweep('all-journeys.json','journeys-after',after_commit,resume_groups['after'])
    run(['python3','scripts/perf/summarize.py',str(output/'journeys-after.json'),'--compare',str(output/'journeys-before.json'),'--output',str(output/'main-comparison.json')],'summarize-main')
    comparison=json.loads((output/'main-comparison.json').read_text())
    if any(row.get('treeRegressionStop') for row in comparison['comparison']):raise RuntimeError('Warm tree regression stop condition')
