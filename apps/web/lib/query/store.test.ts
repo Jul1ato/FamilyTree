@@ -164,3 +164,11 @@ it("bounds malformed Retry-After values and supports dates", () => {
     ),
   ).toBe(60000);
 });
+
+it("preserves the original server read age and bounds clock skew",async()=>{
+ const store=new QueryStore(()=>100000),load=vi.fn(async()=>2);
+ store.set(key,1,false,69000);expect(store.read(key).updatedAt).toBe(69000);
+ await store.fetch(key,load);expect(load).toHaveBeenCalledTimes(1);
+ store.set(key,1,false,200000);expect(store.read(key).updatedAt).toBe(100000);
+ store.set(key,1,false,NaN);expect(store.read(key).updatedAt).toBe(0);
+});

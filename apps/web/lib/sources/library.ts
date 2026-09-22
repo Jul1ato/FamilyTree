@@ -7,6 +7,7 @@ export interface LibrarySource {
   people:Array<{id:string;name:string;citation:string}>;
 }
 export interface SourceLibrary {items:LibrarySource[];total:number;page:number;pageSize:number;peoplePage:number;peoplePageSize:number}
+export interface SourceBootstrap {userId:string;treeId:string;sourceId:string|null;readAt:number;data:SourceLibrary|null;failed:boolean}
 export function parseSourceSearch(search:{q?:string;kind?:string;page?:string;peoplePage?:string}){
   const positive=(value:string|undefined)=>Math.min(100000,Math.max(1,Number.parseInt(value ?? "1",10)||1));
   return {query:(search.q ?? "").trim().slice(0,100),kind:SOURCE_FILTERS.includes(search.kind as SourceFilter)?search.kind as SourceFilter:"all" as SourceFilter,

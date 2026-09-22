@@ -276,6 +276,7 @@ export function useSessionQuery<T>(
   loader: (signal: AbortSignal) => Promise<T>,
   enabled = true,
   initialData?: T,
+  initialUpdatedAt?: number,
 ) {
   const scope = useQueryScope();
   const serialized = JSON.stringify(query);
@@ -291,18 +292,27 @@ export function useSessionQuery<T>(
     [key],
   );
   const snapshot = useCallback(() => (key ? store.read<T>(key) : EMPTY), [key]);
-  const state = useSyncExternalStore(subscribe, snapshot, () => EMPTY);
+  const serverSnapshot = useMemo<State<T>>(() => initialData !== undefined && initialUpdatedAt !== undefined
+    ? {data: initialData, refreshing: false, updatedAt: initialUpdatedAt} : EMPTY, [initialData, initialUpdatedAt]);
+  const getServerSnapshot = useCallback(() => serverSnapshot, [serverSnapshot]);
+  const state = useSyncExternalStore(subscribe, snapshot, getServerSnapshot);
   const refresh = useCallback(
     () => (key ? store.fetch(key, loader, true) : Promise.resolve()),
     [key, loader],
   );
+  // Bootstrap only on the client and before paint. Server rendering must not
+  // populate the process-wide store with a caller's private data.
+  useLayoutEffect(() => {
+    if (key && enabled && initialData !== undefined && initialUpdatedAt !== undefined && store.read<T>(key).data === undefined)
+      store.set(key, initialData, false, initialUpdatedAt);
+  }, [key, enabled, initialData, initialUpdatedAt]);
   useEffect(() => {
     if (key && enabled) {
       if (initialData !== undefined && store.read<T>(key).data === undefined)
-        store.set(key, initialData);
+        store.set(key, initialData, false, initialUpdatedAt);
       void store.fetch(key, loader);
     }
-  }, [key, loader, enabled, initialData]);
+  }, [key, loader, enabled, initialData, initialUpdatedAt]);
   return {
     ...state,
     current: snapshot,

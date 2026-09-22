@@ -167,3 +167,12 @@ The same-Mac recovered desktop comparison completes 120 before and 120 after vis
 | Within-30-second pagination | 750.1 ms | 67.7 ms |
 
 Twenty-eight complete paired blocks come from the preserved first run; the two missing blocks were measured anew on the identical fixture/application and browser. Both arms are present in every retained block. All original samples, recovery decisions, provenance and final desktop summaries are in `sources-sleep-interrupted-sept22*.gz` and `sources-recovered-desktop-sept22-*.gz`. The latest application behavior includes Sources native query navigation and the hydration fix; later commits change recovery infrastructure/documentation only. The combined Sources job is still collecting mobile measurements, so this section closes only desktop Sources targets.
+
+
+## Sources mobile comparison and first-render follow-up (September 22)
+
+The recovered run completed all 480 before/after visits across desktop and mobile with zero journey, HTTP or page failures. Mobile ordinary event-duration p95 is 40 ms; all nine within-30-second steps meet 300 ms. However, mobile cold entry regressed from 2,295.4 to 2,708.7 ms p95, exceeding the 2.5-second budget. Warm entry, detail, pagination and Back also miss 300 ms, and expired Back/pagination narrowly miss it. This is an identified regression, not accepted final performance. Full original mobile samples, combined recovery provenance and summaries are preserved as `sources-pre-bootstrap-sept22-*.gz`.
+
+Mobile cold detail improves from 880.6 to 463.8 ms and cold pagination from 1,495.9 to 516.6 ms. Within-30-second detail improves from 866.1 to 129.8 ms and pagination from 884.5 to 117.2 ms. The earlier desktop results remain accurate for the pre-bootstrap implementation.
+
+The follow-up restores the first caller-authorized Sources RPC to the server page so cards and document thumbnails arrive in initial HTML. The client query cache is seeded with the actual server read timestamp, preserving expiry rather than treating an old router snapshot as fresh. Existing newer client data wins; different users, trees, source IDs and URL queries cannot seed the wrong entry. Pagination continues using native query history. Failed server reads remain retryable through the client API. Fresh matched browser measurements are required for this application change; older after blocks cannot be reused as final results.
