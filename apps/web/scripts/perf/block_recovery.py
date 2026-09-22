@@ -55,3 +55,19 @@ def recover_blocks(reports, journeys, profiles, count=30, allow_briefing_failure
  missing={profile:[block for block in range(count) if (profile,block) not in blocks] for profile in profiles}
  return {'complete':not any(missing.values()),'missing':missing,
   'samples':[sample for key in sorted(blocks) for sample in blocks[key]],'recovery':provenance}
+
+
+def collect_blocks(capture, journeys, profiles, reports=None, count=30, allow_briefing_failure=False):
+ """Resume only missing whole blocks on the still-running, unchanged fixture.
+
+ `capture` must return the original report even after a detected sleep, and
+ must raise for process failures without a recorded continuity interruption.
+ Recovery validates every result before deciding whether another run is safe.
+ """
+ reports=list(reports or [])
+ recovered=recover_blocks(reports,journeys,profiles,count,allow_briefing_failure)
+ for profile in profiles:
+  while recovered['missing'][profile]:
+   reports.append(capture(profile,recovered['missing'][profile],len(reports)))
+   recovered=recover_blocks(reports,journeys,profiles,count,allow_briefing_failure)
+ return recovered,reports
