@@ -1,5 +1,5 @@
 import copy,unittest
-from block_recovery import recover_blocks,STATES
+from block_recovery import recover_blocks,collect_blocks,STATES
 JOURNEYS=[{'name':'sources','variant':variant} for variant in ['before','after']]
 def report(blocks,complete=True):
  rows=[{'profile':'desktop','block':block,'journey':'sources','variant':variant,'state':state,
@@ -51,4 +51,29 @@ class RecoveryTests(unittest.TestCase):
   data=report([0]);data['samples'][0].update(journey='insights-topic-evidence',errors=['pageerror'])
   with self.assertRaisesRegex(ValueError,'browser/HTTP'):
    recover_blocks([('fixture',data)],[{'name':'insights-topic-evidence','variant':'before'}],['desktop'],count=2,allow_briefing_failure=True)
+class AutomaticRecoveryTests(unittest.TestCase):
+ def test_sleep_repeats_only_incomplete_blocks_without_rebuilding(self):
+  calls=[]
+  first=report([0,1],False);first['samples']=first['samples'][:-2]
+  def capture(profile,blocks,attempt):
+   calls.append((profile,blocks,attempt))
+   return str(attempt),first if attempt==0 else report(blocks)
+  result,originals=collect_blocks(capture,JOURNEYS,['desktop'],count=2)
+  self.assertEqual(calls,[('desktop',[0,1],0),('desktop',[1],1)])
+  self.assertTrue(result['complete']);self.assertEqual(len(originals),2)
+  self.assertEqual(result['samples'][0]['startUsable'],999999)
+ def test_a_real_failure_stops_without_retrying(self):
+  calls=[]
+  def capture(profile,blocks,attempt):
+   calls.append(attempt);data=report([0],False);data['samples'][0]['error']='journey_failed'
+   return str(attempt),data
+  with self.assertRaisesRegex(ValueError,'browser/HTTP'):
+   collect_blocks(capture,JOURNEYS,['desktop'],count=2)
+  self.assertEqual(calls,[0])
+ def test_external_fragments_do_not_repeat_complete_blocks(self):
+  calls=[]
+  def capture(profile,blocks,attempt):
+   calls.append(blocks);return str(attempt),report(blocks)
+  result,_=collect_blocks(capture,JOURNEYS,['desktop'],[('previous',report([0],False))],count=2)
+  self.assertEqual(calls,[[1]]);self.assertTrue(result['complete'])
 if __name__=='__main__':unittest.main()

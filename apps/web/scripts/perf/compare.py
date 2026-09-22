@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 from local import ROOT, query
-from block_recovery import recover_blocks
+from block_recovery import recover_blocks, collect_blocks
 
 BASELINE = '6dbcaa745508829ab5526ca5f8a2213339b21826'
 SOURCES_BASELINE = '4168cc9224b8b51472aaaba52410ae55aac47d11'
@@ -95,8 +95,26 @@ def stage(name):
  print(name,flush=True)
 
 def run(args, name, extra=None, cwd=WEB):
- with (output/(name+'.log')).open('w') as log:
-  subprocess.run(args,cwd=cwd,env={**env,**(extra or {})},stdout=log,stderr=subprocess.STDOUT,check=True)
+ attempt=0
+ while True:
+  try:
+   with (output/(name+'.log')).open('w') as log:
+    subprocess.run(args,cwd=cwd,env={**env,**(extra or {})},stdout=log,stderr=subprocess.STDOUT,check=True)
+   return
+  except subprocess.CalledProcessError:
+   # These read-only setup checks restart in full after sleep. Timed runs
+   # are recovered separately, preserving every completed block.
+   report_path=Path((extra or {}).get('PERF_OUTPUT',''))
+   retryable=name in ['sources-correctness','state-correctness'] or (extra or {}).get('PERF_SMOKE')=='1'
+   if not retryable or not report_path.is_file():raise
+   report=json.loads(report_path.read_text())
+   if not report.get('continuity',{}).get('interruption') or report.get('journeyFailures',0):raise
+   attempt+=1
+   saved=f'{name}-sleep-{attempt}'
+   report_path.rename(output/(saved+'.json'))
+   (output/(name+'.log')).rename(output/(saved+'.log'))
+   status.setdefault('interruptedSetupChecks',[]).append(saved)
+   stage(name+'_resuming_after_sleep')
 
 def start(args,name,extra=None,cwd=WEB):
  log=(output/(name+'.log')).open('w');handles.append(log)
@@ -144,25 +162,29 @@ def sweep(manifest,name,commit,smoke=False):
   if len(groups)!=expected or set(groups.values())!={30}:raise RuntimeError(name+' must have thirty repetitions in every group')
  return data
 
-def recovered_main_sweep(manifest,name,commit,reports):
- if not reports:return sweep(manifest,name,commit)
+def measured_sweep(manifest,name,commit,reports):
  journeys=json.loads((SCRIPTS/manifest).read_text())
- missing=recover_blocks(reports,journeys,profiles,allow_briefing_failure=True)['missing']
- for profile in profiles:
-  if not missing[profile]:continue
-  fragment=name+'-'+profile
+ allow_briefing=manifest!='sources-journeys.json'
+ def capture(profile,blocks,attempt):
+  fragment=f'{name}-{profile}-part{attempt}'
   status.setdefault('rawRunFiles',{}).setdefault(name,[]).append(fragment+'.json')
-  stage(fragment+'_recovery')
-  run(['npm','run','perf:journeys'],fragment,{'PERF_PROFILES':profile,'PERF_BLOCKS':','.join(map(str,missing[profile])),
-   'PERF_SAMPLES':'30','PERF_JOURNEYS':str(SCRIPTS/manifest),'PERF_OUTPUT':str(output/(fragment+'.json')),'PERF_APP_COMMIT':commit})
-  reports.append((f'{output.name}/{fragment}.json',json.loads((output/(fragment+'.json')).read_text())))
- recovered=recover_blocks(reports,journeys,profiles,allow_briefing_failure=True)
- if not recovered['complete']:raise RuntimeError('Main recovery still lacks complete blocks')
- data={**reports[-1][1],'complete':True,'selectedBlocks':None,'recoveredBlocks':True,'applicationCommit':commit,
+  stage(fragment)
+  try:
+   run(['npm','run','perf:journeys'],fragment,{'PERF_PROFILES':profile,'PERF_BLOCKS':','.join(map(str,blocks)),
+    'PERF_SAMPLES':'30','PERF_JOURNEYS':str(SCRIPTS/manifest),'PERF_OUTPUT':str(output/(fragment+'.json')),'PERF_APP_COMMIT':commit})
+  except subprocess.CalledProcessError:
+   path=output/(fragment+'.json')
+   if not path.exists() or not json.loads(path.read_text()).get('continuity',{}).get('interruption'):raise
+   # collect_blocks rejects actual journey/HTTP/page failures and contract
+   # changes. Only the recorded scheduling interruption permits continuation.
+   stage(fragment+'_interrupted_by_sleep')
+  return f'{output.name}/{fragment}.json',json.loads((output/(fragment+'.json')).read_text())
+ recovered,originals=collect_blocks(capture,journeys,profiles,reports,allow_briefing_failure=allow_briefing)
+ data={**originals[-1][1],'complete':True,'selectedBlocks':None,'recoveredBlocks':True,'applicationCommit':commit,
   'samples':recovered['samples'],'recovery':recovered['recovery'],
   'continuity':{'wholeBlockRecovery':True,'allRetainedBlocksFinishBeforeAnyRecordedInterruption':True}}
  (output/(name+'.json')).write_text(json.dumps(data,indent=2)+'\n')
- status.setdefault('mainRecovery',{})[name]=recovered['recovery']
+ status.setdefault('blockRecovery',{})[name]=recovered['recovery']
  return data
 
 try:
@@ -194,7 +216,7 @@ try:
   sweep('baseline-6dbcaa7-journeys.json','baseline-smoke',BASELINE,smoke=True)
   if not a.smoke_only:
    stage('baseline_measured_sweep')
-   recovered_main_sweep('baseline-6dbcaa7-journeys.json','journeys-before',BASELINE,resume_groups['before'])
+   measured_sweep('baseline-6dbcaa7-journeys.json','journeys-before',BASELINE,resume_groups['before'])
   stop(app)
  stage('applying_local_performance_migrations')
  apply_local(['202609141001_tree_read_revisions','202609141002_person_page_projection','202609141003_conditional_payload_places','202609142001_family_story_research','202609142002_tree_source_library','202609149001_research_note_conflict_code','202609149002_source_library_visibility','202609149003_source_library_person_search'])
@@ -211,7 +233,7 @@ try:
   sweep('all-journeys.json','after-smoke',after_commit,smoke=True)
   if not a.smoke_only:
    stage('after_measured_sweep')
-   recovered_main_sweep('all-journeys.json','journeys-after',after_commit,resume_groups['after'])
+   measured_sweep('all-journeys.json','journeys-after',after_commit,resume_groups['after'])
    run(['python3','scripts/perf/summarize.py',str(output/'journeys-after.json'),'--compare',str(output/'journeys-before.json'),'--output',str(output/'main-comparison.json')],'summarize-main')
    comparison=json.loads((output/'main-comparison.json').read_text())
    if any(row.get('treeRegressionStop') for row in comparison['comparison']):raise RuntimeError('Warm tree regression stop condition')
@@ -234,26 +256,7 @@ try:
   if 'PERF: original Sources RPC alias active' not in (output/'app-sources-before.log').read_text():raise RuntimeError('Original Sources RPC alias was not selected')
   if not a.smoke_only:
    stage('sources_measured_sweep')
-   if resume_reports:
-    missing=recover_blocks(resume_reports,source_journeys,profiles)['missing']
-    for profile in profiles:
-     if not missing[profile]:continue
-     name='journeys-sources-'+profile
-     status.setdefault('sourceRawRunFiles',[]).append(name+'.json')
-     stage('sources_recovery_'+profile)
-     run(['npm','run','perf:journeys'],name,{'PERF_PROFILES':profile,'PERF_BLOCKS':','.join(map(str,missing[profile])),
-      'PERF_SAMPLES':'30','PERF_JOURNEYS':str(SCRIPTS/'sources-journeys.json'),'PERF_OUTPUT':str(output/(name+'.json')),
-      'PERF_APP_COMMIT':f'before={SOURCES_BASELINE};after={after_commit}'})
-     resume_reports.append((f'{output.name}/{name}.json',json.loads((output/(name+'.json')).read_text())))
-    recovered=recover_blocks(resume_reports,source_journeys,profiles)
-    if not recovered['complete']:raise RuntimeError('Sources recovery still lacks complete blocks')
-    data={**resume_reports[-1][1],'complete':True,'selectedBlocks':None,'recoveredBlocks':True,
-     'applicationCommit':f'before={SOURCES_BASELINE};after={after_commit}','samples':recovered['samples'],'recovery':recovered['recovery'],
-     'continuity':{'wholeBlockRecovery':True,'allRetainedBlocksFinishBeforeAnyRecordedInterruption':True}}
-    (output/'journeys-sources.json').write_text(json.dumps(data,indent=2)+'\n')
-    status['sourceRecovery']=recovered['recovery']
-   else:
-    data=sweep('sources-journeys.json','journeys-sources',f'before={SOURCES_BASELINE};after={after_commit}')
+   data=measured_sweep('sources-journeys.json','journeys-sources',f'before={SOURCES_BASELINE};after={after_commit}',resume_reports)
    for variant in ['before','after']:
     (output/f'sources-{variant}.json').write_text(json.dumps({**data,'samples':[sample for sample in data['samples'] if sample['variant']==variant]},indent=2)+'\n')
    run(['python3','scripts/perf/summarize.py',str(output/'sources-after.json'),'--compare',str(output/'sources-before.json'),'--output',str(output/'sources-comparison.json')],'summarize-sources')
