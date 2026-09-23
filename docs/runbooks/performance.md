@@ -110,7 +110,7 @@ Insights authorizes before cache access, keys compact statistics by data/access 
 
 Freeze the tested commit after integrating current main without overwriting another checkout. Apply additive migrations only after local correctness/performance review and a valid pre-release health window. Remote application is a production change because staging shares the database. Backfill and verify revision rows, permissions and compatibility before switching reads. Preserve PT409, explicit conflict retry, research hashes/accounting and scheduler controls.
 
-Use `scripts/deploy-test.sh`, perform a limited authenticated staging smoke, and observe database health for 60 minutes. Promote the **same commit**, rebuilt with production settings, through `scripts/promote-prod.sh`. Merging must not bypass staging via an automatic production workflow. Capture the prior production deployment ID/URL and actual deployed SHA before promotion. A deployment built with preview settings cannot simply be repointed to production.
+Use `scripts/deploy-test.sh`, perform a limited authenticated staging smoke, and observe database health for 60 minutes. After staging passes, fast-forward `main` to the **same tested commit** so Vercel’s native Git integration rebuilds it with production settings. If a merge commit is needed, stage that commit before pushing it. The old GitHub deployment workflow is removed; `scripts/promote-prod.sh` is a manual fallback only. Capture the prior production deployment ID/URL and actual deployed SHA before promotion. A deployment built with preview settings cannot simply be repointed to production.
 
 ```bash
 python3 apps/web/scripts/perf/monitor.py --project PROJECT_REF --minutes 60 \

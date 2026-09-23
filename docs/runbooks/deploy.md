@@ -2,9 +2,9 @@
 
 **Who this is for:** whoever is deploying — in practice, Julian.
 
-**The one rule:** nothing reaches `app.stamboom.xyz` without having sat on
-`test.stamboom.xyz` first, as the same commit. The scripts enforce that;
-you do not have to remember it.
+**The one rule:** verify the same release commit on staging before updating
+`main`. Vercel’s native GitHub integration deploys `main` to
+`app.stamboom.xyz`; the former GitHub Actions deployment bot is removed.
 
 ---
 
@@ -37,25 +37,30 @@ domain.
 
 ## Commit identity and automation
 
-Production deployment is an explicit staging-first promotion. The former main-push
-workflow both bypassed the staging gate and amended the commit author, producing
-a different SHA. It is now a manually dispatched verification workflow. Use the
-scripts below to deploy, and keep the tested SHA unchanged. New release commits
-must already use the Vercel project owner's accepted Git identity; never amend
-an already tested commit solely inside CI.
+Vercel is connected directly to `Jul1ato/FamilyTree`, with `main` as its
+production branch and `apps/web` as the project root. GitHub Actions is not
+in the deployment path. The former workflow amended the commit author and
+could deploy a different SHA; it is removed. Create commits using the accepted
+project-owner identity, and never amend an already tested release commit.
 
 ## Shipping something
 
-```bash
-git commit -am "..."          # the tree must be clean; the SHA is the gate
-./scripts/deploy-test.sh      # typecheck, lint, tests, build, then test.stamboom.xyz
-# ... actually use it ...
-./scripts/promote-prod.sh     # refuses unless test.stamboom.xyz is on this exact commit
-```
+1. Commit the candidate on its feature/release branch with a clean worktree.
+2. Apply and verify any reviewed, compatible database migrations before rollout.
+3. Run `./scripts/deploy-test.sh`, use staging, and complete the required health checks.
+4. Fast-forward `main` to that exact tested commit, without force. Vercel builds
+   production with production configuration. If a merge commit is needed,
+   create and stage that merge commit before pushing it to `main`.
+5. Verify the production deployment SHA, aliases and application/database health.
 
-`promote-prod.sh` asks you to type the short SHA back before it touches
-production. That is deliberate friction, and it is the last thing standing
-between a tired evening and the family's archive.
+Do not merge first and expect staging to gate the automatic deployment. If main
+moves while staging is being checked, integrate it and test the new candidate.
+For this rollout, a fast-forward from the existing main to the tested PR head
+preserves the commit identity. GitHub can then mark the included PR as merged.
+
+The existing `scripts/promote-prod.sh` remains a manual fallback when native
+Git deployment is unavailable. It requires HEAD to match the staging alias and
+rebuilds with production configuration; do not invoke both paths for one release.
 
 ## Why production is rebuilt instead of promoted
 

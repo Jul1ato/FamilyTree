@@ -131,7 +131,10 @@ for it.
 to see what a family will actually receive. The job strips that field
 before printing, since it is a whole email.
 
-## deploy.yml
+## Deployment
 
-Present locally but not yet committed — verify ownership/contents
-before adding it to this list.
+Vercel's native GitHub integration deploys `main` directly. The old
+`deploy.yml` workflow has been removed so a release does not depend on
+GitHub Actions billing or create a duplicate, author-amended deployment.
+Apply required compatible migrations and verify the release candidate on
+staging before updating `main`. See `docs/runbooks/deploy.md`.
