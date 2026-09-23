@@ -38,12 +38,28 @@ context. Thumbnail route tests ensure hidden/denied rows cannot consult cached
 bytes. Typecheck, full unit suite and production build pass; lint has only the
 existing native-image advisories (images use explicitly authorized previews).
 
-Matched desktop/mobile production-build comparison and browser correctness are
-running on isolated loopback PostgreSQL/PostgREST/storage fixtures. No repeated
+Desktop/mobile browser smoke checks passed against matched production builds on
+isolated loopback PostgreSQL/PostgREST/storage fixtures. No repeated
 measurements or fixture writes target hosted services. Initial smoke revealed
 that the journey readiness checked image decoding without its parent button's
 hydration; the runner now checks both, identically for before and after. The
 failed smoke is retained. This is a stricter readiness check, not a lower budget.
 
-Timing results, raw evidence, release health and remaining budget misses will be
-recorded before completion. No speed claim is inferred from unit tests or SQL.
+The complete benchmark remains unverified. A local comparison was stopped after
+another existing benchmark began consuming the host; its 30 visits are retained
+as incomplete, contended evidence, not accepted timing samples. GitHub rejected
+both isolated CI jobs before any steps ran because of an account payment/spending
+limit issue. Julian explicitly instructed us to skip this blocked benchmark.
+No billing setting, spending limit or existing local benchmark was changed.
+
+The local SQL projection's 30 nested EXPLAIN ANALYZE samples measured 10.607 ms
+median / 12.392 ms p95 over the 13,307-person synthetic fixture with 71 photos.
+This is SQL execution, not end-to-end page latency. Desktop/mobile p95 browser
+budgets, the warm-tree comparison and complete expired-state correctness remain
+pending; no claim that every fast-page budget passed is made.
+
+[Preserved synthetic raw evidence](performance/photo-library-refresh/) includes
+the original smoke failure, corrected smoke, incomplete contended comparison and
+all SQL plans. The stricter hydration readiness and CI harness are committed for
+rerunning when an isolated runner is available. Release and live verification
+are recorded below.
