@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useCallback, useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/context";
-import { useSessionViewState } from "@/lib/query/provider";
+import { useSessionViewState, useQueryScope, sessionViewSlot } from "@/lib/query/provider";
 import { Dialog } from "@/components/ui/Dialog";
 import { PhotoNavigation } from "./PhotoNavigation";
 import type { GalleryItem } from "@/lib/photos/types";
@@ -19,6 +19,8 @@ export function PhotosWorkspace({ treeId, portraits, items, page, total, query, 
   const router = useRouter(), t = useT(), { locale } = useLocale();
   const en = locale === "en";
   const label = (nl: string, en: string, pl: string) => locale === "nl" ? nl : locale === "pl" ? pl : en;
+  const scope = useQueryScope();
+  const clearSearch = () => sessionViewSlot<string>(scope, `photos:${portraits}:1::search`).write("");
   const key = `photos:${portraits}:${page}:${query}`;
   const [selected, setSelected] = useSessionViewState<string | null>(`${key}:selected`, null);
   const [draft, setDraft] = useSessionViewState(`${key}:search`, query);
@@ -36,7 +38,7 @@ export function PhotosWorkspace({ treeId, portraits, items, page, total, query, 
       <input name="q" value={draft} onChange={e => setDraft(e.target.value)} maxLength={100} aria-label={label("Zoek op persoon", "Search by person", "Szukaj osoby")}
         placeholder={label("Zoek op persoon…", "Search by person…", "Szukaj osoby…")} className="min-w-0 flex-1 rounded-full border border-neutral-200 bg-neutral-50 px-4 py-2.5 text-sm outline-offset-2 sm:max-w-xs" />
       <button className={button}>{label("Zoeken", "Search", "Szukaj")}</button>
-      {query && <Link href={`/t/${treeId}/photos?view=${portraits ? "portraits" : "photos"}`} className={button}>{label("Wissen", "Clear", "Wyczyść")}</Link>}
+      {query && <Link onClick={clearSearch} href={`/t/${treeId}/photos?view=${portraits ? "portraits" : "photos"}`} className={button}>{label("Wissen", "Clear", "Wyczyść")}</Link>}
       {!failed && <span className="ml-auto text-xs text-neutral-500">{total} {label(portraits ? "portretten" : "foto’s", portraits ? "portraits" : "photos", portraits ? "portretów" : "zdjęć")}</span>}
     </Form>
     {failed ? <div role="alert" className="rounded-2xl border p-8"><p>{label("De galerij kon niet worden geladen. Probeer het opnieuw.", "The gallery could not be loaded. Please try again.", "Nie udało się wczytać galerii. Spróbuj ponownie.")}</p><button type="button" className={`${button} mt-4`} onClick={() => onRetry ? onRetry() : router.refresh()}>{label("Opnieuw", "Retry", "Ponów")}</button></div>

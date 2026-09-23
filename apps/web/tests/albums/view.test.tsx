@@ -3,7 +3,7 @@ import {cleanup,fireEvent,render,screen,within} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {useState} from "react";
 const fixture=vi.hoisted(()=>({refresh:vi.fn(),error:null as unknown,data:{items:[{id:'album',title:'Anniversary',description:'The day after the celebration',date_label:'Photo session: 2011',source_url:'/source',photo_count:2,cover_id:'one',photos:[{id:'one',caption:'Together',original_path:'tree/original.jpg',people:[{id:'person',name:'Relative'}]},{id:'two',caption:'On the beach',original_path:'tree/second.jpg',people:[]}]}]}}));
-vi.mock('@/lib/query/provider',()=>({useQueryScope:()=>({userId:'user'}),useSessionQuery:()=>({...fixture,refreshing:false}),useSessionViewState:(_name:string,initial:null)=>useState(initial)}));
+vi.mock('@/lib/query/provider',()=>({sessionViewSlot:()=>({write:vi.fn()}),useQueryScope:()=>({userId:'user'}),useSessionQuery:()=>({...fixture,refreshing:false}),useSessionViewState:(_name:string,initial:null)=>useState(initial)}));
 vi.mock('@/lib/i18n/context',()=>({useLocale:()=>({locale:'en'})}));
 import {AlbumsView} from '@/components/albums/AlbumsView';
 afterEach(()=>{cleanup();fixture.error=null;vi.clearAllMocks();});

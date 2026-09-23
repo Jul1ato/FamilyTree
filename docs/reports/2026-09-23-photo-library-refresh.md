@@ -63,3 +63,23 @@ the original smoke failure, corrected smoke, incomplete contended comparison and
 all SQL plans. The stricter hydration readiness and CI harness are committed for
 rerunning when an isolated runner is available. Release and live verification
 are recorded below.
+
+## Staging and data verification
+
+The additive `202609230002` migration and asserted anniversary-subject correction
+were applied and the migration ledger repaired. Ordinary-member reads verified
+all seven anniversary photos occur once in the 16-photo library; only the two
+album subjects receive profile cards, and all seven correction explanations are
+available through History. The 19 per-photo identifications are unchanged.
+
+Authenticated staging checks verified the real photographs decode, the two-column
+album layout and mobile fullscreen viewer, and searching Julian returns his five
+anniversary photographs. A browser-found Clear-search draft mismatch received a
+focused regression test and correction. The final focused suite passes 12 tests;
+TypeScript and lint pass (native-image advisories only). Full application tests
+before that small search-state correction passed 2,267 tests with 8 skipped.
+
+The 60-minute pre/post release health gates were not completed for this expedited
+release. The partial read-only observation is diagnostic, not a passing health
+window. Benchmark and health limitations remain open and are not represented as
+full compliance with the release measurement contract.
