@@ -114,3 +114,21 @@ it("falls back to the server while an old tab blocks the cache upgrade", async (
     req.onerror = () => reject(req.error);
   });
 });
+
+it("bounds cache opens queued without a blocked event", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal("indexedDB", {open: vi.fn(() => ({}))});
+    const c = await import("../cache");
+    c.authorizeTreeCache(tree, owner);
+    const read = c.loadTreePayload(tree);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(await read).toBeNull();
+    // The same pending open is reused; navigation must not create a queue
+    // of additional blocked connections on every cache read.
+    expect(await c.loadTreePayload(tree)).toBeNull();
+    expect(indexedDB.open).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});

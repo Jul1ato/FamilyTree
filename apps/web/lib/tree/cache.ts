@@ -41,6 +41,9 @@ function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
+    // Opens queued behind another tab's pending upgrade may never receive
+    // onblocked. Never make optional browser storage gate the server read.
+    const timer = setTimeout(() => reject(new Error("Tree cache open timed out")), 250);
     req.onupgradeneeded = () => {
       const db = req.result;
       // Version 1 keys had no user/scope. Never migrate their family contents.
@@ -51,8 +54,12 @@ function openDb(): Promise<IDBDatabase> {
     };
     // A tab from the previous release can keep version 1 open. Storage is
     // optional: do not hold the server payload fetch behind that tab's upgrade.
-    req.onblocked = () => reject(new Error("Tree cache upgrade is blocked"));
+    req.onblocked = () => {
+      clearTimeout(timer);
+      reject(new Error("Tree cache upgrade is blocked"));
+    };
     req.onsuccess = () => {
+      clearTimeout(timer);
       const db = req.result;
       db.onversionchange = () => {
         db.close();
@@ -63,7 +70,7 @@ function openDb(): Promise<IDBDatabase> {
       dbPromise = Promise.resolve(db);
       resolve(db);
     };
-    req.onerror = () => reject(req.error);
+    req.onerror = () => { clearTimeout(timer); reject(req.error); };
   });
   return dbPromise;
 }
