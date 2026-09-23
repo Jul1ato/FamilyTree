@@ -1,3 +1,13 @@
+# New pages and performance
+
+Before creating or substantially changing a page, read and follow
+[the new-page performance and freshness standard](docs/runbooks/new-page-performance.md).
+This applies to AI-generated pages, routes, API reads and shared page components.
+Use the existing scoped query/state infrastructure, keep successful edits visible,
+load current server context before editing, and measure real usable content on
+desktop and mobile. Include evidence and any missed budgets in the PR; a loading
+skeleton or a cached response alone is not proof of speed or freshness.
+
 # Family-tree content updates
 
 Follow [the sourced family-history standard](docs/runbooks/sourced-family-history.md)
