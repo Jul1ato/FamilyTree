@@ -7,6 +7,7 @@ insert into family_albums(id,tree_id,title) values('bbbbbbbb-0000-4000-8000-0000
 insert into record_scans(id,tree_id,uploaded_by,storage_path,mime_type) values('cccccccc-0000-4000-8000-000000000001','aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','77777777-1111-4111-8111-111111111111','aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa/original.jpg','image/jpeg');
 insert into album_photos(id,album_id,tree_id,scan_id,preview_path) values('dddddddd-0000-4000-8000-000000000001','bbbbbbbb-0000-4000-8000-000000000001','aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa','cccccccc-0000-4000-8000-000000000001','aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa/preview.jpg');
 insert into album_photo_people values('dddddddd-0000-4000-8000-000000000001','aaaaaaaa-0000-4000-8000-000000000001','aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa');
+insert into family_album_subjects values('bbbbbbbb-0000-4000-8000-000000000001','aaaaaaaa-0000-4000-8000-000000000001','aaaaaaaa-bbbb-4bbb-8bbb-aaaaaaaaaaaa');
 set local role authenticated;
 set local request.jwt.claim.sub='88888888-1111-4111-8111-111111111111';
 do $$ begin

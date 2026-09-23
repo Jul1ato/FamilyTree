@@ -1,0 +1,12 @@
+import {beforeEach,expect,it,vi} from "vitest";
+const mock=vi.hoisted(()=>({session:vi.fn(),from:vi.fn(),rpc:vi.fn(),thumbnail:vi.fn(),sign:vi.fn()}));
+vi.mock('@/lib/supabase/session-user',()=>({getSessionUser:mock.session}));
+vi.mock('@/lib/supabase/service',()=>({serviceSupabase:()=>({storage:{from:()=>({createSignedUrl:mock.sign})}})}));
+vi.mock('@/lib/media/authorized-thumbnail',()=>({authorizedThumbnail:mock.thumbnail}));
+import {GET} from '@/app/api/album-photos/[photoId]/route';
+const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const get=()=>GET(new Request(`https://example.test/api/album-photos/${id}?thumbnail=1`),{params:Promise.resolve({photoId:id})});
+beforeEach(()=>{vi.clearAllMocks();mock.session.mockResolvedValue({user:{id:'user'},db:{from:mock.from,rpc:mock.rpc}});mock.from.mockReturnValue({select:()=>({eq:()=>({maybeSingle:async()=>({data:{tree_id:'tree',preview_path:'tree/p.jpg'}})})})});mock.rpc.mockResolvedValue({data:{scope:'viewer:4'}});mock.thumbnail.mockResolvedValue(new Uint8Array([1,2,3]));});
+it('authorizes the exact photo and scopes preview bytes to current access',async()=>{expect((await get()).status).toBe(200);expect(mock.thumbnail).toHaveBeenCalledWith('album-photos','tree/p.jpg','user','viewer:4');expect(mock.sign).not.toHaveBeenCalled();});
+it('never serves cached bytes for a now hidden album',async()=>{mock.from.mockReturnValue({select:()=>({eq:()=>({maybeSingle:async()=>({data:null})})})});expect((await get()).status).toBe(404);expect(mock.thumbnail).not.toHaveBeenCalled();});
+it('does not serve a preview after losing authorization',async()=>{mock.rpc.mockResolvedValue({error:{code:'42501'},data:null});expect((await get()).status).toBe(403);expect(mock.thumbnail).not.toHaveBeenCalled();});
