@@ -78,3 +78,39 @@ it("cancels pending optimistic writes at signout and rejects a late load", async
   await new Promise((resolve) => setTimeout(resolve, 170));
   expect(await c.loadTreePayload(tree)).toBeNull();
 });
+
+it("falls back to the server while an old tab blocks the cache upgrade", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const legacy = await new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open("familytree", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("trees");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const c = await import("../cache");
+  c.authorizeTreeCache(tree, owner);
+  try {
+    const result = await Promise.race([
+      c.loadTreePayload(tree),
+      new Promise(resolve => setTimeout(() => resolve("blocked"), 500)),
+    ]);
+    expect(result).toBeNull();
+  } finally {
+    legacy.close();
+  }
+  // The pending upgrade can finish later; subsequent authorized reads/writes
+  // must work without retaining an extra connection that blocks future upgrades.
+  await new Promise<void>((resolve, reject) => {
+    const req = indexedDB.open("familytree", 2);
+    req.onsuccess = () => { req.result.close(); resolve(); };
+    req.onerror = () => reject(req.error);
+  });
+  await c.saveTreePayload(tree, payload, "v2:2:1");
+  expect((await c.loadTreePayload(tree))?.version).toBe("v2:2:1");
+  await new Promise<void>((resolve, reject) => {
+    const req = indexedDB.open("familytree", 3);
+    req.onblocked = () => reject(new Error("Cache connection blocked the next upgrade"));
+    req.onsuccess = () => { req.result.close(); resolve(); };
+    req.onerror = () => reject(req.error);
+  });
+});

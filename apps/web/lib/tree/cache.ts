@@ -49,7 +49,20 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE);
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    // A tab from the previous release can keep version 1 open. Storage is
+    // optional: do not hold the server payload fetch behind that tab's upgrade.
+    req.onblocked = () => reject(new Error("Tree cache upgrade is blocked"));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      // A previously blocked request may complete after the old tab closes.
+      // The original callers already fell back; future calls can use the cache.
+      dbPromise = Promise.resolve(db);
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
   return dbPromise;
