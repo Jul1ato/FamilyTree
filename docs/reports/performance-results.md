@@ -1,6 +1,6 @@
 # Performance results
 
-**Release status (September 22):** PR35 remains draft and this task has not applied a remote migration or deployed staging/production. Full local tests and builds pass. The complete same-Mac Sources comparison identified a mobile cold-entry regression; authorized server-rendered bootstrapping and removal of eager header prefetch address its request waterfall, with new matched measurements pending. Fresh main-page comparisons also remain required. GitHub cannot start jobs because of an account billing/spending restriction, and local verification preserves/rejects lid-sleep interruptions. The latest uninterrupted live database health window and exact error-log audit pass.
+**Release status (September 23):** All seven reviewed migrations are applied and schema/security checks pass. The candidate is pushed and running on staging; production still uses the old build until authenticated smoke and an uninterrupted database health observation pass. The deployment bot is removed in the candidate and Vercel's direct GitHub integration is verified. The final Sources comparison passes 480 visits with no errors or material regressions; cold mobile entry improves to 1,958 ms. Remaining absolute budgets and the deferred final main-page comparison stay open. GitHub jobs remain blocked by account billing/spending restrictions.
 
 The user-expanded scope includes person detail pages, Research / Branch discovery and Sources list/detail. The original dirty checkout remains untouched. Work is in the durable `familytree-instant-release` worktree on `codex/instant-release-continuation`, pushed to `codex/instant-navigation`.
 
@@ -10,7 +10,7 @@ The user-expanded scope includes person detail pages, Research / Branch discover
 - **Database:** native SQL/RLS, result equivalence, transactional rollback, 120 concurrent multi-tree edits and all eight single-response PT409 HTTP checks pass. The first CI attempt exceeded disposable PostgREST startup readiness after SQL checks passed; the unchanged rerun passed. No application timeout was raised.
 - **Browser correctness:** desktop/mobile smoke passes all nine journeys. Six state/PDF checks cover rapid relative navigation, Back/Forward focal selection, viewport/zoom, unsent input, nested scroll, expired refresh and a real PDF download with responsive controls. Four Sources checks cover original-image navigation, retained search/scroll, failed refresh and failed thumbnails. Expired mobile Sources readiness also passes after correcting the harness to inspect visible images.
 - **Pre-release health:** September 21’s complete sixty-minute observation and matching log audit passed; recheck health after the pause before applying migrations.
-- **Still required:** final browser measurements and error/regression review; final report/PR checks and merge; seven reviewed additive migrations plus backfill/grant verification; staging smoke and sixty-minute health; same-commit production promotion, smoke and sixty-minute health. Normal signed-in UI access is required for hosted smoke.
+- **Still required:** final main-page matched measurements (deferred during rollout at the user’s request); finish staging smoke and a clean sixty-minute health window; fast-forward main to the tested candidate; verify native production deployment, smoke and a separate sixty-minute health window. The user has signed into staging normally. Migrations and schema verification are complete.
 
 ## Browser measurement contract and status
 
@@ -192,3 +192,29 @@ The user confirmed direct GitHub-to-Vercel deployment and requested production r
 At 09:23 UTC all seven reviewed migrations were applied sequentially, each atomically with its ledger record. The post-migration audit passes every check: complete revision backfill, protected revision writes, RLS, all 18 triggers, v2 version namespace, caller-owned Sources/person reads, snapshot grants and PT409 research conflicts. Raw migration hashes and verification results are `migration-apply-sept23.log.gz` and `release-schema-verification.json.gz`. The previously applied recovery/source/story migrations were not replayed.
 
 Before rollout, production remains `dpl_D55cyfGknyFqJ9mEeSTuiLpHqESa`, URL `family-tree-3w7alzg4h-julians-projects-702a077c.vercel.app`, SHA `59d1c991b56d9a76a378ea3177a3cac00d1ae443`. This is the production-configured rollback target. Staging still points at `4168cc9` until the new candidate is deployed.
+
+
+## Final Sources comparison — September 23
+
+The uninterrupted same-Mac comparison contains 480 visits, thirty per arm/profile/cache state, against Sources baseline `4168cc9`. The measured after commit is `ceccf09`; its application code is unchanged in the release candidate. Both browser fragments have no clock interruption, journey failures, HTTP errors or page errors. All six Sources correctness checks and desktop/mobile smoke pass. Raw fragments, combined samples, provenance and summaries are retained as `sources-final-sept23-*.json.gz`.
+
+| Sources entry p95 | Before | After |
+|---|---:|---:|
+| Desktop cold | 754.1 ms | 171.0 ms |
+| Desktop warm document navigation | 750.9 ms | 140.4 ms |
+| Desktop return within 30 seconds | 32.7 ms | 31.9 ms |
+| Mobile cold | 2,296.8 ms | 1,958.2 ms |
+| Mobile warm document navigation | 1,152.7 ms | 713.2 ms |
+| Mobile return within 30 seconds | 31.1 ms | 30.2 ms |
+
+No measured step regresses by more than `max(10%,50 ms)`. Ordinary input-event p95 is 24 ms desktop / 32 ms mobile. This closes the previous mobile cold-entry regression; it does not close every absolute latency budget. Desktop passes 31/36 usability groups and all feedback groups; mobile passes 29/36 usability groups and has four feedback misses.
+
+Remaining desktop misses are back-to-library in warm/within-30/expired states (866–867 ms) and detail in warm/expired states (848–865 ms). Mobile misses are back-to-library in those three states (879–883 ms), warm entry (713 ms), next-page warm (501 ms), expired (318 ms) and within-30 (300.1 ms). Mobile first next-page feedback is 553 ms; cold/warm/expired detail click feedback is 212–238 ms. Cold usability targets pass on both profiles.
+
+Sources API SQL-transport stage p95 is 25.9 ms desktop / 24.2 ms mobile, while cold mobile document entry includes the specified throttled network and CPU. The remaining navigation delays require a focused browser/RSC trace and scheduling analysis; they must not be labelled SQL execution or fixed by loosening the budgets. Further optimization is deferred during the explicitly requested release. The full final main-page matched comparison also remains outstanding; previous completed desktop evidence and all failed/interrupted runs remain preserved.
+
+## Hosted staging checks — September 23
+
+Normal authenticated staging access verifies the dashboard, graph, profile drawer, standalone person page, Sources list and source detail, including decoded image content. No client errors were observed in these checks. Research was disabled by the existing preview feature flag; a release-branch-only preview override now enables it for the remaining smoke check, without changing production or starting research jobs.
+
+An early database observation recorded three PostgREST `57014` timeouts. Vercel attributes the logged failure to the **old production** Insights page (`D55cyfGknyFqJ9mEeSTuiLpHqESa`): its full graph payload read took 9,376 ms while events took 7,556 ms. The new build uses the compact statistics path. The early observation is retained and is not accepted as a clean gate. A fresh sixty-minute observation is in progress; exact-window ERROR/FATAL review is still required.

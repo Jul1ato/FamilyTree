@@ -390,3 +390,5 @@ The September22 11:15–12:15UTC live database counter observation and exact-win
 
 
 September23 release update: user explicitly requested production rollout and removal of the old GitHub deployment bot after connecting GitHub directly to Vercel. The connection is verified (`main`, root `apps/web`); deployment workflow removed. All seven reviewed migrations applied at09:23UTC and post-migration schema/security/backfill/conflict checks pass. Existing production remains the captured rollback target until staged candidate validation and production promotion. Full main-page matched timing remains open; Sources measurement is completing independently.
+
+September23 final Sources: 480 matched visits,30 per arm/profile/state,zero errors/no material regression. Cold entry p95 desktop754→171ms,mobile2297→1958ms. Absolute targets still open in12/72 groups; final main-page matched comparison remains deferred during requested rollout. Full raw evidence and limitations are in performance-results.md. Staging private smoke is underway after normal user sign-in; an old-production Insights timeout invalidated the first health window, and a new clean observation is required.
