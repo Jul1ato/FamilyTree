@@ -33,6 +33,18 @@ try {
       };
     });
   });
+  // Another new-version tab may already be queued behind the legacy tab.
+  // Later opens can wait in the browser queue without receiving onblocked.
+  const queued = await context.newPage();
+  await queued.goto(origin);
+  await queued.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open('familytree', 2);
+      req.onblocked = () => resolve();
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => req.result.close();
+    });
+  });
   const current = await context.newPage();
   const errors: string[] = [];
   current.on('pageerror', error => errors.push(error.message));
