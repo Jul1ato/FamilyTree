@@ -6,8 +6,13 @@ vi.mock("next/navigation",()=>({useRouter:()=>({push:vi.fn()})}));
 import { PhotosWorkspace } from "@/components/photos/PhotosWorkspace";
 vi.mock("next/dynamic", () => ({ default: () => () => <div>3D viewer</div> }));
 vi.mock("@/lib/i18n/context", () => ({ useLocale: () => ({ locale: "en" }), useT: () => (key: string) => key }));
-vi.mock("@/lib/query/provider",()=>({useSessionViewState:(_key:string,initial:unknown)=>useState(initial)}));
-afterEach(cleanup);
+const memory=vi.hoisted(()=>({values:new Map<string,unknown>()}));
+vi.mock("@/lib/query/provider",()=>({
+ useQueryScope:()=>({userId:"user",treeId:"tree",accessScope:"viewer"}),
+ sessionViewSlot:(_scope:unknown,key:string)=>({write:(value:unknown)=>memory.values.set(key,value)}),
+ useSessionViewState:(key:string,initial:unknown)=>{const [value,setValue]=useState(memory.values.get(key)??initial);return [value,(next:unknown)=>{memory.values.set(key,next);setValue(next);}];}
+}));
+afterEach(()=>{cleanup();memory.values.clear();});
 const items = ["Anna", "Jan"].map((name, i) => ({ id: String(i), personId: String(i), name, src: `/api/photos/${i}`, preview: `/api/photos/${i}`, caption: "", date: "" }));
 const props = { treeId: "tree", portraits: false, items, page: 1, total: 2, query: "", failed: false };
 it("browses photos in the modal and closes it", () => {
@@ -40,4 +45,15 @@ it("shows a shared photograph once and links the occasion and pictured people", 
   expect(within(dialog).getByRole("link", { name: "Child" }).getAttribute("href")).toBe("/t/tree/persons/child");
   expect(within(dialog).queryByRole("link", { name: "View person" })).toBeNull();
   expect(within(dialog).getByRole("link", { name: /View album/ }).getAttribute("href")).toBe("/t/tree/albums/occasion");
+});
+
+it("clears a remembered search draft as well as the filtered results", () => {
+  const first = render(<PhotosWorkspace {...props} />);
+  fireEvent.change(screen.getByRole("textbox"), {target:{value:"Anna"}});
+  first.unmount();
+  const searched=render(<PhotosWorkspace {...props} query="Anna" />);
+  fireEvent.click(screen.getByRole("link",{name:"Clear"}));
+  searched.unmount();
+  render(<PhotosWorkspace {...props} />);
+  expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("");
 });
