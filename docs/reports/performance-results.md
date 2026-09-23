@@ -266,3 +266,42 @@ The corrected mobile baseline then stopped after 311 recorded visits when the Ma
 Repeat the complete desktop pair first, then the complete mobile pair sequentially, with no overlapping builds or benchmarks. This gives each profile its own matched before/after experiment; it does not relax the sample counts, expiry waits, readiness or failure accounting. The eight provisional regressions still need uncontended measurements and cause attribution. Static review identifies a possible contribution from replacing eager navigation prefetch with code-only intent warming, particularly for Export, but this is a hypothesis until request/paint traces verify it.
 
 Separate upstream album/photo work advanced production to `a2cf189` and staging to `1abb50f`, verified at 20:20 UTC. The earlier completed production smoke and health hour apply to this task’s `2b9d613` runtime, not those later releases. The running performance comparisons remain explicitly frozen to that runtime; upstream changes will be preserved when this evidence branch is integrated.
+
+
+## September 23 accepted isolated desktop comparison
+
+The fresh desktop-only run completed at **21:36:23 UTC**, comparing frozen baseline `6dbcaa7` with `1bb6dd0` (application runtime identical to `2b9d613`). Each arm contains **1,080 visits**, 30 per journey/cache state, with zero journey/page/unexpected HTTP errors and no scheduling interruption; maximum heartbeat gap is 1,007 ms in each arm. The expected synthetic Insights briefing failures remain recorded (120 responses in the after arm). No overlapping benchmark was observed during this pair. It supersedes the earlier contended desktop timings without discarding them.
+
+**170/184 usability groups pass**, including all 46 cold groups. All measured feedback groups pass, and per-journey ordinary interaction p95 ranges from 16 to 64 ms, below 200 ms. The warm-tree regression gate passes.
+
+| Desktop p95 milestone | Before | After |
+| --- | ---: | ---: |
+| Person detail cold entry | 616.51 ms | 198.85 ms |
+| Branch discovery cold entry | 438.11 ms | 200.16 ms |
+| Member page cold entry | 404.04 ms | 135.40 ms |
+| Print page cold entry | 450.10 ms | 183.98 ms |
+| Records review cold entry | 451.31 ms | 167.45 ms |
+| Cold tree transition | 370.42 ms | 368.32 ms |
+| Warm tree transition | 166.12 ms | 166.67 ms |
+| Within-30-second tree transition | 265.69 ms | 167.12 ms |
+| Expired tree transition | 167.96 ms | 166.83 ms |
+
+Four comparisons still regress above max(10%,50 ms): expired Photos gallery **83.32→184.42 ms** and next page **83.40→149.13 ms**, plus Export cold **117.20→900.30 ms** and expired **117.08→899.62 ms**. Cold Insights, Photos and tree regressions from the contended run do not reproduce. Attribution of the remaining four is open: trace request initiation, payload completion and usable paint before deciding whether navigation warming or expired reads need a change. Cold secondary navigation uses fewer requests (median 61→34), while the expired Photos journey uses more (18→85, bytes 980,547→1,110,593); these observations identify where to trace, not a proven causal explanation.
+
+Fourteen groups still miss the 300 ms cached-state target:
+
+| Journey / step | State(s) | After p95 |
+| --- | --- | ---: |
+| Insights entry | expired | 854.5 ms |
+| Insights evidence | expired | 332.2 ms |
+| Member profile | warm / expired | 867.8 / 867.9 ms |
+| Person relative | expired | 866.2 ms |
+| Photos entry | expired | 856.5 ms |
+| Records review | warm / within30 / expired | 851.1 / 851.1 / 851.9 ms |
+| Records reopen | warm / within30 / expired | 850.4 / 851.2 / 850.9 ms |
+| Changes | expired | 900.9 ms |
+| Export | expired | 899.6 ms |
+
+The next action is request/render tracing for these groups, plus a complete fresh matched mobile pair under the corrected restored-sheet contract. Do not label the task an all-budget pass. With the lid closed at review time, no new build, benchmark or diagnostic browser loop was started.
+
+[Full comparison](performance/desktop-isolated-sept23-main-comparison.json.gz), [baseline raw](performance/desktop-isolated-sept23-journeys-before-desktop-part0.json.gz), [implementation raw](performance/desktop-isolated-sept23-journeys-after-desktop-part0.json.gz), [controller provenance](performance/desktop-isolated-sept23-status.json.gz), [state/PDF correctness](performance/desktop-isolated-sept23-state-correctness.json.gz), [baseline four-state smoke](performance/desktop-isolated-sept23-baseline-smoke.json.gz), [implementation four-state smoke](performance/desktop-isolated-sept23-after-smoke.json.gz). All raw groups, errors and unmet milestones remain available. These results measure the original performance release, not the later upstream album/photo application changes.
