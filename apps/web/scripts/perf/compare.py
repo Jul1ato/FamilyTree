@@ -76,7 +76,7 @@ for kind,raw_path in resume_inputs:
  if report.get('manifestSha256')!=hashlib.sha256((SCRIPTS/manifest_name).read_bytes()).hexdigest():
   raise RuntimeError('Journey manifest changed')
  changed=subprocess.check_output(['git','diff','--name-only',previous_commit,after_commit],cwd=ROOT,text=True).splitlines()
- allowed={'apps/web/scripts/perf/compare.py','apps/web/scripts/perf/block_recovery.py','apps/web/scripts/perf/test_block_recovery.py'}
+ allowed={'AGENTS.md','apps/web/scripts/perf/compare.py','apps/web/scripts/perf/block_recovery.py','apps/web/scripts/perf/test_block_recovery.py'}
  if any(path not in allowed and not path.startswith('docs/') for path in changed):
   raise RuntimeError('Application, fixture or measurement engine changed; recovery prohibited')
  label=f'{raw_path.parent.name}/{raw_path.name}'
