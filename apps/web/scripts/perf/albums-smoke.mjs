@@ -1,0 +1,17 @@
+// Synthetic loopback-only album browser check. Not a 30-sample benchmark.
+import {chromium} from 'playwright';
+import fs from 'node:fs';
+const browser=await chromium.launch({headless:true,args:['--disable-features=LocalNetworkAccessChecks']});const results=[];
+for(const mobile of [false,true]){
+ const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1440,height:1000},storageState:JSON.parse(fs.readFileSync(new URL('./fixture-session.json',import.meta.url)))});
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')console.log('console',m.text());});page.on('response',r=>{if(r.status()>=400)console.log('response',r.status(),r.url());});
+ await page.route('**/*',async route=>{const u=new URL(route.request().url());if(!['127.0.0.1','localhost'].includes(u.hostname))return route.abort();if(u.port==='56433'){const r=await route.fetch();await route.fulfill({response:r,headers:{...r.headers(),'access-control-allow-origin':'http://127.0.0.1:3002','access-control-allow-private-network':'true'}});return;}if(route.request().resourceType()==='document'){const r=await route.fetch();const headers={...r.headers()};if(headers['content-security-policy'])headers['content-security-policy']=headers['content-security-policy'].replaceAll('https://127.0.0.1:56433','http://127.0.0.1:56433');await route.fulfill({response:r,headers});}else await route.continue();});
+ if(mobile){const cdp=await context.newCDPSession(page);await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:200000,uploadThroughput:93750});}
+ const start=performance.now();await page.goto('http://127.0.0.1:3002/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/albums');await page.getByRole('link',{name:/Family anniversary/}).waitFor();await page.waitForFunction(()=>[...document.querySelectorAll('[data-albums-ready] img')].every(i=>i.complete&&i.naturalWidth>0)).catch(async e=>{await page.screenshot({path:'/tmp/albums-failure.png'});console.log(await page.locator('img').evaluateAll(xs=>xs.map(i=>({src:i.src,width:i.naturalWidth,complete:i.complete}))));throw e;});const listMs=performance.now()-start;
+ await page.getByRole('link',{name:/Family anniversary/}).click();await page.getByRole('button',{name:'Family photograph 1',exact:true}).waitFor();await page.getByRole('button',{name:'Family photograph 1',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByRole('dialog').getByRole('button',{name:/Next|Volgende/}).click();await page.getByRole('dialog').getByText('Family photograph 2',{exact:true}).waitFor();await page.getByRole('dialog').getByRole('button',{name:/Close|Sluiten/}).click();
+ await page.getByRole('button',{name:/Refresh|Vernieuwen/,exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-albums-ready="true"]'));
+ await page.screenshot({path:`/tmp/albums-${mobile?'mobile':'desktop'}.png`,fullPage:true});
+ await page.goBack();await page.getByRole('link',{name:/Family anniversary/}).waitFor();await page.goForward();await page.getByRole('button',{name:'Family photograph 1',exact:true}).waitFor();
+ results.push({profile:mobile?'mobile':'desktop',listUsableMs:listMs,errors});await context.close();
+}
+await browser.close();fs.writeFileSync('/tmp/albums-browser-results.json',JSON.stringify(results,null,2));console.log(JSON.stringify(results));if(results.some(r=>r.errors.length))process.exitCode=1;
