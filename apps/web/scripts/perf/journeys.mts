@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import {resetFixtureLimits} from './reset-limits.mjs';
 import {watchContinuity} from './continuity.mjs';
 
-type Step = { name: string; click?: string; mobileClick?:string; waitPathChange?:boolean; index?:number; waitUrl?:string; select?:string; fill?:string; value?:string; action?:'back'|'forward'|'download'; usable: string; feedback?: string; optional?: string };
+type Step = { name: string; click?: string; mobileClick?:string; mobileMayRestoreUsable?:boolean; waitPathChange?:boolean; index?:number; waitUrl?:string; select?:string; fill?:string; value?:string; action?:'back'|'forward'|'download'; usable: string; feedback?: string; optional?: string };
 type Journey = { name: string; variant?:"before"|"after"; start: string; ready: string; returnToStart?:string; steps: Step[] };
 const base = process.env.PERF_BASE_URL ?? 'http://127.0.0.1:3000';
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname)) throw new Error('Benchmarks require a local app and dedicated fixture accounts');
@@ -119,20 +119,32 @@ async function openJourney(profile:'desktop'|'mobile',journey:Journey){
         if(smoke)console.log("STEP",journey.name,step.name);
         const at=performance.now();const beforeUrl=page.url();
         const download=step.action==='download'?page.waitForEvent('download'):null;
-        if(step.action==='back')await page.goBack();else if(step.action==='forward')await page.goForward();else if(step.fill)await page.locator(step.fill).fill(step.value!);else if(step.select)await page.locator(step.select).selectOption(step.value!);else if(step.click)await click(page,profile==='mobile'?(step.mobileClick??step.click):step.click,step.index);
+        // A retained mobile sheet can already satisfy the same readiness contract.
+        // Never click a missing opener, or attribute a previous click to this step.
+        let restoredUsable=false;
+        if(profile==='mobile' && step.mobileMayRestoreUsable===true && step.click){
+          await Promise.race([
+            page.locator(step.usable).first().waitFor({state:'visible',timeout:30000}),
+            page.locator((step.mobileClick??step.click)+':visible').first().waitFor({state:'visible',timeout:30000}),
+          ]);
+          restoredUsable=await page.locator(step.usable).first().isVisible();
+        }
+        const didClick=!!step.click && !restoredUsable;
+        if(step.action==='back')await page.goBack();else if(step.action==='forward')await page.goForward();else if(step.fill)await page.locator(step.fill).fill(step.value!);else if(step.select)await page.locator(step.select).selectOption(step.value!);else if(didClick)await click(page,profile==='mobile'?(step.mobileClick??step.click!):step.click!,step.index);
         if(step.waitPathChange)await page.waitForURL(url=>url.href!==beforeUrl);
         if(step.waitUrl)await page.waitForURL(url=>url.search.includes(step.waitUrl!),{timeout:30000});
         let feedbackMs:number|null=null,clickToFeedbackMs:number|null=null;
-        if(step.feedback){await page.locator(step.feedback).first().waitFor({state:'visible'});feedbackMs=performance.now()-at;if(step.click)clickToFeedbackMs=await page.evaluate(()=>{const action=(window as unknown as {__perfAction?:number}).__perfAction;return action===undefined?null:performance.now()-action;});}
+        if(step.feedback&&!restoredUsable){await page.locator(step.feedback).first().waitFor({state:'visible'});feedbackMs=performance.now()-at;if(didClick)clickToFeedbackMs=await page.evaluate(()=>{const action=(window as unknown as {__perfAction?:number}).__perfAction;return action===undefined?null:performance.now()-action;});}
         await usable(page,step.usable);const usableMs=performance.now()-at;
-        const clickToUsableMs=step.click?await page.evaluate(()=>{const action=(window as unknown as {__perfAction?:number}).__perfAction;return action===undefined?null:performance.now()-action;}):null;
+        if(smoke&&restoredUsable)console.log("RESTORED_USABLE",journey.name,state,step.name);
+        const clickToUsableMs=didClick?await page.evaluate(()=>{const action=(window as unknown as {__perfAction?:number}).__perfAction;return action===undefined?null:performance.now()-action;}):null;
         let optionalMs:number|null=null;
         if(step.optional){await usable(page,step.optional);optionalMs=performance.now()-at;}
         if(download){await download;optionalMs=performance.now()-at;}
         let refreshCompleteMs:number|null=null;
         const refreshing=page.locator('[data-perf-refreshing]').first();
         if(await refreshing.count()){await page.waitForFunction(()=>!document.querySelector('[data-perf-refreshing="true"]'));refreshCompleteMs=performance.now()-at;}
-        transitions.push({name:step.name,feedbackMs,clickToFeedbackMs,usableMs,clickToUsableMs,refreshCompleteMs,optionalMs});
+        transitions.push({name:step.name,restoredUsable,actionPerformed:!restoredUsable,feedbackMs,clickToFeedbackMs,usableMs,clickToUsableMs,refreshCompleteMs,optionalMs});
       }
       const metrics=await page.evaluate(()=>({...(window as unknown as {__perf:object}).__perf,resources:performance.getEntriesByType('resource').length}));
       if(block>=0)samples.push({journey:journey.name,variant:journey.variant,profile,state,block,visitStartedAt,visitEndedAt:new Date().toISOString(),startUsable,transitions,bytes:bytes-beforeBytes,requests:requests-beforeRequests,metrics,stages:[...stages],errors:[...errors],stageDelta:stages.slice(firstStage),errorDelta:errors.slice(firstError),httpErrorDetails:httpErrors.slice(firstHttpError)});

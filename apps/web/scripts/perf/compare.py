@@ -153,7 +153,7 @@ def apply_local(names):
  query('postgresql://127.0.0.1:55432/postgres',"notify pgrst, 'reload schema';")
 
 def sweep(manifest,name,commit,smoke=False):
- run(['npm','run','perf:journeys'],name,{'PERF_JOURNEYS':str(SCRIPTS/manifest),'PERF_OUTPUT':str(output/(name+'.json')),'PERF_APP_COMMIT':commit,**({'PERF_SMOKE':'1'} if smoke else {})})
+ run(['npm','run','perf:journeys'],name,{'PERF_JOURNEYS':str(SCRIPTS/manifest),'PERF_OUTPUT':str(output/(name+'.json')),'PERF_APP_COMMIT':commit,**({'PERF_SMOKE':'1','PERF_SMOKE_EXPIRE':'1'} if smoke else {})})
  data=json.loads((output/(name+'.json')).read_text())
  if not data['complete'] or data['journeyFailures']:raise RuntimeError(name+' incomplete or failed')
  if not smoke:
