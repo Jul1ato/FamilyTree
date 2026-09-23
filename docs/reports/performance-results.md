@@ -1,6 +1,6 @@
 # Performance results
 
-**Release status (September 23):** All seven reviewed migrations are applied and schema/security checks pass. The candidate is pushed and running on staging; production still uses the old build until authenticated smoke and an uninterrupted database health observation pass. The deployment bot is removed in the candidate and Vercel's direct GitHub integration is verified. The final Sources comparison passes 480 visits with no errors or material regressions; cold mobile entry improves to 1,958 ms. Remaining absolute budgets and the deferred final main-page comparison stay open. GitHub jobs remain blocked by account billing/spending restrictions.
+**Release status (September 23, 10:02 UTC):** PR35 merged as `f410c28` and Vercel deployed that staging-tested commit. A live returning-user check then caught a browser-cache upgrade blocked by another tab from the previous release; production was rolled back to its prior build. The cache fix now falls back to the server immediately on a blocked upgrade and closes its connection on future version changes. Unit regression and a real Chromium two-tab reproduction pass; hotfix validation and staged rollout are underway. All seven reviewed migrations remain applied and compatible. The user explicitly accepted shortening the pre-production health wait; partial observations are retained, never claimed as full-hour passes. Full final main-page comparisons and absolute budget misses remain open.
 
 The user-expanded scope includes person detail pages, Research / Branch discovery and Sources list/detail. The original dirty checkout remains untouched. Work is in the durable `familytree-instant-release` worktree on `codex/instant-release-continuation`, pushed to `codex/instant-navigation`.
 
@@ -218,3 +218,12 @@ Sources API SQL-transport stage p95 is 25.9 ms desktop / 24.2 ms mobile, while c
 Normal authenticated staging access verifies the dashboard, graph, profile drawer, standalone person page, Sources list and source detail, including decoded image content. No client errors were observed in these checks. Research was disabled by the existing preview feature flag; a release-branch-only preview override now enables it for the remaining smoke check, without changing production or starting research jobs.
 
 An early database observation recorded three PostgREST `57014` timeouts. Vercel attributes the logged failure to the **old production** Insights page (`D55cyfGknyFqJ9mEeSTuiLpHqESa`): its full graph payload read took 9,376 ms while events took 7,556 ms. The new build uses the compact statistics path. The early observation is retained and is not accepted as a clean gate. A fresh sixty-minute observation is in progress; exact-window ERROR/FATAL review is still required.
+
+
+## Returning-user cache upgrade regression
+
+The first production smoke exposed a case absent from clean-origin fixtures: an existing version-1 IndexedDB connection in an older tab prevents the new version-2 cache from opening. Because the graph awaited the optional cache before requesting its server payload, it remained on the loading screen without a server or console error. Production was rolled back immediately.
+
+`openDb` now rejects a blocked cache read so the caller falls back to the authorized server route. If the old tab later closes, the pending upgrade can complete and future calls reuse that connection. Every successful connection closes on `versionchange`, preventing the current release from blocking a future upgrade. Cache contents, account/scope separation and server authorization are unchanged.
+
+The new unit test fails against the deployed code and passes with the fix. A real Chromium test holds a version-1 database in a second page, verifies immediate server fallback, closes that page, verifies recovered scoped caching/account isolation, and successfully upgrades again to version 3 without blockage or page errors. The controller now includes this check before comparisons. Raw browser evidence is `cache-upgrade-correctness-sept23.json.gz`. The new code affects the tree cache only; the completed Sources measurements remain applicable to Sources.
