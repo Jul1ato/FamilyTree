@@ -369,3 +369,35 @@ currently reads 500-person pages sequentially. Next action: evaluate bounded
 parallel page reads while retaining caller RLS, complete candidates, deterministic
 ordering and fresh approval context. Never reuse an actionable plan merely to
 make this milestone faster.
+
+
+### September 24: bounded fresh Records candidate reads (not yet deployed)
+
+The follow-up reads the first 500-person page alone, then at most three pages
+concurrently through the same caller-scoped client. It preserves deterministic
+page order, the existing projection and visibility filter, and rejects the entire
+read if any page fails. It adds no browsing cache or actionable-plan reuse.
+Trees below 500 candidates still make one request.
+
+Thirty alternating matched reads per arm on the disposable PostgreSQL/PostgREST
+fixture returned exactly the same 13,264 visible candidates (including original
+updated-at values), with no hidden-person or anonymous-access leakage. This is
+server-read evidence, **not end-to-end browser usability**:
+
+| Fresh candidate read | Before | After |
+| --- | ---: | ---: |
+| Median | 396.46 ms | 157.45 ms |
+| p95 | 402.91 ms | 161.71 ms |
+| Requests per read | 27 | 28 |
+| Maximum concurrent requests | 1 | 3 |
+
+The additional request is an empty page at the end of the bounded batch. Raw
+[matched results](performance/review-pagination-sept24.json.gz) retain all sixty
+samples and output hashes. Full browser comparisons remain pending.
+
+The branch now incorporates upstream `a2cf189`, including Photos/albums and its
+stricter hydration check for links and parent buttons. The mobile restored-sheet
+handling is preserved. The local comparison controller applies the two upstream
+albums migrations only to its disposable after fixture; no hosted migration is
+performed. Earlier desktop results still describe their recorded older runtime;
+they must not be relabeled as measurements of this new combined application.
