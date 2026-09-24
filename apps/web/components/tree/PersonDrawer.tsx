@@ -52,6 +52,7 @@ import {
 import type { RelationDetails } from "@/lib/validation/schemas";
 import { PersonPicker } from "./PersonPicker";
 import { MedicalSection } from "./MedicalSection";
+import { AlbumsView } from "@/components/albums/AlbumsView";
 import { PhotoGallerySection } from "./PhotoGallerySection";
 import { Model3dSection } from "./Model3dSection";
 import { FindsSection } from "./FindsSection";
@@ -712,6 +713,7 @@ function PersonDrawerImpl({
                 drawer rather than by ReadView/EditForm so switching modes
                 doesn't remount it and re-fetch the gallery. */}
             <div ref={photoSectionRef}>
+              <AlbumsView key={`albums-${person.id}`} treeId={treeId} personId={person.id} />
               <PhotoGallerySection
                 treeId={treeId}
                 personId={person.id}

@@ -1,0 +1,104 @@
+[
+  {
+    "name": "photos-and-anniversary",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/photos",
+    "ready": "main button img",
+    "returnToStart": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/photos\"]",
+    "steps": [
+      {
+        "name": "photo-viewer",
+        "click": "main button:has(img)",
+        "feedback": "[role=\"dialog\"]",
+        "usable": "[role=\"dialog\"] img"
+      },
+      {
+        "name": "close-photo",
+        "click": "[role=\"dialog\"] button:has-text(\"Sluiten\")",
+        "usable": "main button img"
+      },
+      {
+        "name": "album-list",
+        "click": "a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/albums\"]",
+        "usable": "[data-albums-ready] a img"
+      },
+      {
+        "name": "album-detail",
+        "click": "a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/albums/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\"]",
+        "usable": "[data-albums-ready] button img"
+      },
+      {
+        "name": "album-viewer",
+        "click": "[data-albums-ready] button:has(img)",
+        "feedback": "[role=\"dialog\"]",
+        "usable": "[role=\"dialog\"] img"
+      },
+      {
+        "name": "close-album",
+        "click": "[role=\"dialog\"] button:has-text(\"Sluiten\")",
+        "usable": "[data-albums-ready] button img"
+      },
+      {
+        "name": "back",
+        "action": "back",
+        "usable": "[data-albums-ready] a img"
+      },
+      {
+        "name": "forward",
+        "action": "forward",
+        "usable": "[data-albums-ready] button img"
+      }
+    ],
+    "variant": "before"
+  },
+  {
+    "name": "photos-and-anniversary",
+    "start": "/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/photos",
+    "ready": "main button img",
+    "returnToStart": "nav a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/photos\"]",
+    "steps": [
+      {
+        "name": "photo-viewer",
+        "click": "main button:has(img)",
+        "feedback": "[role=\"dialog\"]",
+        "usable": "[role=\"dialog\"] img"
+      },
+      {
+        "name": "close-photo",
+        "click": "[role=\"dialog\"] button:has-text(\"Sluiten\")",
+        "usable": "main button img"
+      },
+      {
+        "name": "album-list",
+        "click": "a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/albums\"]",
+        "usable": "[data-albums-ready] a img"
+      },
+      {
+        "name": "album-detail",
+        "click": "a[href=\"/t/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/albums/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\"]",
+        "usable": "[data-albums-ready] button img"
+      },
+      {
+        "name": "album-viewer",
+        "click": "[data-albums-ready] button:has(img)",
+        "feedback": "[role=\"dialog\"]",
+        "usable": "[role=\"dialog\"] img"
+      },
+      {
+        "name": "close-album",
+        "click": "[role=\"dialog\"] button:has-text(\"Sluiten\")",
+        "usable": "[data-albums-ready] button img"
+      },
+      {
+        "name": "back",
+        "action": "back",
+        "usable": "[data-albums-ready] a img"
+      },
+      {
+        "name": "forward",
+        "action": "forward",
+        "usable": "[data-albums-ready] button img"
+      }
+    ],
+    "variant": "after"
+  }
+]
