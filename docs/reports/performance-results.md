@@ -305,3 +305,46 @@ Fourteen groups still miss the 300 ms cached-state target:
 The next action is request/render tracing for these groups, plus a complete fresh matched mobile pair under the corrected restored-sheet contract. Do not label the task an all-budget pass. With the lid closed at review time, no new build, benchmark or diagnostic browser loop was started.
 
 [Full comparison](performance/desktop-isolated-sept23-main-comparison.json.gz), [baseline raw](performance/desktop-isolated-sept23-journeys-before-desktop-part0.json.gz), [implementation raw](performance/desktop-isolated-sept23-journeys-after-desktop-part0.json.gz), [controller provenance](performance/desktop-isolated-sept23-status.json.gz), [state/PDF correctness](performance/desktop-isolated-sept23-state-correctness.json.gz), [baseline four-state smoke](performance/desktop-isolated-sept23-baseline-smoke.json.gz), [implementation four-state smoke](performance/desktop-isolated-sept23-after-smoke.json.gz). All raw groups, errors and unmet milestones remain available. These results measure the original performance release, not the later upstream album/photo application changes.
+
+
+## September 24: desktop regression traces (diagnostic, not a new benchmark)
+
+A sequential baseline/after trace run on the same isolated fixture completed all
+36 visits per arm, with zero journey failures and maximum heartbeat gaps of
+1,002 ms. Runtime remains `2b9d613` (checkout `fa7fbc4`); later upstream Photos
+and albums releases are outside this comparison. The accepted September 23
+30-block results and all misses remain unchanged.
+
+The Export cold trace reproduced the delay: its route response took 5.7 ms,
+but a captured frame still showed the loading spinner 318 ms after that request;
+the complete panel appeared in the next captured frame, at 343 ms. The locator
+wait lasted another part of the interval and completed after 786 ms. The local
+React runtime has a 300 ms Suspense fallback throttle; Playwright's visibility
+polling backs off by 20/50/100/100/500 ms. These explain why a short server read
+can produce a roughly 900 ms measured transition. Frames alone do not establish
+hydration readiness, and these diagnostics do not replace the original usable
+milestone or turn its missed budget into a pass. Baseline navigation prefetched
+Export; the changed header disables route prefetch. Next action: investigate a
+single bounded intent-prefetch for this authorized route, preserving the limit
+on speculative reads and checking request counts and fresh permission decisions.
+
+The expired Photos revisit reproduced the additional work: the after trace made
+65 image-proxy requests after gallery entry, two Photos data reads, two route
+reads and one storage redirect. Its thumbnail responses deliberately use
+`private, no-store`, while the baseline original-image redirect permits a private
+browser cache. Gallery/next-page remained below 300 ms in this diagnostic, but
+their accepted p95 relative regressions remain recorded. Next action: assess a
+scoped thumbnail reuse strategy against permission revocation; never change
+these responses to public caching. The later upstream Photos rewrite also needs
+its own evidence rather than inheriting these old-runtime results.
+
+Several absolute misses include long selector waits in both arms (Records
+review, member details and secondary navigation). They require separating
+render/Suspense delays from observation polling before selecting a fix. This
+trace does not establish a complete cause for every one of the fourteen misses.
+The corrected matched mobile comparison remains pending.
+
+Sanitized evidence: [attribution](performance/desktop-trace-sept24-attribution.json.gz),
+[baseline diagnostic](performance/desktop-trace-sept24-baseline-smoke.json.gz),
+[after diagnostic](performance/desktop-trace-sept24-after-smoke.json.gz).
+Full browser traces remain private because they contain disposable session state.
