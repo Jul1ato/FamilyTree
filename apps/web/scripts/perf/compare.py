@@ -221,6 +221,9 @@ try:
   stop(app)
  stage('applying_local_performance_migrations')
  apply_local(['202609141001_tree_read_revisions','202609141002_person_page_projection','202609141003_conditional_payload_places','202609142001_family_story_research','202609142002_tree_source_library','202609149001_research_note_conflict_code','202609149002_source_library_visibility','202609149003_source_library_person_search'])
+ # The current app includes the separately released albums/photo-library work.
+ # Apply its schema only to this disposable fixture, after the frozen baseline.
+ apply_local(['202609230001_shared_albums','202609230002_photo_library_albums'])
  app=start(['node',str(SCRIPTS/'app.mjs'),'start'],'app-after')
  ready('http://127.0.0.1:3001/login',app)
  if a.suite == 'print':
