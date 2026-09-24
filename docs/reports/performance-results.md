@@ -348,3 +348,24 @@ Sanitized evidence: [attribution](performance/desktop-trace-sept24-attribution.j
 [baseline diagnostic](performance/desktop-trace-sept24-baseline-smoke.json.gz),
 [after diagnostic](performance/desktop-trace-sept24-after-smoke.json.gz).
 Full browser traces remain private because they contain disposable session state.
+
+
+### September 24 mobile interruption and Records attribution
+
+The new mobile baseline stopped after 241 visits when the laptop slept from
+07:35:58.834 to 07:46:15.542 UTC (616,708 ms). A navigation timed out across that
+sleep. The controller rejected the whole fragment because it contained a journey
+failure; none of these timings are accepted or reused. This is not a completed
+mobile comparison. [Status](performance/mobile-sleep-sept24-status.json.gz),
+[unmodified failed raw](performance/mobile-sleep-sept24-journeys-before-mobile-part0.json.gz),
+[completed setup smoke](performance/mobile-sleep-sept24-baseline-smoke.json.gz).
+
+The Records trace also contains a genuine server-read cost: eight fresh matching
+candidate reads took 418–473 ms. The first resolve response took 499 ms, including
+8 ms authorization, 473 ms candidate loading and 13 ms plan construction.
+[Sanitized server stages](performance/desktop-trace-sept24-records-server.json.gz).
+These misses cannot be attributed solely to browser polling. Candidate loading
+currently reads 500-person pages sequentially. Next action: evaluate bounded
+parallel page reads while retaining caller RLS, complete candidates, deterministic
+ordering and fresh approval context. Never reuse an actionable plan merely to
+make this milestone faster.
