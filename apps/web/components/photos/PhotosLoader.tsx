@@ -1,19 +1,22 @@
 "use client";
 import { useLocale } from "@/lib/i18n/context";
-import { useCallback } from "react";
-import { useSessionQuery } from "@/lib/query/provider";
+import { useCallback, useEffect } from "react";
+import { useSessionQuery, useQueryScope } from "@/lib/query/provider";
 import { readJson } from "@/lib/query/store";
-import { PhotosWorkspace, type GalleryItem } from "./PhotosWorkspace";
+import { PhotosWorkspace } from "./PhotosWorkspace";
+import type { PhotoLibrary, PhotoBootstrap } from "@/lib/photos/types";
 export function PhotosLoader({
   treeId,
   portraits,
   page,
   query,
+  bootstrap,
 }: {
   treeId: string;
   portraits: boolean;
   page: number;
   query: string;
+  bootstrap?: PhotoBootstrap;
 }) {
   const { locale } = useLocale();
   const params = new URLSearchParams({
@@ -23,13 +26,21 @@ export function PhotosLoader({
   }).toString();
   const loader = useCallback(
     (signal: AbortSignal) =>
-      readJson<{ items: GalleryItem[]; total: number }>(
+      readJson<PhotoLibrary>(
         `/api/trees/${treeId}/photos?${params}`,
         signal,
       ),
     [treeId, params],
   );
-  const result = useSessionQuery("photos", { portraits, page, query }, loader);
+  const scope = useQueryScope();
+  const initial = bootstrap?.userId === scope?.userId ? bootstrap : undefined;
+  const result = useSessionQuery("photos", { portraits, page, query }, loader, true, initial?.data ?? undefined, initial?.readAt);
+  const refresh = result.refresh;
+  useEffect(() => {
+    const update = () => { if (document.visibilityState === "visible") void refresh(); };
+    window.addEventListener("focus", update); window.addEventListener("online", update);
+    return () => { window.removeEventListener("focus", update); window.removeEventListener("online", update); };
+  }, [refresh]);
   if (!result.data && !result.error)
     return (
       <main aria-busy="true" className="mx-auto max-w-7xl p-8">
@@ -48,6 +59,7 @@ export function PhotosLoader({
     <div data-perf-refreshing={result.refreshing}>
       <PhotosWorkspace
         onRetry={() => void result.refresh()}
+        refreshing={result.refreshing}
         treeId={treeId}
         portraits={portraits}
         page={page}

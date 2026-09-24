@@ -4,8 +4,8 @@ import { unstable_cache } from "next/cache";
 import { serviceSupabase } from "@/lib/supabase/service";
 /** Call only after authorizing the exact row with the caller's RLS client.
  * Immutable object paths and current access scope isolate the encoded cache. */
-export async function authorizedThumbnail(bucket:"person-photos"|"record-scans",path:string,userId:string,accessScope:string){
- const width=bucket==="person-photos"?512:768;
+export async function authorizedThumbnail(bucket:"person-photos"|"record-scans"|"album-photos",path:string,userId:string,accessScope:string){
+ const width=bucket==="record-scans"?768:512;
  const encoded=await unstable_cache(async()=>{
   const {data,error}=await serviceSupabase().storage.from(bucket).createSignedUrl(path,3600);
   if(error||!data?.signedUrl)throw new Error("image_unavailable");

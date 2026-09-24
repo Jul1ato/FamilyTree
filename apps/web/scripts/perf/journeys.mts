@@ -41,7 +41,7 @@ async function usable(page: Page, selector: string) {
   // SSR controls are visible before React can handle a click. Check the
   // React 19 DOM attachment on interactive controls, then allow a paint.
   const hydrationStarted=performance.now();
-  while(!await page.locator(selector).first().evaluate(element=>!element.matches('button,input,select,textarea') || Object.keys(element).some(key=>key.startsWith('__reactProps$')))){
+  while(!await page.locator(selector).first().evaluate(element=>{const control=element.matches('button,input,select,textarea,a')?element:element.closest('button,a');return !control || Object.keys(control).some(key=>key.startsWith('__reactProps$'));})){
     if(performance.now()-hydrationStarted>30000)throw new Error('Control did not hydrate');
     await new Promise(resolve=>setTimeout(resolve,16));
   }

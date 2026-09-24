@@ -1,0 +1,56 @@
+name: Photo library performance
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: photo-library-performance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'performance-photos' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop, mobile]
+    env:
+      RECORDS_PG_BIN: /usr/lib/postgresql/16/bin
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: git fetch --depth=1 origin 04397ce11580b3b9847c19099829ecbea8a70fde
+      - name: Install local fixture tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-16 redis-server
+          mkdir -p "$RUNNER_TEMP/postgrest"
+          gh release download v14.5 --repo PostgREST/postgrest --pattern postgrest-v14.5-linux-static-x86-64.tar.xz --dir "$RUNNER_TEMP/postgrest"
+          tar -xJf "$RUNNER_TEMP/postgrest/postgrest-v14.5-linux-static-x86-64.tar.xz" -C "$RUNNER_TEMP/postgrest"
+          echo "RECORDS_POSTGREST_BIN=$RUNNER_TEMP/postgrest/postgrest" >> "$GITHUB_ENV"
+      - run: npm ci
+        working-directory: apps/web
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Compare the photo pages
+        run: python3 apps/web/scripts/perf/photos-compare.py --profiles '${{ matrix.profile }}' --output "$RUNNER_TEMP/photo-results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photo-performance-${{ matrix.profile }}
+          path: |
+            ${{ runner.temp }}/photo-results/*.json.gz
+            ${{ runner.temp }}/photo-results/*.log.gz
+            ${{ runner.temp }}/photo-results/*.png
+          retention-days: 30
