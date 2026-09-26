@@ -197,3 +197,35 @@ Use `PERF_SMOKE_EXPIRE=1 PERF_SMOKE=1` to exercise all four states, including re
 The comparison controller keeps the disposable fixture and production app builds running when a browser process reports a recorded clock/scheduling interruption. It preserves the original fragment and log, validates all samples, then runs only missing complete randomized blocks in a new browser process, including its normal warm-up. It never substitutes faster samples or retries around an HTTP, page or journey failure. Setup correctness and smoke checks restart in full after a sleep-only interruption. Thirteen recovery tests verify complete-block retention, whole partial-block repetition, contract checks and immediate stop on real failures. A machine restart still uses the explicit `--resume-*` original-fragment options. Database health acceptance continues to require a separate uninterrupted 60-minute observation.
 
 Run `npx tsx scripts/perf/cache-upgrade-correctness.mts` from `apps/web` to verify release transitions with a previous-version tab still open. It uses the actual cache module, real Chromium IndexedDB, a disposable localhost origin and synthetic data. A blocked optional cache must yield server fallback immediately; after the old tab closes caching must recover and another database upgrade must not be blocked. This check is included in the comparison controller.
+
+
+## Scalar snapshot SQL comparison
+
+Start a fresh disposable environment using the commands above. From `apps/web`,
+run the following once before any browser sweep:
+
+```bash
+python3 scripts/perf/snapshot-review.py --output /tmp/familytree-snapshot-review.json
+```
+
+This expands only that disposable SQL fixture to 1,381 places and 22,093 relations,
+including 4,600 partners with ended relationships. It compares the captured SQL
+scalar expressions with their direct PL/pgSQL returns, using 30 randomized samples
+per arm and role, JIT off and 2,184 KiB work memory. It records ordered output
+equivalence, plans and temporary blocks as well as p50/p95 execution times. These
+are SQL timings, not browser timings. Interrupted/failed files remain evidence.
+Stop this expanded fixture and start a clean ordinary fixture before measuring
+browser journeys; do not silently change the frozen browser dataset.
+
+The native `test-records-db.py` suite includes the deterministic concurrent-commit
+snapshot regression. It holds a test-only advisory lock inside the payload read,
+commits an edit from another connection, and verifies that version and payload
+still belong to one snapshot. This test hook runs only in the disposable cluster.
+
+The scalar-return migration `202609260001` is a separate follow-up to the seven
+September 23 migrations. Never reapply those seven migrations. Before applying
+this follow-up, verify its ledger absence and exact function definitions/grants;
+its guard rejects any unexpected original body or configuration. Keep the existing
+production timeout and authorization settings unchanged. A successful local SQL
+comparison is not proof that a hosted timeout has been resolved; complete normal
+smoke and the required fresh health observation/audit.
