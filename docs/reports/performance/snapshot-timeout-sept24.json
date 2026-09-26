@@ -1,0 +1,31 @@
+{
+  "commit": "c01333f3a7eaeea9eb3978cbef1a7a73fda73ad3",
+  "mergedAt": "2026-09-24T12:07:09Z",
+  "deployment": "dpl_A5W3ZmPHZqdJ7Lq8sv3M9dyx4tVd",
+  "verifiedLiveAt": "2026-09-24T12:10:05.833414Z",
+  "failure": {
+    "at": "2026-09-24T12:14:04.510000Z",
+    "rpc": "get_tree_payload_snapshot",
+    "sqlState": "57014",
+    "message": "canceling statement due to statement timeout",
+    "httpStatus": 500
+  },
+  "rollback": {
+    "commit": "a2cf1899545ebd00d9bbb84fd9fc9d6485052774",
+    "deployment": "dpl_3pXusUo4cdrN6M64hBC1TJ9qSzHD",
+    "verifiedAt": "2026-09-24T12:16:30.255862Z"
+  },
+  "healthWindowAccepted": false,
+  "hostedMetadata": {
+    "jit": "off (platform configuration file)",
+    "authenticatedStatementTimeout": "8s (unchanged)",
+    "workMemKb": 2184,
+    "snapshotSuccessfulCalls": 33,
+    "snapshotMeanMs": 2696.01726509091,
+    "snapshotMaxMs": 7391.705986,
+    "snapshotTempReadBlocks": 63888,
+    "snapshotTempWrittenBlocks": 63888,
+    "snapshotSharedReadBlocks": 0
+  },
+  "limits": "Cumulative statistics are not a matched hosted benchmark. Local diagnostic result is not proof of hosted timeout cause."
+}

@@ -1,8 +1,10 @@
 # Performance results
 
-**Release status (September 23, 12:07 UTC):** The corrected application `2b9d613` is live after PR39, with normal authenticated graph/person/Sources/Research/Branch discovery/Photos smoke passing, including older tabs left open. PR40 subsequently added only contributor documentation (`e2b7070`); production alias `app.stamboom.xyz` points to its READY build `dpl_AtYKVMa51vbWjT46ENT4zvaLrW2b`, with runtime code identical to the smoke-tested staging/application commit. The first two cache-upgrade attempts were rolled back; their evidence remains retained. The final fix bounds optional IndexedDB opens to 250 ms even behind another queued upgrade; its real Chromium three-tab regression, TypeScript and all 2,259 tests pass (eight skipped). All seven reviewed migrations are applied and verified. The user waived the full pre-production wait, but the **separate post-production hour and exact-window error audit both passed**. Final main-page comparisons and documented absolute budget misses remain open.
+**Latest checkpoint (September 26):** Production remains on `a2cf189` after the September 24 follow-up rollback; its actual alias was verified again on September 26. PR41 (`c01333f`) merged and reached production, but its smoke check caught a full-tree snapshot HTTP 500 / PostgreSQL statement timeout. It was rolled back to the preceding production build. The failed observation is retained and is not a passing release gate. The Records read optimization is on main and staging, but is not currently on the production alias. A guarded scalar-return database follow-up is locally validated below and has **not yet been applied to the hosted database**. Fresh release checks and the final main-page browser comparisons remain open.
 
-The user-expanded scope includes person detail pages, Research / Branch discovery and Sources list/detail. The original dirty checkout remains untouched. Work is in the durable `familytree-instant-release` worktree on `codex/instant-release-continuation`, pushed to `codex/instant-navigation`.
+The original September 23 performance release (`2b9d613`) and contributor guide (PR40) remain included in `a2cf189`. Its accepted health observation is historical evidence for that original release, not approval of this follow-up. All seven original reviewed migrations are already applied and verified; never replay them. Later dated checkpoints supersede earlier release-preparation notes in this report.
+
+The user-expanded scope includes person detail pages, Research / Branch discovery and Sources list/detail. The original dirty checkout remains untouched. Work is in the durable `familytree-instant-release` worktree on `codex/instant-release-continuation`, originally pushed to `codex/instant-navigation`; current follow-up branch is `codex/snapshot-performance-followup`.
 
 ## Verification and release gates
 
@@ -10,7 +12,7 @@ The user-expanded scope includes person detail pages, Research / Branch discover
 - **Database:** native SQL/RLS, result equivalence, transactional rollback, 120 concurrent multi-tree edits and all eight single-response PT409 HTTP checks pass. The first CI attempt exceeded disposable PostgREST startup readiness after SQL checks passed; the unchanged rerun passed. No application timeout was raised.
 - **Browser correctness:** desktop/mobile smoke passes all nine journeys. Six state/PDF checks cover rapid relative navigation, Back/Forward focal selection, viewport/zoom, unsent input, nested scroll, expired refresh and a real PDF download with responsive controls. Four Sources checks cover original-image navigation, retained search/scroll, failed refresh and failed thumbnails. Expired mobile Sources readiness also passes after correcting the harness to inspect visible images.
 - **Health:** Earlier complete pre-release observations are retained. The final post-production observation passed September 23, 10:18:22–11:18:22 UTC: 66 samples, maximum gap 56.10 seconds, no counter reset or rollback increase, no connection pressure; the exact-window ERROR/FATAL audit returned no entries. Laptop sleep began afterward, at 11:20:40, and does not overlap this accepted window.
-- **Still required:** complete the final matched main-page desktop/mobile measurements and document their results and remaining absolute misses. Deployment, authenticated staging/production smoke, migrations/schema verification and final post-production health observation/audit are complete.
+- **Still required:** complete the final matched main-page desktop/mobile measurements and document their results and remaining absolute misses. Those release gates completed for the September 23 application. The subsequent follow-up failed production smoke and needs a new accepted release window.
 
 ## Browser measurement contract and status
 
@@ -82,21 +84,21 @@ The authoritative SQL comparison uses production's verified JIT-off setting in b
 
 Each percentile has 30 samples per role/read/arm. Original list readings vary substantially: initial-list p95 is 1,406.883–1,463.742 ms. Every sample remains included; the median improvement alone is 85–87%, so acceptance does not depend on the high original tail. All optimized reads meet the 150 ms SQL budget. These are matched runner measurements, not deployed HTTP timings or comparisons between different machines.
 
-Migration `202609149002` reuses the already-authorized tree visibility decision instead of looking up each linked person again. Migration `202609149003` resolves matching relatives once and joins their source links. Both retain caller-owned RLS, hidden-person rules, ordering, pagination and complete output. Neither changes an index, write path or timeout. They are accepted but not remotely applied.
+Migration `202609149002` reuses the already-authorized tree visibility decision instead of looking up each linked person again. Migration `202609149003` resolves matching relatives once and joins their source links. Both retain caller-owned RLS, hidden-person rules, ordering, pagination and complete output. Neither changes an index, write path or timeout. They were accepted at this checkpoint and were subsequently applied and verified on September 23.
 
 Earlier Linux-runner diagnostics had JIT enabled and exposed hundreds of milliseconds of compilation overhead in this bounded read. The function therefore also disables JIT locally and restores the caller setting on return, verified by the native SQL suite. Production already disables JIT, so its measured gain comes from the query rewrites. Diagnostic samples/plans remain in `performance/sql-source-visibility.json.gz` and `performance/sql-source-jit-diagnostic.json.gz`; their absolute timings are not the primary deployment comparison.
 
-## Current pre-release health gate
+## Historical September 21 pre-release health gate
 
 [Actions 35611121109](https://github.com/Jul1ato/FamilyTree/actions/runs/35611121109) observed September 21, 14:17:16–15:17:16 UTC for 3,600.010 seconds. All 66 samples succeeded; maximum gap was 56.255 seconds, rollback counter stayed at 401019146 and connection pressure remained below the threshold. A separate Supabase log audit found no ERROR/FATAL entries in the enclosing 14:17:16–15:17:17 UTC interval. Records: `performance/health-ci-pre-release-sept21.json` and `performance/health-ci-pre-release-sept21-log-audit.json`.
 
 Earlier failed/interrupted windows remain retained. One recorded 13 existing production timeouts before any performance deployment; a later uninterrupted full window is the accepted gate. Staging and production still require their own observations and exact-window log audits.
 
-## Remote migration and deployment status
+## Historical September 21 migration and deployment preflight
 
 At the latest September 21 preflight, main and staging are `4168cc9`; production is its old CI author-amended copy `59d1c99` on deployment `dpl_D55cyfGknyFqJ9mEeSTuiLpHqESa`. Vercel authentication works. These must be re-resolved immediately before release.
 
-Seven reviewed migration versions remain unapplied: `202609141000`, `202609141001`, `202609141002`, `202609141003`, `202609149001`, `202609149002`, `202609149003`. Existing source/story/library migrations must not be replayed. Reconcile the ledger before retrying an uncertain migration response. Verify revision backfill, RLS, grants, triggers, snapshot functions and PT409 after application.
+At that historical preflight, these seven reviewed migration versions were unapplied (all subsequently applied on September 23): `202609141000`, `202609141001`, `202609141002`, `202609141003`, `202609149001`, `202609149002`, `202609149003`. Existing source/story/library migrations must not be replayed. Reconcile the ledger before retrying an uncertain migration response. Verify revision backfill, RLS, grants, triggers, snapshot functions and PT409 after application.
 
 Staging shares production's database. Only additive reviewed migrations may be applied there; no hosted seed or repeated benchmark is permitted. Deploy a clean merged commit with `scripts/deploy-test.sh`, then promote that exact commit with `scripts/promote-prod.sh` after staging smoke and health pass. Retain additive schema and the recovery's PT409 correction if the application must roll back.
 
@@ -126,7 +128,7 @@ The run includes 120 expected synthetic briefing HTTP 500 responses and **one Re
 
 ### Verification infrastructure interruption
 
-After the Sources-only query-navigation follow-up `ce41545`, GitHub refused new jobs before any steps ran, citing failed recent payments or a spending limit. Runs 35625472722 (Security), 35625486002 (Sources) and 35625490880 (integrated verification) are infrastructure failures, not code-test failures. No billing settings were changed. The Mac subsequently recharged, and local full verification passed on September 22 as recorded above. Fresh matched timing comparisons remain required. Work is being preserved on the PR branch. No migration or release has occurred.
+After the Sources-only query-navigation follow-up `ce41545`, GitHub refused new jobs before any steps ran, citing failed recent payments or a spending limit. Runs 35625472722 (Security), 35625486002 (Sources) and 35625490880 (integrated verification) are infrastructure failures, not code-test failures. No billing settings were changed. The Mac subsequently recharged, and local full verification passed on September 22 as recorded above. Fresh matched timing comparisons remain required. Work is being preserved on the PR branch. No migration or release had occurred at that checkpoint; subsequent release history follows below.
 
 
 ## September 22 hydration regression and verification
@@ -371,7 +373,7 @@ ordering and fresh approval context. Never reuse an actionable plan merely to
 make this milestone faster.
 
 
-### September 24: bounded fresh Records candidate reads (not yet deployed)
+### September 24: bounded fresh Records candidate reads (production attempt rolled back)
 
 The follow-up reads the first 500-person page alone, then at most three pages
 concurrently through the same caller-scoped client. It preserves deterministic
@@ -401,3 +403,76 @@ handling is preserved. The local comparison controller applies the two upstream
 albums migrations only to its disposable after fixture; no hosted migration is
 performed. Earlier desktop results still describe their recorded older runtime;
 they must not be relabeled as measurements of this new combined application.
+
+
+## September 24 rollback and September 26 scalar snapshot follow-up
+
+Both ordinary local production builds and all four cache-state smoke journeys
+passed on desktop and mobile at `c01333f`, along with the six state/PDF checks,
+streamed hydration and the three-tab cache-upgrade regression.
+[Smoke status](performance/combined-smoke-sept24-status.json.gz),
+[after smoke](performance/combined-smoke-sept24-after-smoke.json.gz),
+[state checks](performance/combined-smoke-sept24-state-correctness.json.gz).
+Staging Research initially appeared blank because its preview flag was disabled
+for the newer branch. The branch-specific preview flags corrected that configuration;
+normal Research/Branch smoke passed with automatic research still off.
+
+After PR41 merged, the native production build passed person, Sources, Research,
+Branch discovery and Photos smoke. A subsequent tree refresh failed after the
+existing eight-second database timeout in `get_tree_payload_snapshot`. The app
+was rolled back to the prior `a2cf189` production build. The failing request did
+not use the new Records candidate-loading path. [Sanitized incident evidence](performance/snapshot-timeout-sept24.json)
+and the [failed observation](performance/health-production-followup-sept24.json.gz)
+are retained; this window is never counted as healthy.
+
+Read-only hosted metadata confirmed that JIT is disabled, shared-buffer disk reads
+were zero for the recorded successful snapshot calls, and these calls accumulated
+63,888 temporary blocks read and written over 33 calls. These cumulative counters
+are not a matched benchmark and do not prove the timeout's cause.
+
+The original synthetic graph had only parent/child relations and thirty places.
+A separate, additive diagnostic fixture now contains 13,307 people, 22,093 relations
+(including 4,600 partners with end-place lookups) and 1,381 places. It does not alter
+the frozen browser fixture. Five-sample diagnostic comparisons did **not** reproduce
+a regression from conditional place lookups; those queries are unchanged.
+[Diagnostic plans](performance/payload-diagnostic-sept24.json.gz).
+
+SQL scalar functions materialized the large result twice, once in the payload
+function and again in its snapshot wrapper. Migration `202609260001` keeps the
+exact scalar expressions but returns them directly from PL/pgSQL. The guarded
+migration requires both captured original body hashes, retains the function OIDs,
+owners, grants, STABLE/invoker behavior, defaults and search paths, and aborts on
+an unexpected definition. No timeout, table data, projection, revision trigger or
+permission is changed. The original seven migrations are not reapplied.
+
+Thirty randomized matched executions per arm and role, with real RLS, JIT off and
+the hosted 2,184 KiB work-memory setting, produced:
+
+| Role | Before p95 | After p95 | Temporary blocks read, before → after |
+| --- | ---: | ---: | ---: |
+| Owner | 83.019 ms | 72.898 ms | 2,255 → 231 |
+| Editor | 84.966 ms | 71.794 ms | 2,255 → 231 |
+| Viewer | 83.388 ms | 71.788 ms | 2,255 → 231 |
+
+This removes about 90% of temporary-file traffic; local p95 execution improves
+12–16%, not a claimed 20% speedup. Adoption is based on eliminating the measured
+unnecessary disk work in the failing read path. All six owner/editor/viewer and
+hidden-mode comparisons returned byte-identical ordered JSON.
+[All 180 executions, plans and equivalence results](performance/snapshot-review-sept26.json.gz).
+These are SQL execution timings, not browser or hosted-response measurements.
+The retained [five-sample wrapper diagnostic](performance/payload-materialization-sept24.json.gz)
+is not included in the thirty-sample comparison.
+
+The native migration/RLS suite, 120 concurrent multi-tree edits and all eight
+single-response PT409 checks pass. A deterministic concurrency test pauses the
+payload after its snapshot read begins, commits an edit in another connection,
+and verifies that version and payload both still describe the original snapshot.
+Reapplication is rejected. Initial local migration attempts exposed trailing-newline
+handling and parser-location differences in default-expression metadata; both were
+fixed before the passing native run. Failed local evidence remains retained.
+
+The hosted timeout's cause is not conclusively isolated. Removing temporary result
+copies is a measured improvement, not proof that the production failure is cured.
+Normal authenticated staging/production smoke, a fresh uninterrupted post-release
+hour with an exact-window error audit, and complete main browser comparisons remain
+required. No blanket budget pass or production completion is claimed.

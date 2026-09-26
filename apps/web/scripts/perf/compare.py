@@ -224,6 +224,7 @@ try:
  # The current app includes the separately released albums/photo-library work.
  # Apply its schema only to this disposable fixture, after the frozen baseline.
  apply_local(['202609230001_shared_albums','202609230002_photo_library_albums'])
+ apply_local(['202609260001_scalar_tree_snapshots'])
  app=start(['node',str(SCRIPTS/'app.mjs'),'start'],'app-after')
  ready('http://127.0.0.1:3001/login',app)
  if a.suite == 'print':

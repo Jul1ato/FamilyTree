@@ -60,6 +60,7 @@ alter default privileges in schema public grant all on functions to anon,authent
         paths.add(ROOT/"supabase/migrations/202609149001_research_note_conflict_code.sql")
         paths.add(ROOT/"supabase/migrations/202609149002_source_library_visibility.sql")
         paths.add(ROOT/"supabase/migrations/202609149003_source_library_person_search.sql")
+        paths.add(ROOT/"supabase/migrations/202609260001_scalar_tree_snapshots.sql")
         paths.add(ROOT/"supabase/migrations/202609090002_records_research.sql")
         paths.add(ROOT/"supabase/migrations/202609090003_records_function_permissions.sql")
         paths.add(ROOT/"supabase/migrations/202609090007_branch_discovery.sql")
@@ -132,6 +133,7 @@ update persons set name=name||'.' where source_id={900001+worker};commit;""")
 end$$;drop table perf_revision_before;""")
         print("PASS 120 concurrent multi-tree edits; no deadlocks or lost revision increments")
         import runpy
+        runpy.run_path(str(ROOT/"apps/web/scripts/test-snapshot-consistency.py"))["verify_snapshot_consistency"](psql, run)
         runpy.run_path(str(ROOT/"apps/web/scripts/test-records-http.py"))["verify_http"](psql, run, temp, port)
     except subprocess.CalledProcessError as error:
         print(error.stdout[-4000:] if error.stdout else "")
