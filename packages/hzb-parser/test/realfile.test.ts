@@ -166,9 +166,9 @@ test("real .hzb: canonical export is POC-compatible", { skip: !hasRealFile }, ()
   // and 12 into partner(2), there should be no "other" left, so canonical
   // relation count equals parsed relation count.
   assert.equal(canon.r.length, r.relations.length);
-  // Spot-check the root person from the dataset.
+  // Spot-check that person 1 survived canonicalization (name is private data).
   const root = canon.p.find((p) => p.i === 1);
   assert.ok(root);
-  assert.match(root!.n, /Tjeerd Pieter/);
-  assert.equal(root!.g, "M");
+  assert.ok(root!.n && root!.n.length > 0);
+  assert.ok(root!.g === "M" || root!.g === "F" || root!.g === "U");
 });

@@ -4,20 +4,24 @@
 // of the tree came in twice: same name, same birth date, two different
 // person rows. This script finds every such pair (or triple) that is
 // STILL in the tree, ranks the two sides by how much data each one
-// carries, and writes a Dutch, large-print Markdown report opa Tjeerd
+// carries, and writes a Dutch, large-print Markdown report a family reviewer
 // can tick boxes on. It is READ-ONLY — it never writes to the database.
 //
 // Run:
 //   cd apps/web && npx tsx scripts/duplicate-pairs-report.ts
 //
 // Output:
-//   docs/reports/dubbele-personen-2026-08.md  (repo root, not apps/web)
+//   a local Markdown report path (not committed)
 
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const TREE_ID = "1f048d24-2bc5-4489-bdda-a07d42d8e0e9";
+const TREE_ID = process.env.TREE_ID;
+if (!TREE_ID) {
+  console.error("Set TREE_ID to the tree you are reviewing.");
+  process.exit(1);
+}
 
 // The script is meant to be run from apps/web (see header comment), so
 // resolve both the env file and the docs output relative to that cwd
@@ -26,7 +30,9 @@ const TREE_ID = "1f048d24-2bc5-4489-bdda-a07d42d8e0e9";
 const APPS_WEB_DIR = process.cwd();
 const REPO_ROOT = path.resolve(APPS_WEB_DIR, "..", "..");
 const ENV_FILE = path.resolve(APPS_WEB_DIR, ".env.local");
-const OUT_FILE = path.resolve(REPO_ROOT, "docs", "reports", "dubbele-personen-2026-08.md");
+const OUT_FILE = path.resolve(
+  process.env.DUPLICATE_REPORT_OUT || path.join(REPO_ROOT, "tmp", "duplicate-persons-report.md")
+);
 
 // ─── .env.local parsing (simple line parsing, no dependency) ───────────
 
@@ -429,7 +435,7 @@ async function main() {
 
   lines.push("# Dubbele personen in de stamboom — augustus 2026");
   lines.push("");
-  lines.push(`*Overzicht gemaakt op ${today}, voor opa Tjeerd.*`);
+  lines.push(`*Overzicht gemaakt op ${today}, voor a family reviewer.*`);
   lines.push("");
   lines.push("---");
   lines.push("");

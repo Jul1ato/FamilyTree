@@ -187,9 +187,9 @@ Only the owner and the admin can reach medical documents, and migration
 used a second factor. As of 2026-08-03 neither account has one enrolled,
 which means the gate protects nothing yet.
 
-- [ ] `julianthegroot@gmail.com` — a security key **and** an authenticator
+- [ ] Owner account — a security key **and** an authenticator
       app as backup (Account → Two-factor authentication).
-- [ ] `admin@example.com` — authenticator app **plus** a platform
+- [ ] Admin account — authenticator app **plus** a platform
       authenticator (Touch ID / Windows Hello) on their own machine.
 - [ ] Put 2FA on the **Supabase dashboard account** too, with a different
       factor than the app uses — it is the recovery path for the app, so
