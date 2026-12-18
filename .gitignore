@@ -29,7 +29,9 @@ npm-debug.log*
 output/
 tmp/
 .rewrite-clone/
-.rewrite-clone/
+
+# Family how-tos for a real tree — keep locally, never publish
+handleiding-opa-scheidingen.md
 
 # Encrypted DB dumps belong in the private FamilyTree-backups repo, not here
 *.age
