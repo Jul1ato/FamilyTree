@@ -29,7 +29,7 @@
     "@upstash/qstash": "^2.11.3",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.0",
-    "gaussian-splat-renderer-for-lam": "^0.0.9-alpha.1",
+    "gaussian-splat-renderer-for-lam": "^0.0.9-alpha.2",
     "next": "^15.5.22",
     "openai": "^7.5.0",
     "pdf-lib": "^1.17.1",
