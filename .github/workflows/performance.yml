@@ -68,7 +68,7 @@ jobs:
           else
             python3 apps/web/scripts/perf/compare.py --output "$RUNNER_TEMP/performance-results" --suite "$PERF_SUITE" --profiles "$PERF_PROFILE_SET"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: browser-performance-${{ matrix.name }}

@@ -29,7 +29,7 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: python3 scripts/observe-database-health.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ always() && inputs.release_observation }}
         with:
           name: release-health-observation
