@@ -22,7 +22,7 @@
     "@familytree/hzb-parser": "file:../../packages/hzb-parser",
     "@react-email/components": "^1.0.12",
     "@react-email/render": "^2.1.0",
-    "@simplewebauthn/browser": "^13.3.0",
+    "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^13.3.2",
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "2.111.0",
