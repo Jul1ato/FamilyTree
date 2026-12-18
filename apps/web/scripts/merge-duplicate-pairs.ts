@@ -5,8 +5,7 @@
 // record) — this script goes one step further: it classifies every pair
 // as auto-mergeable or not, computes the exact set of relation/
 // life_event/attachment repoints a merge would require, and (optionally)
-// emits a reviewable SQL file modeled on the first real merge that
-// shipped, supabase/data-fixes/2026-08-26-degroot-merge.sql.
+// emits a reviewable SQL file modeled on merge-person-template.sql.
 //
 // This script is READ-ONLY against the database — it never writes.
 // `--emit-sql` only writes a *file*; nothing it produces is executed
@@ -18,26 +17,28 @@
 //
 // Output:
 //   <scratchpad>/batch-merge-plan.json   (dry-run plan, always written)
-//   supabase/data-fixes/2026-08-28-batch-merge-01.sql  (only with --emit-sql)
+//   a local SQL path (only with --emit-sql; do not commit it)
 
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const TREE_ID = "1f048d24-2bc5-4489-bdda-a07d42d8e0e9";
-const JULIAN_UID = "c2468970-ddab-43fc-9929-5425d8e5af75";
+const TREE_ID = process.env.TREE_ID;
+const OWNER_AUTH_UID = process.env.OWNER_AUTH_UID;
+if (!TREE_ID || !OWNER_AUTH_UID) {
+  console.error("Set TREE_ID and OWNER_AUTH_UID before emitting merge SQL.");
+  process.exit(1);
+}
 
 const APPS_WEB_DIR = process.cwd();
 const REPO_ROOT = path.resolve(APPS_WEB_DIR, "..", "..");
 const ENV_FILE = path.resolve(APPS_WEB_DIR, ".env.local");
 const DEFAULT_SQL_PATH = path.resolve(
-  REPO_ROOT,
-  "supabase",
-  "data-fixes",
-  "2026-08-28-batch-merge-01.sql"
+  process.env.MERGE_SQL_OUT || path.join(REPO_ROOT, "tmp", "batch-merge.sql")
 );
-const PLAN_JSON_PATH =
-  "/private/tmp/claude-501/-Users-juliandegroot-HOME-ALL-Business-Home-familytree/2a823327-3489-4965-ba8f-3f81bf6dbe21/scratchpad/batch-merge-plan.json";
+const PLAN_JSON_PATH = path.resolve(
+  process.env.MERGE_PLAN_OUT || path.join(REPO_ROOT, "tmp", "batch-merge-plan.json")
+);
 
 // ─── .env.local parsing (copied from duplicate-pairs-report.ts) ────────
 
@@ -812,7 +813,7 @@ async function main() {
     `-- History attribution: log_genealogy_change() (migration 0047) reads`,
     `-- auth.uid() and skips logging entirely for bare service-role writes.`,
     `select set_config('request.jwt.claims',`,
-    `  '{"sub":"${JULIAN_UID}","role":"authenticated"}', true);`,
+    `  '{"sub":"${OWNER_AUTH_UID}","role":"authenticated"}', true);`,
     ``
   );
 
@@ -974,7 +975,7 @@ async function main() {
       `       coalesce((select jsonb_agg(to_jsonb(r)) from relations r`,
       `                  where r.person1_id = p.id or r.person2_id = p.id), '[]'::jsonb),`,
       `       '[]'::jsonb,`,
-      `       ${sqlStr(JULIAN_UID)}`,
+      `       ${sqlStr(OWNER_AUTH_UID)}`,
       `from persons p`,
       `where p.id in (${sqlIdList(allDupIds)});`,
       ``
@@ -1008,7 +1009,7 @@ async function main() {
       `  if n <> ${mergePairs.length} then raise exception 'deletion_audit incomplete (%/${mergePairs.length})', n; end if;`,
       ``,
       `  select count(*) into n from change_log`,
-      `   where actor_id = ${sqlStr(JULIAN_UID)}`,
+      `   where actor_id = ${sqlStr(OWNER_AUTH_UID)}`,
       `     and created_at > now() - interval '10 minutes'`,
       `     and action = 'delete' and entity_type = 'person';`,
       `  if n <> ${mergePairs.length} then raise exception 'change_log delete rows missing (%/${mergePairs.length})', n; end if;`,

@@ -15,7 +15,9 @@ jobs:
       - name: Checkout backups branch
         uses: actions/checkout@v7
         with:
+          repository: Jul1ato/FamilyTree-backups
           ref: backups
+          token: ${{ secrets.BACKUPS_REPO_TOKEN }}
           fetch-depth: 1
 
       - name: Install postgresql-client-17 and age
@@ -107,3 +109,4 @@ jobs:
           git add "$ENC_FILE"
           git commit -m "Backup: $ENC_FILE"
           git push origin backups
+          # origin is Jul1ato/FamilyTree-backups (see checkout.repository)

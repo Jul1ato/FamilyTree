@@ -6,7 +6,7 @@
 # recipe); this script is the missing half: bytes into the private
 # person-models bucket via the service role, then the row via
 # `supabase db query --linked` so RLS-shaped constraints still hold
-# (the insert runs with Julian's JWT claims, same as the photo import).
+# (the insert runs with the operator's JWT claims, same as the photo import).
 #
 # Usage:
 #   scripts/upload-person-model.sh <tree_id> <person_id> <zip_path> [source_photo_id ...]
@@ -22,7 +22,7 @@ SOURCE_IDS=("$@")
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 ENV_FILE="$REPO_ROOT/apps/web/.env.local"
-JULIAN_UID="${JULIAN_UID:-$(grep -E '^# *JULIAN_UID=' "$ENV_FILE" | head -1 | cut -d= -f2- || true)}"
+OWNER_AUTH_UID="${OWNER_AUTH_UID:-$(grep -E '^# *OWNER_AUTH_UID=' "$ENV_FILE" | head -1 | cut -d= -f2- || true)}"
 
 [[ -f "$ZIP_PATH" ]] || { echo "!! zip not found: $ZIP_PATH" >&2; exit 1; }
 

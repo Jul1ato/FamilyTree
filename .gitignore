@@ -3,6 +3,8 @@ node_modules/
 
 # Next.js builds & caches
 .next/
+.next-tools/
+.next-tools-build/
 out/
 
 # TypeScript
@@ -23,6 +25,15 @@ npm-debug.log*
 .idea/
 *.swp
 
+# Generated artifacts and scratch (portraits, PDFs, IA drafts, screenshots)
+output/
+tmp/
+.rewrite-clone/
+.rewrite-clone/
+
+# Encrypted DB dumps belong in the private FamilyTree-backups repo, not here
+*.age
+
 # Real genealogical data — never commit. These contain living people's
 # personal data; keep them in the private archive outside the repo and
 # point HZB_SAMPLE_PATH at your copy.
@@ -35,6 +46,11 @@ npm-debug.log*
 !packages/gedcom/test/fixtures/**/*.ged
 familytree.json
 parse-report.json
+
+# One-off production data fixes for a real tree — keep locally, never publish
+supabase/data-fixes/**
+!supabase/data-fixes/README.md
+!supabase/data-fixes/merge-person-template.sql
 
 # Testing
 coverage/
@@ -51,6 +67,3 @@ supabase/.temp/
 # caches from local deploys — never part of the tracked pipeline.
 .venv/
 __pycache__/
-apps/web/scripts/perf/fixture-*.json
-!apps/web/scripts/perf/fixture-record.json
-apps/web/test-results/
