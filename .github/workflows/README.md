@@ -32,11 +32,10 @@ Needs two repo secrets (Settings → Secrets and variables → Actions):
 
 ## db-backup.yml
 
-Free-tier Supabase has no automatic backups, and the genealogical data
-is irreplaceable. This runs `pg_dump` daily at 03:00 UTC (also runnable
-on demand via `workflow_dispatch`) and commits a gzipped snapshot to the
-orphan `backups` branch: `familytree-YYYY-MM-DD.sql.gz`, one per day,
-**never deleted**.
+Encrypted database dumps **do not live in this public repository**. The
+workflow file remains as documentation of how backups are produced; it
+is disabled here. Dumps are age-encrypted `pg_dump` archives stored in a
+separate private repo.
 
 Needs one repo secret: `SUPABASE_DB_URL` — the **session pooler**
 connection string (Supabase dashboard → Connect → Session pooler),
@@ -66,12 +65,10 @@ in `docs/security/manual-checklist.md`.
 
 ## verify-backup.yml
 
-Monthly (1st, 04:00 UTC) and on demand. Pulls the newest
-`*.sql.gz.age` off the `backups` branch, decrypts it with the CI-only
-age identity (`BACKUP_AGE_CI_PRIVATE_KEY`), restores it into a scratch
-Postgres 17 service container, and fails if `public.persons`, `trees`,
-or `relations` come back empty or missing. A backup that has never been
-restored is not a backup.
+Also **disabled in this public repository**. When enabled against the
+private backups store, it decrypts the newest archive with a CI-only
+age identity, restores it into scratch Postgres, and fails if
+`public.persons`, `trees`, or `relations` come back empty.
 
 ## weekly-digest.yml
 
